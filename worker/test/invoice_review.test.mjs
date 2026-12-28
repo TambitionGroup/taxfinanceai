@@ -83,8 +83,43 @@ test('one press sends one invoice with what the page held, and the next one foll
   assert.deepEqual(sent.pop(), ['invoice_series_set', { company_id: CID, income: 'Inc' }]);
 });
 
+const CLEAR = [{ source_id: S1, record_id: S2, side: 'EXPENSE', party: 'Synthetic <b>Supply</b>', number: 'S-1', issue: '2025-07-01', currency: 'CAD', total: '113.00', account: '5000', copy_file_id: 'Synthetic-Copy-1' }, { source_id: S2, record_id: S1, side: 'INCOME', party: 'Client', number: '1042', issue: '2025-08-01', currency: 'USD', total: '10.00' }];
+const clearPage = (over = {}) => reviewHtml(answer(undefined, { invoice: undefined, series: undefined, void: undefined, other_kinds: undefined, filter: 'CLEAR', clear: CLEAR, clear_more: false, accounts: [{ account: '5000', name: 'Office' }], ...over }), 't', CID, { view: 'REVIEW', filter: 'CLEAR' }, Y);
+
+test('the invoices without a question stand in one list, each ticked and each with its original; one press sends the ticked ones', async () => {
+  const { status, body } = clearPage();
+  assert.equal(status, 200);
+  const f = body.match(/<form method="post" action="\/app\/review\/list">[^]*?<\/form>/)[0];
+  assert.deepEqual([...f.matchAll(/name="invoice" value="([^"]+)" checked/g)].map((m) => m[1]), [`${S1}:${S2}`, `${S2}:${S1}`]);
+  assert.ok(/<input type="checkbox" checked data-marks="invoice">/.test(f) && f.includes('113.00 CAD') && f.includes('5000 Office') && f.includes('/file/d/Synthetic-Copy-1/') && f.includes(`review?id=${S1}`) && !f.includes('<b>Supply'));
+  assert.ok(!body.includes('/app/review/decide') && !body.includes('More of them follow') && clearPage({ clear_more: true }).body.includes('More of them follow after these.'));
+  assert.ok(clearPage({ clear: [] }).body.includes('No invoice without a question waits.') && !clearPage({ clear: [] }).body.includes('<form'));
+  assert.deepEqual([...untranslated(body), ...untranslated(clearPage({ clear: [], clear_more: true }).body)], []);
+  const sent = [];
+  let next = { ok: true, outcome: 'RECORDED', accepted: 1, numbers: ['T-Y25-0001'], left: [{ source_id: S2, code: 'E-STATE-TRANSITION', name: 'b <i>x</i>.pdf' }] };
+  const call = async (tool, p) => { sent.push([tool, p]); return next; };
+  const form = (...x) => { const p = new URLSearchParams(); for (const v of x) p.append('invoice', v); return p; };
+  let r = await reviewPost('list', form(`${S1}:${S2}`, `${S1}:${S2}`, `${S2}:${S1}`, 'x:y', S1), CID, { call });
+  assert.deepEqual(sent.pop(), ['invoice_mark', { company_id: CID, mark: 'ACCEPTED', invoices: [{ source_id: S1, record_id: S2 }, { source_id: S2, record_id: S1 }] }]);
+  assert.deepEqual([r.ok, r.view, r.text], [true, '?filter=clear', '1 invoice is accepted.']);
+  assert.ok(r.more.includes(`review?id=${S2}`) && r.more.includes('it is decided already') && r.more.includes('b &lt;i&gt;x&lt;/i&gt;.pdf'));
+  const more = [r.more];
+  next = { ok: true, outcome: 'UNCHANGED', accepted: 0, numbers: [], left: ['E-INVOICE-REASON', 'E-YEAR-LOCKED', 'E-NOT-FOUND'].map((code) => ({ source_id: S1, code, name: 'a.pdf' })) };
+  r = await reviewPost('list', form(`${S1}:${S2}`), CID, { call });
+  assert.deepEqual([r.ok, r.text], [false, '0 invoices are accepted.']);
+  more.push(r.more);
+  assert.deepEqual(more.flatMap((x) => untranslated(x)), []);
+  sent.length = 0;
+  assert.deepEqual([(await reviewPost('list', form(), CID, { call })).text, sent.length], ['Mark at least one invoice.', 0]);
+  next = { ok: false, code: 'E-CONFIRM-PERSON' };
+  assert.match((await reviewPost('list', form(`${S1}:${S2}`), CID, { call })).text, /^Not done: /);
+  const t = makeTranslator(ZH);
+  for (const x of ['Mark at least one invoice.', '1 invoice is accepted.', '12 invoices are accepted.']) assert.ok(t(x), x);
+});
+
 test('the address names the invoice, the one before and the filter, and nothing else', () => {
   assert.deepEqual(reviewQuery(new URL(`https://x/?id=${S1}&filter=question&view=ALL`)), { view: 'REVIEW', source_id: S1, filter: 'QUESTION' });
+  assert.deepEqual(reviewQuery(new URL('https://x/?filter=clear')), { view: 'REVIEW', filter: 'CLEAR' });
   assert.deepEqual(reviewQuery(new URL(`https://x/?after=${S2}&id=1%27`)), { view: 'REVIEW', after: S2 });
 });
 

@@ -9,11 +9,12 @@ import uuid
 import psycopg
 import pytest
 
+from . import coa_seed
 from .b19_world import Books
 from .test_wp05_match import world
 from .test_wp05_supplier import doc
 from .test_wp03_dependency import val
-from .test_wp13_invoices import buy, refused, sell, web
+from .test_wp13_invoices import buy, export, refused, sell, web
 from .test_wp15_registers import made
 from .test_wui_folders import _functions, _head
 
@@ -302,6 +303,26 @@ def test_a_receipt_without_the_number_of_the_supplier_costs_and_claims_nothing_a
     assert [(x["source_id"], x["document_kind"]) for x in page(w)["other_kinds"]] == [(src, "BANKING")]
 
 
+def test_the_number_of_a_policy_comes_back_after_a_year_and_a_name_in_chinese_is_a_seller(rw):
+    w = another(rw, "POL", "Policy Test Inc.")
+    who = {"gst": None, "buyer": "Policy Test Inc."}
+    first = bought(w, "Lakehead Insurance", "500.00", "2025-07-02", number="POL-77", **who)[0]
+    press(w, first)
+    # 335 days later with another amount: the next year of the policy; the same amount, or a day nearby, stays a question
+    assert bought(w, "Lakehead Insurance", "540.00", "2026-06-02", number="POL-77", **who)[2]["findings"] == []
+    for total, day in (("500.00", "2026-06-03"), ("545.00", "2025-09-01")):
+        said = bought(w, "Lakehead Insurance", total, day, number="POL-77", **who)[2]
+        assert "DUPLICATE" in [x["code"] for x in said["findings"]], (total, day, said)
+    # a seller printed in Chinese only is known by its letters, each one by its own
+    a, b = (bought(w, n, "88.00", "2025-08-0" + d, number="Z-1", **who) for n, d in (("示例文具店", "1"), ("示例快递公司", "2")))
+    assert a[2]["findings"] == [] and b[2]["findings"] == []
+    assert press(w, a[0])["outcome"] == "RECORDED"
+    assert "DUPLICATE" in [x["code"] for x in bought(w, "示例 文具店", "88.00", "2025-08-01", number="Z-1", **who)[2]["findings"]]
+    key = lambda n: w["inst"].sql("SELECT tfai_supplier_key(%s)", [n])[0][0]  # noqa: E731
+    assert len(key("示例文具店")) == 33 and key("示例文具店") == key("示例 文具店（）") != key("示例快递公司")
+    assert (key("Lakehead 示例"), key("Café 9"), key("--"), key(None)) == ("LAKEHEAD", "CAF9", None, None)
+
+
 def put_in(w, src, folder):
     """The Inbox folder in which the file of a source was found."""
     with psycopg.connect(w["inst"].super_url(), autocommit=False) as c:
@@ -374,6 +395,69 @@ def test_the_decision_of_a_person_survives_the_ai_and_a_later_change_shows_who_a
     with pytest.raises(psycopg.Error):
         with psycopg.connect(inst.app_dsn(), autocommit=True) as c:
             c.execute("DELETE FROM tfai_invoice_review")
+
+
+# correction 2 (Owner, 2026-12-28): the invoices without any question are accepted from one list, each one can be taken off it
+def test_the_invoices_without_a_question_are_accepted_from_one_list(rw):
+    w, inst = another(rw, "LST", "List Test Inc."), rw["inst"]
+    kw = {"gst": None, "buyer": "List Test Inc."}
+    a, b, d, e = (bought(w, f"Synthetic Supplier {x}", f"{n}0.00", f"2025-07-0{n}", number=f"L-{n}", **kw) for n, x in ((1, "A"), (2, "B"), (3, "D"), (4, "E")))
+    asked = bought(w, "Synthetic Supplier F", "50.00", "2025-07-05", look="QUESTION", points=[{"field": "total", "reason": "Not clear"}], number="L-5", **kw)
+    unseen = buy(w, "Synthetic Supplier G", "60.00", "2025-07-06", confirm=False, number="L-6", **kw)
+    twin = bought(w, "Synthetic Supplier A", "10.00", "2025-07-01", number="L-1", **kw)
+    assert twin[2]["result"] == "QUESTION"
+    r = page(w, filter="CLEAR")
+    shown = [x["source_id"] for x in r["clear"]]
+    assert {b[0], d[0], e[0]} <= set(shown) <= {a[0], b[0], d[0], e[0]} and r["clear_more"] is False and r["filter"] == "CLEAR"
+    assert not {asked[0], unseen[0], twin[0]} & set(shown)
+    row = next(x for x in r["clear"] if x["source_id"] == b[0])
+    assert (row["record_id"], row["party"], row["number"], row["total"], row["issue"]) == (b[1], "Synthetic Supplier B", "L-2", "20.00", "2025-07-02") and row["copy_file_id"]
+    ids = lambda *xs: [{"source_id": x[0], "record_id": x[1]} for x in xs]  # noqa: E731
+    many = lambda who=None, call=inst.web_call, **p: call(who or w["bk"].owner, "invoice_mark", company_id=w["bk"].cid, **{"mark": "ACCEPTED", **p})  # noqa: E731
+    # wrong inputs, and nobody but a person in the web app
+    for p in ({"invoices": []}, {"invoices": [{"source_id": b[0]}]}, {"invoices": ids(b, b)}, {"invoices": ids(b), "source_id": b[0]}, {"invoices": ids(b), "reason": "All of them"}, {"invoices": ids(*[b] * 51)}):
+        r = many(**p)
+        assert (r["ok"], r["code"], r["field"]) == (False, "E-INPUT", "invoices"), (p, r)
+    r = many(invoices=ids(b), mark="REJECTED")
+    assert (r["code"], r["field"]) == ("E-INPUT", "mark")
+    assert many(call=inst.call, invoices=ids(b))["ok"] is False and many(source_id=b[0], in_list=True)["code"] == "E-PARAM-UNKNOWN"
+    assert numbers(w) == [] and page(w, filter="CLEAR")["clear"]
+    # one was decided meanwhile, one has a question, one was read as something else: they are left and named, the others count
+    press(w, d[0], "REJECTED", note="Not ours")
+    r = many(invoices=ids(b, d, asked, (e[0], b[1])))
+    assert (r["ok"], r["outcome"], r["accepted"], len(r["numbers"])) == (True, "RECORDED", 1, 1), r
+    assert [(x["source_id"], x["code"]) for x in r["left"]] == [(d[0], "E-STATE-TRANSITION"), (asked[0], "E-INVOICE-REASON"), (e[0], "E-NOT-FOUND")] and all(x["name"] for x in r["left"])
+    assert (state(w, b[0]), state(w, d[0]), state(w, asked[0]), state(w, e[0])) == ("ACCEPTED", "REJECTED", "WAITING", "WAITING")
+    r = many(invoices=ids(e, b))
+    assert (r["accepted"], [x["code"] for x in r["left"]]) == (1, ["E-STATE-TRANSITION"])
+    assert [s for _, s in numbers(w)] == ["GIVEN", "GIVEN"] and {"L-2", "L-4"} == set(counted(w)[0])
+    r = many(invoices=ids(d))
+    assert (r["ok"], r["outcome"], r["accepted"], r["numbers"]) == (True, "UNCHANGED", 0, [])
+    # who decided stands on each invoice, as after its own press
+    h = page(w, source_id=b[0])["invoice"]["reviews"]
+    assert [(x["actor"], x["result"]) for x in h] == [("PERSON", "ACCEPTED"), ("AI", "OK")]
+
+
+# correction 2: while invoices wait for the review, nobody can say that no T4A is needed
+def test_the_t4a_is_open_while_invoices_wait_for_the_review(rw):
+    w = another(rw, "TFA", "Slip Test Inc.")
+    said = lambda: {x["type"]: x for x in web(w, "tax_worksheets", fiscal_year=2025)["returns"] if str(x["year"]) == "2025"}  # noqa: E731
+    assert (said()["T4A"]["applies"], said()["T4A_NR"]["applies"]) == ("NO", "NO")
+    src = bought(w, "Synthetic Helper", "800.00", "2025-08-01", number="H-1", gst=None, buyer="Slip Test Inc.")[0]
+    assert (said()["T4A"]["applies"], said()["T4A_NR"]["applies"]) == ("UNCERTAIN", "UNCERTAIN")
+    press(w, src, "REJECTED", note="Not ours")
+    assert said()["T4A"]["applies"] == "NO"
+
+
+# correction 2: a ledger whose accounts have only names (no chart of accounts was read)
+def test_the_accounts_of_a_ledger_without_a_chart_get_their_kind_from_the_name(rw):
+    w = another(rw, "NAM", "Names Test Inc.")
+    coa_seed.NO_CHART.add(w["bk"].cid)
+    names = {"Parking": "COST", "Vehicle Fuel": "COST", "Internet": "COST", "Allowance for doubtful accounts": "OTHER", "Accounts Payable": "PAYABLE", "Synthetic Something": "OTHER"}
+    rows = "".join(f"{n},2025-07-0{i},Synthetic entry,{'10.00' if i % 2 else ''},{'' if i % 2 else '10.00'}\n" for i, n in enumerate(names, 1))
+    export(w, "Synthetic\nAccount Transactions (General Ledger)\nDate Range: 2025-06-10 to 2026-05-31\n\nAccount,Date,Description,Debit,Credit\n" + rows, "GL_DETAIL",
+           {"account": "Account", "date": "Date", "description": "Description", "debit": "Debit", "credit": "Credit"})
+    assert dict(w["inst"].sql("SELECT account, role FROM tfai_invoice_roles(%s)", [w["bk"].cid])) == names
 
 
 # R-076 (9.2)

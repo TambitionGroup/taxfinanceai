@@ -1526,7 +1526,7 @@ export const ZH = {
   'Prepare the CPA package': '准备 CPA 资料包', 'The archive of the year opens when the year is finished on the page Settings.': '在“设置”页把这一年设为已完结后，才能归档。', 'Figures of the T2 draft': 'T2 草稿的数字', 'Assets': '资产',
   'Liabilities': '负债', 'Equity': '权益', 'Expenses': '费用', 'Net income for tax: Schedule 1': '税务净收入：附表 1', 'Capital cost allowance: Schedule 8': '资本成本免税额：附表 8', 'At the start': '期初', 'Disposed': '处置',
   'Largest claim': '最高可申报额', 'Claimed': '申报额', 'At the end': '期末', 'The tax is not worked out yet.': '税额还没有算出。', 'Return': '申报', 'Record the outcome': '记录结果', 'Due, and no outcome is recorded': '已到期，还没有记录结果',
-  '{n1} supplier(s) answered yes, {n2} not answered.': '{n1} 家供应商回答“是”，{n2} 家未回答。', '{n1} supplier(s) answered yes.': '{n1} 家供应商回答“是”。', '{n1} supplier(s) not answered.': '{n1} 家供应商未回答。',
+  '{n1} supplier(s) answered yes, {n2} not answered.': '{n1} 家供应商回答“是”，{n2} 家未回答。', '{n1} supplier(s) answered yes.': '{n1} 家供应商回答“是”。', '{n1} supplier(s) not answered.': '{n1} 家供应商未回答。', '{n1} invoice(s) wait for the review.': '{n1} 张发票等待审核。', 'The invoices are not checked yet.': '发票尚未核对。',
   'The CPA or you hand the returns in; this system never does.': '由 CPA 或您提交申报；本系统绝不提交。', 'Instalments of the income tax': '所得税预缴', 'The dates and amounts are in the paper on instalments.': '日期和金额在预缴税款底稿中。',
   'Schedules of the T2': 'T2 的附表', 'Schedule': '附表', '{n1} shareholder(s) with 10% or more.': '有 {n1} 名股东持股 10% 或以上。', 'Comparison with the return': '与申报表比较',
   'No line of a filed or assessed return is entered.': '还没有输入已报或已评税申报表的数字。', 'Enter a line of the return': '输入申报表的一行', 'No trial balance': '没有试算表', 'Class {v1}': '第 {v1} 类', 'Class {n1}, {w1}': '第 {n1} 类，{w1}',
@@ -1902,6 +1902,7 @@ export const ZH = {
   'For the T2 and the GST/HST return the year in which the fiscal year starts, for slips the calendar year': 'T2 和 GST/HST 申报填财年开始的年份，税单填日历年', 'Only for the T2 and the GST/HST return': '只用于 T2 和 GST/HST 申报',
   // the reason of a change, and a year whose return is filed (reason_view.js)
   'Reason of the change': '更改原因', 'Wrong account': '科目错误', 'Wrong amount': '金额错误', 'Wrong date or year': '日期或年份错误', 'Wrong name or description': '名称或说明错误', 'Recorded twice': '重复记录',
+  'Reason in your own words': '用自己的话写理由', 'In your own words, needed for “Another reason”': '自己写理由（选“其他原因”时必填）', 'write the reason in your own words, in at least three letters': '请用自己的话写明理由，至少三个字',
   'A document arrived later': '文件后来才收到', 'Wrong or unreadable document': '文件有误或看不清', 'Entry of the CPA': 'CPA 的分录', 'Notice of the CRA': 'CRA 的通知', 'Another reason': '其他原因',
   'On the filed return': '已报税表上', 'Today': '现在', 'The return of this year is filed': '这个财年已报税',
   'The lines of the filed return are not recorded yet, so nothing can be compared.': '已报税表的各行还没有记录，无法比较。', 'These lines of the filed return differ from the figures of today:': '已报税表的以下各行与现在的数字不同：',
@@ -1939,6 +1940,11 @@ export const ZH = {
   // Exchange rates, a field name
   'source': '来源',
   // next version, step 4: the review of the invoices (OD-160)
+  // the list of the invoices without any question (correction 2)
+  'Without a question': '没有疑问', 'Invoices without a question': '没有疑问的发票', 'No invoice without a question waits.': '没有等待审核的无疑问发票。', 'All invoices of this list': '清单中的全部发票', 'Choose this invoice': '选择此发票', 'Accept the marked invoices': '接受所勾选的发票',
+  'The AI had no question about these invoices and no check has anything to say. Take the mark away from each one that you want to look at first. Every accepted invoice counts and gets its number.': 'AI 对这些发票没有疑问，各项检查也没有发现问题。想先查看的发票，请取消勾选。接受后的发票计入账目并获得编号。',
+  'More of them follow after these.': '处理完这些后，还会列出其余的发票。', 'Mark at least one invoice.': '请至少勾选一张发票。', '1 invoice is accepted.': '已接受 1 张发票。', '{n1} invoices are accepted.': '已接受 {n1} 张发票。',
+  'These invoices were left as they are:': '以下发票保持原状：', 'it is decided already': '已经有决定', 'there is a question about it now; open it and decide': '现在有疑问，请打开后决定', 'CRA codes': 'CRA 代码',
   '{n1} of {n2} invoices wait for your review.': '{n2} 张发票中有 {n1} 张等待您审核。', '{n1} with a question.': '其中 {n1} 张有疑问。', 'Filter': '筛选', 'With a question': '有疑问', 'The original': '原件',
   'Open the original in Google Drive': '在 Google Drive 中打开原件', 'Waits for your review': '等待您审核', 'Year, month and day, for example 2026-03-01': '年、月、日，例如 2026-03-01',
   'It lies in the folder of another fiscal year': '它放在另一个财年的文件夹中', 'This file was read more than once; compare the values with the original, only this reading will count': '该文件被读取了不止一次；请与原件核对各项内容，只有本次读取的结果会计入', 'No fiscal year of the company holds its date': '公司没有包含该日期的财年', 'A value is missing or not right': '有一项内容缺失或不正确',
@@ -1974,7 +1980,8 @@ export const ZH = {
   'The Inbox has no paper of this fiscal year. Put the papers into the folder of the year.': '收件箱中没有本财年的文件。请将文件放入该年度的文件夹。', 'No report of Wave of this year was read yet.': '尚未读取本年度的 Wave 报表。',
   '1 paper waits for the AI assistant. They are read as soon as it answers.': '有 1 份文件等待 AI 助手读取，AI 响应后即会读取。',
   '{n1} papers wait for the AI assistant. They are read as soon as it answers.': '有 {n1} 份文件等待 AI 助手读取，AI 响应后即会读取。', 'Waiting since {d1}': '自 {d1} 起等待',
-  'Rows before the first fiscal year': '第一个财年之前的记录',
+  'Rows before the first fiscal year': '第一个财年之前的记录', '1 row of the ledger is dated before the first fiscal year and waits for an answer.': '总账中有 1 条记录早于第一个财年，等待决定。',
+  '{n1} rows of the ledger are dated before the first fiscal year and wait for an answer.': '总账中有 {n1} 条记录早于第一个财年，等待决定。', 'Show the rows': '查看这些记录', 'Trial balance used': '所用试算平衡表',
   'These rows of the account transactions are dated before the first day of the first fiscal year. Decide whether they count in this year or belong to the opening balance.': '科目明细中这些记录的日期早于第一个财年的第一天。请决定它们计入本年度，还是属于期初余额。',
   'Choose this row': '选择此行', 'All rows without an answer': '所有尚未决定的记录', 'Counts in this year': '计入本年度', 'Counts as opening balance': '计入期初余额', 'Change the answer of all these rows': '更改以上全部记录的决定',
   'Every row has its answer.': '每条记录都已决定。', 'Answered rows ({n1})': '已决定的记录（{n1}）', 'Not imported': '未导入', 'The report is of another company': '报表属于另一家公司',
@@ -2093,7 +2100,7 @@ export const ZH = {
   'A cost of the same document, or of the same amount and nearly the same day, is there already. Accept this one only with a reason.': '已有一笔使用同一单据，或金额相同、日期相近的费用。如要接受本笔，请填写原因。', 'Accept the cost': '接受该费用', 'Correct it': '更正',
   'Date of the document': '单据日期', 'First day it covers': '涵盖的首日', 'Last day it covers': '涵盖的末日', 'For example {n1}': '例如 {n1}', 'As printed; 0 if none is shown': '按单据所示；未显示则填 0', 'Who paid': '付款人',
   'A person, for the company': '个人代公司支付', 'Name of the person who paid': '付款人姓名', 'Needed when a person paid; the company then owes this person the amount': '由个人支付时必填；公司随后欠该人这笔款项',
-  'Needed to change a cost that was reviewed': '更改已审核的费用时必填', 'Needed when you reject it': '拒绝时必填', 'Enter a cost': '录入费用', 'Enter the cost': '录入该费用', 'Files made by the system': '系统生成的文件',
+  'Needed to change a cost that was reviewed, and for “Another reason”': '更改已审核的费用时必填，选“其他原因”时也必填', 'Needed when you reject it, and for “Another reason”': '拒绝时必填，选“其他原因”时也必填', 'Needed when you reject it': '拒绝时必填', 'Enter a cost': '录入费用', 'Enter the cost': '录入该费用', 'Files made by the system': '系统生成的文件',
   'The pay slips lie here for the year of the payday. They are not read again and not copied to Processed.': '工资单按发薪日所属年度保存在这里。系统不再读取，也不复制到 Processed。', 'Made by the system': '由系统生成',
   'replaced by a newer version': '已由新版本取代', 'This file is already there; this copy does not count': '此文件已存在，本副本不计入',
   // the pay run waits for its approval

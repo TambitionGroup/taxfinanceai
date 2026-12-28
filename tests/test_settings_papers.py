@@ -198,6 +198,7 @@ def test_the_work_of_the_ai_stands_in_its_order_and_a_step_waits_for_the_ones_be
     paper(pw, "july.pdf", "2026/21-Banking")
     paper(pw, "bill.pdf", "2026/24-Invoice-Expense")
     paper(pw, "older bill.pdf", "2025/24-Invoice-Expense")
+    paper(pw, "hours of a client.pdf", "2026/26-Timesheet-Payroll")  # the company has no employee: nobody is asked to read it
     s = steps(pw)
     assert (s["INBOX"]["state"], s["INBOX"]["work"], [x["name"] for x in s["INBOX"]["items"]]) == ("OPEN", {"CHECK": 1}, ["scan.pdf"])
     assert [(c, s[c]["state"], s[c]["waits_for"]) for c in ("STATEMENTS", "INVOICES")] == [("STATEMENTS", "WAITS", [1]), ("INVOICES", "WAITS", [1])]

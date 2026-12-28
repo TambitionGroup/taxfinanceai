@@ -32,6 +32,8 @@ test('year and kind can be changed, a file taken out and taken back; a closed ye
   const out = show([file({ state: 'REMOVED', reason: 'Not of <b>ours</b>' })]);
   assert.ok(out.includes('value="TAKE_BACK"') && !out.includes('value="TAKE_OUT"') && out.includes('Not of &lt;b&gt;ours&lt;/b&gt;'));
   assert.ok(!show([file({ locked: true })]).includes('/app/inbox/change'));
+  const done = show([file({ state: 'ACCEPTED', processed: true })]);
+  assert.ok(done.includes('name="reason_code"') && done.includes('<input type="text" name="reason"'));
 });
 
 test('one kind is processed as a whole, with exactly the files that were shown', async () => {

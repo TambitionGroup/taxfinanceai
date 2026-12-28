@@ -185,6 +185,10 @@ const cmp = (over = {}) => ({ form: 'T2', code: '300', label: 'Net income or los
 const compared = (lines, over = {}) => ({ ok: true, compared: { ready: false, lines, counts: { equal: 1, rounding: 0, explained: 0, unexplained: 1, system: 0, not_calculated: 0, not_filed: 0, filed: 2 } }, papers: [{ output_id: OUT, name: 'P04 T2 return with T183 2026 v1' }], notice: { stated: 0, lines: [] }, findings: null, ...over });
 test('the filed return beside the draft: a line that differs takes a reason of the list with the paper that shows it (12.4, 12.24)', async () => {
   let t = comparedHtml(ctx(), compared([cmp(), cmp({ code: '360', state: 'EQUAL', difference_minor: 0 }), cmp({ code: '999', label: 'Line 999', state: 'NOT_CALCULATED', calculated_minor: undefined, difference_minor: undefined })]));
+  assert.ok(!t.includes('Trial balance used'));
+  const used = comparedHtml(ctx(), compared([cmp()], { trial_balance: { source_id: DOC, day: '2026-12-31', name: 'synthetic <b>balance</b>.csv' } }));
+  assert.ok(plain(used).includes('Trial balance used : synthetic &lt;b&gt;balance&lt;/b&gt;.csv 2026-12-31') && !used.includes('<b>balance'));
+  assert.deepEqual(untranslated(used), []);
   assert.ok(t.includes('name="line" value="T2 300"') && !t.includes('value="T2 360"') && t.includes('800,000.00') && t.includes('10,000.00') && plain(t).includes('Different, without a reason') && plain(t).includes('Lines not worked out here') && plain(t).includes('Lines that agree (1)'));
   assert.ok(t.includes(`<option value="${OUT}" translate="no">`) && t.includes('An adjusting entry of the CPA is missing here') && !t.includes('undefined'));
   t = comparedHtml(ctx(), compared([cmp({ reason: 'ERROR_SYSTEM', by: 'Synthetic CPA', at: AT, paper: { output_id: OUT, name: 'P04' } })], { compared: { ready: false, lines: [cmp({ reason: 'ERROR_SYSTEM', by: 'Synthetic CPA', at: AT, paper: { output_id: OUT, name: 'P04' } })], counts: { equal: 0, rounding: 0, explained: 1, unexplained: 0, system: 1, not_calculated: 0, not_filed: 0, filed: 1 } } }));
@@ -234,4 +238,5 @@ test('names of others cannot become part of the page, and every text has its Chi
     assert.ok(t && !/[a-z]{3}/.test(t), `${setRefusal(r)} -> ${t}`);
   }
   assert.equal(pointHtml(ctx(), { code: 'constructor-less' }), '');
+  assert.ok(pointHtml(ctx(), { code: 'EARLY_ROWS', count: 2, year: '2025' }).includes(`/app/c/${CID}/import?year=2025#early`));
 });

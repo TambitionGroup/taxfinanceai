@@ -21,10 +21,10 @@ const show = (r, opt = {}) => recHtml(r, 't', CID, { y: Y, ...opt });
 const plain = (t) => t.replace(/<[^>]*>/g, '');
 
 test('while something is open the control is grey, every point is named with its way, and the interim view is offered (11.1, 11.12)', () => {
-  const open = [{ code: 'LINES_UNCONFIRMED', statement_id: OLD, account_id: ACC, name: 'Synthetic Bank', from: '2026-05-01', to: '2026-05-31', count: 2 }, { code: 'INVOICES_WAITING', count: 1 }, { code: 'BANK_ACCOUNT_NOT_LINKED', account_id: ACC, name: 'Synthetic Card' }];
+  const open = [{ code: 'LINES_UNCONFIRMED', statement_id: OLD, account_id: ACC, name: 'Synthetic Bank', from: '2026-05-01', to: '2026-05-31', count: 2 }, { code: 'INVOICES_WAITING', count: 1 }, { code: 'BANK_ACCOUNT_NOT_LINKED', account_id: ACC, name: 'Synthetic Card' }, { code: 'EARLY_ROWS', count: 2, year: '2025' }];
   let t = show(answer({ open, open_count: 4 }));
   assert.match(t, /<button disabled>[^]*?Reconcile<\/button>/);
-  for (const x of [`/app/c/${CID}/bookkeeping?statement=${OLD}`, `/app/c/${CID}/review`, 'href="#accounts"', '/ledger?interim=1#reconcile', '2026-05-01 to 2026-05-31', 'Synthetic Bank']) assert.ok(t.includes(x), x);
+  for (const x of [`/app/c/${CID}/bookkeeping?statement=${OLD}`, `/app/c/${CID}/review`, `/app/c/${CID}/import?year=2025#early`, 'href="#accounts"', '/ledger?interim=1#reconcile', '2026-05-01 to 2026-05-31', 'Synthetic Bank']) assert.ok(t.includes(x), x);
   assert.ok(!t.includes('Not reconciled yet'));
   t = show(answer({ open, open_count: 2, interim: true, items: [item({ group: 'WAITING', code: 'NOT_REVIEWED', open: true, ledger: undefined, difference: undefined, diffs: undefined, rows: [] })], total: 1, groups: { WAITING: 1 } }), { asked: { interim: true } });
   assert.ok(plain(t).includes('Not complete, 2 open') && plain(t).includes('It cannot be used for a paper') && t.includes('Not confirmed yet') && !t.includes('/app/ledger/explain'));
