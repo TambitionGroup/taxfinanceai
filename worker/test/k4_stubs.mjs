@@ -131,6 +131,7 @@ export class FakeDrive {
     this.conversions = 0;
     this.exports = [];
     this.moves = [];
+    this.renames = [];
     this.permissions = [];   // the shares made: { id, folder, email, role, notify }
     this.account = 'agent@synthetic.example';
     this.docs = null;        // a FakeDocs: files.create then makes empty Google Docs in it
@@ -363,10 +364,17 @@ export class FakeDrive {
             { mimeType: resource.mimeType, appProperties: resource.appProperties ? { ...resource.appProperties } : undefined });
           return pick(d.meta(id), opts?.fields ?? 'id');
         },
-        update: (resource, fileId, blob, opts) => {  // only a move between two folders
+        update: (resource, fileId, blob, opts) => {  // only a move between two folders, and a new name for a folder
           const x = d.items.get(fileId);
           if (!x) throw notFound(fileId);
-          if (Object.keys(resource).length || blob !== null || !opts?.addParents || !opts?.removeParents) throw new Error('unexpected update');
+          const keys = Object.keys(resource).join();
+          if (blob !== null || (keys !== '' && !(keys === 'name' && x.kind === 'folder'))) throw new Error('unexpected update');
+          if (keys) {
+            d.renames.push({ id: fileId, from: x.name, to: resource.name });
+            x.name = resource.name;
+          }
+          if (keys && !opts?.addParents) return pick(d.meta(fileId), opts.fields ?? 'id');
+          if (!opts?.addParents || !opts?.removeParents) throw new Error('unexpected update');
           if (x.parent !== opts.removeParents || d.items.get(opts.addParents)?.kind !== 'folder') throw new Error('update parents');
           x.parent = opts.addParents;
           d.moves.push({ id: fileId, from: opts.removeParents, to: opts.addParents });

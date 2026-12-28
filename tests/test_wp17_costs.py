@@ -337,6 +337,8 @@ def test_the_workpapers_show_each_document_its_basis_and_the_totals(cw):
     assert len(sheet(car, "Trips")["rows"]) == 9 and sheet(car, "Mileage reports")["rows"][0][3] == 9
     r = web(w, "cost_list", fiscal_year=Y, trips=True)
     assert len(r["office"]) == 2 and r["vehicle"][0]["owner"] == "OWNER" and r["rates"][0]["source"].startswith("https://www.canada.ca/") and len(r["trips"]) == 9
+    papers = dict(w["inst"].sql("SELECT id::text, jsonb_build_object('file_id', copy_file_id, 'name', original_filename) FROM tfai_source_record WHERE company_id = %s", [w["bk"].cid]))
+    assert r["originals"] and all(papers[k] == v and v["file_id"] for k, v in r["originals"].items())  # R-043: the bills and the mileage reports open from the page
     assert {x["month"] for x in r["waiting"]} >= {"2026-01", "2026-02", "2026-04"} and all(x["month"] != "2026-03" for x in r["waiting"])
 
 
@@ -411,7 +413,7 @@ def aw(tmp_path_factory, bootstrapped):
     co = w["cos"]["A"] = company(w["inst"], "A")
     co["home"] = fid("homeA")
     home(w, co)
-    year(w, co, 2026)
+    year(w, co, 2025)  # June 2025 to May 2026
     clock(w, datetime(2026, 7, 10, 15, 0, tzinfo=timezone.utc))
     yield w
 
@@ -439,7 +441,7 @@ def test_the_report_comes_through_the_inbox_as_a_file_or_in_a_zip(aw):
                                     "bytes_base64": base64.b64encode(data).decode()}, company=co["cid"], when=w["now"]))
     assert kept()[1:] == [(d["source_id"], "FILE", "READY", "2026-03-01", "2026-03-31", 2)]
     # it is a mileage report, not an invoice somebody has still to read
-    r = i.web_call(co["owner"], "invoice_reconcile", company_id=co["cid"], fiscal_year=Y, side="EXPENSE")
+    r = i.web_call(co["owner"], "invoice_reconcile", company_id=co["cid"], fiscal_year=2025, side="EXPENSE")
     assert r["ok"], r
     out = r["sides"][0]
     assert not [p for p in out["problems"] if p.get("source_id") in (a, d["source_id"], book)], out["problems"]
@@ -461,4 +463,4 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_history_exists(cw
     assert i.sql("SELECT proname FROM pg_proc WHERE proname ~ '^tfai_(cost|office|vehicle|mileage|trip)_'") == []
     assert run(cw, "EXPENSE")["counts"]["documents"] > 0  # the checks of WP-13 still run
     i.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(i) == 62 and (_functions(i), i.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(i) == 66 and (_functions(i), i.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

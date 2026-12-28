@@ -31,7 +31,7 @@ def web(tmp_path_factory, bootstrapped):
     co = w["cos"]["A"] = company(inst, "A")
     co["home"] = fid("homeA")
     home(w, co)
-    year(w, co, 2027)
+    year(w, co, 2026)  # June 2026 to May 2027
     clock(w, datetime(2027, 1, 18, 15, 0, tzinfo=timezone.utc))
     drop(w, co, b"%PDF-1.4 signed and scanned", "signed scan.pdf", media=PDF)
     binding = json.loads(inst.web_session(co["owner"])["binding"])

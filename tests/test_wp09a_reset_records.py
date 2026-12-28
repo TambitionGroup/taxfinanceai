@@ -60,6 +60,7 @@ def rr(tmp_path_factory, bootstrapped):
     pw.write_text(uuid.uuid4().hex)
     src.manage("tfai_bootstrap", "--email", synth_email("first-rr"), "--password-file", str(pw))
     books = {n: Books(src, n) for n in ("RRA", "RRB", "RRC", "RRD", "RRE")}
+    src.manage("tfai_installation", "--administrator", books["RRA"].owner["email"])  # the backups are those of the installation: its administrator sees them
     web = {n: Web(src, b.owner) for n, b in books.items()}
     key = Key(tmp / "gnupg")
     src.manage("tfai_bk", "key-register", "--public-key", str(key.public))
@@ -442,15 +443,13 @@ def test_the_status_shows_the_backup_sets_and_the_users_own_reset_log(rr):
     assert [(e["request_id"], bool(e.get("appended_at"))) for e in st["daily_log"]["entries"]] == [(rr["A"], True)]
     assert st["daily_log"]["entries"][0]["entry"] == entry_of(rr, rr["A"])[0][2]
     assert (st["daily_log"]["pending"], st["daily_log"]["appended"]) == (0, 1)
-    # the deleted company's log stays with its user; with no company left that user sees no backup set
+    # the deleted company's log stays with its user; a user who does not administer the installation sees no backup set
     st = rr["web"]["RRD"].signin().call("backup_status")
     assert st["ok"], st
     assert {x["company_id"] for x in st["reset_log"]} == {d.cid} and st["reset_log"][0]["step"] == "CONFIRMED"
     assert st["reset_log"][0]["detail"]["company_state"] == "DELETED"
     assert [e["request_id"] for e in st["daily_log"]["entries"]] == [rr["D"]]
-    owner = src.sql("SELECT count(*) FROM tfai_membership WHERE user_id = %s AND status = 'ACTIVE' AND role = 'OWNER'",
-                    [d.owner["id"]])[0][0]
-    assert (owner, st["sets"]) == (0, [])
+    assert (st["sets"], st["sets_shown"]) == ([], False) and rr["web"]["RRB"].signin().call("backup_status")["sets"] == []
     # the tool takes no parameter of its own; the view is the user's whatever company is selected
     assert rr["web"]["RRA"].call("backup_status", since="2026-12-01") == {"ok": False, "code": "E-PARAM-UNKNOWN",
                                                                           "param": "since"}
@@ -477,7 +476,7 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     assert "reset-confirm" in script["body"] and '"F-133"' in script["body"]
     # UI-017: every input of S12 that takes a value names its R1a rule; the scope is fixed to COMPANY (OPS-016)
     req_fields = fields(form["body"], "reset-request")
-    named = {f[1]: f for f in req_fields if f[1] and f[1] != "csrf"}
+    named = {f[1]: f for f in req_fields if f[1] and f[1] not in ("csrf", "page_year")}  # page_year: the switch of the page, no value of the request
     assert {n: f[3] for n, f in named.items()} == {"company_id": "F-132", "scope": "F-131", "action": "F-130"}
     assert (named["scope"][2], named["scope"][4]) == ("hidden", "COMPANY")
     assert re.findall(r'<option value="([A-Z]+)">', form["body"]) == ["RESET", "ARCHIVE", "DELETE"]
@@ -515,7 +514,7 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     assert pv["status"] == 200, pv["body"]
     q = row(rr, rid)
     conf = fields(pv["body"], "reset-confirm")
-    named = {f[1]: f for f in conf if f[1] and f[1] != "csrf"}
+    named = {f[1]: f for f in conf if f[1] and f[1] not in ("csrf", "page_year")}
     assert {n: (f[2], f[3], f[4]) for n, f in named.items()} == {
         "company_id": ("hidden", "F-132", e.cid), "request_id": ("hidden", None, rid), "set_id": ("hidden", None, sid),
         "preview_sha256": ("hidden", None, q["preview_sha256"]), "typed_name": ("text", "F-133", ""),
@@ -540,9 +539,12 @@ def test_the_s12_pages_walk_a_reset_through_the_worker(rr):
     assert q["state"] == "CONFIRMED"
     assert f"The reset is done: {q['detail']['cleared_total']} rows cleared." in done["body"]
     assert "The reset log keeps every step of the request." in done["body"]
-    # the status page: the sets, the reset log and the Daily Log entry, escaped
+    # the status page: the sets, for the administrator, the reset log and the Daily Log entry, escaped
+    sets = lambda body: body.split("<h2>Backups</h2>")[1].split("<h2>Reset log</h2>")[0]  # noqa: E731
+    assert sets(page(rr, tok, "/app/status")["body"]) == "<p>The backups cover the whole installation. The administrator can view them.</p>"
+    src.manage("tfai_installation", "--administrator", e.owner["email"])
     status = page(rr, tok, "/app/status")["body"]
-    assert "<h2>Backups</h2>" in status and f"<td>{sid}</td>" in status and "<h2>Reset log</h2>" in status
+    assert f"<td>{sid}</td>" in sets(status)
     assert f"<pre>{esc(entry_of(rr, rid)[0][2])}</pre>" in status and "0 appended, 1 waiting." in status
 
 

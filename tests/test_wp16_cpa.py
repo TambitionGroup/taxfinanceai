@@ -67,8 +67,8 @@ def period(w, start, end, kind="REGULAR", status="OPEN"):
     """A fiscal year that Settings of this fixture do not hold."""
     with psycopg.connect(w["inst"].super_url(), autocommit=False) as c:
         c.execute("SET LOCAL session_replication_role = replica")
-        c.execute("INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no) VALUES (%s, %s, %s, %s, %s, %s, 'REGULAR', 1)",
-                  [w["bk"].cid, f"FY{end}", start, end, kind, status])
+        c.execute("INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no, year_name) VALUES (%s, %s, %s, %s, %s, %s, 'REGULAR', 1, %s)",
+                  [w["bk"].cid, f"FY{end}", start, end, kind, status, start[:4]])
 
 
 def status(w, end, to):
@@ -375,13 +375,21 @@ def test_the_trial_balance_the_ledger_and_the_entries_of_the_cpa(tw):
     export(tw, "Synthetic\nAccount Transactions (General Ledger)\nDate Range: 2027-01-01 to 2027-01-31\n\nAccount Number,Date,Description,Debit,Credit\n1010,2027-01-05,Interest received,1000.00,\n1200,2027-01-05,Interest received,,1000.00\n",
            "GL_DETAIL", {"account": "Account Number", "date": "Date", "description": "Description", "debit": "Debit", "credit": "Credit"})
     assert sheets(tw, "ADJUSTMENTS")["CPA entries"] == s["CPA entries"] and [x[3] for x in sheets(tw, "GL_DETAIL", 2027)["General ledger"]] == ["Interest received"] * 2
-    # once the ledger shows the entry it is not counted a second time
+    # once the ledger shows the entry it is not counted a second time: a newer trial balance that moved by exactly the entry, found with its reference by the comparison of two exports. The older trial balance
+    # does not hold it whatever the comparison found, so there it is still added: 708,300.00 both times
     with psycopg.connect(tw["inst"].super_url(), autocommit=False) as c:
         c.execute("SET LOCAL session_replication_role = replica")
         c.execute("UPDATE tfai_ledger_change_state SET state = 'VERIFIED_IN_LEDGER', compare_id = gen_random_uuid(), difference_id = gen_random_uuid() WHERE request_id IN (SELECT change_request_id FROM tfai_cpa_adjustment WHERE kind = 'BOOK')")
-        t = c.execute("SELECT tfai_tax_totals(tfai_tax_tb(f.company_id, f)) FROM tfai_fiscal_period f WHERE f.end_date = '2026-12-31'").fetchone()[0]
+        ask = "SELECT tfai_tax_totals(tfai_tax_tb(f.company_id, f)) FROM tfai_fiscal_period f WHERE f.end_date = '2026-12-31'"
+        t = [c.execute(ask).fetchone()[0]]
+        old = c.execute("SELECT id FROM tfai_ledger_report WHERE kind = 'TRIAL_BALANCE' AND as_of = '2026-12-31' ORDER BY seq DESC LIMIT 1").fetchone()[0]
+        new = c.execute("INSERT INTO tfai_ledger_report SELECT (jsonb_populate_record(x, jsonb_build_object('id', gen_random_uuid(), 'seq', (SELECT max(seq) + 1 FROM tfai_ledger_report), 'source_id', gen_random_uuid(), 'imported_at', now()))).* "
+                        "FROM tfai_ledger_report x WHERE x.id = %s RETURNING id", [old]).fetchone()[0]
+        c.execute("INSERT INTO tfai_ledger_report_line (company_id, report_id, line_no, source_row, account_code, account_name, debit_minor, credit_minor) SELECT company_id, %s, line_no, source_row, account_code, account_name, "
+                  "debit_minor + CASE account_code WHEN '1200' THEN 100000 ELSE 0 END, credit_minor + CASE account_code WHEN '4200' THEN 100000 ELSE 0 END FROM tfai_ledger_report_line WHERE report_id = %s", [new, old])
+        t.append(c.execute(ask).fetchone()[0])
         c.rollback()
-    assert (t["net"], t["difference"]) == (m("707300.00"), 0) and r["totals"]["net"] == m("708300.00")
+    assert [(x["net"], x["difference"]) for x in t] == [(m("708300.00"), 0)] * 2 and r["totals"]["net"] == m("708300.00")
 
 
 # ---------------------------------------------------------------- the filed return
@@ -400,6 +408,10 @@ def test_filed_and_assessed_lines_stand_beside_the_figure_and_are_never_changed(
     assert c[("FILED", "GIFI", "8000")] == (m("900000"), m("900000"), 0, "EQUAL") and c[("FILED", "GIFI", "8810")] == (m("100000.60"), m("100000"), 60, "ROUNDING")
     assert c[("FILED", "T2", "360")] == (m("799725.04"), m("799675.04"), m("50"), "DIFFERENT") and c[("FILED", "S4", "100")] == (100, None, None, "NOT_CALCULATED")
     assert c[("FILED", "T2", "700")] == (None, m("98791.26"), None, "NOT_FILED")
+    # what a change in a filed year puts beside its answer: the filed lines that differ from today's figures (13.7)
+    d = tw["inst"].sql("SELECT tfai_filed_differs(f.company_id, f) FROM tfai_fiscal_period f WHERE f.company_id = %s AND f.end_date = '2026-12-31'", [tw["bk"].cid])[0][0]
+    assert (d["fiscal_year"], d["period_end"], d["lines_recorded"]) == (2026, "2026-12-31", True)
+    assert {(x["form"], x["line"]): (x["stated"], x["calculated"], x["difference"]) for x in d["lines"]} == {("T2", "360"): (m("799725.04"), m("799675.04"), m("50"))}
     filed("T2", "700", "98000.00", basis="ASSESSED")
     r = calc(tw)
     c = {(x["basis"], x["form"], x["code"]): (x["stated"], x["difference"], x["state"]) for x in r["compared"]}
@@ -697,4 +709,4 @@ def test_the_migration_is_reversible_and_history_stops_it(tw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0042_corp_reports")
     assert _head(inst) == 56
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 62 and _functions(inst) == functions
+    assert _head(inst) == now == 66 and _functions(inst) == functions

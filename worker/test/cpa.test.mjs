@@ -52,7 +52,7 @@ const value = (t, name) => unescape(t.match(new RegExp(`name="${name}" value="([
 const SAVE = '/app/registers/save';
 
 test('a refusal is said in words with its code', () => {
-  assert.equal(cpaRefusal({ code: 'E-PACKAGE-YEAR' }), 'only a finished year goes to the archive');
+  assert.equal(cpaRefusal({ code: 'E-PACKAGE-YEAR' }), 'only a closed year goes to the archive');
   assert.match(cpaRefusal(undefined), /E-UNAVAILABLE/);
   assert.match(registerRefusal({ code: 'E-REGISTER-RULE', rule: 'ABOVE_LIMIT', field: 'limit', kind: 'ASSOCIATE' }), /^the business limit is at most 500,000: Business limit allocated to it/);
 });
@@ -67,16 +67,16 @@ test('every sentence that the working papers can say on the page has its Chinese
 });
 
 test('the page names what is missing first, and shows no tax before the answers are there; the menu leads to it', async () => {
-  const t = await open('cpa?end=2026-12-31');
-  assert.ok(t.includes(`href="/app/c/${FX.a}/cpa" aria-current="page"`) && t.includes('Fiscal year to 2026-12-31') && t.includes('cpa?end=2025-12-31'));
+  const t = await open('cpa?year=2026');
+  assert.ok(t.includes(`href="/app/c/${FX.a}/cpa" aria-current="page"`) && t.includes('<b translate="no">2026 (1 January 2026 to 31 December 2026)</b>') && t.includes(`/app/c/${FX.a}/cpa?year=2025`));
   assert.ok(t.indexOf('What is missing') < t.indexOf('id="package"') && t.indexOf('id="package"') < t.indexOf('id="figures"'));
-  for (const x of ['Answers are missing. The tax is worked out once they are there.', 'Was the company a Canadian-controlled private corporation all year?', `registers?year=2026&new=TAX_YEAR#form`, 'The account has no GIFI code.', '5900 Sundry', 'Debits and credits agree',
+  for (const x of ['Answers are missing. The tax is worked out once they are there.', 'Was the company a Canadian-controlled private corporation all year?', `registers?new=TAX_YEAR#form`, 'The account has no GIFI code.', '5900 Sundry', 'Debits and credits agree',
     'The tax is not worked out yet.', '1,000.00', 'Capital cost allowance: Schedule 8', 'Every corporation, also without tax.', 'Not certain yet', 'No line of a filed or assessed return is entered.', 'Draft for the CPA. Nothing is filed.'])
     assert.ok(unescape(t).includes(x), x);
   assert.ok(!t.includes('action="/app/cpa/archive"'), 'an open year has no archive');
-  await open('cpa?end=2035-12-31', 409);
-  assert.ok((await open('cpa')).includes('Fiscal year to 2026-12-31'), 'the newest year that is over');
-  for (const y of ['2021', '2023', '2024', '2027', '2028']) await open(`cpa?end=${y}-12-31`);
+  // without a choice, and for a year that the company does not have: the present year, today being 2027-03-10
+  for (const p of ['cpa', 'cpa?year=2035']) assert.ok((await open(p)).includes('<b translate="no">2027 (1 January 2027 to 31 December 2027)</b>'), p);
+  for (const y of ['2021', '2023', '2024', '2028']) assert.ok((await open(`cpa?year=${y}`)).includes(`<b translate="no">${y} (`), y);
 });
 
 test('the answers of the year are given on the page Registers, and the same entry opens again', async () => {
@@ -87,7 +87,7 @@ test('the answers of the year are given on the page Registers, and the same entr
   assert.ok(t.includes('Personal services business') && t.includes('70,000.00'));
   t = await open('registers?year=2026&new=TAX_YEAR');
   assert.ok(t.includes('Save the change') && value(t, 'v_aaii') === '70000.00' && chosen(t, 'v_ccpc') === 'YES');
-  t = await open('cpa?end=2026-12-31');
+  t = await open('cpa?year=2026');
   for (const x of ['Every answer is there. The draft is worked out.', 'Taxable income and tax', '19% of the least of active income, taxable income and the reduced limit', 'Total tax payable']) assert.ok(t.includes(x), x);
   assert.ok(!t.includes('NEED_') && !t.includes('Was the company a Canadian-controlled'));
 });
@@ -98,10 +98,10 @@ test('the other five kinds are entered: a line of the return, the outcome of a r
   assert.match(said(t), /a line has three digits, a GIFI code four|this entry is not right/);
   t = await send(t, SAVE, { v_code: '300' });
   assert.equal(said(t), 'Saved: 1.');
-  t = await open('cpa?end=2026-12-31');
+  t = await open('cpa?year=2026');
   assert.ok(t.slice(t.indexOf('id="compared"')).includes('800,000.00') && t.includes('Different'));
-  const link = unescape(t).match(/registers(\?year=2026&new=RETURN&type=T4A&of=2026)#form/);
-  t = await open(`registers${link[1]}`);
+  const link = unescape(t).match(/registers(\?new=RETURN&type=T4A&of=2026)#form/);
+  t = await open(`registers${link[1]}&year=2026`);
   assert.deepEqual([chosen(t, 'v_type'), value(t, 'v_year')], ['T4A', '2026']);
   t = await send(t, SAVE, { v_state: 'PREPARED' });
   assert.equal(said(t), 'Saved: 1.');
@@ -118,7 +118,7 @@ test('the other five kinds are entered: a line of the return, the outcome of a r
 });
 
 test('a written package shows its files, what it lacks, and a finished year can be archived', async () => {
-  const t = await open('cpa?end=2025-12-31');
+  const t = await open('cpa?year=2025');
   const part = t.slice(t.indexOf('id="package"'), t.indexOf('id="figures"'));
   assert.ok(part.includes('Finished') && part.includes('Not complete. Missing:') && part.includes('Left out') && part.includes('action="/app/cpa/archive"'));
   const links = [...part.matchAll(/href="(https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]+\/view)" target="_blank" rel="noopener noreferrer">([^<]*)</g)].map((m) => m[2]);
@@ -128,7 +128,7 @@ test('a written package shows its files, what it lacks, and a finished year can 
 });
 
 test('the package is ordered once and shows that it is being written; an open year cannot be archived', async () => {
-  let t = await open('cpa?end=2026-12-31');
+  let t = await open('cpa?year=2026');
   t = await send(t, '/app/cpa/package');
   assert.match(said(t), /^The CPA package is ordered\./);
   assert.ok(t.includes('The papers are being written') && !t.includes('action="/app/cpa/package"'));
@@ -136,10 +136,10 @@ test('the package is ordered once and shows that it is being written; an open ye
   const csrf = value(t, 'csrf');
   const post = (path, body) => worker.fetch(new Request(`${ORIGIN}/app/cpa/${path}`, { method: 'POST', body: new URLSearchParams({ csrf, company_id: FX.a, ...body }).toString(),
     headers: { cookie, origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded' } }), env, ctx);
-  assert.equal(said(await answer(await post('package', { period_end: '2026-12-31' }), 200)), 'It is being written already.');
-  assert.match(said(await answer(await post('archive', { period_end: '2026-12-31' }), 409)), /only a finished year goes to the archive/);
-  assert.match(said(await answer(await post('archive', { period_end: 'x' }), 409)), /no such fiscal year/);
-  assert.equal((await post('send', { period_end: '2026-12-31' })).status, 404);
+  assert.equal(said(await answer(await post('package', { fiscal_year: '2026', period_end: '2026-12-31' }), 200)), 'It is being written already.');
+  assert.match(said(await answer(await post('archive', { fiscal_year: '2026', period_end: '2026-12-31' }), 409)), /only a closed year goes to the archive/);
+  assert.match(said(await answer(await post('archive', { fiscal_year: '2026', period_end: 'x' }), 409)), /no such fiscal year/);
+  assert.equal((await post('send', { fiscal_year: '2026', period_end: '2026-12-31' })).status, 404);
 });
 
 test('names, files and addresses of others cannot become part of the page', () => {
@@ -147,7 +147,7 @@ test('names, files and addresses of others cannot become part of the page', () =
   const st = { ok: true, years: [{ period_end: '2026-12-31' }], fiscal_year: 2026, period_end: '2026-12-31', year_state: x, state: x, questions: [{ code: x, says: x, name: x, day: x }], missing: [], trial_balance: { state: x, day: x }, applies: [{ schedule: x, title: x, state: x, why: x }], returns: [{ type: x, period: x, applies: x, why: x, year: x }],
     compared: [{ basis: 'FILED', form: x, code: x, label: x, state: x }], cca: { lines: [{ class: x, title: x, vehicle: x }] }, tax: [{ form: 'T2', code: x, label: x, amount: 1, rule: x }], blocked: x,
     packages: [{ type: x, stage: 'FAILED', code: x, missing: [{ title: x }], papers: [{ part: x, title: x, state: x, why: x, files: [{ file_id: x, name: x }, { file_id: 'abc', name: x }] }], files: [{ files: [{ file_id: `a/../${x}`, name: x }] }] }] };
-  const { top, figures } = cpaHtml(st, x, x);
+  const { top, figures } = cpaHtml(st, x, x, { name: x, year: 2026, start: '2026-01-01', end: '2026-12-31' });
   const body = top + figures;
   assert.ok(!body.includes('<script') && !body.includes('/a/..') && body.includes('/file/d/abc/view'));
 });

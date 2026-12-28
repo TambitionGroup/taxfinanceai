@@ -1,6 +1,6 @@
 """TFAI-DEC-R1C-001, K3: the two kinds of users (the Owner, who is the CPA, and one client per company), the acceptance of the files
 of the Inbox, the to-dos of the client, the word of the CPA on an invoice, the reports of a year in two parts, and the checks of a whole
-fiscal year (schema head 62). The client signs in as the Worker signs them in (tfai_web_session_open with the address Google proved)
+fiscal year (schema head 66). The client signs in as the Worker signs them in (tfai_web_session_open with the address Google proved)
 and calls as the web app calls (tfai_web_call). The agent is signed as K4 signs. Isolated synthetic instances; synthetic data only."""
 import hashlib
 import hmac
@@ -73,9 +73,9 @@ def clock(w, when):
 
 
 @pytest.fixture(scope="module")
-def cw(tmp_path_factory, bootstrapped):
+def cw(tmp_path_factory, bootstrapped, request):
     tmp = tmp_path_factory.mktemp("r1c")
-    inst = Inst("r1c", tmp).install()  # the functions as delivered: nothing of the Inbox is accepted beforehand
+    inst = Inst("r1c" + ("" if request.module.__name__.endswith("test_r1c_clients") else uuid.uuid4().hex[:4]), tmp).install()  # the functions as delivered: nothing of the Inbox is accepted beforehand
     pw = tmp / "first.pw"
     pw.write_text(uuid.uuid4().hex)
     inst.manage("tfai_bootstrap", "--email", synth_email("first-r1c"), "--password-file", str(pw))
@@ -84,7 +84,7 @@ def cw(tmp_path_factory, bootstrapped):
     a = w["cos"]["A"] = company(inst, "A")
     b = w["cos"]["B"] = {"name": "B", "owner": a["owner"], "roots": {}, "cid": inst.ok(a["owner"], "company_create", legal_name="CO-B Synthetic")["company_id"]}
     for co in (a, b):
-        year(w, co, 2027)
+        year(w, co, 2026)  # June 2026 to May 2027
         bind(w, co)
         co["home"] = fid("home")
         for role in ("INBOX", "PROCESSED"):
@@ -420,52 +420,52 @@ def test_the_client_enters_two_areas_and_the_share_is_worked_out(cw, client):
     assert use(cw, s, "office_area_set", a, business_area="300", total_area="200", unit="SQFT")["code"] == "E-OFFICE-AREA"
     assert use(cw, s, "office_area_set", a, business_area="12,5", total_area="200", unit="SQFT")["code"] == "E-INPUT-NUMBER"
     share = lambda: cw["inst"].sql("SELECT tfai_cost_setting_on(%s, 'OFFICE', '2027-06-01') ->> 'share'", [a["cid"]])  # noqa: E731
-    r = did(use(cw, s, "office_area_set", a, business_area="150", total_area="1200", unit="SQFT", fiscal_year=2027, note="Measured again"))
+    r = did(use(cw, s, "office_area_set", a, business_area="150", total_area="1200", unit="SQFT", fiscal_year=2026, note="Measured again"))
     assert (r["state"], share()) == ("WAITING", [(None,)])  # nothing is worked out before the CPA said yes
     assert use(cw, s, "office_area_decide", a, area_id=r["area_id"], decision="CONFIRM")["code"] == "E-AUTH-ROLE"
     assert cpa_no(cw, a, "office_area_decide", area_id=r["area_id"], decision="REJECT") == "E-INPUT-TEXT"
     assert cpa(cw, a, "office_area_decide", area_id=r["area_id"], decision="REJECT", note="The plan says 1,250")["state"] == "REJECTED"
     assert [t["detail"] for t in did(use(cw, s, "todo_list", a))["open"] if t["kind"] == "OFFICE"] == ["The plan says 1,250"]
-    r = did(use(cw, s, "office_area_set", a, business_area="150", total_area="1250", unit="SQFT", fiscal_year=2027))
+    r = did(use(cw, s, "office_area_set", a, business_area="150", total_area="1250", unit="SQFT", fiscal_year=2026))
     assert [t for t in did(use(cw, s, "todo_list", a))["open"] if t["kind"] == "OFFICE"] == []
     r = cpa(cw, a, "office_area_decide", area_id=r["area_id"], decision="CORRECT", business_area="156.25", total_area="1250", unit="SQFT", note="By the plan")
     assert (r["state"], share()) == ("CONFIRMED", [("12.5",)])
     assert cpa_no(cw, a, "office_area_decide", area_id=r["area_id"], decision="CONFIRM") == "E-NOT-FOUND"
-    assert cw["inst"].sql("SELECT folder, state FROM tfai_output WHERE company_id = %s AND report = 'OFFICE_AREAS'", [a["cid"]]) == [("30-Processed/2027/Office", "REQUESTED")]
+    assert cw["inst"].sql("SELECT folder, state FROM tfai_output WHERE company_id = %s AND report = 'OFFICE_AREAS'", [a["cid"]]) == [("30-Processed/2026/Office", "REQUESTED")]
     assert use(cw, s, "office_set", a)["code"] == "E-AUTH-ROLE"
     # the folder is made inside the registered folder Processed, which itself is never made
     for _ in range(12):
         n = desk(cw)
         assert "30-Processed" not in [f["path"] for f in n["folders"]]
         for f in n["folders"]:
-            if f["path"] == "30-Processed/2027":
+            if f["path"] == "30-Processed/2026":
                 assert f["parent_id"] == a["roots"]["PROCESSED"]["folder_id"]
             ok(ag(cw, "agent_desk_ack", {"folders": [{**{k: f[k] for k in ("company_id", "path", "parent_id") if k in f}, "folder_id": f.get("folder_id") or fid("made")}]}, when=cw["now"]))
         if not n["folders"]:
             break
-    assert (n["output"] or {}).get("path") == "30-Processed/2027/Office"
+    assert (n["output"] or {}).get("path") == "30-Processed/2026/Office"
 
 
 def test_company_reports_and_tax_forms_are_ordered_by_two_separate_commands(cw, client):
     a = cw["cos"]["A"]
-    assert cpa_no(cw, a, "year_files", fiscal_year=2027) == "E-INPUT"
-    assert use(cw, fresh(cw), "year_files", a, fiscal_year=2027, part="TAX")["code"] == "E-AUTH-ROLE"
-    own = {r["report"] for r in cpa(cw, a, "year_files", fiscal_year=2027, part="REPORTS")["reports"]}
-    tax = {r["report"] for r in cpa(cw, a, "year_files", fiscal_year=2027, part="TAX")["reports"]}
+    assert cpa_no(cw, a, "year_files", fiscal_year=2026) == "E-INPUT"
+    assert use(cw, fresh(cw), "year_files", a, fiscal_year=2026, part="TAX")["code"] == "E-AUTH-ROLE"
+    own = {r["report"] for r in cpa(cw, a, "year_files", fiscal_year=2026, part="REPORTS")["reports"]}
+    tax = {r["report"] for r in cpa(cw, a, "year_files", fiscal_year=2026, part="TAX")["reports"]}
     assert "T2_DRAFT" in tax and "TRIAL_BALANCE" in tax and own and not own & tax
 
 
 # ---------------------------------------------------------------- 5. the checks of a year
 def test_the_checks_of_a_year_are_kept_with_their_day_and_only_the_cpa_runs_them(cw, client):
     a, s = cw["cos"]["A"], fresh(cw)
-    assert use(cw, s, "year_check", a, what="PAYROLL", fiscal_year=2027)["code"] == "E-AUTH-ROLE"
-    assert cpa_no(cw, a, "year_check", what="BANK", fiscal_year=2027) == "E-INPUT"
+    assert use(cw, s, "year_check", a, what="PAYROLL", fiscal_year=2026)["code"] == "E-AUTH-ROLE"
+    assert cpa_no(cw, a, "year_check", what="BANK", fiscal_year=2026) == "E-INPUT"
     assert cpa_no(cw, a, "year_check", what="PAYROLL", fiscal_year=2031) in ("E-OUTPUT-YEAR", "E-NOT-FOUND")
     for what in ("INVOICES", "LEDGER", "PAYROLL", "CRA"):
-        r = cpa(cw, a, "year_check", what=what, fiscal_year=2027)
-        assert (r["what"], r["fiscal_year"], r["compared"], r["items"]) == (what, 2027, 0, []), r
-    got = did(use(cw, s, "check_list", a, what="CRA", fiscal_year=2027))
-    assert got["check"]["gaps"] == [{"code": "NO_FILED_RETURN", "year": 2027}, {"code": "NO_ASSESSMENT", "year": 2027}] and len(got["checks"]) == 1
+        r = cpa(cw, a, "year_check", what=what, fiscal_year=2026)
+        assert (r["what"], r["fiscal_year"], r["compared"], r["items"]) == (what, 2026, 0, []), r
+    got = did(use(cw, s, "check_list", a, what="CRA", fiscal_year=2026))
+    assert got["check"]["gaps"] == [{"code": "NO_FILED_RETURN", "year": 2026}, {"code": "NO_ASSESSMENT", "year": 2026}] and len(got["checks"]) == 1
     assert cpa(cw, cw["cos"]["B"], "check_list")["check"] is None
 
 
@@ -474,35 +474,35 @@ def test_a_year_is_locked_only_after_the_return_is_filed_and_the_notice_is_revie
     clock(cw, datetime(2028, 9, 1, 15, 0, tzinfo=timezone.utc))
     s = fresh(cw)
     try:
-        assert use(cw, s, "year_lock_set", a, act="LOCK", fiscal_year=2027)["code"] == "E-AUTH-ROLE"
-        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027) == "E-LOCK-NOT-FILED"
+        assert use(cw, s, "year_lock_set", a, act="LOCK", fiscal_year=2026)["code"] == "E-AUTH-ROLE"
+        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2026) == "E-LOCK-NOT-FILED"
         row = lambda kind, **v: cpa(cw, a, "register_set", entries=[{"kind": kind, "values": v}])  # noqa: E731
-        row("RETURN", type="T2", year="2027", state="FILED_BY_CPA", filed="2028-05-01")
-        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027) == "E-LOCK-NO-NOTICE"
+        row("RETURN", type="T2", year="2026", state="FILED_BY_CPA", filed="2028-05-01")
+        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2026) == "E-LOCK-NO-NOTICE"
         end = str(inst.sql("SELECT end_date FROM tfai_fiscal_period WHERE company_id = %s AND extract(year FROM end_date) = 2027 AND status <> 'WITHDRAWN'", [a["cid"]])[0][0])
-        cpa(cw, a, "year_check", what="CRA", fiscal_year=2027)  # before the notice: no review of it
+        cpa(cw, a, "year_check", what="CRA", fiscal_year=2026)  # before the notice: no review of it
         clock(cw, datetime(2028, 9, 1, 16, 0, tzinfo=timezone.utc))
         row("CRA", account="INCOME_TAX", what="ASSESSMENT", day="2028-08-20", amount="0.00", period_end=end)
-        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027) == "E-LOCK-NOT-REVIEWED"
+        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2026) == "E-LOCK-NOT-REVIEWED"
         clock(cw, datetime(2028, 9, 1, 17, 0, tzinfo=timezone.utc))
-        cpa(cw, a, "year_check", what="CRA", fiscal_year=2027)
-        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027) == "E-INPUT-TEXT"  # no line of the return was compared: the CPA says why the year can be locked
-        got = cpa(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027, note="Compared on paper")
+        cpa(cw, a, "year_check", what="CRA", fiscal_year=2026)
+        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2026) == "E-INPUT-TEXT"  # no line of the return was compared: the CPA says why the year can be locked
+        got = cpa(cw, a, "year_lock_set", act="LOCK", fiscal_year=2026, note="Compared on paper")
         assert (got["locked"], got["ready"], got["history"][0]["act"]) == (True, True, "LOCK")
         # nothing of the year is added or changed any more, whoever asks; what the CRA sends later is still recorded
         s = fresh(cw)
-        assert use(cw, s, "office_area_set", a, business_area="1", total_area="2", unit="SQM", fiscal_year=2027)["code"] == "E-YEAR-LOCKED"
-        assert cpa_no(cw, a, "office_area_set", business_area="1", total_area="2", unit="SQM", fiscal_year=2027) == "E-YEAR-LOCKED"
+        assert use(cw, s, "office_area_set", a, business_area="1", total_area="2", unit="SQM", fiscal_year=2026)["code"] == "E-YEAR-LOCKED"
+        assert cpa_no(cw, a, "office_area_set", business_area="1", total_area="2", unit="SQM", fiscal_year=2026) == "E-YEAR-LOCKED"
         paid = lambda day: {"entries": [{"kind": "DIVIDEND", "values": {"declared": day, "recipient": "Pat Example", "amount": "10.00"}}]}  # noqa: E731
         assert cpa_no(cw, a, "register_set", **paid("2027-05-31")) == "E-YEAR-LOCKED"
         cpa(cw, a, "register_set", **paid("2027-06-01"))  # the first day of the next year
         row("CRA", account="INCOME_TAX", what="REASSESSMENT", day="2028-08-30", amount="5.00", period_end=end)
-        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2027) == "E-YEAR-LOCKED"
-        assert cpa_no(cw, a, "year_lock_set", act="UNLOCK", fiscal_year=2027) == "E-INPUT-TEXT"
-        assert cpa(cw, a, "year_lock_set", act="UNLOCK", fiscal_year=2027, note="Reassessed by the CRA")["locked"] is False
-        cpa(cw, a, "office_area_set", business_area="1", total_area="2", unit="SQM", fiscal_year=2027)
+        assert cpa_no(cw, a, "year_lock_set", act="LOCK", fiscal_year=2026) == "E-YEAR-LOCKED"
+        assert cpa_no(cw, a, "year_lock_set", act="UNLOCK", fiscal_year=2026) == "E-INPUT-TEXT"
+        assert cpa(cw, a, "year_lock_set", act="UNLOCK", fiscal_year=2026, note="Reassessed by the CRA")["locked"] is False
+        cpa(cw, a, "office_area_set", business_area="1", total_area="2", unit="SQM", fiscal_year=2026)
         assert "Reassessed by the CRA" in json.dumps(cpa(cw, a, "log_list"))
-        assert [x["act"] for x in did(use(cw, fresh(cw), "year_lock_list", a, fiscal_year=2027))["years"][0]["history"]] == ["UNLOCK", "LOCK"]
+        assert [x["act"] for x in did(use(cw, fresh(cw), "year_lock_list", a, fiscal_year=2026))["years"][0]["history"]] == ["UNLOCK", "LOCK"]
     finally:
         clock(cw, T0)
 
@@ -553,8 +553,9 @@ def test_nothing_is_put_into_the_inbox_of_a_person_who_is_not_the_client_any_mor
     rid, folder, _ = request_root(cw, a, "INBOX")
     ok(report_root(cw, a, rid, ["SHARED_WITH_ME"], folder={"parent_count": "0"}))  # it lies in the client's own Drive
     clock(cw, datetime(2029, 1, 9, 15, 0, tzinfo=timezone.utc))
-    inst.sql("INSERT INTO tfai_client_delivery (company_id, fiscal_year, ordered_at, ordered_by_id) VALUES (%s, 2027, now(), %s) ON CONFLICT DO NOTHING", [a["cid"], a["owner"]["id"]])
-    cpa(cw, a, "output_request", report="INFORMATION_RETURNS", fiscal_year=2027)
+    inst.sql("INSERT INTO tfai_client_delivery (company_id, period_id, fiscal_year, ordered_at, ordered_by_id) SELECT f.company_id, f.id, 2026, now(), %s FROM tfai_fiscal_period f "
+             "WHERE f.company_id = %s AND f.end_date = '2027-05-31' ON CONFLICT DO NOTHING", [a["owner"]["id"], a["cid"]])
+    cpa(cw, a, "output_request", report="INFORMATION_RETURNS", fiscal_year=2026)
     for _ in range(40):  # the agent works until one report is written
         n = desk(cw)
         for f in n["folders"]:

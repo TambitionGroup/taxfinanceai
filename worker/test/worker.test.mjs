@@ -577,7 +577,7 @@ describe('H-2 §13 web approval application', () => {
     assert.ok(page.includes('&lt;b&gt;Synthetic&lt;/b&gt; chair &amp; &quot;desk&quot;'), page);
     assert.ok(!page.includes('<b>Synthetic'));
     const f = hidden(page);
-    assert.deepEqual(Object.keys(f).sort(), ['company_id', 'content_sha256', 'csrf', 'lock_version', 'proposal_id', 'version_no']);
+    assert.deepEqual(Object.keys(f).sort(), ['company_id', 'content_sha256', 'csrf', 'lock_version', 'page_year', 'proposal_id', 'version_no']);
     const post = (fields, headers = sameSite, c = cookie) => req('/app/decide', { method: 'POST',
       headers: { cookie: c, ...headers, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields) });
     assert.equal((await post({ ...f, decision: 'APPROVE' }, { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' })).status, 403);
@@ -669,8 +669,8 @@ describe('WP-04 tools through the Worker', () => {
   test('the close checklist and a year status step pass through unchanged, a refusal with the items it names', async () => {
     const cid = FX.company_id;
     await superQuery(`BEGIN; SET LOCAL session_replication_role = replica;
-      INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no)
-      VALUES ('${cid}', 'FY2031-12-31', '2031-01-01', '2031-12-31', 'REGULAR', 'OPEN', 'REGULAR', 1); COMMIT`);
+      INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no, year_name)
+      VALUES ('${cid}', 'FY2031-12-31', '2031-01-01', '2031-12-31', 'REGULAR', 'OPEN', 'REGULAR', 1, '2031'); COMMIT`);
     const at = { company_id: cid, period_date: '2031-06-15' };
     const chk = (await tool(owner, 'close_checklist', at)).structuredContent;
     assert.equal(chk.ok, true, JSON.stringify(chk));
@@ -790,7 +790,7 @@ describe('UL-023 arguments sent as JSON text', () => {
     const typed = (await rpc(owner, 'tools/list', {})).body.result.tools
       .map((t) => ({ ...t, kinds: Object.entries(t.inputSchema.properties).filter(([k, p]) => p.type !== 'string' && !['task_version', 'object_version'].includes(k)) }))
       .filter((t) => t.kinds.length);
-    assert.equal(typed.length, 63);
+    assert.equal(typed.length, 72);
     const sample = { array: [], object: {}, integer: 1, boolean: true };
     for (const t of typed) {
       const args = Object.fromEntries(t.kinds.map(([k, p]) => [k, sample[p.type]]));

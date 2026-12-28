@@ -40,13 +40,12 @@ const table = (heads, rows) => `<table><tr>${heads.map((h) => (h.startsWith('#')
 const num = (n) => `<td class="num">${minor(n)}</td>`;
 
 function nowHtml(ctx, st) {
-  const { id, fy } = ctx;
-  const nav = `<p class="row">${[...new Set([...(st.years ?? []), fy])].sort().map((y) => (y === fy ? `<strong>Fiscal year ${y}</strong>` : `<a class="button quiet" href="/app/c/${id}/gst?year=${y}">${y}</a>`)).join('')}</p>`;
+  const { id } = ctx;
   if (st.state !== 'READY') {
-    return `${nav}<section class="panel"><p>${st.state === 'NOT_REGISTERED' ? 'The company is not registered for GST/HST, so there is no return.' : 'The start of the registration or the reporting period is missing.'} <a href="/app/c/${id}/settings">Look at the settings</a></p></section>`;
+    return `<section class="panel"><p>${st.state === 'NOT_REGISTERED' ? 'The company is not registered for GST/HST, so there is no return.' : 'The start of the registration or the reporting period is missing.'} <a href="/app/c/${id}/settings">Look at the settings</a></p></section>`;
   }
   const list = st.problems ?? [];
-  return `${nav}<section class="panel"><h2>What to do now</h2>${list.length ? `<ul>${list.map((p) => `<li><span>${e(PROBLEM[p.code] ?? words(p.code))}</span>${p.period_end ? `: <span>period to ${e(p.period_end)}</span>` : ''}${p.code === 'GST_OVERDUE' || p.code === 'GST_DUE' ? `, <span>due ${e(p.date)}</span>` : ''}${p.amount !== undefined && p.amount !== null ? `, ${minor(p.amount)}` : ''}</li>`).join('')}</ul>` : '<p>No open problem.</p>'}`
+  return `<section class="panel"><h2>What to do now</h2>${list.length ? `<ul>${list.map((p) => `<li><span>${e(PROBLEM[p.code] ?? words(p.code))}</span>${p.period_end ? `: <span>period to ${e(p.period_end)}</span>` : ''}${p.code === 'GST_OVERDUE' || p.code === 'GST_DUE' ? `, <span>due ${e(p.date)}</span>` : ''}${p.amount !== undefined && p.amount !== null ? `, ${minor(p.amount)}` : ''}</li>`).join('')}</ul>` : '<p>No open problem.</p>'}`
     + `<p>The draft uses the invoices of now. You or the CPA hand the return in; this system never does.</p>${ctx.form('prepare', '', 'Prepare the next return', 'play')}</section>`;
 }
 
@@ -62,7 +61,7 @@ function returnHtml(ctx, p) {
     + (r ? `${table(['Line', 'What it is', '#Amount'], Object.keys(LINE).filter((k) => p.lines[k] || [101, 103, 106, 109].includes(Number(k))).map((k) => `<tr><td>${k}</td><td>${e(LINE[k])}</td>${num(p.lines[k])}</tr>`))}`
       + `<p><span>${e(METHOD[other])}</span>: ${minor(r.checks.compare[other])}. <span>Tax on the sales</span>: <span>${agrees(tie.collected_documents, tie.collected_ledger)}</span>. <span>Tax credits</span>: <span>${agrees(tie.input_documents, tie.input_ledger)}</span>.${Number(r.checks.unconfirmed) ? ` <span>${e(r.checks.unconfirmed)} documents are not confirmed yet.</span>` : ''}</p>`
       + (held.length ? `<details><summary>Documents to look at (${held.length})</summary>${table(['Date', 'Document', '#Tax at stake', 'Why'], held.map((h) => `<tr><td>${e(h.issue)}</td><td>${data(`${h.party} ${h.number ?? ''}`.trim())}</td>${num(h.stake)}<td>${h.codes.filter((c) => HELD[c]).map((c) => `<span>${e(HELD[c])}</span>`).join(', ')}</td></tr>`))}`
-        + `<p><a href="/app/c/${ctx.id}/invoices?side=EXPENSE&amp;year=${ctx.fy}#problems">Answer them on the page Invoices</a></p></details>` : '') : '')
+        + `<p><a href="/app/c/${ctx.id}/invoices?side=EXPENSE#problems">Answer them on the page Invoices</a></p></details>` : '') : '')
     + ((p.changes ?? []).length ? `<h4>What the documents say now</h4>${table(['What', 'Document', '#Tax in the return', '#Tax now'], p.changes.map((c) => `<tr><td>${e(CHANGE[c.code] ?? words(c.code))}</td><td>${data(`${c.party} ${c.number ?? ''}`.trim())}</td>${num(c.was)}${num(c.now)}</tr>`))}<p>The return stays as it was handed in. A change is asked for at the CRA.</p>` : '')
     + (p.filed ? ((p.changes ?? []).length ? ctx.form('amend', hidden('period_end', p.to), 'Draft the changed return', 'play', true) : '') : ctx.form('prepare', hidden('period_end', p.to), r ? 'Prepare it again' : 'Prepare it', 'play', true)) + '</section>';
 }
@@ -104,10 +103,10 @@ function instalmentsHtml(ctx, st) {
   return st.registration.basis === 'ANNUAL' ? `<h2 id="instalments">Instalments</h2>${body || '<p>None: the net tax of a year is below $3,000.</p>'}` : '';
 }
 
+// the fiscal year of the page stands in its head (years.js); a form here names the reporting period it is about
 export function gstHtml(st, csrf, cid) {
   if (!st.ok) return { status: 409, body: `<p>${e(gstRefusal(st))}</p>` };
-  const fy = Number(st.fiscal_year);
-  const ctx = { id: e(cid), fy, form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/gst/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('fiscal_year', fy)}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
+  const ctx = { id: e(cid), form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/gst/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
   if (st.state !== 'READY') return { status: 200, body: nowHtml(ctx, st) };
   const returns = `<h2 id="returns">Returns of the year</h2>${(st.periods ?? []).length ? st.periods.map((p) => returnHtml(ctx, p)).join('') : '<p>No reporting period of this year has begun.</p>'}<p>The working papers are written to 40-CPA-Worksheets and 50-Corp-Reports in the company folder in Google Drive.</p>`;
   return { status: 200, body: nowHtml(ctx, st) + returns + [recordHtml, accountHtml, methodHtml, instalmentsHtml].map((f) => f(ctx, st)).join('') };
@@ -141,17 +140,12 @@ const ACTIONS = {
   },
 };
 
-const YEAR_RE = /^2[01][0-9]{2}$/;
 // One form of the page. deps: { call(tool, input) } -> { view, text, ok }
 export async function gstPost(action, form, cid, { call }) {
-  const year = get(form, 'fiscal_year');
-  const view = YEAR_RE.test(year) ? `?year=${year}` : '';
+  const view = '';
   const a = Object.hasOwn(ACTIONS, action) ? ACTIONS[action](form) : null;
   if (!a) return null;
   if (a.refused || (a.input.source_id !== undefined && !UUID_RE.test(a.input.source_id))) return { view, ok: false, text: `Not done: ${gstRefusal(a.refused ? { code: a.refused } : { code: 'E-INPUT', field: 'source_id' })}.` };
   const r = await call(a.tool, { company_id: cid, ...a.input });
   return r.ok ? { view, ok: true, text: a.say(r) } : { view, ok: false, text: `Not done: ${gstRefusal(r)}.` };
 }
-
-// what the page asks for: the fiscal year of its address
-export const gstQuery = (url) => { const y = url.searchParams.get('year') ?? ''; return { details: true, ...(YEAR_RE.test(y) ? { fiscal_year: Number(y) } : {}) }; };

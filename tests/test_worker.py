@@ -132,8 +132,8 @@ def test_the_look_of_the_web_views_is_readable(node_env):
 
 def test_the_home_page_and_the_settings_check(node_env):
     """OD-078, UL-031: one company on one screen; every message of the Settings form at its field"""
-    out = run_node(node_env, "test/home_view.test.mjs", "test/settings_check.test.mjs")
-    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 21" in out, out[-2000:]
+    out = run_node(node_env, "test/home_view.test.mjs", "test/settings_check.test.mjs", "test/page_reads.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 22" in out, out[-2000:]
 
 
 def test_the_two_languages_of_the_web_views(node_env):
@@ -146,3 +146,9 @@ def test_no_text_of_the_pages_is_a_word_of_trial_or_construction(node_env):
     """R-036: the register of the texts holds none of the forbidden words, in either language"""
     out = run_node(node_env, "test/wording.test.mjs")
     assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 1" in out, out[-2000:]
+
+
+def test_what_a_person_may_not_do_is_grey_and_a_further_company_is_added(node_env):
+    """R-010, R-011, R-016, R-044, R-201, R-202: the buttons of an owner, an added CPA, a client and a suspended account; the mark of the company for tests"""
+    out = run_node(node_env, "test/rights.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 7" in out, out[-2000:]

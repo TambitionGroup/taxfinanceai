@@ -1,5 +1,5 @@
 // OD-115, the small part: six areas on the Home page, each with its state, its button and the way to its page. Everything
-// here is of ONE fiscal year, the one named on top (Owner, 2026-12-24: every one-click generation works by fiscal year); only
+// here is of ONE fiscal year, the one chosen at the top of the page (Owner, 2026-12-24: every one-click generation works by fiscal year); only
 // the slips T4, T4A and T5 follow the calendar year, as the CRA requires. The figures are the sums of what the area's own page
 // shows for that year. A button is the form of that page and goes to the same step, which shows its result there. Pure
 // functions: K3 decides and calculates.
@@ -8,6 +8,7 @@ import { BLOCKED, STAGE, STATE } from './cpa_view.js';
 import { REPORT } from './register_view.js';
 import { handover, plural } from './home_view.js';
 import { icon, money, when, words } from './look.js';
+import { yearName } from './years.js';
 import { escapeHtml as e } from './util.js';
 
 const says = (t) => `<p>${e(t)}</p>`;
@@ -29,21 +30,20 @@ function costState(costs, group) {
       + count(waits, 'document waits for an entry in the ledger', 'documents wait for an entry in the ledger') };
 }
 
+// year: the fiscal year chosen, else the present one { name, year, start, end }
 export function areasHtml({ c, d, year, costs, tax, outputs, pay, csrf }) {
   const cid = c.company_id;
   const at = `/app/c/${e(cid)}`;
   const helper = helperOf(d.client);
   const open = '<section class="areas" id="areas"><h2>The work of one fiscal year</h2>';
   if (!year) return `${open}<p>The settings have no fiscal year yet. <a href="${at}/settings">Look at the settings</a></p></section>`;
-  const fy = Number(year.end.slice(0, 4));
+  const one = { fiscal_year: year.year, period_end: year.end };  // the number and the last day, which only one year has
   const form = (action, fields, label, ic = 'play') => `<form method="post" action="/app/${action}">${Object.entries({ csrf, company_id: cid, ...fields })
     .map(([k, v]) => `<input type="hidden" name="${k}" value="${e(v)}">`).join('')}<button class="quiet">${icon(ic)}${e(label)}</button></form>`;
   const link = (to, label) => `<a class="button quiet" href="${at}/${to}">${icon('link')}${e(label)}</a>`;
   const card = (name, ic, title, body, steps) => `<article class="card" id="area-${name}"><h3>${icon(ic)}${title}</h3>${body}<div class="row">${steps.join('')}</div></article>`;
-  const nav = `<p class="row">${[...d.years].sort((a, b) => a.end.localeCompare(b.end)).map((y) => (y.end === year.end ? `<strong>Fiscal year to ${e(y.end)}</strong>`
-    : `<a class="button quiet" translate="no" href="/app/?company=${e(cid)}&amp;end=${e(y.end)}#areas">${e(y.end)}</a>`)).join('')}</p>`;
   const span = `the fiscal year ${year.start} to ${year.end}`;
-  const check = form('costs/check', { fiscal_year: fy }, 'Check the costs of this year');
+  const check = form('costs/check', one, 'Check the costs of this year');
 
   let office = NOT_NOW;
   let vehicle = NOT_NOW;
@@ -63,7 +63,7 @@ export function areasHtml({ c, d, year, costs, tax, outputs, pay, csrf }) {
     }
   }
 
-  const asked = (d.invoices ?? []).filter((x) => Number(x.fiscal_year) === fy).reduce((s, x) => s + x.problems, 0);
+  const asked = (d.invoices ?? []).filter((x) => x.period_end === year.end).reduce((s, x) => s + x.problems, 0);
   const reconcile = (count(asked, 'question about invoices is open', 'questions about invoices are open') || says('No open question about invoices is known.'))
     + says('The statements are compared with the ledger report. E-mail is not part of it.')
     + helper('hand-reconcile', `Reconcile the bank and card statements of ${c.legal_name} in TaxFinanceAI with the ledger reports for ${span}, then go through the differences with me.`);
@@ -92,13 +92,13 @@ export function areasHtml({ c, d, year, costs, tax, outputs, pay, csrf }) {
     + helper('hand-reports', `Prepare all corporate reports of ${c.legal_name} in TaxFinanceAI for ${span} and tell me what is missing.`);
 
   const blocked = tax?.blocked ?? outputs?.blocked;
-  return `${open}${nav}<p>Every button here works for this fiscal year. You can press it again after a change.</p>${blocked ? says(BLOCKED[blocked] ?? words(blocked)) : ''}<div class="cards">${[
-    card('office', 'company', 'Office rental expense', office, [check, link(`costs?year=${fy}#home`, 'Open the page Office and vehicle')]),
-    card('vehicle', 'costs', 'Vehicle expense', vehicle, [check, link(`costs?year=${fy}#vehicle`, 'Open the page Office and vehicle')]),
-    card('reconcile', 'worklist', 'Reconciliation', reconcile, [form('check/invoices', { fiscal_year: fy, period_end: year.end }, 'Check the invoices'), link(`invoices?side=EXPENSE&amp;year=${fy}#problems`, 'Open the page Invoices')]),
-    card('payroll', 'payroll', 'Payroll', `${payroll}${says('T4, T4A and T5 slips follow the calendar year, as the CRA requires.')}`, [...(pay?.ok && paid ? [form('payroll/report', { report: 'PAYROLL_REGISTER', year: fy, period_end: year.end }, 'Prepare the payroll register')] : []),
-      link(`payroll?year=${fy}`, 'Open the page Payroll')]),
-    card('cpa', 'cpa', 'CPA worksheets', cpa, [...(running ? [] : [form('cpa/package', { period_end: year.end }, 'Prepare the CPA package')]), link(`cpa?end=${e(year.end)}`, 'Open the CPA area')]),
-    card('reports', 'registers', 'Corporate reports', reports, [form('papers/generate', { fiscal_year: fy, part: 'REPORTS', end: year.end }, 'Generate the company reports'), link(`cpa?end=${e(year.end)}`, 'Open the CPA area')]),
+  return `${open}<p><strong>${yearName(year)}</strong></p><p>Every button here works for this fiscal year. You can press it again after a change.</p>${blocked ? says(BLOCKED[blocked] ?? words(blocked)) : ''}<div class="cards">${[
+    card('office', 'company', 'Office rental expense', office, [check, link('costs#home', 'Open the page Office and vehicle')]),
+    card('vehicle', 'costs', 'Vehicle expense', vehicle, [check, link('costs#vehicle', 'Open the page Office and vehicle')]),
+    card('reconcile', 'worklist', 'Reconciliation', reconcile, [form('check/invoices', one, 'Check the invoices'), link('invoices?side=EXPENSE#problems', 'Open the page Invoices')]),
+    card('payroll', 'payroll', 'Payroll', `${payroll}${says('T4, T4A and T5 slips follow the calendar year, as the CRA requires.')}`, [...(pay?.ok && paid ? [form('payroll/report', { report: 'PAYROLL_REGISTER', year: year.year, period_end: year.end }, 'Prepare the payroll register')] : []),
+      link('payroll', 'Open the page Payroll')]),
+    card('cpa', 'cpa', 'CPA worksheets', cpa, [...(running ? [] : [form('cpa/package', one, 'Prepare the CPA package')]), link('cpa', 'Open the CPA area')]),
+    card('reports', 'registers', 'Corporate reports', reports, [form('papers/generate', { ...one, part: 'REPORTS' }, 'Generate the company reports'), link('cpa', 'Open the CPA area')]),
   ].join('')}</div></section>`;
 }

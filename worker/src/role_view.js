@@ -1,19 +1,53 @@
-// What a client may do in the web application (Owner order of 2026-12-25): every page is the same as the CPA's, and what the
-// client cannot do is grey. This only draws the page: the database refuses every other tool to a client as well.
+// What a person may do in the web application (Owner order of 2026-12-25; TFAI-NVR-002: OD-120, OD-164, OD-167). Every page is the
+// same for all; what the person cannot do is grey. This only draws the page: the database refuses every such step as well.
 const ALLOWED = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area']);
 export const clientMay = (path) => ALLOWED.has(path);
+// what only the person who holds the company does
+const HOLDER = new Set(['/app/reset/request', '/app/reset/preview', '/app/reset/confirm', '/app/reset/cancel', '/app/intake/bind', '/app/intake/setup', '/app/inbox/folder']);
+// what the CPA of an own company does, once the company has one: the owner sees it
+const CPA = new Set(['/app/inbox/decide', '/app/extraction/confirm', '/app/extraction/confirm-page', '/app/trace/attest', '/app/ledger/mark', '/app/cpa/package', '/app/cpa/archive', '/app/costs/decide']);
+// a suspended account reads and exports
+const SUSPENDED = new Set(['/app/language', '/app/look', '/app/ai', '/app/signout', '/app/ask', '/app/registers/report']);
 
 const CONTROL = /<(button|select|textarea|input)\b(?![^>]*\bdisabled\b)(?![^>]*\btype="hidden")/g;
 const SCRIPTS = /<script type="module" src="\/app\/assets\/(?:settings|reset|confirm|attest)\.js"><\/script>/g;
+const HINT = { CLIENT: 'Grey buttons and fields are for the CPA.', HOLDER: 'Grey buttons and fields are for the person who holds this company.', CPA: 'Grey buttons and fields are for the CPA of this company.',
+  SUSPENDED: 'This account is suspended: it can read and export. Please contact the administrator.' };
+export const roleLabels = () => Object.values(HINT);
 
-// The finished page of a client: the controls of every form that is not the client's are disabled
-export function forClient(html) {
+// The page with the controls of every form disabled that may(action, form) does not give to the person: { html, grey }
+function greyed(html, may) {
   let grey = false;
   const out = html.replace(/<form\b[^>]*>[^]*?<\/form>/g, (form) => {
     const action = form.match(/^<form\b[^>]*\baction="([^"?#]*)/)?.[1];
-    if (!action || !/^<form\b[^>]*\bmethod="post"/.test(form) || clientMay(action)) return form;
+    if (!action || !/^<form\b[^>]*\bmethod="post"/.test(form) || may(action, form)) return form;
     grey = true;
     return form.replace(CONTROL, '<$1 disabled');
-  }).replace(SCRIPTS, '');
-  return grey ? `${out}<p class="hint grey">Grey buttons and fields are for the CPA.</p>` : out;
+  });
+  return { html: out, grey };
+}
+// a part of a page with every control grey
+export const greyFields = (html) => html.replace(CONTROL, '<$1 disabled');
+const hint = (k) => `<p class="hint grey">${HINT[k]}</p>`;
+
+// The finished page of a client: the controls of every form that is not the client's are disabled
+export function forClient(html) {
+  const r = greyed(html, clientMay);
+  return r.html.replace(SCRIPTS, '') + (r.grey ? hint('CLIENT') : '');
+}
+
+// The finished page of an owner or a CPA. rights: { holder, cpaDoes, suspended } of this person in the company shown
+export function forRights(html, { holder = true, cpaDoes = false, suspended = false } = {}) {
+  let out = html;
+  const said = [];
+  const step = (on, k, may) => {
+    if (!on) return;
+    const r = greyed(out, may);
+    if (r.grey) { out = r.html.replace(SCRIPTS, ''); said.push(hint(k)); }
+  };
+  step(suspended, 'SUSPENDED', (a) => SUSPENDED.has(a));
+  step(!holder, 'HOLDER', (a) => !HOLDER.has(a));
+  // a closed year is opened again by whoever closed it or by the owner, so that form stays
+  step(cpaDoes, 'CPA', (a, form) => !(CPA.has(a) || (a === '/app/papers/lock' && /name="act" value="LOCK"/.test(form))));
+  return out + said.join('');
 }

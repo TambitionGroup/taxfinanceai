@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:account_suspend",
+ "title": "account_suspend",
+ "description": "Suspend the account of a CPA or open it again, with the reason, in the web app only: user_id of cpa_list. A suspended account reads and exports, nothing else.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "reason": {
+   "type": "string"
+  },
+  "user_id": {
+   "type": "integer"
+  },
+  "suspended": {
+   "type": "boolean"
+  }
+ },
+ "additionalProperties": false
+}

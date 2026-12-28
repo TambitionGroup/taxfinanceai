@@ -358,7 +358,7 @@ def test_a_rejected_record_does_not_hold_up_the_end_of_a_task(hw):
         p = c.write(t, step, proposal_id=p["proposal_id"], lock_version=p["lock_version"])
     s = g("task_switch_provider", task_id=t["task_id"], task_version=t["task_version"], host_label="ChatGPT")
     assert s["records"][0]["needs_check"]
-    w = web(hw, "proposal_decide", proposal_id=p["proposal_id"], lock_version=s["records"][0]["object_version"], version_no=p["version_no"], content_sha256=p["content_sha256"], decision="REJECT", reason="Not needed")
+    w = web(hw, "proposal_decide", proposal_id=p["proposal_id"], lock_version=s["records"][0]["object_version"], version_no=p["version_no"], content_sha256=p["content_sha256"], decision="REJECT")
     assert w["ok"], w
     now = g("task_get", task_id=t["task_id"])
     assert [(x["state"], x["needs_check"]) for x in now["records"]] == [("REJECTED", False)]
@@ -466,7 +466,10 @@ def test_the_instructions_have_versions_and_a_running_task_keeps_its_own(hw):
     assert "Work the bank account before the cards." not in {x["text"] for x in b("instructions_get")["lines"]}
     allc = c("requirement_add", words="short", understanding="Answer in three lines.", effect="AT_ONCE", for_all_companies=True)
     v2 = c("instructions_get")
-    assert v2["version"] > v1["version"] and "Answer in three lines." in {x["text"] for x in b("instructions_get")["lines"]}
+    # a line for all companies counts in every company of the person who gave it, and in no company of another person
+    second = hw["inst"].ok(hw["A"].owner, "company_create", legal_name="CO-HA Second Synthetic")["company_id"]
+    assert v2["version"] > v1["version"] and "Answer in three lines." in {x["text"] for x in c("instructions_get", company_id=second)["lines"]}
+    assert "Answer in three lines." not in {x["text"] for x in b("instructions_get")["lines"]}
     assert c("instructions_get", version=v1["version"])["lines"] == v1["lines"]  # every earlier version can be read
     got = c("task_get", task_id=t["task_id"])
     assert got["pins"]["instructions_version"] == v1["version"] and got["instructions_current_version"] == v2["version"]
@@ -481,8 +484,10 @@ def test_the_instructions_have_versions_and_a_running_task_keeps_its_own(hw):
 @pytest.mark.req("AI-033")
 def test_a_shared_line_holds_no_data_of_a_company_and_no_line_a_credential(hw):
     c = hw["claude"]
-    for text in ("The rent is 1,250.00 a month", "Ask books@example.test", "The account is 004512345", "Only for CO-HB Synthetic", "Take CAD 45 off"):
+    for text in ("The rent is 1,250.00 a month", "Ask books@example.test", "The account is 004512345", "Only for CO-HA Synthetic", "Take CAD 45 off"):
         assert c.no("requirement_add", words="x", understanding=text, effect="AT_ONCE", for_all_companies=True)[0] == "E-INSTRUCTIONS-COMPANY-DATA", text
+    r = c("requirement_add", words="x", understanding="Only for CO-HB Synthetic", effect="AT_ONCE", for_all_companies=True)  # a company of somebody else: a refusal would tell that it exists
+    c("requirement_change", requirement_no=r["requirement_no"], change="WITHDRAW", note="done")
     r = c("requirement_add", words="x", understanding="The rent is 1,250.00 a month", effect="AT_ONCE")  # its own company: allowed
     c("requirement_change", requirement_no=r["requirement_no"], change="WITHDRAW", note="done")
     for scope in ({}, {"for_all_companies": True}):
@@ -531,4 +536,4 @@ def test_the_migration_is_reversible_and_history_stops_it(hw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0043_cpa_package")
     assert _head(inst) == 57
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 62 and _functions(inst) == functions and inst.sql(text) == said
+    assert _head(inst) == now == 66 and _functions(inst) == functions and inst.sql(text) == said

@@ -84,7 +84,7 @@ const logDoc = () => logNames().flatMap((n) => docs.paragraphs(at('60-Daily-Logs
 const code = async (co) => (await q('SELECT public.tfai_company_code($1) AS c', [FX[co].cid]))[0].c;
 const keys = (lines) => lines.map((l) => l.split(' | ')[0]);
 const files = () => [...drive.items.values()].filter((i) => i.kind === 'file' && !i.native);
-const report = async (co) => owner(co, 'output_request', { report: 'MISSING_DOCUMENTS', fiscal_year: 2026 });
+const report = async (co) => owner(co, 'output_request', { report: 'MISSING_DOCUMENTS', fiscal_year: 2025 });
 const outputs = async () => q('SELECT version_no AS v, state, code, files, totals FROM tfai_output WHERE company_id = $1 ORDER BY version_no', [FX.a.cid]);
 async function change() {  // something the report shows changes: here the name of the company
   await q("SET session_replication_role = replica");
@@ -106,7 +106,7 @@ test('a run makes the missing folders where they belong and uses the one that is
   assert.deepEqual(drive.list(MAIN), ['10-Governance', '60-Daily-Logs', 'CO-A Synthetic', 'CO-B Synthetic']);
   for (const co of ['a', 'b']) {
     assert.deepEqual(drive.list(HOME[co]), ['20-Inbox', '30-Processed', '40-CPA-Worksheets', '50-Corp-Reports', '70-Employee-Private', '90-Archive']);
-    for (const f of ['40-CPA-Worksheets', '50-Corp-Reports', '90-Archive']) assert.deepEqual(drive.list(at(co === 'a' ? 'CO-A Synthetic' : 'CO-B Synthetic', f)), ['2026']);
+    for (const f of ['40-CPA-Worksheets', '50-Corp-Reports', '90-Archive']) assert.deepEqual(drive.list(at(co === 'a' ? 'CO-A Synthetic' : 'CO-B Synthetic', f)), ['2025']);
   }
   assert.equal(at('CO-A Synthetic', '50-Corp-Reports'), REPORTS_A);
   assert.deepEqual([drive.list(ROOTS.a.INBOX), drive.list(ROOTS.a.PROCESSED)], [[], []]);
@@ -154,15 +154,15 @@ test('a report is one XLSX and one PDF of the ordered content, with its totals a
   await report('a');
   const r = run();
   assert.deepEqual([r.desk.files, r.desk.codes], [2, []]);
-  const dir = at('CO-A Synthetic', '50-Corp-Reports', '2026');
-  assert.deepEqual(drive.list(dir), ['17 Missing documents 2026 v1.pdf', '17 Missing documents 2026 v1.xlsx']);
+  const dir = at('CO-A Synthetic', '50-Corp-Reports', '2025');
+  assert.deepEqual(drive.list(dir), ['17 Missing documents 2025 v1.pdf', '17 Missing documents 2025 v1.xlsx']);
   const [o] = await outputs();
   assert.equal(o.state, 'WRITTEN');
   for (const f of o.files) {
     const bytes = drive.read(dir, f.name);
     assert.deepEqual([f.sha256, f.size_bytes, f.folder_id], [sha256(bytes), bytes.length, dir]);
   }
-  const x = drive.read(dir, '17 Missing documents 2026 v1.xlsx');
+  const x = drive.read(dir, '17 Missing documents 2025 v1.xlsx');
   if (FX.xlsx) writeFileSync(FX.xlsx, x);
   const part = Object.fromEntries(readZip(x).map((p) => [p.name, p.bytes.toString('utf8')]));
   assert.deepEqual([...part['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]), ['Missing', 'Summary', 'All expected', 'Trace']);
@@ -172,7 +172,7 @@ test('a report is one XLSX and one PDF of the ordered content, with its totals a
     assert.match(sheet, new RegExp(`<f>SUM\\([^)]+\\)</f><v>${t.total}</v>`));
   }
   const html = printed.at(-1);
-  assert.ok(html.includes('<h1>Missing documents</h1>') && html.includes('<h2>Trace</h2>') && html.includes('17 Missing documents 2026 v1'));
+  assert.ok(html.includes('<h1>Missing documents</h1>') && html.includes('<h2>Trace</h2>') && html.includes('17 Missing documents 2025 v1'));
   assert.equal(run().desk.files, 0, 'written once');
 });
 
@@ -180,25 +180,25 @@ test('a new version: the earlier files move to 90-Archive, and text of a company
   await change();
   await report('a');
   run();
-  const dir = at('CO-A Synthetic', '50-Corp-Reports', '2026');
-  assert.deepEqual(drive.list(dir), ['17 Missing documents 2026 v2.pdf', '17 Missing documents 2026 v2.xlsx']);
-  assert.deepEqual(drive.list(at('CO-A Synthetic', '90-Archive', '2026')), ['17 Missing documents 2026 v1.pdf', '17 Missing documents 2026 v1.xlsx']);
+  const dir = at('CO-A Synthetic', '50-Corp-Reports', '2025');
+  assert.deepEqual(drive.list(dir), ['17 Missing documents 2025 v2.pdf', '17 Missing documents 2025 v2.xlsx']);
+  assert.deepEqual(drive.list(at('CO-A Synthetic', '90-Archive', '2025')), ['17 Missing documents 2025 v1.pdf', '17 Missing documents 2025 v1.xlsx']);
   assert.equal(drive.moves.length, 2);
   assert.deepEqual((await outputs()).map((o) => [o.v, o.state]), [[1, 'SUPERSEDED'], [2, 'WRITTEN']]);
-  const x = readZip(drive.read(dir, '17 Missing documents 2026 v2.xlsx')).find((p) => p.name === 'xl/worksheets/sheet1.xml').bytes.toString('utf8');
+  const x = readZip(drive.read(dir, '17 Missing documents 2025 v2.xlsx')).find((p) => p.name === 'xl/worksheets/sheet1.xml').bytes.toString('utf8');
   assert.ok(x.includes('&amp; &lt;Sons&gt;') && !x.includes('<Sons>'));
   assert.ok(printed.at(-1).includes('&amp; &lt;Sons&gt;') && !printed.at(-1).includes('<Sons>'));
 });
 
 test('a file the Owner changed or removed stays as it is when the next version is written', async () => {
-  const dir = at('CO-A Synthetic', '50-Corp-Reports', '2026');
-  drive.edit(drive.path('TaxFinanceAI', 'CO-A Synthetic', '50-Corp-Reports', '2026', '17 Missing documents 2026 v2.xlsx'), 'notes of the Owner');
-  drive.items.get(drive.path('TaxFinanceAI', 'CO-A Synthetic', '50-Corp-Reports', '2026', '17 Missing documents 2026 v2.pdf')).trashed = true;
+  const dir = at('CO-A Synthetic', '50-Corp-Reports', '2025');
+  drive.edit(drive.path('TaxFinanceAI', 'CO-A Synthetic', '50-Corp-Reports', '2025', '17 Missing documents 2025 v2.xlsx'), 'notes of the Owner');
+  drive.items.get(drive.path('TaxFinanceAI', 'CO-A Synthetic', '50-Corp-Reports', '2025', '17 Missing documents 2025 v2.pdf')).trashed = true;
   await change();
   await report('a');
   run();
-  assert.deepEqual(drive.list(dir), ['17 Missing documents 2026 v2.xlsx', '17 Missing documents 2026 v3.pdf', '17 Missing documents 2026 v3.xlsx']);
-  assert.equal(drive.read(dir, '17 Missing documents 2026 v2.xlsx').toString(), 'notes of the Owner');
+  assert.deepEqual(drive.list(dir), ['17 Missing documents 2025 v2.xlsx', '17 Missing documents 2025 v3.pdf', '17 Missing documents 2025 v3.xlsx']);
+  assert.equal(drive.read(dir, '17 Missing documents 2025 v2.xlsx').toString(), 'notes of the Owner');
   assert.deepEqual((await outputs())[1].files.map((f) => f.archived), ['GONE', 'CHANGED']);
   assert.equal(drive.moves.length, 2);
 });
@@ -244,12 +244,12 @@ test('an order that is not the one K3 has on record is not written', async () =>
 });
 
 test('a year folder in the trash is made again and the report follows in the same run', async () => {
-  drive.items.get(at('CO-A Synthetic', '50-Corp-Reports', '2026')).trashed = true;
+  drive.items.get(at('CO-A Synthetic', '50-Corp-Reports', '2025')).trashed = true;
   await change();
   await report('a');
   const r = run();
   assert.deepEqual([r.desk.files, r.desk.codes], [2, ['E-DESK-GONE']]);
-  assert.deepEqual(drive.list(at('CO-A Synthetic', '50-Corp-Reports', '2026')), ['17 Missing documents 2026 v6.pdf', '17 Missing documents 2026 v6.xlsx']);
+  assert.deepEqual(drive.list(at('CO-A Synthetic', '50-Corp-Reports', '2025')), ['17 Missing documents 2025 v6.pdf', '17 Missing documents 2025 v6.xlsx']);
   assert.deepEqual((await outputs())[4].files.map((f) => f.archived), ['GONE', 'GONE']);
 });
 
@@ -259,12 +259,29 @@ test('two folders of one name: neither is used, the fault is in the log, the res
   await q("DELETE FROM tfai_drive_folder WHERE company_id = $1 AND path = '90-Archive'", [FX.b.cid]);
   await report('b');
   const r = run();
-  assert.deepEqual([r.desk.outcome, r.desk.files, r.desk.codes], ['DONE', 2, ['E-DESK-DOUBLE']]);  // 90-Archive/2026 is known already
+  assert.deepEqual([r.desk.outcome, r.desk.files, r.desk.codes], ['DONE', 2, ['E-DESK-DOUBLE']]);  // 90-Archive/2025 is known already
   assert.ok(logDoc().some((l) => l.includes(' | CO-B Synthetic | FAULT | Folder or document not usable: 90-Archive, E-DESK-DOUBLE.')));
   drive.items.get(twin).trashed = true;
   await laterFolders();
   assert.deepEqual(run().desk.codes, []);
   assert.deepEqual(await q("SELECT state FROM tfai_event_log WHERE code = 'E-DESK-DOUBLE'"), [{ state: 'CLOSED' }]);
+});
+
+test('a folder K3 has on record follows the name of its fiscal year: the same folder with its files, also after a lost answer', async () => {
+  const home = ['CO-B Synthetic', '50-Corp-Reports'], id = at(...home, '2025'), there = drive.list(id), files0 = files().length;
+  await q("UPDATE tfai_drive_folder SET path = '50-Corp-Reports/2025-2', moved = true WHERE company_id = $1 AND path = '50-Corp-Reports/2025'", [FX.b.cid]);
+  const order = plain(k4.inCall_(k4.inContext_('TEST'), 'agent_desk_next', {}, '-'));
+  // in a list of its own: the version of the agent before this one does not know it, makes no second folder and goes on with its reports
+  assert.deepEqual(order.moves.map((m) => [m.path, m.name, m.folder_id]), [['50-Corp-Reports/2025-2', '2025-2', id]]);
+  assert.ok(!order.folders.some((f) => f.folder_id));
+  lose('folders', 'before');
+  assert.equal(run().desk.outcome, 'FAILED');
+  const r = run();
+  assert.deepEqual([r.desk.outcome, r.desk.codes], ['DONE', []]);
+  assert.deepEqual([at(...home, '2025-2'), drive.list(id), files().length, drive.renames], [id, there, files0, [{ id, from: '2025', to: '2025-2' }]]);
+  assert.deepEqual(drive.list(at(...home)), ['2025', '2025-2'], 'the year 2025 of this company gets its own folder again');
+  assert.deepEqual(await q("SELECT folder_id, moved FROM tfai_drive_folder WHERE company_id = $1 AND path = '50-Corp-Reports/2025-2'", [FX.b.cid]), [{ folder_id: id, moved: false }]);
+  assert.deepEqual([run().desk.outcome, drive.renames.length], ['IDLE', 1]);
 });
 
 test('a Drive fault ends one order and no run', async () => {
@@ -349,11 +366,11 @@ test('WP-16: a CSV is one table that no spreadsheet program runs as a formula', 
 
 test('WP-16: the CPA package: its papers, its index, then ZIP files with every member byte for byte', async () => {
   const pack = async () => (await q("SELECT stage, code, papers, index_id, zips FROM tfai_cpa_package WHERE company_id = $1 ORDER BY requested_at DESC LIMIT 1", [FX.a.cid]))[0];
-  await owner('a', 'cpa_package', { fiscal_year: 2026 });
+  await owner('a', 'cpa_package', { fiscal_year: 2025 });
   let r;
   for (let n = 0; n < 5 && !['DONE', 'FAILED'].includes((await pack()).stage); n += 1) { r = run(); await later(); }
   assert.deepEqual([(await pack()).stage, r.desk.codes], ['DONE', []]);
-  const dir = at('CO-A Synthetic', '40-CPA-Worksheets', '2026');
+  const dir = at('CO-A Synthetic', '40-CPA-Worksheets', '2025');
   const zips = drive.list(dir).filter((n) => n.endsWith('.zip'));
   assert.ok(zips.length >= 1);
   const [z] = await q("SELECT spec, files FROM tfai_output WHERE company_id = $1 AND report = 'CPA_ZIP' AND state = 'WRITTEN' ORDER BY name LIMIT 1", [FX.a.cid]);
@@ -442,9 +459,9 @@ test('a reminder goes out from the account of the Owner only, once, some minutes
 });
 
 test('the reports for the client are copied into 99-From-CPA of the Inbox once; a closed access takes the share back', async () => {
-  const order = await web('year_files', { fiscal_year: 2026, part: 'REPORTS' });
+  const order = await web('year_files', { fiscal_year: 2025, part: 'REPORTS' });
   assert.ok(order.reports.length);
-  const there = () => drive.list(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', '99-From-CPA', '2026')).filter((n) => n !== 'From the CPA.pdf');
+  const there = () => drive.list(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', '99-From-CPA', '2025')).filter((n) => n !== 'From the CPA.pdf');
   lose('job', 'before');
   for (let n = 0; n < 6; n += 1) { run(); await later(); await retry(); }
   const names = there();
@@ -474,7 +491,7 @@ test('the reports for the client are copied into 99-From-CPA of the Inbox once; 
 const read = async () => { await web('intake_request', { entry: 'PROCESS_INBOX' }); return run().requests[0]; };
 const box = async () => (await web('inbox_list', {})).mail;
 const laterMail = () => q("UPDATE tfai_mail_message SET tried_at = tried_at - interval '11 minutes' WHERE tried_at IS NOT NULL");
-const invoices = (year = '2026') => drive.list(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', year, '30-Expense-Invoice'));
+const invoices = (year = '2025') => drive.list(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', year, '30-Expense-Invoice'));
 const PDF = { mimeType: 'application/pdf', data: '%PDF-1.7 synthetic invoice' };
 let LABEL;
 
@@ -483,7 +500,7 @@ test('only the messages with the label of the company are read; each attachment 
   let r = await read();
   assert.deepEqual([r.mail, r.codes, r.state], [0, [], 'DONE'], 'no label: nothing is read and nothing is wrong');
   assert.deepEqual([(await box()).label, (await box()).code], [label, 'E-MAIL-LABEL']);
-  drive.mkdir(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', '2026'), '30-Expense-Invoice');
+  drive.mkdir(drive.mkdir(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox'), '2025'), '30-Expense-Invoice');  // the fiscal year from 2025-06-01 to 2026-05-31
   await read();  // the folder is known now
   LABEL = gmail.label(label);
   const other = gmail.label(`${label}9`);
@@ -496,10 +513,10 @@ test('only the messages with the label of the company are read; each attachment 
   assert.deepEqual([r.mail, r.codes, r.state], [2, [], 'DONE']);
   assert.deepEqual(gmail.read, ['m1'], 'nothing else in the mailbox is opened');
   assert.deepEqual(invoices(), ['2026-02-28 Acme, Supplies Ltd - Copy.PDF', '2026-02-28 Acme, Supplies Ltd - Invoice 17.pdf'], 'the day is the day in Toronto');
-  const { files: listed, mail } = await web('inbox_list', { folder: '2026/30-Expense-Invoice' });
+  const { files: listed, mail } = await web('inbox_list', { folder: '2025/30-Expense-Invoice' });
   assert.deepEqual(listed.map((f) => [f.state, f.mail.subject, f.mail.sender]), Array(2).fill(['WAITING', 'Invoice 17', '"Acme, Supplies/Ltd" <billing@acme.example>']));
   assert.deepEqual([mail.saved, mail.code, mail.open.map((m) => [m.saved, m.skipped])], [1, undefined, [[true, 1]]]);
-  assert.equal(drive.read(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', '2026', '30-Expense-Invoice'), '2026-02-28 Acme, Supplies Ltd - Invoice 17.pdf').toString(), PDF.data);
+  assert.equal(drive.read(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', '2025', '30-Expense-Invoice'), '2026-02-28 Acme, Supplies Ltd - Invoice 17.pdf').toString(), PDF.data);
 });
 
 test('a message is saved once, also after a lost answer or when the file was removed; one without an attachment becomes a PDF', async () => {
@@ -509,24 +526,24 @@ test('a message is saved once, also after a lost answer or when the file was rem
   await web('intake_request', { entry: 'PROCESS_INBOX' });
   assert.throws(() => run(), /agent_mail not answered/);
   assert.equal(hooks.fault, null);
-  assert.deepEqual(invoices('2027'), ['2027-01-05 store.example - Receipt 42.pdf'], 'a year without the folder gets one of the same name');
+  assert.deepEqual(invoices('2026'), ['2027-01-05 store.example - Receipt 42.pdf'], 'the fiscal year of the day; a year without the folder gets one of the same name');
   await laterMail();
   run();
-  assert.equal(invoices('2027').length, 1);
+  assert.equal(invoices('2026').length, 1);
   assert.deepEqual((await q("SELECT state, cardinality(file_ids) AS n FROM tfai_mail_message WHERE message_id = 'm3'")), [{ state: 'SAVED', n: 1 }]);
   const page = printed.at(-1);
   assert.ok(page.includes('Total 12.00') && page.includes('Receipt &lt;42&gt;') && !/<script|track\.example/.test(page), page);
-  const [copy] = drive.children(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', '2027', '30-Expense-Invoice'), 'file');
+  const [copy] = drive.children(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', '2026', '30-Expense-Invoice'), 'file');
   drive.items.delete(copy.id);
   await read();
-  assert.deepEqual([invoices('2027'), gmail.read.filter((x) => x === 'm3').length], [[], 2]);
+  assert.deepEqual([invoices('2026'), gmail.read.filter((x) => x === 'm3').length], [[], 2]);
 });
 
 test('a receipt in the text of an e-mail is printed also when a large picture stands in the text', async () => {
   gmail.message('m9', { label: LABEL, at: '2028-02-01T15:00:00Z', from: 'Shop <billing@shop.example>', subject: 'Your receipt', parts: [{ mimeType: 'text/html', data: '<p>Total 113.00</p>' },
     { mimeType: 'image/png', filename: 'banner.png', data: 'x', size: 45000, headers: [{ name: 'Content-ID', value: '<banner>' }, { name: 'Content-Disposition', value: 'inline; filename="banner.png"' }] }] });
   await read();
-  assert.deepEqual(invoices('2028'), ['2028-02-01 Shop - Your receipt.pdf', '2028-02-01 Shop - banner.png']);
+  assert.deepEqual(invoices('2027'), ['2028-02-01 Shop - Your receipt.pdf', '2028-02-01 Shop - banner.png']);
   assert.ok(printed.at(-1).includes('Total 113.00'));
 });
 

@@ -542,12 +542,12 @@ test('one-step set-up: the company\'s folders in TaxFinanceAI are found, made an
   assert.deepEqual([st.setup.result.state, st.setup.result.choices, st.roots], ['CHOOSE', [{ folder_id: old, name: 'Old Books Ltd' }], {}]);
   // "none of these": the company's own folder, both roots, and the folders of the years of its fiscal periods
   await db.query(`BEGIN; SET LOCAL session_replication_role = replica;
-    INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no)
-    VALUES ('${FX.d.cid}', 'FY2026-05-31', '2025-06-10', '2026-05-31', 'SHORT', 'OPEN', 'FIRST_YEAR', 1); COMMIT`);
+    INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no, year_name)
+    VALUES ('${FX.d.cid}', 'FY2026-05-31', '2025-06-10', '2026-05-31', 'SHORT', 'OPEN', 'FIRST_YEAR', 1, '2025'); COMMIT`);
   st = await setup('d', { new_folders: true });
   assert.deepEqual([st.setup.result.state, how(st)], ['READY', { INBOX: ['CO-K4I-D Synthetic/20-Inbox', 'CREATED'],
     PROCESSED: ['CO-K4I-D Synthetic/30-Processed', 'CREATED'] }], JSON.stringify(st.setup));
-  assert.deepEqual(names(st.roots.INBOX.folder_id), ['2026']);
+  assert.deepEqual(names(st.roots.INBOX.folder_id), ['2025']);  // named by the year in which it begins
   assert.equal(names(drive.children(st.roots.INBOX.folder_id, 'folder')[0].id).length, 10);
 
   // two Inbox folders in the chosen folder: nothing registered; after one is renamed the choice goes through

@@ -2,13 +2,16 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:company_create",
  "title": "company_create",
- "description": "Create an own company (COMPANY_CREATE entitlement); the caller becomes its Owner.",
+ "description": "Open a company: the administrator one of the owner, a CPA one for a client of that CPA. Whoever opens it is its holder. code: a short code of the company, a capital letter and up to 11 capital letters, digits or hyphens.",
  "x-read-only": false,
  "type": "object",
  "properties": {
+  "code": {
+   "type": "string"
+  },
   "legal_name": {
    "type": "string"
   }
  },
- "additionalProperties": true
+ "additionalProperties": false
 }

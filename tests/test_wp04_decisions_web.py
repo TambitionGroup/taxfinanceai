@@ -21,7 +21,7 @@ from .test_wp01_settings import account, new_company, users  # noqa: F401
 from .test_wp04_coverage import world
 from .test_worker import _uri, run_node
 
-NODE_TESTS = 9
+NODE_TESTS = 10
 
 
 def sha(text):

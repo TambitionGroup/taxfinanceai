@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:check_list",
  "title": "check_list",
- "description": "The last result of a check (what, fiscal_year) with every point that does not agree and what could not be compared, and the days of the checks before.",
+ "description": "The last result of a check (what, fiscal_year or period_end) with every point that does not agree and what could not be compared, and the days of the checks before.",
  "x-read-only": true,
  "type": "object",
  "properties": {
@@ -13,6 +13,9 @@
    "type": "string"
   },
   "company_id": {
+   "type": "string"
+  },
+  "period_end": {
    "type": "string"
   },
   "fiscal_year": {

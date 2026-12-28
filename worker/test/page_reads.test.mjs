@@ -1,0 +1,31 @@
+// What a page asks the database (TFAI-NVR-002 R-030): every read names a tool that only reads, with parameters that the tool
+// declares. A parameter that a tool does not know is refused, and the page with it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { pageRequest } from '../src/page_reads.js';
+
+const NAMES = ['home', 'status', 'clients', 'device', 'proposal', 'settings', 'reset', 'inbox', 'processed', 'ledger', 'confirm', 'exceptions', 'record', 'decisions', 'payroll', 'period', 'invoices', 'costs',
+  'gst', 'calendar', 'registers', 'tasks', 'cpa', 'workpapers', 'wp', 'trace'];
+const ID = '11111111-1111-4111-8111-111111111111';
+const YEAR = { FY: ['fiscal_year', 'period_end'], LIST: ['fiscal_year', 'period_end'], END: ['period_end'], PAY: ['year', 'period_end'], FOLDER: ['year'] };
+const contract = (tool) => JSON.parse(readFileSync(new URL(`../../contracts/tools/${tool}.json`, import.meta.url), 'utf8'));
+const ASKED = ['', '?on=readings', '?on=proposals', '?on=due', '?side=INCOME&year=2025', '?check_id=9&what=ledger', `?task=${ID}`, '?folder=2025/10-Bank-Statement&kind=INVOICE', `?report=${ID}&after=20`];
+
+test('every read of every page names a reading tool and only parameters that the tool declares (R-030, R-026)', () => {
+  const seen = new Set();
+  for (const name of NAMES) {
+    for (const q of ASKED) {
+      const { reads } = pageRequest({ name, cid: ID, id: ID }, new URL(`https://app.invalid/app/x${q}`));
+      assert.ok(reads.length <= 24 && new Set(reads.map((r) => r.name)).size === reads.length, name);
+      for (const r of reads) {
+        const c = contract(r.tool);
+        const known = Object.keys(c.properties ?? {});
+        for (const k of [...Object.keys(r.input), ...Object.keys(r.ref ?? {}), ...(YEAR[r.year] ?? [])]) assert.ok(known.includes(k), `${name}: ${r.tool}.${k}`);
+        assert.ok(c['x-read-only'] || r.tool === 'task_get', `${name}: ${r.tool} writes`);  // to read a task may stop one whose time has run out
+        seen.add(r.tool);
+      }
+    }
+  }
+  assert.ok(seen.size > 25, String(seen.size));
+});

@@ -171,7 +171,7 @@ def test_one_command_registers_checks_and_reconciles_the_expense_invoices(iw):
     w = iw
     r = run(w, "EXPENSE")
     # the Home page counts them without a new check (FU-62)
-    assert {"side": "EXPENSE", "fiscal_year": Y, "problems": len(r["problems"])} in web(w, "worklist")["overview"]["invoices"]
+    assert {"side": "EXPENSE", "fiscal_year": Y, "year_name": str(Y), "period_end": f"{Y}-12-31", "problems": len(r["problems"])} in web(w, "worklist")["overview"]["invoices"]
     assert problems(r) == [
         ("ASSET_OR_EXPENSE", "Maple Computers", "M-300"), ("DUPLICATE", "Northwind Office Supply", "R-1001"), ("LEDGER_DIFFERENCE", "Granite Legal LLP", "INV-77"),
         ("LEDGER_MISSING", "Harbour Hardware", "H-5"), ("LEDGER_MISSING", "Upper Signs", "U-1"), ("LEDGER_ONLY", "Mystery vendor", ""), ("NO_BUYER", "Granite Legal LLP", "INV-77"),
@@ -242,6 +242,9 @@ def test_the_reports_hold_the_whole_year_and_their_sources(iw):
     net = [c["title"] for c in sheets["Ledger entries"]["columns"]].index("Net")
     assert sum(x[net] for x in sheets["Ledger entries"]["rows"]) == 206610
     assert ["Cost and assets in the ledger (control)", 10, 206610] in sheets["Summary"]["rows"]
+    listed = web(w, "invoice_list", fiscal_year=Y, side="EXPENSE", details=True)  # R-043: the stored original of every invoice
+    papers = dict(w["inst"].sql("SELECT id::text, jsonb_build_object('file_id', copy_file_id, 'name', original_filename) FROM tfai_source_record WHERE company_id = %s", [w["bk"].cid]))
+    assert {d["source_id"] for d in listed["sides"][0]["documents"]} <= set(listed["originals"]) and all(papers[k] == v and v["file_id"] for k, v in listed["originals"].items())
     usd = next(x for x in sheets["Invoices"]["rows"] if x[1] == "Cloudline Inc")
     assert usd[4:8] == ["USD", "100.00", 13750, 0]
     assert {t["figure"] for t in spec["trace"]} >= {"Findings", "Ledger", "Payment", "Control"}
@@ -413,7 +416,7 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_an_answer_exists(
     bk = iw["bk"]
     assert inst.ok(bk.owner, "output_list", company_id=bk.cid)["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 62 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 66 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
 
 
 # ---------------------------------------------------------------- the check of a whole year (TFAI-DEC-R1C-001)
@@ -531,8 +534,8 @@ def test_a_later_report_never_replaces_the_days_of_a_locked_year(iw):
                 c.execute("SET session_replication_role = replica")
                 c.execute("UPDATE tfai_source_record SET uploaded_at = '2027-07-15T14:00:00Z' WHERE id = %s", [src])
             return inst.call(bk.owner, "ledger_report_import", company_id=bk.cid, source_id=src, kind="GL_DETAIL", columns={"account": "Account Number", "date": "Date", "description": "Description", "debit": "Debit", "credit": "Credit"})
-        r = bring("2026-07-01", "twelve-months.csv")  # its last day is in the open year
-        assert (r["ok"], r["code"]) == (False, "E-YEAR-LOCKED")
+        r = bring("2026-07-01", "twelve-months.csv")  # its last day is in the open year: only the open days are taken, and the answer names the others
+        assert r["ok"] and r["left_out"]["parts"] == [{"from": "2026-07-01", "to": "2026-12-31", "rows": 0}], r
         assert books() == before
         assert bring("2027-01-01", "open-year.csv")["ok"]
         with pytest.raises(psycopg.Error, match="E-YEAR-LOCKED"):  # a trip log over both years

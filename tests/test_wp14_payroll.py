@@ -59,7 +59,7 @@ def pw(tmp_path_factory, bootstrapped):
         co = w["cos"][n] = company(w["inst"], n)
         co["home"] = fid(f"home{n}")
         home(w, co)
-        year(w, co, 2027)
+        year(w, co, 2026)  # June 2026 to May 2027
     clock(w, datetime(2027, 1, 18, 15, 0, tzinfo=timezone.utc))
     yield w
 
@@ -303,7 +303,7 @@ def test_a_period_orders_one_timesheet_for_each_employee_without_the_number(pw):
     p = one(pw, a, a["p1"])
     assert p["state"] == "OPEN" and [t["state"] for t in p["timesheets"]] == ["WAITING", "WAITING"]
     done = write_all(pw)
-    assert any(o["path"] == "50-Corp-Reports/2027/Payroll" and o["formats"] == ["XLSX"] for o in done.values())
+    assert any(o["path"] == "50-Corp-Reports/2026/Payroll" and o["formats"] == ["XLSX"] for o in done.values())
     assert inst.sql("SELECT count(*) FROM tfai_output WHERE report = 'TIMESHEET' AND state = 'WRITTEN'") == [(2,)]
 
 
@@ -465,7 +465,7 @@ def test_the_unchanged_pay_slip_makes_the_line_final_and_another_document_is_com
 def test_the_payroll_check_works_every_pay_out_again_from_the_timesheets(pw):
     """TFAI-DEC-R1C-001: the check button of the Payroll page, one fiscal year, only what does not agree."""
     a, inst = pw["cos"]["A"], pw["inst"]
-    r = do(pw, a, "year_check", what="PAYROLL", fiscal_year=2027)
+    r = do(pw, a, "year_check", what="PAYROLL", fiscal_year=2026)
     assert (r["compared"], r["items"], r["gaps"]) == (2, [], []), r
     # a stored pay that is not what the timesheet gives: hours and money are both named
     with psycopg.connect(inst.super_url(), autocommit=False) as c:
@@ -635,7 +635,7 @@ def bank(w, co, start, end, opening, lines):
 
 
 def remit(w, co, start):
-    return next(r for r in status(w, co, year=2027)["remittances"] if r["period_from"] == start)
+    return next(r for r in status(w, co)["remittances"] if r["period_from"] == start)
 
 
 @pytest.mark.req("PAY-015")
@@ -794,8 +794,8 @@ def test_the_place_for_a_number_in_the_text_of_a_document_stays_text(pw):
             "sheets": [{"name": "Rows", "columns": [{"title": "Text", "type": "TEXT"}], "rows": [["Refund {" + mark + mark]]}]}
     with psycopg.connect(inst.super_url(), autocommit=True) as c:
         uid = c.execute("SELECT requested_by_id FROM tfai_output WHERE company_id = %s LIMIT 1", [a["cid"]]).fetchone()[0]
-        got = c.execute("SELECT o.spec, o.spec_sha256 = encode(sha256(convert_to(o.spec::text, 'UTF8')), 'hex') FROM public.tfai_output_order(%s, %s, 'PAYROLL_REGISTER', 2027, '', %s) o",
-                        [a["cid"], uid, json.dumps(spec)]).fetchone()
+        got = c.execute("SELECT o.spec, o.spec_sha256 = encode(sha256(convert_to(o.spec::text, 'UTF8')), 'hex') FROM public.tfai_output_order(%s, %s, 'PAYROLL_REGISTER', 2027, '', %s, (SELECT f.id FROM tfai_fiscal_period f WHERE f.company_id = %s AND f.start_date = '2027-01-01')) o",
+                        [a["cid"], uid, json.dumps(spec), a["cid"]]).fetchone()
     assert "{{SIN:" not in json.dumps(got[0]) and json.dumps(got[0]).count("{ {SIN:") == 3 and got[1] is True
     o = nxt_output(pw)
     assert "secrets" not in o and "{{SIN:" not in o["spec"]
@@ -849,4 +849,4 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_a_final_pay_exist
     assert inst.ok(a["owner"], "output_list", company_id=a["cid"])["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
     inst.accept_inbox()
-    assert _head(inst) == 62 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 66 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here

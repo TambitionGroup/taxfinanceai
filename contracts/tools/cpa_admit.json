@@ -1,0 +1,20 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:cpa_admit",
+ "title": "cpa_admit",
+ "description": "Let a CPA open companies for users of their own on this platform, or end this right with active false; in the web app only. gmail and name of the CPA. Companies that are open stay open.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "name": {
+   "type": "string"
+  },
+  "gmail": {
+   "type": "string"
+  },
+  "active": {
+   "type": "boolean"
+  }
+ },
+ "additionalProperties": false
+}

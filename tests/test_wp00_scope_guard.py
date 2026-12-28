@@ -74,9 +74,9 @@ def test_every_tool_web_operation_job_and_command_is_classified_and_none_files_p
 @pytest.mark.req("CORE-016")
 def test_an_injected_catalogue_tool_fails_the_guard(bootstrapped):
     with psycopg.connect(super_dsn()) as c:
-        c.execute("INSERT INTO tfai_tool (name, fn, needs_company, deny_action, read_only, description) VALUES "
+        c.execute("INSERT INTO tfai_tool (name, fn, needs_company, deny_action, read_only, description, params) VALUES "
                   "('ledger_entry_post', 'tfai_tool_ledger_entry_post', true, 'DENY_LEDGER_POST', false, "
-                  "'Synthetic injected entry: post an entry to the external ledger')")
+                  "'Synthetic injected entry: post an entry to the external ledger', '{}')")
         problems = guard.check(inventory(conn=c), guard.load_registry())
         c.rollback()
     assert "tools: ledger_entry_post has no declared effect class (unclassified entry)" in problems

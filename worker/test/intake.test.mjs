@@ -42,21 +42,30 @@ const hexOf = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
 const CSRF = hexOf(`csrf:${TOKEN}`);
 const appCalls = [];
 let toolAnswer = () => ({ ok: false, code: 'E-UNKNOWN-TOOL' });
+function answerOf(tool, input) {
+  appCalls.push({ tool, input });
+  if (tool === 'company_list') {
+    return { ok: true, companies: [{ company_id: FX.a.cid, role: 'OWNER', legal_name: 'CO-A <Synthetic>' },
+      { company_id: FX.b.cid, role: 'OWNER', legal_name: 'CO-B Synthetic' }] };
+  }
+  // the menu's counts, on every page of a company
+  const quiet = { extraction_get: { ok: true, records: [] }, exception_list: { ok: true, exceptions: [] },
+    decision_list: { ok: true, decisions: [] }, todo_list: { ok: true, todos: [] } }[tool];
+  return tool === 'inbox_list' ? LIST : quiet ?? toolAnswer(tool, input);
+}
+let requests = 0;  // to the web application's database
 async function appQuery(text, params) {
+  requests += 1;
   if (text.includes('tfai_web_session_get')) return [{ r: { ok: true, csrf_sha256: hexOf(CSRF) } }];
-  if (text.includes('tfai_web_call')) {
-    const [tool, input] = [params[2], JSON.parse(params[3])];
-    appCalls.push({ tool, input });
-    if (tool === 'company_list') {
-      return [{ r: { ok: true, companies: [{ company_id: FX.a.cid, role: 'OWNER', legal_name: 'CO-A <Synthetic>' },
-        { company_id: FX.b.cid, role: 'OWNER', legal_name: 'CO-B Synthetic' }] } }];
-    }
-    // the menu's counts, on every page of a company
-    const quiet = { extraction_get: { ok: true, records: [] }, exception_list: { ok: true, exceptions: [] },
-      decision_list: { ok: true, decisions: [] }, todo_list: { ok: true, todos: [] } }[tool];
-    if (tool === 'inbox_list') return [{ r: LIST }];
-    if (quiet) return [{ r: quiet }];
-    return [{ r: toolAnswer(tool, input) }];
+  if (text.includes('tfai_web_call')) return [{ r: answerOf(params[2], JSON.parse(params[3])) }];
+  if (text.includes('tfai_web_page')) {
+    // one request for one page: the companies, then the reads of the page for the company that is the user's
+    const p = JSON.parse(params[2]);
+    const { companies } = answerOf('company_list', {});
+    const company = companies.find((c) => c.company_id === p.company);
+    return [{ r: { ok: true, companies, ...(company ? { company } : {}), client: false, years: [], all: false,
+      results: company ? p.reads.map(({ name, tool, input }) => ({ name, tool, input: { ...input, company_id: company.company_id },
+        result: answerOf(tool, { ...input, company_id: company.company_id }) })) : [] } }];
   }
   throw new Error(`unexpected application statement: ${text.slice(0, 60)}`);
 }
@@ -147,7 +156,9 @@ test('the Inbox view: status from intake_status, untrusted names escaped, button
     return status(FX.a.cid, FX.a.req);
   };
   answer = 302;
+  requests = 0;
   const res = await page(`/app/c/${FX.a.cid}/inbox`);
+  assert.equal(requests, 1, 'everything the page shows comes with one request (R-030)');
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'no-store');
   const html = await res.text();

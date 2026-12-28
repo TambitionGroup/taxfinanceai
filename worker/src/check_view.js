@@ -3,6 +3,7 @@
 // agree. Every result is kept with its day. K3 compares; the page only forwards and shows.
 import { escapeHtml as e } from './util.js';
 import { icon, when, words } from './look.js';
+import { yearName } from './years.js';
 import { PROBLEM, SIDE, data, get, hidden, invoiceRefusal, minor } from './invoice_view.js';
 import { addForm } from './todo_view.js';
 
@@ -33,7 +34,7 @@ const GAP = {
   'E-LEDGER-UNDESIGNATED': 'The ledger of the company is not chosen yet', 'E-LEDGER-PENDING': 'The choice of the ledger waits for confirmation', 'E-LEDGER-BALANCE': 'The balances of the ledger report do not add up', 'E-CURRENCY': 'The currency differs', 'E-CURRENCY-MIX': 'Several currencies in one account',
 };
 const HOURS = { regular: 'Regular hours', overtime: 'Overtime', holiday: 'Public holiday', vacation: 'Vacation', unpaid: 'Unpaid', gross: 'Gross pay', cpp: 'CPP', cpp2: 'CPP2', ei: 'EI', tax: 'Income tax', net: 'Net pay' };
-const FORM = { GIFI: 'GIFI code', T2: 'T2', S1: 'Schedule 1', S5: 'Schedule 5', S8: 'Schedule 8', GST34: 'GST/HST return' };
+export const FORM = { GIFI: 'GIFI code', T2: 'T2', S1: 'Schedule 1', S5: 'Schedule 5', S8: 'Schedule 8', GST34: 'GST/HST return' };
 const CODES = { 'E-LEDGER-CORRECTION': 'a ledger report of this year waits for its correction', 'E-NOT-FOUND': 'this result does not exist', 'E-AUTH-ROLE': 'only the CPA can do this' };
 export const checkRefusal = (r) => CODES[r?.code] ?? invoiceRefusal(r);
 export const checkLabels = () => [TEXT, INVOICE_ONLY, GAP, HOURS, FORM, CODES, ...Object.values(KINDS).map(({ title, button, none, says }) => ({ title, button, none, says }))].flatMap((x) => Object.values(x));
@@ -61,22 +62,22 @@ function resultHtml(k, c) {
     + `${c.items.length > 1000 ? '<p>The first 1000 differences are shown.</p>' : ''}${gaps.length ? `<details${c.open ? '' : ' open'}><summary>Not compared (${gaps.length})</summary><ul>${gaps.slice(0, 300).join('')}</ul></details>` : ''}`;
 }
 
-// The section of a check on its page. r: check_list; st: { fy, end }, the fiscal year of the page
-export function checkHtml(name, r, csrf, cid, { fy, end = '', owner = true }) {
+// The section of a check on its page. r: check_list; y: the fiscal year of the page { name, year, end }
+export function checkHtml(name, r, csrf, cid, { y, owner = true }) {
   const k = KINDS[name];
-  if (!r?.ok || !fy) return '';
+  if (!r?.ok || !y) return '';
   const c = r.check;
   const at = `/app/c/${e(cid)}/${k.view}`;
   const older = r.checks.filter((x) => x.check_id !== c?.check_id);
-  return `<section class="panel check"><h2 id="check">${k.title}</h2><p>${k.says}</p><form method="post" action="/app/check/${name}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('fiscal_year', fy)}${end ? hidden('period_end', end) : ''}`
-    + `<p><button>${icon('play')}${k.button}</button> <span>Fiscal year ${e(fy)}</span></p></form>${c ? resultHtml(k, c) : '<p>Not checked yet for this year.</p>'}`
-    + `${older.length ? `<details><summary>Other results (${older.length})</summary><ul>${older.map((x) => `<li><a href="${at}?year=${e(x.fiscal_year)}&amp;check=${e(x.check_id)}#check">${e(when(x.run_at))}</a>: <span>Records compared: ${e(x.compared)}. Differences: ${e(x.open)}.</span></li>`).join('')}</ul></details>` : ''}`
+  return `<section class="panel check"><h2 id="check">${k.title}</h2><p>${k.says}</p><form method="post" action="/app/check/${name}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('fiscal_year', y.year)}${hidden('period_end', y.end)}`
+    + `<p><button>${icon('play')}${k.button}</button> ${yearName(y)}</p></form>${c ? resultHtml(k, c) : '<p>Not checked yet for this year.</p>'}`
+    + `${older.length ? `<details><summary>Other results (${older.length})</summary><ul>${older.map((x) => `<li><a href="${at}?check=${e(x.check_id)}#check">${e(when(x.run_at))}</a>: <span>Records compared: ${e(x.compared)}. Differences: ${e(x.open)}.</span></li>`).join('')}</ul></details>` : ''}`
     + `${owner && c?.open ? `<details><summary>Give the client a to-do</summary>${addForm(csrf, cid, k.view)}</details>` : ''}</section>`;
 }
-// what a page asks for its check: the last one of the fiscal year, or the one named in the address
-export function checkQuery(name, url, fy) {
+// what a page asks for its check, besides the fiscal year: the last one, or the one named in the address
+export function checkQuery(name, url) {
   const id = url.searchParams.get('check') ?? '';
-  return { what: KINDS[name].what, ...(fy ? { fiscal_year: Number(fy) } : {}), ...(/^[1-9][0-9]{0,14}$/.test(id) ? { check_id: Number(id) } : {}) };
+  return { what: KINDS[name].what, ...(/^[1-9][0-9]{0,14}$/.test(id) ? { check_id: Number(id) } : {}) };
 }
 
 // deps: { call(tool, input) } -> { view, page, text, ok }
@@ -86,7 +87,7 @@ export async function checkPost(name, form, cid, { call }) {
   const year = get(form, 'fiscal_year');
   const end = get(form, 'period_end');
   if (!/^2[01][0-9]{2}$/.test(year)) return { page: k.view, view: '', ok: false, text: `Not done: ${checkRefusal({ code: 'E-OUTPUT-YEAR' })}.` };
-  const view = `?year=${year}#check`;
+  const view = '#check';
   const r = await call('year_check', { company_id: cid, what: k.what, fiscal_year: Number(year), ...(/^2[01][0-9]{2}-[01][0-9]-[0-3][0-9]$/.test(end) ? { period_end: end } : {}) });
   return r.ok ? { page: k.view, view, ok: true, text: `Check completed. Records compared: ${r.compared}. Differences: ${r.open}.` } : { page: k.view, view, ok: false, text: `Not done: ${checkRefusal(r)}.` };
 }

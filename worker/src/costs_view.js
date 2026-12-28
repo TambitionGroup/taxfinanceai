@@ -4,7 +4,8 @@
 // one document are answered on the page Invoices.
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, when, words } from './look.js';
-import { LEDGER, MILEAGE, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, select, text } from './invoice_view.js';
+import { LEDGER, MILEAGE, accounts, chooser, data, entryCard, field, get, hidden, invoiceRefusal, minor, option, original, select, text } from './invoice_view.js';
+import { yearFields, yearName, yearOf } from './years.js';
 
 export const HOME = { RENT: 'Rent', ELECTRICITY: 'Electricity', GAS: 'Gas or heating', WATER: 'Water', INTERNET: 'Internet', HOME_INSURANCE: 'Home insurance', OTHER_UTILITY: 'Another cost of the home' };
 export const CAR = { ALLOWANCE: 'Vehicle allowance', TOLL: 'Tolls', PARKING: 'Parking', VEHICLE_COST: 'Fuel, repair or insurance' };
@@ -41,9 +42,7 @@ const reason = () => text('reason', 'Reason');
 
 // ------------------------------------------------------------------------------------------------------ what to do now
 function nowHtml(ctx, st) {
-  const { id, fy } = ctx;
-  const years = [...new Set([...(st.years ?? []), fy])].sort();
-  const nav = `<p class="row">${years.map((y) => (y === fy ? `<strong>Fiscal year ${y}</strong>` : `<a class="button quiet" href="/app/c/${id}/costs?year=${y}">${y}</a>`)).join('')}</p>`;
+  const { id } = ctx;
   const waiting = st.waiting ?? [];
   const free = waiting.filter((w) => Number(w.documents) > Number(w.held));
   const months = [...new Set(free.map((w) => w.month))];
@@ -51,7 +50,7 @@ function nowHtml(ctx, st) {
   const form = months.length ? ctx.form('entry', `<div class="fields">${select('month', 'Month', `<option value="">All months</option>${months.map((m) => option([m, m]).replace('<option ', '<option translate="no" ')).join('')}`)}`
     + need.map((u) => chooser(ctx, `account:${u}`, NAME[u] ?? words(u), ['COST', 'ASSET'], 'The account set below is used when you choose none')).join('')
     + `${chooser(ctx, 'tax_account', 'GST/HST account', ['TAX'])}${chooser(ctx, 'other_account', 'Account of the owner', ['SHAREHOLDER'])}</div>`, 'Draft the entries') : '';
-  return `${nav}<section class="panel"><h2>What to do now</h2><p>${st.checked_at ? `<span>Last check: ${e(when(st.checked_at))}.</span>` : 'The costs of this year were not checked yet.'} <a href="/app/c/${id}/invoices?side=EXPENSE&amp;year=${fy}#problems">Open questions are answered on the page Invoices</a></p>`
+  return `<section class="panel"><h2>What to do now</h2><p>${st.checked_at ? `<span>Last check: ${e(when(st.checked_at))}.</span>` : 'The costs of this year were not checked yet.'} <a href="/app/c/${id}/invoices?side=EXPENSE#problems">Open questions are answered on the page Invoices</a></p>`
     + `${ctx.form('check', '', 'Check the costs of this year', 'play', Boolean(st.checked_at))}</section>`
     + `<h2 id="entries">Costs the owner paid for the company</h2>${waiting.length ? `<p>These are not in the ledger yet. One entry holds a whole month.</p>${table(['Month', 'Cost', '#Documents', '#Company part', 'State'],
       waiting.map((w) => `<tr><td translate="no">${e(w.month)}</td><td>${e(NAME[w.use] ?? words(w.use))}</td><td class="num">${e(w.documents)}</td><td class="num">${minor(w.amount)}</td><td>${Number(w.held) ? 'An open question first' : 'Ready'}</td></tr>`))}${form}` : '<p>Nothing waits for an entry.</p>'}`
@@ -66,13 +65,13 @@ function areaHtml(ctx, st, { part, whole, unit }) {
   const figures = (a) => `<div class="fields">${text('business_area', 'Area of the office', { max: 9, value: a.business_area })}${text('total_area', 'Total area of the home', { max: 9, value: a.total_area })}${select('unit', 'Unit', pick(UNIT, a.unit))}`
     + `${text('note', 'Note', { optional: true, max: 400, hint: a.area_id ? 'Required when you reject them' : '' })}</div>`;
   const shown = (a) => `${e(a.business_area)} / ${e(a.total_area)} <span>${Object.fromEntries(UNIT)[a.unit]}</span>`;
-  const rows = list.map((a) => `<tr><td>${e(a.fiscal_year)}</td><td class="num">${shown(a)}${a.entered ? `<br><small>Entered by the client: ${shown(a.entered)}</small>` : ''}</td><td class="num">${e(Number(a.share))}%</td><td><span class="state ${{ CONFIRMED: 'accepted', WAITING: 'waiting' }[a.state] ?? 'rejected'}">${AREA_STATE[a.state] ?? ''}</span></td>`
+  const rows = list.map((a) => `<tr><td translate="no">${e(ctx.years.find((x) => x.start === a.from)?.name ?? a.fiscal_year)}</td><td class="num">${shown(a)}${a.entered ? `<br><small>Entered by the client: ${shown(a.entered)}</small>` : ''}</td><td class="num">${e(Number(a.share))}%</td><td><span class="state ${{ CONFIRMED: 'accepted', WAITING: 'waiting' }[a.state] ?? 'rejected'}">${AREA_STATE[a.state] ?? ''}</span></td>`
     + `<td>${[a.note, a.cpa_note].filter(Boolean).map((n) => data(n)).join('<br>')}</td></tr>`);
   const wait = list.find((a) => a.state === 'WAITING');
-  const last = list.find((a) => a.fiscal_year === ctx.fy) ?? { business_area: part || '', total_area: whole || '', unit };
+  const last = list.find((a) => a.from === ctx.y?.start) ?? { business_area: part || '', total_area: whole || '', unit };
   const buttons = `<div class="row"><button name="decision" value="CONFIRM">${icon('yes')}Confirm</button><button class="quiet" name="decision" value="CORRECT">${icon('edit')}Save my correction</button><button class="quiet" name="decision" value="REJECT">${icon('no')}Reject</button></div>`;
   const review = wait && !ctx.client ? `<section class="card"><h3>Review the areas the client entered</h3><p><span>Business share</span>: ${e(Number(wait.share))}%</p>${ctx.form('decide', `${hidden('area_id', wait.area_id)}${figures(wait)}`, buttons)}</section>` : '';
-  return `${rows.length ? table(['Fiscal year', '#Office / home', '#Business share', 'State', 'Note'], rows) : ''}${review}${review && wait.fiscal_year === ctx.fy ? '' : `<h3>Areas of the fiscal year ${e(ctx.fy)}</h3><p>Enter the two areas; the business share is calculated from them.${ctx.client ? ' The CPA confirms them before they are used.' : ''}</p>`
+  return `${rows.length ? table(['Fiscal year', '#Office / home', '#Business share', 'State', 'Note'], rows) : ''}${review}${!ctx.y || (review && wait.from === ctx.y.start) ? '' : `<h3>Areas of the fiscal year</h3><p><strong>${yearName(ctx.y)}</strong></p><p>Enter the two areas; the business share is calculated from them.${ctx.client ? ' The CPA confirms them before they are used.' : ''}</p>`
     + ctx.form('area', figures({ ...last, area_id: undefined }), 'Save the areas')}`;
 }
 
@@ -134,17 +133,16 @@ function documentsHtml(ctx, st) {
   const docs = st.documents ?? [];
   const part = (d) => (d.value === null || d.value === undefined || d.share === null || d.share === undefined ? null : Math.round((Number(d.value) * Number(d.share)) / 100));
   return `<h2 id="documents">Documents of the year</h2>${docs.length ? table(['Date', 'Cost', 'Supplier', 'Number', '#Total', '#Business share', '#Company part', '#GST/HST the document supports', 'Ledger'],
-    docs.map((d) => `<tr><td>${e(d.issue)}</td><td>${e(NAME[d.use] ?? words(d.use))}</td><td>${d.record_id ? `<a href="/app/c/${ctx.id}/confirm/${e(d.record_id)}" translate="no">${e(d.party)}</a>` : d.kind === 'ALLOWANCE' ? '' : data(d.party)}</td><td translate="no">${e(d.number ?? '')}</td><td class="num">${minor(d.value)}</td>`
+    docs.map((d) => `<tr><td>${e(d.issue)}</td><td>${e(NAME[d.use] ?? words(d.use))}</td><td>${d.record_id ? `<a href="/app/c/${ctx.id}/confirm/${e(d.record_id)}" translate="no">${e(d.party)}</a>` : d.kind === 'ALLOWANCE' ? '' : data(d.party)} ${original(st.originals, d.source_id)}</td><td translate="no">${e(d.number ?? '')}</td><td class="num">${minor(d.value)}</td>`
       + `<td class="num">${d.share === null || d.share === undefined ? '' : `${e(Number(d.share))}%`}</td><td class="num">${minor(part(d))}</td><td class="num">${minor(d.itc)}</td><td>${e(LEDGER[d.ledger] ?? words(d.ledger))}</td></tr>`)) : '<p>None.</p>'}`
     + '<p>The working papers of rent, utilities and vehicle are written to the company folder in Google Drive with each check.</p>';
 }
 
-// areas: office_area_list; client: the page of a client
-export function costsHtml(st, csrf, cid, { areas = [], client = false } = {}) {
+// areas: office_area_list; client: the page of a client; y: the fiscal year of the page, one of years
+export function costsHtml(st, csrf, cid, { areas = [], client = false, y, years = [] } = {}) {
   if (!st.ok) return { status: 409, body: `<p>${e(costRefusal(st))}</p>` };
-  const fy = Number(st.fiscal_year);
-  const ctx = { id: e(cid), fy, areas, client, accounts: st.accounts ?? [],
-    form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/costs/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('fiscal_year', fy)}${body}${label.startsWith('<') ? label : `<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p>`}</form>` };
+  const ctx = { id: e(cid), y, years, areas, client, accounts: st.accounts ?? [],
+    form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/costs/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${yearFields(y)}${body}${label.startsWith('<') ? label : `<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p>`}</form>` };
   return { status: 200, body: [nowHtml, officeHtml, vehicleHtml, mileageHtml, documentsHtml].map((f) => f(ctx, st)).join('') };
 }
 
@@ -155,7 +153,7 @@ const given = (f, keys) => Object.fromEntries(keys.map((k) => [k, get(f, k)]).fi
 const areaOf = (f) => ({ business_area: get(f, 'business_area').replaceAll(',', ''), total_area: get(f, 'total_area').replaceAll(',', ''), unit: get(f, 'unit'), ...given(f, ['note']) });
 const ACTIONS = {
   check: () => ({ tool: 'invoice_reconcile', year: true, input: { side: 'EXPENSE' }, say: (r) => `Checked: ${r.sides[0].counts.documents} invoices, ${r.sides[0].counts.problems} open problems.` }),
-  area: (f) => ({ tool: 'office_area_set', input: { ...areaOf(f), ...(/^2[01][0-9]{2}$/.test(get(f, 'fiscal_year')) ? { fiscal_year: Number(get(f, 'fiscal_year')) } : {}) }, say: (r) => `The areas are saved. The business share is ${Number(r.share)}%.${r.state === 'WAITING' ? ' The CPA confirms them before they are used.' : ''}` }),
+  area: (f) => ({ tool: 'office_area_set', input: { ...areaOf(f), ...yearOf(f) }, say: (r) => `The areas are saved. The business share is ${Number(r.share)}%.${r.state === 'WAITING' ? ' The CPA confirms them before they are used.' : ''}` }),
   decide: (f) => ({ tool: 'office_area_decide', input: { area_id: Number(get(f, 'area_id')), decision: get(f, 'decision'), ...(get(f, 'decision') === 'CORRECT' ? areaOf(f) : given(f, ['note'])) },
     say: (r) => (r.state === 'REJECTED' ? 'The areas are rejected. The client has a to-do with your note.' : `The areas are confirmed. The business share is ${Number(r.share)}%.`) }),
   office: (f) => {
@@ -175,17 +173,12 @@ const ACTIONS = {
     say: (r) => `${r.entries.length} entries are drafted. Enter them in the ledger; they are listed below.` }),
 };
 
-const YEAR_RE = /^2[01][0-9]{2}$/;
 // One form of the page. deps: { call(tool, input) } -> { view, text, ok }
 export async function costsPost(action, form, cid, { call }) {
-  const year = get(form, 'fiscal_year');
-  const view = YEAR_RE.test(year) ? `?year=${year}` : '';
+  const view = '';
   const a = Object.hasOwn(ACTIONS, action) ? ACTIONS[action](form) : null;
   if (!a) return null;
   if (a.input.source_id !== undefined && !UUID_RE.test(a.input.source_id)) return { view, ok: false, text: `Not done: ${costRefusal({ code: 'E-INPUT', field: 'source_id' })}.` };
-  const r = await call(a.tool, { company_id: cid, ...(a.year && YEAR_RE.test(year) ? { fiscal_year: Number(year) } : {}), ...a.input });
+  const r = await call(a.tool, { company_id: cid, ...(a.year ? yearOf(form) : {}), ...a.input });
   return r.ok ? { view, ok: true, text: a.say(r) } : { view, ok: false, text: `Not done: ${costRefusal(r)}.` };
 }
-
-// what the page asks for: the fiscal year of its address
-export const costsQuery = (url) => { const y = url.searchParams.get('year') ?? ''; return YEAR_RE.test(y) ? { fiscal_year: Number(y) } : {}; };

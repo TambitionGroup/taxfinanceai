@@ -4,6 +4,7 @@
 // last three digits. The product pays nobody and sends nothing to the CRA: the user does both and puts the pay slip back.
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, unknown, when, words } from './look.js';
+import { yearName } from './years.js';
 
 const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
 // what a person or the database wrote: never put into the language of the page
@@ -167,9 +168,9 @@ const t4Years = (spans) => [...new Set(spans.flatMap((s) => {
   return all.length ? all : [b];
 }))];
 
-// The Payroll page of one company; `st` is payroll_status's result for one fiscal year (the year in which it ends)
+// The Payroll page of one company; `st` is payroll_status's result for one fiscal year, y, which stands in the head of the page
 // check: the panel of the yearly check of the payroll against the timesheets (check_view.js)
-export function payrollHtml(st, csrf, cid, check = '') {
+export function payrollHtml(st, csrf, cid, check = '', y = undefined) {
   if (!st.ok) return { status: 409, body: `<p>${e(payrollRefusal(st))}</p>` };
   const ctx = context(cid, csrf, st);
   const year = Number(st.year);
@@ -189,7 +190,7 @@ export function payrollHtml(st, csrf, cid, check = '') {
       + `<p>Only when this employee was paid in the same calendar year before the first pay period here.</p>${openingForm(ctx, x)}</details></section>`;
   }).join('');
   return { status: 200, body: `<section class="panel"><h2>What to do now</h2>${openHtml(ctx, st.open)}</section>`
-    + `<p class="row"><a class="button quiet" href="${ctx.at}?year=${year - 1}">${icon('back')}${year - 1}</a><strong>${spans.length ? spans.map((s) => `<span>Fiscal year ${e(s.start_date)} to ${e(s.end_date)}</span>`).join('; ') : `No fiscal year of the company ends in ${year}`}</strong><a class="button quiet" href="${ctx.at}?year=${year + 1}">${year + 1}</a></p>${spans.length ? '' : `<p>The page Settings holds the fiscal year of the company. <a href="/app/c/${e(cid)}/settings">Open Settings</a></p>`}`
+    + `${y && spans.length ? '' : `<p>The page Settings holds the fiscal year of the company. <a href="/app/c/${e(cid)}/settings">Open Settings</a></p>`}`
     + check + `<h2 id="periods">Pay periods</h2>${periods ? `<table><tr><th>Period</th><th>Pay date</th><th>Paid</th><th>State</th><th class="num">Timesheets</th><th class="num">Final pay slips</th></tr>${periods}</table>` : '<p>No pay period in this year.</p>'}`
     + `<details${st.employees.length && !last ? ' open' : ''}><summary>Open a pay period</summary><p>One timesheet for each employee is written to the folder 50-Corp-Reports. The employee fills it in, and the file goes into the timesheet folder of the Inbox.</p>`
     + `${ctx.form('period', `<div class="fields">${input('frequency', 'Pay period', { options: FREQUENCY, value: last?.frequency ?? st.employees[0]?.record?.frequency })}${input('start_date', 'First day', { date: true })}${input('end_date', 'Last day', { date: true })}`
@@ -202,8 +203,8 @@ export function payrollHtml(st, csrf, cid, check = '') {
       + `${input('effective_from', 'Valid from', { date: true, hint: 'The first day of a month; for quarterly, of a quarter' })}</div>`, 'Save the type')}</details>`
     + '<p>Employer health tax and workplace insurance (WSIB) are not calculated.</p>'
     + `<h2 id="reports">Reports</h2><p>Each one is written to the company folder in Google Drive. The register and the remittances go by fiscal year. The CRA wants the T4 by calendar year; a T4 draft is prepared for CPA review and is not filed.</p>`
-    + spans.map((s) => `${spans.length > 1 ? `<h3>Fiscal year ${e(s.start_date)} to ${e(s.end_date)}</h3>` : ''}<div class="row">${REPORT.slice(0, 2).map(([k, t]) => ctx.form('report', hidden('report', k)
-      + hidden('year', year) + (spans.length > 1 ? hidden('period_end', s.end_date) : ''), t, 'play', true)).join('')}</div>`).join('')
+    + spans.map((s) => `${spans.length > 1 ? `<h3>Fiscal year ${e(s.start_date)} to ${e(s.end_date)}</h3>` : y ? `<p>${yearName(y)}</p>` : ''}<div class="row">${REPORT.slice(0, 2).map(([k, t]) => ctx.form('report', hidden('report', k)
+      + hidden('year', year) + (s.recorded ? hidden('period_end', s.end_date) : ''), t, 'play', true)).join('')}</div>`).join('')
     + `<div class="row">${t4Years(spans).map((y) => ctx.form('report', hidden('report', 'T4_DRAFTS') + hidden('year', y), `T4 drafts, calendar year ${y}`, 'play', true)).join('')}`
     + `${ctx.form('report', hidden('report', 'EMPLOYEE_LIST'), 'Employee list', 'play', true)}</div>` };
 }
@@ -255,7 +256,7 @@ export function periodHtml(st, csrf, cid) {
   const amounts = t.amounts.map((a) => `<tr><td translate="no">${e(a.employee_code)}</td><td>${e(nameOf(KIND, a.kind))}</td><td class="num">${e(amount(a.amount))}</td><td translate="no">${e(a.reason)}</td></tr>`).join('');
   const staff = (t.timesheets ?? []).map((s) => [s.employee_code, `${s.employee_code} ${s.name ?? ''}`]);
   const entry = (t.entry ?? []).map((x) => `<tr><td>${e(x.title)}</td><td class="num">${e(Number(x.debit) ? amount(x.debit) : '')}</td><td class="num">${e(Number(x.credit) ? amount(x.credit) : '')}</td></tr>`).join('');
-  return { status: 200, body: `<p><a class="button quiet" href="${ctx.at}?year=${e(st.year)}">${icon('back')}Payroll</a></p><dl><dt>Period</dt><dd>${e(t.start_date)} to ${e(t.end_date)}</dd><dt>Pay date</dt><dd>${e(t.pay_date)}</dd>`
+  return { status: 200, body: `<p><a class="button quiet" href="${ctx.at}">${icon('back')}Payroll</a></p><dl><dt>Period</dt><dd>${e(t.start_date)} to ${e(t.end_date)}</dd><dt>Pay date</dt><dd>${e(t.pay_date)}</dd>`
     + `<dt>State</dt><dd>${e(PERIOD_STATE[t.state] ?? words(t.state))}</dd></dl><h2>Timesheets</h2><table><tr><th>Employee</th><th>State</th><th class="num">Hours</th><th>How</th></tr>${sheets}</table>${enter}`
     + `<h2>Amounts besides the hours</h2>${amounts ? `<table><tr><th>Employee</th><th>What</th><th class="num">Amount</th><th>Reason</th></tr>${amounts}</table>` : '<p>None.</p>'}`
     + `${finals === t.lines.length && finals ? '' : `<details><summary>Add or change an amount</summary>${ctx.form('amount', `${period}<div class="fields">${input('employee_code', 'Employee', { options: staff })}${input('kind', 'What', { options: KIND })}`

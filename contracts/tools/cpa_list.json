@@ -1,0 +1,10 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:cpa_list",
+ "title": "cpa_list",
+ "description": "For the administrator: the CPAs of this installation with their address, whether they may open companies, the number of companies and whether the account is suspended.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {},
+ "additionalProperties": false
+}

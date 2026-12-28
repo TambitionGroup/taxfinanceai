@@ -6,6 +6,7 @@ import { icon, when } from './look.js';
 import { data, get, hidden, minor, text } from './invoice_view.js';
 import { checkHtml, checkRefusal } from './check_view.js';
 import { driveFile } from './files_view.js';
+import { yearName } from './years.js';
 
 const KIND = { TRIAL_BALANCE: 'Trial balance', GL_DETAIL: 'General ledger detail', AR_AGING: 'Accounts receivable aging', AP_AGING: 'Accounts payable aging', CHART_OF_ACCOUNTS: 'Chart of accounts', JOURNAL_LINES: 'Journal entries' };
 const MARK = { ACCEPTED: 'Accepted', CORRECT: 'To be corrected in Wave', NONE: 'Not reviewed yet', REPLACED: 'Replaced by a newer report' };
@@ -28,8 +29,8 @@ function marks(ctx, q) {
 }
 
 export function ledgerQuery(url) {
-  const [year, report, after] = ['year', 'report', 'after'].map((k) => url.searchParams.get(k) ?? '');
-  return { ...(/^2[01][0-9]{2}$/.test(year) ? { fiscal_year: Number(year) } : {}), ...(UUID_RE.test(report) ? { report_id: report } : {}), ...(/^[0-9]{1,8}$/.test(after) ? { after_line: Number(after) } : {}) };
+  const [report, after] = ['report', 'after'].map((k) => url.searchParams.get(k) ?? '');
+  return { ...(UUID_RE.test(report) ? { report_id: report } : {}), ...(/^[0-9]{1,8}$/.test(after) ? { after_line: Number(after) } : {}) };
 }
 
 // one report with its lines, read-only
@@ -38,37 +39,34 @@ function reportHtml(ctx, r) {
   const cols = columnsOf(q.kind);
   const cur = q.currency ?? 'CAD';
   const cell = (l, [k, h]) => (h.startsWith('#') ? `<td class="num">${minor(l[k], cur)}</td>` : `<td translate="no">${e(l[k] ?? '')}</td>`);
-  return `<p><a class="button quiet" href="${ctx.at}?year=${e(q.fiscal_year ?? '')}">${icon('back')}Ledger Reports</a></p><h2>${KIND[q.kind] ?? e(q.kind)}</h2><dl><dt>Period</dt><dd>${span(q)}</dd><dt>File</dt><dd>${driveFile(q.copy_file_id, q.name)}</dd>`
+  return `<p><a class="button quiet" href="${ctx.at}">${icon('back')}Ledger Reports</a></p><h2>${KIND[q.kind] ?? e(q.kind)}</h2><dl><dt>Period</dt><dd>${span(q)}</dd><dt>File</dt><dd>${driveFile(q.copy_file_id, q.name)}</dd>`
     + `<dt>Read</dt><dd>${e(when(q.imported_at))}</dd><dt>State</dt><dd>${stateHtml(q)}</dd></dl>${marks({ ...ctx, head: `${ctx.head}${hidden('open', q.report_id)}` }, q)}`
     + `<table${cols.length > 4 ? ' class="wide"' : ''}><tr>${cols.map(([, h]) => (h.startsWith('#') ? `<th class="num">${h.slice(1)}</th>` : `<th>${h}</th>`)).join('')}</tr>${r.lines.map((l) => `<tr>${cols.map((c) => cell(l, c)).join('')}</tr>`).join('')}</table>`
     + `${r.next ? `<p><a class="button quiet" href="${ctx.at}?report=${e(q.report_id)}&amp;after=${e(r.next)}">Next lines</a></p>` : ''}`;
 }
 
-// r: ledger_papers; check: check_list of the ledger for the year of the page
-export function ledgerHtml(r, check, csrf, cid, { fy, owner }) {
+// r: ledger_papers; check: check_list of the ledger; y: the fiscal year of the page
+export function ledgerHtml(r, check, csrf, cid, { y, owner }) {
   if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(checkRefusal(r))}</p>` };
-  const ctx = { at: `/app/c/${e(cid)}/ledger`, head: `${hidden('csrf', csrf)}${hidden('company_id', cid)}${fy ? hidden('fiscal_year', fy) : ''}` };
+  const ctx = { at: `/app/c/${e(cid)}/ledger`, head: `${hidden('csrf', csrf)}${hidden('company_id', cid)}` };
   if (r.report) return { status: 200, body: reportHtml(ctx, r) };
-  const years = [...new Set([...r.years, ...(fy ? [fy] : [])])].sort((a, b) => b - a);
-  const nav = `<p class="row" role="group" aria-label="Year">${years.map((y) => (y === fy ? `<strong class="pill">Fiscal year ${y}</strong>` : `<a class="button quiet" href="${ctx.at}?year=${y}">${y}</a>`)).join('')}</p>`;
   const wrong = r.reports.filter((q) => stateOf(q) === 'CORRECT').length;
   const row = (q) => `<tr><td><a href="${ctx.at}?report=${e(q.report_id)}">${KIND[q.kind] ?? e(q.kind)}</a>${q.account_code ? ` ${data(q.account_code)}` : ''}</td><td>${span(q)}</td><td class="num">${e(q.rows)}</td><td>${driveFile(q.copy_file_id, q.name)}</td><td>${stateHtml(q)}</td><td class="acts">${stateOf(q) === 'REPLACED' ? '' : marks(ctx, q)}</td></tr>`;
   const table = (list) => `<table class="wide"><tr><th>Report</th><th>Period</th><th class="num">Lines</th><th>File</th><th>State</th><th>Review</th></tr>${list.map(row).join('')}</table>`;
   const now = r.reports.filter((q) => stateOf(q) !== 'REPLACED');
   const old = r.reports.filter((q) => stateOf(q) === 'REPLACED');
   const open = r.not_imported.length ? `<section class="panel"><h2>Not read into the database yet</h2><ul>${r.not_imported.map((f) => `<li>${driveFile(f.copy_file_id, f.name)}</li>`).join('')}</ul><p>The AI assistant of the CPA reads them. They appear in the list below afterwards.</p></section>` : '';
-  return { status: 200, body: `<p class="lead">The reports exported from Wave, as they were read. This page changes nothing in them. A report marked for correction is corrected in Wave, exported again and put into the Inbox; it then takes the place of the earlier one.</p>${nav}`
+  return { status: 200, body: `<p class="lead">The reports exported from Wave, as they were read. This page changes nothing in them. A report marked for correction is corrected in Wave, exported again and put into the Inbox; it then takes the place of the earlier one.</p>`
     + `${wrong ? `<p class="notice warn">${wrong === 1 ? '1 report waits for its correction' : `${wrong} reports wait for their correction`}. Company reports and tax forms of this year are generated again after that.</p>` : ''}${open}`
-    + `<h2>Reports of the fiscal year</h2>${now.length ? table(now) : '<p>No ledger report of this year has been read yet. Put the exports from Wave into the Inbox, in the folder of the year.</p>'}`
-    + `${old.length ? `<details><summary>Earlier versions (${old.length})</summary>${table(old)}</details>` : ''}${checkHtml('ledger', check, csrf, cid, { fy, owner })}` };
+    + `<h2>Reports of the fiscal year</h2>${y ? `<p>${yearName(y)}</p>` : ''}${now.length ? table(now) : '<p>No ledger report of this year has been read yet. Put the exports from Wave into the Inbox, in the folder of the year.</p>'}`
+    + `${old.length ? `<details><summary>Earlier versions (${old.length})</summary>${table(old)}</details>` : ''}${checkHtml('ledger', check, csrf, cid, { y, owner })}` };
 }
 
 // deps: { call(tool, input) } -> { view, text, ok }
 export async function ledgerPost(action, form, cid, { call }) {
   if (action !== 'mark') return null;
   const id = get(form, 'report_id');
-  const year = get(form, 'fiscal_year');
-  const view = UUID_RE.test(get(form, 'open')) ? `?report=${get(form, 'open')}` : /^2[01][0-9]{2}$/.test(year) ? `?year=${year}` : '?year=';
+  const view = UUID_RE.test(get(form, 'open')) ? `?report=${get(form, 'open')}` : '';
   const r = UUID_RE.test(id) ? await call('ledger_mark', { company_id: cid, report_id: id, mark: get(form, 'mark'), ...(get(form, 'note') ? { note: get(form, 'note') } : {}) }) : { code: 'E-NOT-FOUND' };
   if (!r.ok) return { view, ok: false, text: `Not done: ${checkRefusal(r)}.` };
   return { view, ok: true, text: r.mark === 'ACCEPTED' ? 'The report is accepted.' : 'The report is marked for correction. Correct it in Wave, export it again and put it into the Inbox.' };

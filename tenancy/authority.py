@@ -1,14 +1,16 @@
 """Authority matrix for tenant actions (BRS-MVP 0.2 D-01, D-02; frozen by FSD 1.0 FU-35, D-04).
 
-Every action belongs to OWNER, the CPA's role in every company. A client (TFAI-DEC-R1C-001) holds no action: what a client may
-use is named tool by tool in ``tfai_tool.client_use``, and ``tfai_require`` lets a client pass only inside such a tool. The
-matrix has its database mirror ``tfai_authority``; a test asserts that both are equal.
+Every action belongs to the owner of a company and to its CPA (TFAI-DEC-NEXT-002). What only the present holder may do (reset,
+archive, delete, add people), what a CPA does while an own company has one, and what belongs to the platform operator is named
+tool by tool in ``tfai_tool.allowed_to``. A client (TFAI-DEC-R1C-001) holds no action: what a client may use is named in
+``tfai_tool.client_use``, and ``tfai_require`` lets a client pass only inside such a tool. The matrix has its database mirror
+``tfai_authority``; a test asserts that both are equal.
 """
 from enum import Enum
 
 from .errors import DomainError
 
-ALL = OWNER = frozenset({"OWNER"})
+ALL = LEAD = frozenset({"OWNER", "CPA"})
 
 
 class Action(str, Enum):
@@ -29,32 +31,32 @@ class Action(str, Enum):
     FULL_EXPORT = "FULL_EXPORT"                      # incl. offboarding
     RAISE_EXCEPTION = "RAISE_EXCEPTION"              # FC-09.01 member raise (catalogue codes, own company)
     RESOLVE_EXCEPTION = "RESOLVE_EXCEPTION"          # FC-09.02 (INFO..MEDIUM)
-    RESOLVE_EXCEPTION_HIGH = "RESOLVE_EXCEPTION_HIGH"  # FC-09.02 HIGH/CRITICAL: Owner only (FSD §5 name)
-    RESOLVE_MATCH_DIFFERENCE = "RESOLVE_MATCH_DIFFERENCE"  # FC-03.09: Owner only
+    RESOLVE_EXCEPTION_HIGH = "RESOLVE_EXCEPTION_HIGH"  # FC-09.02 HIGH/CRITICAL (FSD §5 name)
+    RESOLVE_MATCH_DIFFERENCE = "RESOLVE_MATCH_DIFFERENCE"  # FC-03.09
     RESET_COMPANY = "RESET_COMPANY"                  # FSD 1.0 FU-33: reset, archive and deletion of a company (S12)
 
 
 MATRIX = {
-    Action.MANAGE_MEMBERSHIP: OWNER,
-    Action.MANAGE_SETTINGS: OWNER,
+    Action.MANAGE_MEMBERSHIP: LEAD,
+    Action.MANAGE_SETTINGS: LEAD,
     Action.PROPOSE_SETTINGS_CHANGE: ALL,
     Action.IMPORT_SOURCES: ALL,
     Action.RUN_ACTIVE_SKILL: ALL,
     Action.EDIT_DRAFT: ALL,
     Action.RECORD_POSTING_ATTESTATION: ALL,
-    Action.RECORD_CPA_CONCLUSION: ALL,  # the single user records the CPA's conclusion (FU-35)
-    Action.CONFIRM_PROPOSAL: OWNER,
-    Action.ACTIVATE_SKILL: OWNER,
-    Action.RELEASE_QUARANTINE: OWNER,
-    Action.RECORD_INVOICE_SEND: OWNER,
+    Action.RECORD_CPA_CONCLUSION: ALL,  # without a CPA the owner records the CPA's conclusion (FU-35)
+    Action.CONFIRM_PROPOSAL: LEAD,
+    Action.ACTIVATE_SKILL: LEAD,
+    Action.RELEASE_QUARANTINE: LEAD,
+    Action.RECORD_INVOICE_SEND: LEAD,
     Action.PREPARE_INVOICE_DELIVERY: ALL,
     Action.DRAFT_EXPORT: ALL,
-    Action.FULL_EXPORT: OWNER,
+    Action.FULL_EXPORT: LEAD,
     Action.RAISE_EXCEPTION: ALL,
     Action.RESOLVE_EXCEPTION: ALL,
-    Action.RESOLVE_EXCEPTION_HIGH: OWNER,
-    Action.RESOLVE_MATCH_DIFFERENCE: OWNER,
-    Action.RESET_COMPANY: OWNER,
+    Action.RESOLVE_EXCEPTION_HIGH: LEAD,
+    Action.RESOLVE_MATCH_DIFFERENCE: LEAD,
+    Action.RESET_COMPANY: LEAD,
 }
 
 # OWNER_PENDING workspace: draft preparation only (BRS-MVP 0.2 authority matrix). FSD 0.3 §5 also

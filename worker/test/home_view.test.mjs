@@ -9,14 +9,14 @@ import { acceptanceHtml, confirmListHtml, confirmRecordHtml } from '../src/revie
 import { areasHtml } from '../src/areas_view.js';
 import { untranslated } from './chinese.mjs';
 
-const YEAR = { start: '2025-06-10', end: '2026-05-31', status: 'FINALIZED', rows: [{ name: 'Chequing <A>', data: true, months: [
+const YEAR = { name: '2025', year: 2025, start: '2025-06-10', end: '2026-05-31', status: 'FINALIZED', rows: [{ name: 'Chequing <A>', data: true, months: [
   { month: '2025-06', state: 'RECEIVED' }, { month: '2025-07', state: 'MISSING' }, { month: '2026-05', state: 'NOT_DUE' }] }] };
 const C = { company_id: '00000000-0000-4000-8000-00000000000a', legal_name: 'Synthetic <Co> Inc.' };
 const D = { st: { ok: true, accepted: { version_no: 2, unresolved: [], content: {} } }, intake: { ok: true, binding: {} },
   n: { confirm: 1, exceptions: 0, decisions: 0 }, docs: { received: 3, unread: 2, latest: [{ name: '<i>x</i>.pdf', kind: 'BANK_STATEMENT',
-    state: 'NOT_READ', received_at: '2026-12-23T03:00:00Z' }] }, years: [YEAR], proposals: [],
+    state: 'NOT_READ', received_at: '2026-12-23T03:00:00Z' }] }, years: [YEAR], year: YEAR, all: false, proposals: [],
   accounts: [{ name: 'Chequing', currency: 'CAD', last_statement: '2025-06-30', closing_minor: 123456 }] };
-const QUIET = { ...D, n: {}, docs: { received: 0, unread: 0, latest: [] }, years: [] };
+const QUIET = { ...D, n: {}, docs: { received: 0, unread: 0, latest: [] }, years: [], year: undefined };
 const page = (d, on, x = {}, q = { chips: CHIPS }) => {
   const list = matters(d);
   return homeHtml({ c: C, d, list, current: list.find((m) => m.key === on) ?? list[0], x, csrf: 'k', q, foot: '' });
@@ -49,7 +49,7 @@ test('what waits is in the order of the work, each with its window, and nothing 
 test('deadlines, payroll steps and invoice questions wait on Home too (WP-11, FU-62)', () => {
   const due = (days, more = {}) => ({ rule: 'T2-RETURN', from: '2026-01-01', to: '2026-12-31', due: '2027-06-30', days, ...more });
   const d = { ...D, deadlines: [due(20)], payroll: [{ code: 'TIMESHEET_WAITING', period_id: 'p', pay_date: '2026-12-31', employees: ['E1 <b>'] }],
-    invoices: [{ side: 'EXPENSE', fiscal_year: 2026, problems: 3 }, { side: 'INCOME', fiscal_year: 2026, problems: 1 }] };
+    invoices: [{ side: 'EXPENSE', fiscal_year: 2025, period_end: '2026-05-31', year_name: '2025', problems: 3 }, { side: 'INCOME', fiscal_year: 2025, period_end: '2026-05-31', year_name: '2025', problems: 1 }] };
   assert.deepEqual(matters(d).map((m) => m.key), ['unread', 'readings', 'payroll', 'invoices', 'due', 'missing']);
   assert.deepEqual(matters({ ...d, deadlines: [due(20), due(7)] }).map((m) => m.key).slice(0, 2), ['due', 'unread'], 'within a week: before the documents');
   assert.equal(matters({ ...d, deadlines: [due(-1), due(3)] })[0].title, '1 deadline is late');
@@ -57,7 +57,7 @@ test('deadlines, payroll steps and invoice questions wait on Home too (WP-11, FU
   const html = page({ ...d, deadlines: [due(5), { rule: 'REMITTANCE', from: '2026-11-01', to: '2026-11-30', due: '2026-12-15', days: -9 }] }, 'due');
   assert.ok(html.includes('T2 return') && html.includes('Payroll remittance to the CRA') && html.includes('9 days late') && html.includes(`/app/c/${C.company_id}/calendar`));
   assert.ok(page(d, 'payroll').includes('E1 &lt;b&gt;') && page(d, 'payroll').includes(`/app/c/${C.company_id}/payroll/p`));
-  assert.match(page(d, 'invoices'), /invoices\?side=EXPENSE&amp;year=2026#problems/);
+  assert.match(page(d, 'invoices'), /invoices\?side=EXPENSE&amp;year=2025#problems/);
 });
 
 test('the greeting follows the hour in Ontario', () => {
@@ -111,7 +111,7 @@ test('a question is answered by a fixed rule, in both languages; without a rule 
 test('every matter and every answer has its Chinese', () => {
   const full = { ...D, night_backup: { completed_at: '2026-12-23T08:00:00Z' }, st: { ok: true, pending: { version_no: 3, unresolved: ['company/F-011', 'fiscal/F-051'], content: {}, impact: {} } },
     intake: { ok: true }, n: { confirm: 1, exceptions: 1, decisions: 1 }, deadlines: [{ rule: 'T4', from: '2026-01-01', to: '2026-12-31', due: '2027-02-28', days: 9 },
-      { rule: 'REMITTANCE', from: '2026-11-01', to: '2026-11-30', due: '2026-12-15', days: -9 }], invoices: [{ side: 'EXPENSE', fiscal_year: 2026, problems: 1 }, { side: 'INCOME', fiscal_year: 2026, problems: 2 }],
+      { rule: 'REMITTANCE', from: '2026-11-01', to: '2026-11-30', due: '2026-12-15', days: -9 }], invoices: [{ side: 'EXPENSE', fiscal_year: 2025, period_end: '2026-05-31', year_name: '2025', problems: 1 }, { side: 'INCOME', fiscal_year: 2025, period_end: '2026-05-31', year_name: '2025', problems: 2 }],
     payroll: [{ code: 'CALCULATE', period_id: 'p', pay_date: '2026-12-31', employees: ['E1'] }] };
   const x = { exceptions: { exceptions: [{ code: 'BALANCE_MISMATCH', risk: 'HIGH', subject_type: 'STATEMENT' }] } };
   const list = matters(full);
@@ -149,15 +149,15 @@ test('a statement says why it is used without a confirmation, or why it waits, i
 
 // OD-115, small part: six areas on Home, all of one fiscal year (Owner 2026-12-24: every one-click generation works by fiscal year)
 const doc = (use, value, share, more = {}) => ({ use, value, share, kind: 'BILL', ...more });
-const COSTS = { ok: true, fiscal_year: 2026, checked_at: '2026-06-02T15:00:00Z', office: [{ share: '20' }], vehicle: [{ owner: 'OWNER' }],
+const COSTS = { ok: true, fiscal_year: 2025, period_end: '2026-05-31', checked_at: '2026-06-02T15:00:00Z', office: [{ share: '20' }], vehicle: [{ owner: 'OWNER' }],
   months: [{ month: '2025-07', km: '120.5', state: 'READY' }, { month: '2025-08', km: '0', state: 'MISSING' }, { month: '2026-05', km: '0', state: 'NOT_ENDED' }],
   documents: [doc('RENT', 200000, '20'), doc('INTERNET', 10001, '50'), doc('GAS', 5000, null), doc('ALLOWANCE', 8500, '100'), doc('TOLL', 1500, '100')],
   waiting: [{ use: 'RENT', documents: 2, held: 0 }, { use: 'TOLL', documents: 1, held: 0 }] };
 const TAX = { ok: true, state: 'CPA_CONFIRMATION_REQUIRED', missing: [{ code: 'A' }], unsupported: [], questions: [{ code: 'B' }, { code: 'C' }], packages: [], blocked: null };
 const OUT = { ok: true, blocked: null, versions: [{ report: 'DIVIDENDS', version: 2, state: 'WRITTEN', closed_at: '2026-06-03T15:00:00Z' }, { report: 'DIVIDENDS', version: 1, state: 'SUPERSEDED' },
   { report: 'LOANS', version: 1, state: 'REQUESTED' }, { report: 'PARTIES', version: 1, state: 'FAILED' }, { report: 'CPA_LEAD_SHEET', version: 1, state: 'WRITTEN' }] };
-const YEAR2 = { ...YEAR, start: '2026-06-01', end: '2027-05-31', status: 'OPEN' };
-const areas = (more = {}) => areasHtml({ c: C, d: { ...D, years: [YEAR, YEAR2], invoices: [{ side: 'EXPENSE', fiscal_year: 2026, problems: 3 }, { side: 'INCOME', fiscal_year: 2027, problems: 9 }], payroll: [{ code: 'CALCULATE' }] },
+const YEAR2 = { ...YEAR, name: '2026', year: 2026, start: '2026-06-01', end: '2027-05-31', status: 'OPEN' };
+const areas = (more = {}) => areasHtml({ c: C, d: { ...D, years: [YEAR, YEAR2], invoices: [{ side: 'EXPENSE', fiscal_year: 2025, period_end: '2026-05-31', year_name: '2025', problems: 3 }, { side: 'INCOME', fiscal_year: 2026, period_end: '2027-05-31', year_name: '2026', problems: 9 }], payroll: [{ code: 'CALCULATE' }] },
   year: YEAR, costs: COSTS, tax: TAX, outputs: OUT, pay: { ok: true, employees: [{}] }, csrf: 'k', ...more });
 const cardOf = (html, name) => html.match(new RegExp(`<article class="card" id="area-${name}">[^]*?</article>`))[0];
 const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -165,7 +165,8 @@ const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 test('Home has six areas, and every figure and button is of the fiscal year shown (OD-115)', () => {
   const html = areas();
   assert.deepEqual([...html.matchAll(/<article class="card" id="area-([a-z]+)">/g)].map((m) => m[1]), ['office', 'vehicle', 'reconcile', 'payroll', 'cpa', 'reports']);
-  assert.ok(html.includes('<strong>Fiscal year to 2026-05-31</strong>') && html.includes(`href="/app/?company=${C.company_id}&amp;end=2027-05-31#areas"`));
+  // the year is named by the year in which it starts; the switch in the head of the page chooses another one
+  assert.ok(html.includes('<strong><span>Fiscal year</span> <span translate="no">2025</span></strong>') && !html.includes('2027-05-31'));
   // the same sums as the columns of the page Office and vehicle: 200000 x 20% + 10001 x 50%, and the vehicle 8500 + 1500
   assert.match(plain(cardOf(html, 'office')), /450\.01 CAD.*1 document has an open question.*2 documents wait for an entry in the ledger/);
   assert.match(plain(cardOf(html, 'vehicle')), /120\.5 km.*100\.00 CAD.*1 month is not calculated yet.*1 document waits for an entry/);
@@ -178,10 +179,11 @@ test('Home has six areas, and every figure and button is of the fiscal year show
   assert.deepEqual(forms.map((m) => m[1]), ['/app/costs/check', '/app/costs/check', '/app/check/invoices', '/app/payroll/report', '/app/cpa/package', '/app/papers/generate']);
   for (const [, action, body] of forms) {
     assert.ok(body.includes('name="csrf" value="k"') && body.includes(`name="company_id" value="${C.company_id}"`), action);
-    assert.ok(body.includes({ '/app/cpa/package': 'name="period_end" value="2026-05-31"', '/app/payroll/report': 'name="year" value="2026"' }[action] ?? 'name="fiscal_year" value="2026"'), action);
+    // the number of the year and its last day, which only one year has
+    assert.ok(body.includes(`name="${action === '/app/payroll/report' ? 'year' : 'fiscal_year'}" value="2025"`) && body.includes('name="period_end" value="2026-05-31"'), action);
   }
-  assert.ok(forms[3][2].includes('name="report" value="PAYROLL_REGISTER"') && forms[3][2].includes('name="period_end" value="2026-05-31"') && forms[5][2].includes('name="part" value="REPORTS"'));
-  for (const to of ['costs?year=2026#home', 'costs?year=2026#vehicle', 'invoices?side=EXPENSE&amp;year=2026#problems', 'cpa?end=2026-05-31', 'payroll?year=2026']) assert.ok(html.includes(`/app/c/${C.company_id}/${to}"`), to);
+  assert.ok(forms[3][2].includes('name="report" value="PAYROLL_REGISTER"') && forms[5][2].includes('name="part" value="REPORTS"'));
+  for (const to of ['costs#home', 'costs#vehicle', 'invoices?side=EXPENSE#problems', 'cpa', 'payroll']) assert.ok(html.includes(`/app/c/${C.company_id}/${to}"`), to);
   // the slips stay by calendar year
   assert.ok(/T4, T4A and T5 slips follow the calendar year/.test(html));
 });
@@ -222,7 +224,7 @@ test('the words for an AI host name the company and the dates of the fiscal year
 
 test('the six areas have their Chinese in every state', () => {
   const pages = [areas(), areas({ year: YEAR2 }), areas({ costs: { ...COSTS, office: [], vehicle: [], documents: [], months: [], waiting: [] }, outputs: { ...OUT, versions: [] }, pay: { ok: true, employees: [] } }),
-    areas({ costs: { ...COSTS, vehicle: [{ owner: 'NONE' }], documents: [], waiting: [{ use: 'RENT', documents: 1, held: 0 }] }, tax: { ...TAX, missing: [], questions: [{}] }, d: { ...D, invoices: [{ side: 'INCOME', fiscal_year: 2026, problems: 1 }], payroll: [] } }),
+    areas({ costs: { ...COSTS, vehicle: [{ owner: 'NONE' }], documents: [], waiting: [{ use: 'RENT', documents: 1, held: 0 }] }, tax: { ...TAX, missing: [], questions: [{}] }, d: { ...D, invoices: [{ side: 'INCOME', fiscal_year: 2025, period_end: '2026-05-31', year_name: '2025', problems: 1 }], payroll: [] } }),
     areas({ costs: { ...COSTS, checked_at: null } }), areas({ costs: { ok: false }, tax: { ok: false }, outputs: { ok: false }, pay: { ok: false } }),
     areas({ costs: { ...COSTS, documents: [doc('GAS', 5000, null), doc('GAS', 5000, null), doc('TOLL', null, null)], waiting: [{ use: 'TOLL', documents: 4, held: 1 }], months: [{ km: '5', state: 'HELD' }, { km: '5', state: 'NO_RATE' }] },
       outputs: { ...OUT, versions: ['LOANS', 'PARTIES', 'DIVIDENDS', 'INVESTMENTS', 'FIXED_ASSETS', 'CASH_FORECAST'].map((report, i) => ({ report, state: ['WRITTEN', 'REQUESTED', 'FAILED'][i % 3], closed_at: '2026-06-03T15:00:00Z' })) } }),
