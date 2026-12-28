@@ -51,7 +51,7 @@ export const unknown = (code) => COMMON[code] ?? `the system could not complete 
 export function money(minor, currency) {
   const t = String(minor ?? '');
   if (!/^-?[0-9]{1,18}$/.test(t)) return t;
-  const places = currency === 'JPY' ? 0 : 2;
+  const places = currency === 'JPY' || currency === 'KRW' ? 0 : 2;
   const neg = t.startsWith('-');
   const d = t.replace('-', '').padStart(places + 1, '0');
   const whole = d.slice(0, d.length - places).replace(/\B(?=([0-9]{3})+$)/g, ',');

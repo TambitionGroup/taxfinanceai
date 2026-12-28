@@ -34,3 +34,7 @@ def test_the_contracts_hold_what_the_input_needs(bootstrapped):
     docs = {n: json.loads(t) for n, t in ((p.split("/")[-1][:-5], t) for p, t in files(super_sql(SQL)).items() if p.endswith(".json"))}
     assert docs["task_checkpoint"]["required"] == ["company_id"] and docs["task_checkpoint"]["additionalProperties"] is False
     assert "required" not in docs["company_list"] and docs["instructions_get"]["x-read-only"] is True
+    # what the database takes as a number or a list is published as one: an AI host sends what the contract says (go-live 1, first correction)
+    kinds = {(n, a): d["properties"][a].get("type") for n, d in docs.items() for a in ("fiscal_year", "after_line") if a in d["properties"]}
+    assert len(kinds) > 30 and {k: t for k, t in kinds.items() if t != "integer"} == {}
+    assert docs["inbox_decide"]["properties"]["files"]["type"] == "array"

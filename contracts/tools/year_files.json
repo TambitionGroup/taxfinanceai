@@ -22,7 +22,7 @@
    "type": "string"
   },
   "fiscal_year": {
-   "type": "string"
+   "type": "integer"
   },
   "task_version": {
    "type": "integer"

@@ -79,6 +79,15 @@ VECTORS = [  # (written, stored)
     ("value 12345678,9012", "value ****5678,9012"),
     ("", ""),
 ]
+NAMES = [  # tfai_mask_name(): the values that are read from a document
+    # the name of a numbered company is kept whole; only with a place and a legal form (go-live 1)
+    ("1000123456 Ontario Inc.", "1000123456 Ontario Inc."),
+    ("PAID 9123-4567 QU\u00c9BEC INC", "PAID 9123-4567 QU\u00c9BEC INC"),
+    ("12345678 Canada Ltd, acct 12345678", "12345678 Canada Ltd, acct ****5678"),
+    ("acct 12345678 1000123456 Ontario Inc.", "acct ****3456 Ontario Inc."),  # two numbers side by side: masked
+    ("12345678 Ontario branch", "****5678 Ontario branch"),
+    ("12345678901 Ontario Inc.", "****8901 Ontario Inc."),
+]
 TEST_CARDS = ("4111111111111111", "5555555555554444", "4012888888881881")  # published Luhn-valid test numbers
 
 
@@ -140,6 +149,11 @@ def test_the_masking_step_and_the_run_scan_agree_on_every_written_form(bootstrap
         assert super_sql("SELECT tfai_digit_runs(%s)", [written])[0][0] == kept_runs(written), written
         assert kept_runs(stored) == [], stored  # what the step writes passes the scan
     assert super_sql("SELECT tfai_mask_digits(NULL)")[0][0] == ""
+    for written, stored in NAMES + VECTORS:
+        assert super_sql("SELECT tfai_mask_name(%s)", [written])[0][0] == stored, written
+        assert super_sql("SELECT tfai_mask_name(%s)", [stored])[0][0] == stored
+    assert super_sql("SELECT tfai_mask_name(NULL)")[0][0] == ""
+    assert super_sql("SELECT tfai_mask_digits('1000123456 Ontario Inc.')")[0][0] == "****3456 Ontario Inc."  # the registered parser is as it was
     assert all(luhn(c) and len(c) == 16 for c in TEST_CARDS) and not luhn("4111111111111112")
 
 
