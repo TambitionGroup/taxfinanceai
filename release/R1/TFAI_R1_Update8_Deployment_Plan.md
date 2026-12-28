@@ -17,7 +17,7 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 
 | Id | Gate | State |
 |---|---|---|
-| Y-1 | The full suite passed on the exact head of #107 (TFAI-DEC-DEVOPS-004, -006) | OPEN |
+| Y-1 | The full suite passed on the exact head of #107 (TFAI-DEC-DEVOPS-004, -006) | PASS: run [52233856144](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52233856144) at `d4fc44f`, 2,281 passed (builder evidence) |
 | Y-2 | The script itself, and the path 78 to 79 with records and the option `NIGHTLY` (`tests/test_rel_r1_update8.py`, `tests/test_rel_r1_previous_release.py`) | PASS: run [52235065818](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52235065818) at `eed9dfa`, 12 passed |
 | Y-3 | Independent review of #107 and of this plan and script (Claude Sonnet 5.6, effort high, separate session) | [PASSED in round 1](https://github.com/TambitionGroup/taxfinanceai/pull/107#issuecomment-8140996612) on `d4fc44f` and `a398730`, no blocking finding. After it only three test files (read by the reviewer) and the text of this plan changed. F1: the names of the companies of the installation were read on 2026-12-28 and hold no number, so it does not concern this update |
 | Y-4 | QA run and rollback rehearsal on Neon | NOT_EXECUTED. The Owner decides with Y-6 |
@@ -92,7 +92,7 @@ Tests run on GitHub only, with synthetic records and stand-ins for Neon's CLI, n
 
 | Test | Result |
 |---|---|
-| The whole suite at the head of #107 (Y-1) | OPEN |
+| The whole suite at the head of #107 (Y-1) | PASS: run [52233856144](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52233856144) at `d4fc44f`, 2,281 passed (builder evidence) |
 | The related tests and ten test files by name at `1a02f89` (the head adds one line of the build note) | PASS: runs 52232920528, 166 passed, and 52232912042, 123 passed |
 | `tests/test_rel_r1_update8.py`: the script from start to end in both ways and the stops; `tests/test_rel_r1_previous_release.py`: 78 to 79 with records, and the retained copy with the code of `1fd29df` (Y-2) | PASS: run 52235065818 at `eed9dfa`, 12 passed with the script of update 7. Two earlier runs failed (52233897999, 52233905386): the moment of the way back was not written when the migration followed the fence within a second, and a test still named the update before |
 
