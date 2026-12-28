@@ -3895,7 +3895,8 @@
     "`/`",
     "`/leave\">Load again</a></p>`",
     "`/leave/`",
-    "`/ledger\">Ledger and comparison</a>.</p>`"
+    "`/ledger\">Ledger and comparison</a>.</p>`",
+    "`/reset\">Reset, archive or delete</a>.`"
    ],
    "names": {
     "export": 4,

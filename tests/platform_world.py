@@ -10,8 +10,8 @@ from .conftest import synth_email
 from .test_editions import edition
 from .test_r1c_clients import did, enter, use
 from .test_rights import GMAIL, NAME, admin, by, me, sign_in
-from .test_wp09a_backup import bk_login
 from .test_worker import _uri
+from .test_wp09a_backup import bk_login
 
 
 def platform(tmp_path_factory, label):

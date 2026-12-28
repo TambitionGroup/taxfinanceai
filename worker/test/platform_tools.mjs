@@ -113,3 +113,34 @@ export function formOf(page, action, holds = '') {
   assert.ok(f, `no form ${action} ${holds}`);
   return Object.fromEntries([...f[2].matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"/g)].map((m) => [m[1], unescape(m[2])]).filter(([k]) => k !== 'csrf'));
 }
+// the sign-in with a Google account, from the button to the page after it: what the browser holds then, and that page
+export async function enter(sub, email, w = worker, e = env, origin = ORIGIN) {
+  const ask = (path, held = {}) => w.fetch(new Request(`${origin}${path}`, { headers: { 'accept-language': 'en', cookie: Object.entries({ '__Host-tfai_g': 'en', ...held }).map(([k, v]) => `${k}=${v}`).join('; ') } }), e, ctx);
+  const go = await ask('/app/signin');
+  const res = await ask(google.agree(go.headers.get('location'), sub, { email }), jar(go));
+  const text = await res.text();
+  await settled();
+  return { status: res.status, text, held: jar(res), ask };
+}
+// a person who signed in, as the tests use the others
+export async function person(sub, email) {
+  const r = await enter(sub, email);
+  assert.ok(r.held['__Host-tfai_s'], plain(r.text) + lately());
+  return user(r.held['__Host-tfai_s']);
+}
+// the files of an archive in the plain form that archive.js writes: name -> bytes
+export function unzipped(b) {
+  const v = new DataView(b.buffer, b.byteOffset, b.length);
+  const out = new Map();
+  let at = 0;
+  while (v.getUint32(at, true) === 0x04034b50) {
+    assert.equal(v.getUint16(at + 8, true), 0);
+    const size = v.getUint32(at + 18, true);
+    const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+    out.set(new TextDecoder().decode(b.subarray(at + 30, at + 30 + v.getUint16(at + 26, true))), b.subarray(from, from + size));
+    at = from + size;
+  }
+  const end = b.length - 22;
+  assert.deepEqual([v.getUint32(at, true), v.getUint32(end, true), v.getUint16(end + 10, true), v.getUint32(end + 16, true)], [0x02014b50, 0x06054b50, out.size, at]);
+  return out;
+}

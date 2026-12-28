@@ -95,7 +95,7 @@ function cpasHtml(list, csrf) {
 }
 
 function accessHtml(list) {
-  if (!list.length) return '<p>No company of a CPA is open to you at present. A CPA gives the authorization in the settings of the company.</p>';
+  if (!list.length) return '<p>No company of a CPA is open to you at present. A CPA gives the authorization on the page People of the company.</p>';
   return `<table class="wide"><tr><th>Company</th><th>Read-only until</th><th>Given by</th><th>Reason</th></tr>${list.map((a) => `<tr><td><a href="/app/?company=${e(a.company_id)}" translate="no">${e(a.legal_name)}</a></td><td>${e(when(a.ends_at))}</td><td>${data(a.given_by)}</td><td>${data(a.reason)}</td></tr>`).join('')}</table>`;
 }
 

@@ -6,7 +6,7 @@ import { data, get, hidden } from './invoice_view.js';
 
 const CODES = { 'E-LEAVE-NOT-HERE': 'the files of this company do not lie in the storage of the platform, or another person holds the company', 'E-LEAVE-PARTS': 'download every part first', 'E-LEAVE-NEW': 'new files have arrived, or the download is older than 7 days. Prepare it again',
   'E-NOT-FOUND': 'this download is not there any more. Prepare it again', 'E-AUTH-ROLE': 'only the user of a CPA can leave here' };
-const SELF = 'To end everything, download all parts first and then delete the company on the page <a href="/app/reset">Reset, archive, delete</a>.';
+const resetLink = (cid) => `To end everything, download all parts first and then delete the company on the page <a href="/app/c/${e(cid)}/reset">Reset, archive or delete</a>.`;
 export const leaveLabels = () => Object.values(CODES);
 export const leaveRefusal = (r) => CODES[r?.code] ?? unknown(r?.code);
 const mb = (bytes) => `${new Intl.NumberFormat('en-CA', { maximumFractionDigits: 1 }).format(Number(bytes ?? 0) / 1048576)} MB`;
@@ -20,7 +20,7 @@ export function leaveHtml(r, { csrf, cid }) {
   const parts = l && !l.confirmed_at ? `<table class="wide"><tr><th>Part</th><th class="num">Files</th><th class="num">Size</th><th>State</th><th></th></tr>${l.parts.map((p) => `<tr><td>${e(p.part)}</td><td class="num">${e(p.files)}</td><td class="num">${mb(p.bytes)}</td><td>${p.done ? '<span class="state accepted">Downloaded</span>' : '<span class="state waiting">Open</span>'}</td>`
     + `<td><a class="button quiet" download href="/app/c/${e(cid)}/leave/${e(l.leave_id)}/${e(p.part)}">${icon('file')}Download</a></td></tr>`).join('')}</table><p class="hint">Load the page again after a download to see its state. <a href="/app/c/${e(cid)}/leave">Load again</a></p>` : '';
   const gone = (l?.missing ?? []).length ? `<div class="notice warn"><p>These files could not be read and are not in the archive. The administrator has been notified.</p><ul>${l.missing.map((m) => `<li>${data(m.name)}</li>`).join('')}</ul></div>` : '';
-  const end = !r.client ? `<section class="panel"><h2>Ending everything</h2><p>${SELF}</p></section>`
+  const end = !r.client ? `<section class="panel"><h2>Ending everything</h2><p>${resetLink(cid)}</p></section>`
     : `<section class="panel"><h2>Ending your access</h2><p>Your access to this company ends with this step. Your CPA keeps the documents for the time the law requires and deletes them after that. You cannot come back by yourself.</p>${l?.may_confirm
       ? form('confirm', `${hidden('leave_id', l.leave_id)}<p><label><input type="checkbox" name="sure" value="yes" required> <span>I have the files, and my access may end now</span></label></p>`, 'End my access', 'no')
       : '<p class="hint">This step opens when every part is downloaded and no newer file has arrived.</p>'}</section>`;
