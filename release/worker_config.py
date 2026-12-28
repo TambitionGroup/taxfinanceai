@@ -8,7 +8,7 @@ configuration file's directory.
   check  --config FILE --data-class REAL|SYNTHETIC [--build DIR] [--binding FILE]
          Before the upgrade (``release/upgrade.sh`` PREFLIGHT): the file has every key of the release's
          ``worker/wrangler.toml`` and the same ``main`` and compatibility settings; ``PUBLIC_ORIGIN`` is an https
-         origin; ``SCHEMA_HEAD_MIN`` = ``SCHEMA_HEAD_MAX`` = the release's head; ``DATA_CLASS`` is the instance's; the
+         origin, ``FORMER_ORIGIN`` empty or another one; ``SCHEMA_HEAD_MIN`` = ``SCHEMA_HEAD_MAX`` = the release's head; ``DATA_CLASS`` is the instance's; the
          ``[[kv_namespaces]]`` table (not ``[vars]``) binds ``OAUTH_KV`` to a namespace id. With ``--build``: the
          directory holds the bundle of ``wrangler deploy --dry-run --outdir DIR``, made after every file of
          ``worker/src``. With ``--binding`` (after the upgrade): ``INSTANCE_UID``, ``CONTRACT_DIGEST`` and
@@ -56,6 +56,9 @@ def problems(cfg_path, data_class, build=None, binding=None):
                    f"extra {sorted(set(v) - set(rv))}")
     if not re.fullmatch(r"https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?", str(v.get("PUBLIC_ORIGIN", ""))):
         out.append("PUBLIC_ORIGIN is not an https origin (scheme and host only)")
+    former = str(v.get("FORMER_ORIGIN", ""))
+    if former and (former == v.get("PUBLIC_ORIGIN") or not re.fullmatch(r"https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?", former)):
+        out.append("FORMER_ORIGIN is neither empty nor another https origin (scheme and host only)")
     head = str(rv.get("SCHEMA_HEAD_MAX", ""))
     if not head or str(v.get("SCHEMA_HEAD_MIN")) != head or str(v.get("SCHEMA_HEAD_MAX")) != head:
         out.append(f"SCHEMA_HEAD_MIN and SCHEMA_HEAD_MAX must both be the release's head {head}")

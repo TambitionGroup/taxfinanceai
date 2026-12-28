@@ -26,6 +26,20 @@ CREATE FUNCTION public.tfai_held_papers(p_company uuid, p jsonb, r jsonb) RETURN
     'schedules', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('code', x -> 'code', 'title', x -> 'title', 'state', x -> 'state')) ORDER BY n), '[]'::jsonb) FROM jsonb_array_elements(r -> 'schedules') WITH ORDINALITY q (x, n)))
 $fn$;
 
+-- the letters of the CPA to the company, each in its newest written version, as text for the CPA's own mail program (R-142): the system sends nothing
+CREATE FUNCTION public.tfai_letter_list_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE per public.tfai_fiscal_period;
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
+  per := public.tfai_output_period(p_company, p);
+  RETURN jsonb_strip_nulls(jsonb_build_object('fiscal_year', public.tfai_fiscal_year_no(per), 'year_name', per.year_name, 'period_from', per.start_date, 'period_end', per.end_date,
+    'company', (SELECT c.legal_name FROM public.tfai_company c WHERE c.id = p_company),
+    'gmail', (SELECT k.gmail FROM public.tfai_client k WHERE k.company_id = p_company AND k.state = 'ACTIVE'),
+    'letters', (SELECT coalesce(jsonb_agg(jsonb_build_object('output_id', o.id, 'code', o.report, 'title', o.spec -> 'title', 'version', o.version_no, 'written_at', o.closed_at, 'sheets', o.spec -> 'sheets', 'firm', o.spec #> '{head,firm}') ORDER BY k.n), '[]'::jsonb)
+                  FROM public.tfai_paper_catalogue() k JOIN LATERAL (SELECT z.* FROM public.tfai_output z WHERE z.company_id = p_company AND z.period_id = per.id AND z.report = k.code AND z.state = 'WRITTEN' ORDER BY z.version_no DESC LIMIT 1) o ON o.spec ->> 'layout' = 'LETTER')));
+END
+$fn$;
+
 CREATE FUNCTION public.tfai_area_banking_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   per public.tfai_fiscal_period;

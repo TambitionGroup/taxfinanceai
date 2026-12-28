@@ -125,23 +125,25 @@ export function decisionsHtml(r, cid, csrf, years = []) {
   const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
   const open = (d) => together(d.tool) && d.subject_current !== 'CHANGED';
   const many = new Set(r.decisions.filter((d, i, all) => open(d) && all.some((x, j) => j !== i && open(x) && x.tool === d.tool)).map((d) => d.tool));
-  const card = (d) => `<section class="card"><h2>${e(toolText(d.tool))}</h2>`
+  // R-223: on a wide window the question and the buttons stand on the left and stay in view, what the decision rests on stands on the right; on a
+  // narrow one everything stands in one column, the values before the buttons (look.js, .decision)
+  const card = (d) => `<section class="card decision"><div class="say"><div class="why"><h2>${e(toolText(d.tool))}</h2>`
     + `<p>Proposed ${e(when(d.proposed_at))} through ${e(words(d.proposed_via))}.`
     + `${d.subject_current === 'CHANGED' ? ' <strong class="rose">Its subject changed since: it can only be declined.</strong>' : ''}</p>`
-    // the values themselves stand on the card: nobody confirms an amount that was not shown (review of step 2, B1)
-    + aboutHtml(d)
-    + `<h3>What will be recorded</h3>${facts((d.about ?? []).some((x) => x.file) ? { ...d.input, files: null } : d.input, nameOf(d.tool), undefined, d.tool === 'register_set' ? EMPTY : '') || '<p>No value is entered.</p>'}`
-    + `<h3>What it will do</h3>${facts(d.preview, previewName) || '<p>See the technical details.</p>'}`
     + `<p><a href="${e(pageOf(d, cid, years)[0])}">Open the page ${pageOf(d, cid, years)[1]}</a></p>`
     + (open(d) && many.has(d.tool) ? `<p><label><input type="checkbox" name="pick" value="${e(d.decision_id)}:${e(d.decision_sha256)}" form="together-${e(d.tool)}"> Mark to confirm together</label></p>` : '')
-    + `<div class="row"><form method="post" action="/app/decision/confirm">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
+    + `</div><div class="act"><form method="post" action="/app/decision/confirm">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
     + `${hidden('decision_id', d.decision_id)}${hidden('decision_sha256', d.decision_sha256)}`
     + `<button${d.subject_current === 'CHANGED' ? ' disabled' : ''}>${icon('yes')}Confirm</button></form>`
     + `<form method="post" action="/app/decision/decline" class="row">${hidden('csrf', csrf)}${hidden('company_id', cid)}`
     + `${hidden('decision_id', d.decision_id)}<label>Reason (optional) <input name="reason" maxlength="400"></label> `
-    + `<button class="quiet">${icon('no')}Decline</button></form></div>`
+    + `<button class="quiet">${icon('no')}Decline</button></form></div></div>`
+    // the values themselves stand on the card: nobody confirms an amount that was not shown (review of step 2, B1)
+    + `<div class="proof">${aboutHtml(d)}`
+    + `<h3>What will be recorded</h3>${facts((d.about ?? []).some((x) => x.file) ? { ...d.input, files: null } : d.input, nameOf(d.tool), undefined, d.tool === 'register_set' ? EMPTY : '') || '<p>No value is entered.</p>'}`
+    + `<h3>What it will do</h3>${facts(d.preview, previewName) || '<p>See the technical details.</p>'}`
     + `<details><summary>Technical details</summary><h4>Tool</h4><p><code>${e(d.tool)}</code></p><h4>Request</h4>${json(d.input)}<h4>Bound to</h4>${json(d.subject)}`
-    + `<h4>Dry run</h4>${json(d.preview)}<p>Decision SHA-256 <code>${e(d.decision_sha256)}</code></p></details></section>`;
+    + `<h4>Dry run</h4>${json(d.preview)}<p>Decision SHA-256 <code>${e(d.decision_sha256)}</code></p></details></div></section>`;
   const rows = ORDER.map((group) => {
     const mine = r.decisions.filter((d) => groupOf(d.tool)[1] === group);
     if (!mine.length) return '';

@@ -104,6 +104,7 @@ export const TYPES = {
   ledger_reading_confirm: { object_version: 'integer', task_version: 'integer' },
   ledger_report_import: { columns: 'object', object_version: 'integer', task_version: 'integer' },
   ledger_snapshot_status: { max_age_days: 'integer' },
+  letter_list: { fiscal_year: 'integer' },
   letter_text_set: { object_version: 'integer', task_version: 'integer' },
   line_answer: { line_ids: 'array', object_version: 'integer', task_version: 'integer' },
   line_classify: { object_version: 'integer', task_version: 'integer' },

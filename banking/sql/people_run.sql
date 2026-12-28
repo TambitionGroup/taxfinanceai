@@ -407,6 +407,73 @@ BEGIN
   RETURN public.tfai_cpa_change_get_do(p_company, p_user);
 END
 $fn$;
+-- missing papers (R-143) ---------------------------------------------------------------------------------------------------------------------------
+-- what is missing in the years that are still open: the statements of months that are over, and the confirmed costs on a statement to which no invoice or
+-- receipt fits. A cost for which nobody writes an invoice (a fee of the bank, interest, wages, a tax) is left out
+CREATE FUNCTION public.tfai_paper_missing(p_company uuid) RETURNS TABLE (ref text, title text, detail text, day date) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  v_last date := date_trunc('month', public.tfai_today())::date - 1;
+  v_years daterange[];
+  v_from date;
+  v_docs jsonb;
+  v_lines jsonb;
+  v_ans jsonb;
+  v_met jsonb;
+BEGIN
+  RETURN QUERY SELECT 'STATEMENT:' || (z.x ->> 'account_id') || ':' || (z.x ->> 'slot_start'), 'Statement missing: ' || a.display_name || ', ' || (z.x ->> 'slot_start') || ' to ' || (z.x ->> 'slot_end'), NULL::text, (z.x ->> 'slot_end')::date
+    FROM public.tfai_fiscal_period f CROSS JOIN LATERAL jsonb_array_elements(public.tfai_expected_slots(p_company, f.id)) z (x)
+    JOIN public.tfai_account a ON a.company_id = p_company AND a.id::text = z.x ->> 'account_id'
+   WHERE f.company_id = p_company AND f.status NOT IN ('WITHDRAWN', 'FINALIZED') AND f.start_date <= v_last AND public.tfai_year_locked(p_company, f.end_date) IS NULL
+     AND z.x ->> 'kind' = 'STATEMENT' AND z.x ->> 'state' = 'MISSING' AND (z.x ->> 'slot_end')::date <= v_last;
+  SELECT array_agg(daterange(f.start_date, f.end_date, '[]')), min(f.start_date) INTO v_years, v_from FROM public.tfai_fiscal_period f
+   WHERE f.company_id = p_company AND f.status NOT IN ('WITHDRAWN', 'FINALIZED') AND f.start_date <= v_last AND public.tfai_year_locked(p_company, f.end_date) IS NULL;
+  IF v_from IS NULL THEN RETURN; END IF;
+  SELECT coalesce(jsonb_agg(q), '[]'::jsonb) INTO v_docs FROM public.tfai_invoice_documents(p_company, 'EXPENSE', v_from - 180, v_last + 90) q;
+  SELECT coalesce(jsonb_agg(q), '[]'::jsonb) INTO v_lines FROM public.tfai_invoice_lines(p_company, 'EXPENSE', v_from - 185, v_last) q;
+  SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q.subject, q.question, q.target), '[]'::jsonb) INTO v_ans FROM public.tfai_invoice_answers(p_company, 'EXPENSE') q;
+  v_met := public.tfai_invoice_match_bank('EXPENSE', v_docs, v_lines, v_ans);
+  RETURN QUERY SELECT 'LINE:' || r.line_id, 'Invoice or receipt missing: ' || r.posted_on || ', ' || to_char(r.out_minor / 100.0, 'FM999999999990.00') || ' ' || r.currency, left(concat_ws(', ', r.description, a.display_name), 1000), r.posted_on
+    FROM public.tfai_line_confirm_rows(p_company, v_from, v_last, NULL, NULL) r JOIN public.tfai_account a ON a.company_id = p_company AND a.id = r.account_id
+   WHERE r.confirmation_id IS NOT NULL AND r.out_minor > 0 AND r.class IN ('OPERATING_EXPENSE', 'CAPITAL_EXPENDITURE') AND r.posted_on <@ ANY (v_years)
+     AND EXISTS (SELECT 1 FROM jsonb_array_elements(v_lines) l WHERE l ->> 'id' = r.line_id::text)
+     AND NOT EXISTS (SELECT 1 FROM jsonb_each(v_met) m WHERE m.value -> 'lines' ? r.line_id::text)
+     AND r.description !~* '(\m(bank|account|service|monthly|plan|overdraft|transaction|transfer|wire|nsf|annual|card)\M.{0,20}\m(charges?|fees?)\M|\minterest\M|payroll|\mwages?\M|salar|\mcpp\M|\mei\M|\mwsib\M|receiver general|\mcra\M|\mgst\M|\mhst\M|income tax|penalt)'
+   ORDER BY r.posted_on, r.line_id LIMIT 40;
+END
+$fn$;
+-- once a day: a paper that is missing becomes a request to the user of the company, is asked for again after the days the CPA set, and ends when it is there.
+-- What the CPA closed is not asked for again; what the user answered waits for the CPA. While papers of the user are on their way to the review nobody is reminded
+CREATE FUNCTION public.tfai_paper_ask() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  k record;
+  m record;
+  v_refs text[];
+  v_again boolean;
+BEGIN
+  FOR k IN SELECT c.company_id, coalesce(c.ask_days, CASE WHEN public.tfai_is_store(c.company_id) THEN 7 ELSE 0 END) AS days FROM public.tfai_client c JOIN public.tfai_company o ON o.id = c.company_id AND o.workspace_state = 'ACTIVE' AND o.archived_at IS NULL
+            WHERE c.state = 'ACTIVE' AND c.gmail IS NOT NULL AND public.tfai_company_write_block(c.company_id) IS NULL ORDER BY c.company_id LOOP
+    CONTINUE WHEN k.days = 0 AND NOT EXISTS (SELECT 1 FROM public.tfai_client_todo t WHERE t.company_id = k.company_id AND t.kind = 'PAPER' AND t.state <> 'CLOSED');
+    BEGIN
+      v_refs := '{}';
+      IF k.days > 0 THEN
+        FOR m IN SELECT * FROM public.tfai_paper_missing(k.company_id) q ORDER BY q.day, q.ref LOOP
+          v_refs := v_refs || m.ref;
+          CONTINUE WHEN EXISTS (SELECT 1 FROM public.tfai_client_todo t WHERE t.company_id = k.company_id AND t.kind = 'PAPER' AND t.ref = m.ref AND (t.state <> 'CLOSED' OR t.closed_by_id IS NOT NULL));
+          PERFORM public.tfai_client_todo_put(k.company_id, NULL, 'PAPER', m.ref, m.title, m.detail);
+        END LOOP;
+      END IF;
+      UPDATE public.tfai_client_todo t SET state = 'CLOSED', later_on = NULL, closed_at = public.tfai_clock() WHERE t.company_id = k.company_id AND t.kind = 'PAPER' AND t.state <> 'CLOSED' AND t.ref <> ALL (v_refs);
+      UPDATE public.tfai_client_todo t SET asked_at = public.tfai_clock() WHERE t.company_id = k.company_id AND t.kind = 'PAPER' AND t.state = 'OPEN'
+         AND greatest(t.asked_at, (SELECT max(u.closed_at) FROM public.tfai_upload u WHERE u.company_id = k.company_id AND u.state = 'RECEIVED')) < public.tfai_clock() - make_interval(days => k.days) + interval '1 hour';
+      v_again := FOUND;
+      IF v_again THEN PERFORM public.tfai_client_mail_queue(k.company_id); END IF;
+      PERFORM public.tfai_log_fault_over(k.company_id, 'papers');
+    EXCEPTION WHEN OTHERS THEN  -- one company does not stop the others
+      PERFORM public.tfai_log_put(k.company_id, 'FAULT', 'E-PAPER-ASK', 'SYSTEM', false, 'The daily run could not look for missing papers of this company (' || SQLSTATE || ').', 'papers', NULL, NULL);
+    END;
+  END LOOP;
+END
+$fn$;
 -- a CPA whom users asked for has joined: each of these companies is offered to them now
 CREATE FUNCTION public.tfai_cpa_wanted_joined(p_cpa integer) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE w public.tfai_cpa_wanted;

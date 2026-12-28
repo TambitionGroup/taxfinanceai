@@ -21,7 +21,7 @@ const WAITING = [R('conf', 'extraction_get', { review: 'NEEDS_CONFIRMATION' }), 
 const INTAKE = R('intake', 'intake_status');
 const exceptions = () => [R('disp', 'exception_list', { status: 'DISPOSITIONED' }), R('worklist', 'worklist')];
 const cpa = (url) => [R('papers', 'workpaper_list'), R('tax', 'tax_worksheets', {}, 'FY'), R('outputs', 'output_list', {}, 'FY'), R('check', 'check_list', checkQuery('cra', url), 'FY'), R('lock', 'year_lock_list', {}, 'FY'),
-  R('set', 'paper_list', {}, 'FY'), R('compare', 'tax_compare', {}, 'FY'), R('review', 'year_review', {}, 'FY')];
+  R('set', 'paper_list', {}, 'FY'), R('compare', 'tax_compare', {}, 'FY'), R('review', 'year_review', {}, 'FY'), R('letters', 'letter_list', {}, 'FY')];
 
 const OF = {
   home: (url) => [R('settings', 'settings_get'), R('proposals', 'proposal_list', { status: 'PENDING_APPROVAL' }), INTAKE, R('worklist', 'worklist', {}, 'FY'), R('payroll', 'payroll_status', {}, 'PAY'),

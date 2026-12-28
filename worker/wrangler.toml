@@ -20,6 +20,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 PUBLIC_ORIGIN = ""        # e.g. https://taxfinanceai.<account>.workers.dev (set at deploy)
+FORMER_ORIGIN = ""        # the address before a change, while assistants and the agent still use it; empty: there is none
 # H-2 §9 H-01: this build's binding, from `manage.py tfai_contract` at release time (not secrets)
 INSTANCE_UID = ""
 CONTRACT_DIGEST = ""

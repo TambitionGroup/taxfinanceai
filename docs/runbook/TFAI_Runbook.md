@@ -66,7 +66,7 @@ npx wrangler login
 npx wrangler kv namespace create OAUTH_KV        # put the printed id into wrangler.toml [[kv_namespaces]]
 ```
 
-1. **Variables.** In `wrangler.toml`, set `PUBLIC_ORIGIN` (for example `https://taxfinanceai.<account>.workers.dev`). It is not a secret.
+1. **Variables.** In `wrangler.toml`, set `PUBLIC_ORIGIN` (for example `https://taxfinanceai.<account>.workers.dev`). It is not a secret. `FORMER_ORIGIN` stays empty until the address changes (§3.1).
 2. **Secrets.**
 
    ```sh
@@ -83,10 +83,33 @@ npx wrangler kv namespace create OAUTH_KV        # put the printed id into wrang
 
    Secrets of the H-1 release that are no longer used (`TICKET_SECRET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) are deleted with `npx wrangler secret delete <name>` if they were ever set.
 
+### 3.1 Changing the web address (TFAI-DEC-NEXT-006, R-239)
+
+The address of an installation is a value of its configuration and stands nowhere in the program. To change it:
+
+1. In Cloudflare, add the new address to the Worker as a *custom domain* (Workers & Pages → the Worker → Settings → Domains & Routes). The former address stays connected.
+2. In Google Cloud, add the redirect URIs of §4 for the new address. Keep those of the former address until step 5.
+3. In the production `wrangler.toml` set `PUBLIC_ORIGIN` to the new address and `FORMER_ORIGIN` to the one used so far, then deploy (§5) and read `<PUBLIC_ORIGIN>/healthz`.
+4. Open a page at the former address: it leads to the same page at the new one, where a person signs in once. Install the app again from the new address and switch its notifications on again there; an installed app belongs to the address it was installed from.
+5. The assistants and the Drive agent go on at the former address (`/mcp`, `/agent`). Move each to the new address when it suits: add the connector again with `<PUBLIC_ORIGIN>/mcp`, and enter the new address as `TFAI_K2_URL` in the Script Properties of the agent. After the last one, set `FORMER_ORIGIN` to empty, deploy, and remove the former redirect URIs.
+
+A sign-in that was started at the former address starts again at the new one; no code of Google is passed on between the two.
+
+### 3.2 The platform: its Drive, its keys and its AI (TFAI-DEC-NEXT-006)
+
+Only the installation that is the platform needs these; the other two editions leave them out.
+
+1. **Two more secrets.** `npx wrangler secret put STORE_KEY` (64 hex characters, `openssl rand -hex 32`): it encrypts the permission of the platform's Drive accounts, the own AI keys of CPAs and users, and the nightly copies of the files. **Keep one copy with the offline backup key**: without it the copies cannot be read. `npx wrangler secret put AI_KEY`: the key of the AI service for the platform's AI. Without `AI_KEY` nothing is read by the platform's AI; own keys still work.
+2. **Two Google accounts.** On the page Administration connect the account that keeps the files, then another account for the encrypted copies. The program asks for `drive.file` only: it reaches the folders and files it made itself and nothing else in the account. It gives nobody a permission in these accounts.
+3. **Timer.** `wrangler.toml` has a second timer, every ten minutes; it copies files, checks them and lets the AI work on. The daily run stays.
+4. **Plan of Cloudflare.** Copying large files and calls to the AI take more computing time than the free plan gives to one request (10 ms); they need the paid plan, which is a cost the Owner approves first.
+5. **AI.** On the page Administration enter the model, its price per million tokens with the first day and the source, the amount per month for the whole platform, and an allowance for each account (0 at first). The switch stays off until the Owner decides otherwise. Compare the amounts of a closed month with the bill of the service there.
+6. **Self-registration** stays off until the Owner opens the platform. It cannot be switched on before terms of use are published on the same page.
+
 ## 4. Google OAuth client (Owner)
 
 Create an OAuth client of type *Web application* with these settings:
-- authorized redirect URIs: exactly `<PUBLIC_ORIGIN>/callback` (the assistant connection, Claude or ChatGPT) and `<PUBLIC_ORIGIN>/app/callback` (the web approval application, §8.3);
+- authorized redirect URIs: exactly `<PUBLIC_ORIGIN>/callback` (the assistant connection, Claude or ChatGPT) and `<PUBLIC_ORIGIN>/app/callback` (the web approval application, §8.3); on the platform also `<PUBLIC_ORIGIN>/app/drive/callback` (the page Administration, to connect the Drive of the platform);
 - scopes: `openid` and `email`.
 
 Put the client id and secret into the Worker secrets (§3).

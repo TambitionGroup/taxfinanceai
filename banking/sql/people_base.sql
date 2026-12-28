@@ -100,6 +100,9 @@ CREATE TABLE public.tfai_company_document (
 ALTER TABLE public.tfai_holder_offer ADD COLUMN asked_by_id integer REFERENCES public.auth_user (id);  -- the user of a company who asked for another CPA; the present CPA cannot end such an offer
 ALTER TABLE public.tfai_client DROP CONSTRAINT tfai_client_language_check;
 ALTER TABLE public.tfai_client ADD CONSTRAINT tfai_client_language_check CHECK (language IN ('en', 'zh', 'zht'));
+ALTER TABLE public.tfai_client ADD COLUMN ask_days integer CHECK (ask_days BETWEEN 0 AND 90);  -- a missing paper is asked for again after so many days; 0 = never; empty = 7 where the files are uploaded on the website, else never
+ALTER TABLE public.tfai_client_todo DROP CONSTRAINT tfai_client_todo_kind_check;
+ALTER TABLE public.tfai_client_todo ADD CONSTRAINT tfai_client_todo_kind_check CHECK (kind IN ('INBOX', 'INVOICE', 'OFFICE', 'MANUAL', 'PAPER'));
 
 DO $rls$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['tfai_terms', 'tfai_terms_acceptance', 'tfai_account_self', 'tfai_registration', 'tfai_message', 'tfai_message_seen', 'tfai_leave', 'tfai_cpa_wanted', 'tfai_company_document'] LOOP

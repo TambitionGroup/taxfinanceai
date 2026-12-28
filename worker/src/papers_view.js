@@ -11,6 +11,7 @@ import { codesHtml, entriesHtml, setHtml, setRefusal } from './cpa_papers_view.j
 import { BLOCKED, cpaHtml } from './cpa_view.js';
 import { comparedHtml, findingsHtml, noticeHtml, reviewHtml, YEAR_STAGE } from './cpa_year_view.js';
 import { openLink } from './files_view.js';
+import { lettersToHtml } from './letter_view.js';
 import { reportsHtml } from './area_view.js';
 import { text } from './invoice_view.js';
 import { yearFields, yearName, yearOf } from './years.js';
@@ -53,7 +54,7 @@ export function lockHtml(y, ctx, of) {
 }
 
 // the parts of the page, in their order, as links at its top
-const JUMP = [['set', 'Papers for the CPA'], ['uncovered', 'Accounts without a paper'], ['schedules', 'Schedules of the T2'], ['codes', 'CRA codes of the accounts'], ['entries', 'Adjusting entries of the CPA'], ['review', 'Review of the year'], ['package', 'Package for the CPA'], ['figures', 'Figures of the T2 draft'],
+const JUMP = [['set', 'Papers for the CPA'], ['uncovered', 'Accounts without a paper'], ['schedules', 'Schedules of the T2'], ['codes', 'CRA codes of the accounts'], ['mail', 'Letters to the client'], ['entries', 'Adjusting entries of the CPA'], ['review', 'Review of the year'], ['package', 'Package for the CPA'], ['figures', 'Figures of the T2 draft'],
   ['compared', 'Compare with the filed return'], ['earlier', 'Papers of an earlier year'], ['notice', 'Adjust after a CRA notice'], ['lock', 'Lock of the year']];
 // R-219, R-220: what the user of a CPA sees of the CPA's work: the papers by name, and the versions that the CPA released. No figure of a draft is here,
 // and none is in the answer of the server
@@ -68,7 +69,7 @@ function heldHtml(set, out, csrf, cid, y) {
 // r: { tax: tax_worksheets, out: output_list of the year, check: check_list of the year, lock: year_lock_list of the year, set: paper_list, compare: tax_compare, review: year_review };
 // y: the fiscal year of the page; typed, refusal: what a refused form of this page held, and its answer
 export function papersHtml(r, papers, csrf, cid, { owner, y, typed, refusal, earlier = '' }) {
-  const { tax, out, check, lock, set, compare, review } = r;
+  const { tax, out, check, lock, set, compare, review, letters } = r;
   if (set?.held || tax?.held) return { status: 200, body: `${heldHtml(set, out, csrf, cid, y)}${earlier}` };
   const cpa = cpaHtml(tax, csrf, cid, y);
   if (cpa.body !== undefined) return cpa;  // refused, or no fiscal year yet
@@ -90,7 +91,7 @@ export function papersHtml(r, papers, csrf, cid, { owner, y, typed, refusal, ear
     compared: compare?.ok ? comparedHtml(at, compare) : refused(compare), notice: compare?.ok ? noticeHtml(at, compare.notice) : '', findings: compare?.ok && filed ? findingsHtml(at, compare.findings) : '',
   };
   const lockPart = lockHtml(lock?.ok ? lock.years.find((x) => x.period_end === y.end) : null, ctx, y);
-  const body = `${cpa.missing}${parts.set}${parts.codes}${parts.entries}${parts.review}${cpa.pack}${stop}${part('REPORTS')}${part('TAX')}<p class="hint">Both are also copied to the Inbox of the client, into the folder ${data('99-From-CPA')}. That folder is never read as an Inbox.</p>`
+  const body = `${cpa.missing}${parts.set}${owner ? lettersToHtml(letters) : ''}${parts.codes}${parts.entries}${parts.review}${cpa.pack}${stop}${part('REPORTS')}${part('TAX')}<p class="hint">Both are also copied to the Inbox of the client, into the folder ${data('99-From-CPA')}. That folder is never read as an Inbox.</p>`
     + `${cpa.figures}${parts.compared}${earlier}${parts.notice}${parts.findings}${checkHtml('cra', check, csrf, cid, { y, owner })}${lockPart}<h2 id="papers">Working papers with their lines</h2>${papers}`;
   const jump = `<nav class="row" aria-label="Parts of this page">${JUMP.filter(([id]) => body.includes(`id="${id}"`)).map(([id, says]) => `<a href="#${id}">${says}</a>`).join(' ')}</nav>`;
   return { status: 200, body: `${wait}<p><strong>${yearName(y)}</strong> <span class="state">${YEAR_STAGE[stage] ?? cpa.state}</span></p><p><strong>Draft for the CPA. Nothing is filed.</strong></p>${jump}${body}` };

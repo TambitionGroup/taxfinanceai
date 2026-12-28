@@ -573,7 +573,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (name === 'confirm' || name === 'exceptions') {
       const list = confirmListHtml(n.conf, cid);
       const rest = exceptionsHtml(n.exc, got('disp'), n, got('worklist'), cid, owner);
-      return viewed('Confirmation', { status: Math.max(list.status ?? 200, rest.status), body: list.body + todosHtml(n.todos, csrf, cid, owner) + rest.body });
+      return viewed('Confirmation', { status: Math.max(list.status ?? 200, rest.status), body: list.body + todosHtml(n.todos, csrf, cid, owner, co.store ?? '') + rest.body });
     }
     if (name === 'record') {
       const r = confirmRecordHtml(got('record'), csrf, cid);
@@ -622,7 +622,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (name === 'registers') return viewed('Registers', registersHtml(got('registers'), csrf, cid, registerQuery(url).q, note.typed ?? null, y));  // WP-15 (FU-64 to FU-72); after a refusal the form shows what was typed (note.typed)
     if (name === 'tasks') return viewed('AI tasks', tasksHtml({ ...await tasksRead(url, cid, a.call), steps: got('steps') }, csrf, cid, co.legal_name));  // WP-07 (FU-6, FU-12, FU-22, FU-23)
     if (name === 'cpa' || name === 'workpapers') {  // the CPA area; its old second address still works
-      return viewed('CPA area', papersHtml({ tax: got('tax'), out: got('outputs'), check: got('check'), lock: got('lock'), set: got('set'), compare: got('compare'), review: got('review') }, workpapersHtml(got('papers'), cid).body, csrf, cid, { owner, y, typed: note.typed, refusal: note.refusal, earlier: earlierHtml(got('earlier'), area()) }));
+      return viewed('CPA area', papersHtml({ tax: got('tax'), out: got('outputs'), check: got('check'), lock: got('lock'), set: got('set'), compare: got('compare'), review: got('review'), letters: got('letters') }, workpapersHtml(got('papers'), cid).body, csrf, cid, { owner, y, typed: note.typed, refusal: note.refusal, earlier: earlierHtml(got('earlier'), area()) }));
     }
     if (name === 'wp') return viewed('Working paper', workpaperHtml(got('paper'), cid));
     return viewed('Trace', traceHtml(got('trace'), cid, csrf));

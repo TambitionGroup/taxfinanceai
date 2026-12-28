@@ -511,6 +511,7 @@ def _prod_config(path, **change):
             "KV": "0123456789abcdef0123456789abcdef"}
     vals.update(change)
     text = re.sub(r'(?m)^PUBLIC_ORIGIN = ""', f'PUBLIC_ORIGIN = "{vals["PUBLIC_ORIGIN"]}"', text)
+    text = re.sub(r'(?m)^FORMER_ORIGIN = ""', f'FORMER_ORIGIN = "{vals.get("FORMER_ORIGIN", "")}"', text)
     text = re.sub(r'(?m)^DATA_CLASS = "SYNTHETIC"', f'DATA_CLASS = "{vals["DATA_CLASS"]}"', text)
     text = text.replace('id = "REPLACE_AT_DEPLOY"', f'id = "{vals["KV"]}"')
     path.write_text(text)
@@ -537,6 +538,7 @@ def test_the_worker_configuration_check_refuses_an_incomplete_production_configu
     ok = check("check", "--config", str(worker_cfg), "--data-class", "REAL", "--build", str(build))
     assert ok.returncode == 0 and ok.stdout.strip() == "WORKER_CONFIG_OK", ok.stderr
     cases = {"PUBLIC_ORIGIN is not an https origin": dict(PUBLIC_ORIGIN=""),
+             "FORMER_ORIGIN is neither empty nor another https origin": dict(FORMER_ORIGIN="https://tfai-synthetic.example.workers.dev"),
              "DATA_CLASS is not the instance's": dict(DATA_CLASS="SYNTHETIC"),
              "[[kv_namespaces]] must bind OAUTH_KV": dict(KV="REPLACE_AT_DEPLOY")}
     for want, change in cases.items():

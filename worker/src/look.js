@@ -254,6 +254,7 @@ main{min-width:0}
 .next{color:var(--soft)}.next a{margin-right:12px}
 .me{width:fit-content;max-width:80%;margin:0 0 18px auto;padding:9px 16px;border-radius:18px 18px 3px 18px;background:var(--act);color:#fff;overflow-wrap:anywhere}
 #answer{max-width:900px;scroll-margin-top:24px}
+.letter{white-space:pre-wrap;overflow-wrap:anywhere;max-width:80ch;max-height:420px;overflow:auto;margin:0 0 12px;padding:12px 16px;border:1px solid var(--rule);background:var(--deep)}
 .hand blockquote{margin:0 0 10px;padding:10px 14px;border-left:3px solid var(--gold);background:var(--deep);overflow-wrap:anywhere}
 button.ok[data-copy]{border-color:var(--green);color:var(--green)}
 .cards.wide{grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr))}.card.account .tw{margin-bottom:8px}ul.files,ul.points{list-style:none;margin:0;padding:0}ul.files li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:7px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}ul.files li:first-child{border-top:0}ul.points li{padding:1px 0}
@@ -359,6 +360,8 @@ td select{min-width:8.5em}
 .review td button{min-height:30px;padding:3px 10px;font-size:14px}
 .statement h3{margin:18px 0 4px}details.cut{margin:0}details.cut>summary{padding:0;color:inherit;list-style:none}details.cut>summary::-webkit-details-marker{display:none}tr.bad{background:var(--raise)}.answer{position:sticky;bottom:0;z-index:2}.answer h2{margin:0}table.correct input[type=text]{width:100%}.review form.correct{display:block}
 @media (min-width:1200px){table.lines{table-layout:fixed}table.lines td,table.lines th{padding:4px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}table.lines details.cut:not([open])>summary{overflow:hidden;text-overflow:ellipsis}table.lines details[open]>summary{white-space:normal}table.lines th:nth-child(1){width:36px}table.lines tr>:first-child{text-overflow:clip}table.lines th:nth-child(2){width:120px}table.lines th:nth-child(4),table.lines th:nth-child(5){width:106px}table.lines th:nth-child(6){width:164px}table.lines th:nth-child(7){width:12%}table.lines th:nth-child(8){width:176px}}.filter select{width:auto}
+.body>p,.card p,.panel p,.lead{max-width:72ch}.decision{display:flex;flex-direction:column}.decision .say{display:contents}.decision .proof{order:1;min-width:0}.decision .act{order:2;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin-top:12px}.decision .act form{margin:0}.decision .proof>h3:first-child{margin-top:0}
+@media (min-width:1100px){.decision{display:grid;grid-template-columns:minmax(300px,4fr) minmax(0,7fr);gap:28px;align-items:start}.decision .say{display:block;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}.decision .proof{border-left:1px solid var(--rule);padding-left:28px}.decision .proof dl{grid-template-columns:minmax(120px,max-content) minmax(0,1fr)}.decision input[type=text],.decision input:not([type]){width:100%}}
 .region{display:block;margin:0 0 4px}.region+br{display:none}
 .rose{color:var(--rose)}
 ${more}

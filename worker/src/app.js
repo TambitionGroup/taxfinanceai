@@ -128,7 +128,7 @@ export function createWorker(deps = {}) {
     };
     return wake;
   }
-  let provider;
+  const providers = new Map();  // one for each address: a connection stays with the address at which it was made
   let health = null;
   // WP-11 (FU-61, FU-63): the daily run and the sync, on the backup module's login; the token goes to todoist.js only
   const calendar = (ownEnv) => calendarJob({ query: makeBackupQuery(ownEnv), binding: bindingOf(ownEnv), token: String(ownEnv?.[TODOIST_SECRET] ?? '').trim(), fetchImpl, now });
@@ -149,7 +149,7 @@ export function createWorker(deps = {}) {
   }
 
   // H-04: one reservation of the UTC day (at most 20) before the provider registers a client; behind H-01
-  async function register(request, env, ctx) {
+  async function register(request, env, ctx, provider) {
     let r;
     try {
       r = await db(env).reserveRegistration();
@@ -272,9 +272,9 @@ export function createWorker(deps = {}) {
 
   return {
     async fetch(request, workerEnv, ctx) {
-      const path = new URL(request.url).pathname;
+      const { pathname: path, origin: here, search } = new URL(request.url);
       // WP-09a (BDR §2): the backup module alone receives the backup login's connection string
-      const origin = workerEnv.PUBLIC_ORIGIN || new URL(request.url).origin;
+      const origin = workerEnv.PUBLIC_ORIGIN || here;
       if (path.startsWith('/agent/v1/')) {
         const res = await handleAgent(request, workerEnv, { query: makeBackupQuery(workerEnv), origin });
         if (res.status === 200 && NEWS_OF_AGENT.has(path.slice('/agent/v1/'.length))) {
@@ -283,10 +283,21 @@ export function createWorker(deps = {}) {
         }
         return res;
       }
+      // R-239: the address without a path is the entry. After a change of the address the pages of the former one lead to the same page of the new one;
+      // a sign-in that began there starts again, and no code of Google is passed on. The AI assistants, the agent and the health check go on at the
+      // former address until their connections are moved
+      const moved = !!workerEnv.FORMER_ORIGIN && here === workerEnv.FORMER_ORIGIN && here !== origin;
+      if (path === '/' && ['GET', 'HEAD'].includes(request.method)) return redirect(`${origin}/app/`);
+      if (moved && (path === '/app' || path.startsWith('/app/')) && !path.startsWith('/app/assets/')) {  // the consent page there needs its own look
+        const begun = path.endsWith('/callback') || path === '/app/login' || !['GET', 'HEAD'].includes(request.method);
+        return new Response(null, { status: 303, headers: { location: `${origin}${begun ? '/app/' : `${path}${search}`}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+      }
       const env = withoutBackupSecret(workerEnv);
       wakers.set(env, waker(workerEnv, ctx, origin));
       stores.set(env, storeOf(workerEnv, ctx));
-      provider ??= build(origin);
+      const at = moved ? here : origin;
+      if (!providers.has(at)) providers.set(at, build(at));
+      const provider = providers.get(at);
       if (path === '/app' || path.startsWith('/app/')) {
         try {
           const res = await handleWeb(request, { db: db(env), env, fetchImpl, origin, wake: wakers.get(env),
@@ -305,7 +316,7 @@ export function createWorker(deps = {}) {
             headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
         }
       }
-      if (path === '/register' && request.method === 'POST') return register(request, env, ctx);
+      if (path === '/register' && request.method === 'POST') return register(request, env, ctx, provider);
       return provider.fetch(request, env, ctx);
     },
     // R-187: the timer (wrangler.toml) runs four times a day for the exchange rates. WP-11 (FU-61): its run at 10:00 UTC is the daily one: the

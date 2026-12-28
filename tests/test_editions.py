@@ -255,7 +255,7 @@ def test_the_program_and_an_installed_database_hold_no_value_of_an_installation(
     assert rest == {}
     # the settings of the Worker are empty until it is deployed
     settings = dict(re.findall(r'^(\w+) = "([^"]*)"', (ROOT / "worker/wrangler.toml").read_text(encoding="utf-8"), re.M))
-    assert (settings["PUBLIC_ORIGIN"], settings["INSTANCE_UID"], settings["CONTRACT_DIGEST"], settings["id"]) == ("", "", "", "REPLACE_AT_DEPLOY")
+    assert (settings["PUBLIC_ORIGIN"] + settings["FORMER_ORIGIN"], settings["INSTANCE_UID"], settings["CONTRACT_DIGEST"], settings["id"]) == ("", "", "", "REPLACE_AT_DEPLOY")
     # and the database: every row of the reference tables an installation brings along, searched as text
     inst = three["OWNER"]["inst"]
     for (t,) in inst.sql("SELECT c.relname::text FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND c.relname LIKE 'tfai_%' "

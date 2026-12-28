@@ -63,6 +63,7 @@ CREATE FUNCTION public.tfai_tool_ai_price_set(p jsonb) RETURNS jsonb LANGUAGE sq
 CREATE FUNCTION public.tfai_tool_ai_bill_set(p jsonb) RETURNS jsonb LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$ SELECT public.tfai_ai_bill_set_do(public.tfai_ctx_user_id(), p) $fn$;
 CREATE FUNCTION public.tfai_tool_ai_call_settle(p jsonb) RETURNS jsonb LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$ SELECT public.tfai_ai_call_settle_do(public.tfai_ctx_user_id(), p) $fn$;
 CREATE FUNCTION public.tfai_tool_area_banking(p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$ BEGIN PERFORM public.tfai_require('IMPORT_SOURCES'); RETURN public.tfai_area_banking_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
+CREATE FUNCTION public.tfai_tool_letter_list(p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$ BEGIN PERFORM public.tfai_require('IMPORT_SOURCES'); RETURN public.tfai_letter_list_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
 CREATE FUNCTION public.tfai_tool_area_files(p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$ BEGIN PERFORM public.tfai_require('IMPORT_SOURCES'); RETURN public.tfai_area_files_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
 CREATE FUNCTION public.tfai_tool_company_document_set(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$ BEGIN PERFORM public.tfai_require('IMPORT_SOURCES'); RETURN public.tfai_company_document_set_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
 
@@ -101,7 +102,7 @@ $a$],
 $a$'platform_access_end', 'platform_access_list') THEN$a$,
 $a$'platform_access_end', 'platform_access_list',
                                   'platform_settings', 'platform_settings_set', 'account_limit_set', 'platform_drive_set', 'platform_drive_end', 'upload_begin', 'upload_finish', 'document_open', 'result_release',
-                                  'terms_set', 'message_list', 'message_add', 'message_draft', 'message_approve', 'message_seen', 'leave_get', 'leave_begin', 'leave_confirm', 'cpa_change_get', 'cpa_change', 'cpa_change_end', 'ai_costs', 'ai_key_set', 'ai_key_end', 'ai_ask', 'ai_allowance_set', 'ai_price_set', 'ai_bill_set', 'ai_call_settle', 'area_banking', 'area_files', 'company_document_set') THEN$a$],
+                                  'terms_set', 'message_list', 'message_add', 'message_draft', 'message_approve', 'message_seen', 'leave_get', 'leave_begin', 'leave_confirm', 'cpa_change_get', 'cpa_change', 'cpa_change_end', 'ai_costs', 'ai_key_set', 'ai_key_end', 'ai_ask', 'ai_allowance_set', 'ai_price_set', 'ai_bill_set', 'ai_call_settle', 'area_banking', 'area_files', 'company_document_set', 'work_overview', 'letter_list') THEN$a$],
     ['public.tfai_client_copies(uuid)',
 $a$WHERE d.company_id = p_company AND NOT public.tfai_client_inbox_held(p_company)$a$,
 $a$WHERE d.company_id = p_company AND NOT public.tfai_is_store(p_company) AND NOT public.tfai_client_inbox_held(p_company)$a$],
@@ -111,6 +112,9 @@ $a$FROM public.tfai_agent_binding b WHERE b.status = 'ACTIVE' AND NOT public.tfa
     ['public.tfai_client_mail_due(uuid[])',
 $a$m.company_id = ANY (p_ok) AND$a$,
 $a$m.company_id = ANY (p_ok) AND NOT public.tfai_is_store(m.company_id) AND$a$],
+    ['public.tfai_client_mail_queue(uuid)',
+$a$c.state = 'ACTIVE' AND c.gmail IS NOT NULL$a$,
+$a$c.state = 'ACTIVE' AND c.gmail IS NOT NULL AND NOT public.tfai_is_store(p_company)  -- no mailbox writes for it (R-142)$a$],
     ['public.tfai_client_share_due(uuid[])',
 $a$WHERE c.company_id = ANY (p_ok) AND$a$,
 $a$WHERE c.company_id = ANY (p_ok) AND NOT public.tfai_is_store(c.company_id) AND$a$],
@@ -234,6 +238,29 @@ $a$    IF coalesce(p ->> 'month_limit', '') !~$a$],
 $a$  IF p ? 'active' THEN$a$,
 $a$  IF o.gmail_key IS NULL AND n.gmail_key IS NOT NULL AND n.month_limit IS NULL THEN PERFORM public.tfai_refuse('E-CLIENT-HOURS', '{"field": "month_limit"}'); END IF;  -- a new client never comes without hours; 0 means none
   IF p ? 'active' THEN$a$],
+    ['public.tfai_client_set_do(uuid, bigint, jsonb)',
+$a$  IF o.company_id IS NULL THEN
+    INSERT INTO public.tfai_client (company_id, gmail, gmail_key, language, state, month_limit, set_by_id, created_at, updated_at)
+    VALUES (p_company, n.gmail, n.gmail_key, coalesce(n.language, 'en'), coalesce(n.state, 'ACTIVE'), n.month_limit, p_user, v_now, v_now);$a$,
+$a$  IF p ? 'ask_days' THEN
+    IF coalesce(p ->> 'ask_days', '') !~ '^[0-9]{1,2}$' OR (p ->> 'ask_days')::int > 90 THEN PERFORM public.tfai_refuse('E-CLIENT-ASK', '{"field": "ask_days"}'); END IF;
+    n.ask_days := (p ->> 'ask_days')::int;
+  END IF;
+  IF o.company_id IS NULL THEN
+    INSERT INTO public.tfai_client (company_id, gmail, gmail_key, language, state, month_limit, ask_days, set_by_id, created_at, updated_at)
+    VALUES (p_company, n.gmail, n.gmail_key, coalesce(n.language, 'en'), coalesce(n.state, 'ACTIVE'), n.month_limit, n.ask_days, p_user, v_now, v_now);$a$],
+    ['public.tfai_client_set_do(uuid, bigint, jsonb)',
+$a$month_limit = n.month_limit, user_id$a$,
+$a$month_limit = n.month_limit, ask_days = n.ask_days, user_id$a$],
+    ['public.tfai_client_json(uuid)',
+$a$'limit', k.month_limit, $a$,
+$a$'limit', k.month_limit, 'ask_days', coalesce(k.ask_days, CASE WHEN public.tfai_is_store(c.id) THEN 7 ELSE 0 END), $a$],
+    ['public.tfai_calendar_step(jsonb, text, jsonb)',
+$a$    PERFORM public.tfai_client_todo_due();
+$a$,
+$a$    PERFORM public.tfai_client_todo_due();
+    PERFORM public.tfai_paper_ask();
+$a$],
     ['public.tfai_cpa_admit_do(bigint, jsonb)',
 $a$  RETURN jsonb_build_object('cpa', public.tfai_cpa_json(v_id));$a$,
 $a$  IF v_on THEN PERFORM public.tfai_cpa_wanted_joined(v_id); END IF;
@@ -378,6 +405,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_cpa_change_get_do(uuid, bigint),
   public.tfai_cpa_change_do(uuid, bigint, jsonb),
   public.tfai_cpa_change_end_do(uuid, bigint),
+  public.tfai_paper_missing(uuid), public.tfai_paper_ask(),
   public.tfai_cpa_wanted_joined(integer),
   public.tfai_ai_month(),
   public.tfai_ai_next_month(),
@@ -409,7 +437,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_held_papers(uuid, jsonb, jsonb),
   public.tfai_area_banking_do(uuid, bigint, jsonb),
   public.tfai_area_rows(uuid, text[], public.tfai_fiscal_period),
-  public.tfai_area_files_do(uuid, bigint, jsonb),
+  public.tfai_area_files_do(uuid, bigint, jsonb), public.tfai_letter_list_do(uuid, bigint, jsonb),
   public.tfai_company_document_set_do(uuid, bigint, jsonb),
   public.tfai_tool_terms_set(jsonb),
   public.tfai_tool_message_list(jsonb),
@@ -433,7 +461,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_tool_ai_bill_set(jsonb),
   public.tfai_tool_ai_call_settle(jsonb),
   public.tfai_tool_area_banking(jsonb),
-  public.tfai_tool_area_files(jsonb),
+  public.tfai_tool_area_files(jsonb), public.tfai_tool_letter_list(jsonb),
   public.tfai_tool_company_document_set(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
   public.tfai_platform_settings_get_do(bigint),
@@ -484,7 +512,7 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_ai_bill_set_do(bigint, jsonb),
   public.tfai_ai_call_settle_do(bigint, jsonb),
   public.tfai_area_banking_do(uuid, bigint, jsonb),
-  public.tfai_area_files_do(uuid, bigint, jsonb),
+  public.tfai_area_files_do(uuid, bigint, jsonb), public.tfai_letter_list_do(uuid, bigint, jsonb),
   public.tfai_company_document_set_do(uuid, bigint, jsonb),
   public.tfai_tool_terms_set(jsonb),
   public.tfai_tool_message_list(jsonb),
@@ -508,7 +536,7 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_tool_ai_bill_set(jsonb),
   public.tfai_tool_ai_call_settle(jsonb),
   public.tfai_tool_area_banking(jsonb),
-  public.tfai_tool_area_files(jsonb),
+  public.tfai_tool_area_files(jsonb), public.tfai_tool_letter_list(jsonb),
   public.tfai_tool_company_document_set(jsonb) TO tfai_app;
 GRANT EXECUTE ON FUNCTION public.tfai_store_step(jsonb, text, jsonb), public.tfai_ai_step(jsonb, text, jsonb) TO tfai_bk_owner;
 RESET ROLE;
@@ -592,10 +620,13 @@ VALUES ('platform_settings', 'tfai_tool_platform_settings', false, 'DENY_PLATFOR
         'Every company this person keeps the books of, in the order of the next year-end: missing statements, files and answers that wait, open exceptions and questions, the oldest open year, the next date of the CRA and the AI cost of the month.'),
        ('area_banking', 'tfai_tool_area_banking', true, 'DENY_AREA', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{fiscal_year,period_end}', '{"fiscal_year": {"type": "integer"}}', 'READ', 'ANY',
         'The bank, card and investment accounts of the company with their statements, the days without a statement and the lines that wait for a confirmation; for one fiscal year or all.'),
+       ('letter_list', 'tfai_tool_letter_list', true, 'DENY_AREA', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{fiscal_year,period_end}', '{"fiscal_year": {"type": "integer"}}', 'NO', 'ANY',
+        'The letters of the CPA to the company for one fiscal year, each in its newest version as text, with the address of the user of the company. The CPA mails them from their own mailbox; the system does not.'),
        ('area_files', 'tfai_tool_area_files', true, 'DENY_AREA', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{area,fiscal_year,period_end}', '{"fiscal_year": {"type": "integer"}}', 'READ', 'ANY',
         'The documents of one area with their state: CRA (letters and notices), SLIPS (tax slips received, with what was entered from them), COMPANY (company documents) or CPA (papers of an earlier year).'),
        ('company_document_set', 'tfai_tool_company_document_set', true, 'DENY_COMPANY_DOCUMENT', NULL, NULL, false, 'IMPORT_SOURCES', false, false, '{source_id,kind,title,day,valid_to}', '{}', 'NO', 'ANY',
         'Say what a company document is, in the web app only: source_id, kind, title, day and until when it is valid. The document itself stays as it is.');
+UPDATE public.tfai_tool SET params = params || '{ask_days}'::text[], description = replace(description, ' (empty: no limit)', ' (0 to 744, needed with an address)') || ' ask_days: a missing paper is asked for again after so many days, 0 to 90; 0 = never.' WHERE name = 'client_set';
 UPDATE public.tfai_tool SET while_suspended = true WHERE name IN ('document_open', 'leave_begin', 'leave_confirm', 'cpa_change', 'cpa_change_end');
 
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 80;
