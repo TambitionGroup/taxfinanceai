@@ -209,7 +209,7 @@ export const ZH = {
   '{w1} It must also be unique among your companies.': '{w1}它在您的各家公司之间也不能重复。',
 
   // ---- the frame
-  'Home': '首页', 'Settings': '公司设置', 'Inbox': '收件箱', 'Confirmation': '核对确认', 'Worklist': '待办清单', 'Decisions': '决定', 'Workpapers': '工作底稿',
+  'Home': '首页', 'Loading': '正在打开', 'Search companies': '搜索公司', 'All': '全部', 'Settings': '公司设置', 'Inbox': '收件箱', 'Confirmation': '核对确认', 'Worklist': '待办清单', 'Decisions': '决定', 'Workpapers': '工作底稿',
   'Reset or archive': '重置或归档', 'Status': '状态', 'Style': '风格', 'Sign out': '退出', 'Menu': '菜单', 'Main pages': '常用页面', 'Language': '语言',
   'Temples, deep blue': '圣殿深蓝', 'Classical, walnut and gold': '古典胡桃金', 'Autumn town': '秋日小镇', '(archived, read-only)': '（已归档，只读）',
   'What waits next': '接下来做什么', 'Back': '返回', 'Cancel': '取消', 'Refresh': '刷新', 'Technical details': '技术细节',
@@ -236,7 +236,7 @@ export const ZH = {
   'Unknown decision.': '无法识别的决定。',
 
   // ---- Home: hero and windows
-  'Good morning.': '早上好。', 'Good afternoon.': '下午好。', 'Good evening.': '晚上好。', '{n1} thing waits for you.': '有 {n1} 件事等您。',
+  'Amen.': '阿门！', 'Dear Sir or Madam,': '敬启者：', 'Good morning.': '早上好。', 'Good afternoon.': '下午好。', 'Good evening.': '晚上好。', '{n1} thing waits for you.': '有 {n1} 件事等您。',
   '{n1} things wait for you.': '有 {n1} 件事等您。', 'Nothing waits for you.': '没有事等您处理。', 'Year to {d1}, {w1}.': '财年截至 {d1}，{w1}。',
   'No fiscal year is set yet.': '还没有设定财年。', 'Last backup {d1}.': '上次备份 {d1}。', 'No backup yet.': '还没有备份。',
   'Documents': '文件', 'Figures': '数字', '{n1} waits': '{n1} 件待办', '{n1} wait': '{n1} 件待办', 'All done': '都做好了',
@@ -279,7 +279,7 @@ export const ZH = {
   'Read the documents of {v1} in TaxFinanceAI that are not read yet.': '请读取 TaxFinanceAI 里 {v1} 还没有读的文件。', 'Copy': '复制',
   'What depends on it waits until it is settled.': '与它有关的结果，要等它解决后才能出。', 'What depends on them waits until they are settled.': '与它们有关的结果，要等它们解决后才能出。',
   'Your AI assistant explains and settles it with you:': '您的 AI 助手会向您说明，并和您一起解决：', 'Your AI assistant explains and settles them with you:': '您的 AI 助手会向您说明，并和您一起逐个解决：',
-  'Go through the open exceptions of {v1} in TaxFinanceAI with me, one by one.': '请和我一起逐个处理 TaxFinanceAI 里 {v1} 未解决的问题。', 'Open the Worklist': '打开待办清单',
+  'Go through the open exceptions of {v1} in TaxFinanceAI with me, one by one.': '请和我一起逐个处理 TaxFinanceAI 里 {v1} 未解决的问题。', 'Open the page Confirmation': '打开核对确认页面',
   '{w1} proposal': '提案：{w1}', 'The others': '其余的', 'Put them into the Inbox folder of this company in Google Drive.': '请把它们放进 Google Drive 里这家公司的收件箱文件夹。',
   'Put them into the Inbox folder of this company in Google Drive. Then press the button and I bring them in.': '请把它们放进 Google Drive 里这家公司的收件箱文件夹，然后按一下按钮，我就把它们收进来。',
   'Process Inbox': '处理收件箱', 'Year to {d1}': '财年截至 {d1}', 'Leave it for now': '先放一放', 'Next:': '下一件：',
@@ -393,11 +393,11 @@ export const ZH = {
   // ---- the Confirmation pages
   'Values to confirm': '待确认数值', 'Read by': '读取者', 'No value waits for your confirmation.': '没有数值等您确认。', 'A bank or card statement is used without your confirmation when two readings agree and its balances and dates hold. Every other value read by OCR or by an AI host is used only after you confirm it against the document.': '银行和信用卡对账单：两次读数一致，余额和日期都对上，就直接使用，不用您确认。其他由 OCR 或 AI 读出的数值，要您对照文件确认后才会使用。', 
   'Used without your confirmation: two readings agree, the balances add up and the statement continues the account. If a value is wrong, press Does not match.': '已直接使用，不用您确认：两次读数一致，余额对得上，并和该账户的前后对账单连得上。如有数值不对，请按“不一致”。',
-  'The automatic acceptance no longer holds: a value was rejected or a check is open in the Worklist.': '自动使用已失效：有数值被您拒绝，或“待办清单”里还有一项检查没有解决。',
+  'The automatic acceptance no longer holds: a value was rejected or a check is open on the page Confirmation.': '自动使用已失效：有数值被您拒绝，或“核对确认”页面里还有一项检查没有解决。',
   'This statement waits for you:': '这份对账单等您处理：', 'The two readings differ at:': '两次读数不同的地方：',
   'Two readings of this statement differ.': '这份对账单的两次读数不一致。', 'It is not proven that the reading came from the verified copy.': '不能证明读数来自已核实的副本。',
   'The balances, lines or dates of the statement do not agree.': '对账单的余额、明细或日期对不上。', 'You rejected a value of this reading.': '您拒绝了这次读数中的一个数值。',
-  'A check of this document is still open in the Worklist.': '“待办清单”里还有这份文件的一项检查没有解决。', 'A line has no date or no amount.': '有一行明细缺日期或金额。',
+  'A check of this document is still open on the page Confirmation.': '“核对确认”页面里还有这份文件的一项检查没有解决。', 'A line has no date or no amount.': '有一行明细缺日期或金额。',
   'An amount has more decimals than its currency.': '有金额的小数位超过该币种的规定。', 'No active account has these last four digits.': '没有哪个在用账户的末四位是这个号码。',
   'Several accounts have these last four digits.': '有几个账户的末四位相同。', 'A card statement was read for a bank account, or a bank statement for a card.': '信用卡对账单对到了银行账户，或银行对账单对到了信用卡。',
   'The statement and the account have different currencies.': '对账单与账户的币种不同。', 'Another statement of the account covers a part of the same period.': '该账户的另一份对账单与这份的期间有重叠。',
@@ -423,7 +423,8 @@ export const ZH = {
   '{n1} settings field is missing': '公司设置还缺 {n1} 栏', '{n1} settings fields are missing': '公司设置还缺 {n1} 栏', 'A high or critical exception blocks only the results that depend on it. Ask your AI assistant to resolve one.': '高风险或严重的问题只会阻止与它有关的结果。请让您的 AI 助手来解决。',
 
   // ---- the Decisions page
-  'Proposed {d1} through {w1}.': '{d1} 由{w1}提出。', 'Its subject changed since: it can only be declined.': '它所涉及的内容后来变了，只能谢绝。', 'What it will do': '会做什么', 'What was asked': '要求的内容', 'See the technical details.': '见技术细节。', 'Reason (optional)': '理由（可不填）', 'Decline': '谢绝', 'Tool': '工具', 'Request': '请求内容', 'Bound to': '绑定对象', 'Dry run': '试运行', 'Decision SHA-256': '决定 SHA-256',
+  'Company data': '公司资料', 'Mark to confirm together': '勾选后一起确认', 'Confirm the marked ones': '确认所勾选的', 'Mark at least one decision.': '请至少勾选一项决定。', 'Open the page Ledger Reports': '打开账本报表页面', 'Open the page Payroll': '打开工资页面', 'Open the page Processed': '打开已处理页面', 'Open the page Settings': '打开设置页面', 'Confirmed: {n1}.': '已确认 {n1} 项。', 'Confirmed: {n1}. The next one was not confirmed: {w1}.': '已确认 {n1} 项。下一项没有确认：{w1}。',
+  'Proposed {d1} through {w1}.': '{d1} 由{w1}提出。', 'Its subject changed since: it can only be declined.': '它所涉及的内容后来变了，只能谢绝。', 'What it will do': '会做什么', 'Register set': '记入登记表', 'GST method set': '设定 HST 申报方法', 'GST record': '记录 HST 事项', 'Invoice settings set': '设定发票格式', 'Invoice answer': '回答发票问题', 'Invoice correct': '更正发票', 'Office set': '设定办公室面积', 'Vehicle set': '设定车辆', 'Vehicle rate set': '设定车辆补贴标准', 'Mileage record': '记录里程', 'Cost entry': '记录费用', 'Employee sin set': '设定员工社保号', 'Client set': '设定客户账号', 'Inbox decide': '决定收件箱文件', 'Invoice mark': '标记发票', 'Ledger mark': '标记账本', 'Office area decide': '决定办公室面积', 'New to-do': '新增待办', 'Office area': '办公面积', 'Encrypted number': '加密号码', 'Matched item': '匹配项', 'Ledger accounts': '账簿科目', 'Cents a kilometre after 5,000 km': '超过 5,000 公里后每公里（分）', 'Rooms': '房间', 'Sales of associated companies': '关联公司销售额', 'Business area': '业务面积', 'Description contains': '摘要包含', 'CPP months': 'CPP 月数', 'Reason for CPP': 'CPP 理由', 'Decision': '决定', 'Dental benefit code': '牙科福利代码', 'Reason for EI': 'EI 理由', 'Ended on': '结束日期', 'Document of the evidence': '证据文件', 'Extra tax each pay': '每期加扣税额', 'Cents a kilometre up to 5,000 km': '5,000 公里以内每公里（分）', 'Pay frequency': '发薪周期', 'Amount in the currency of the company': '公司本位币金额', 'Currency of the company': '公司本位币', 'Exchange rates': '汇率表', 'Gmail address': 'Gmail 地址', 'Holiday hours': '节假日工时', 'Holiday pay rule': '节假日工资规则', 'Key': '代码', 'Kinds': '类别', 'Language of the reminders': '提醒语言', 'Last three digits': '末三位', 'Adjustment in the report': '报告中的调整项', 'Materiality threshold': '重要性金额', 'Hours of use a month': '每月可用小时', 'Months': '月份', 'Not an excluded business': '不属于排除的业务', 'At least 90% of the driving in Ontario': '至少 90% 的里程在安省', 'Business kilometres before the first report': '首份报告前的业务公里数', 'Open item': '未结事项', 'Other account': '其他科目', 'Prepared elsewhere': '在别处编制', 'Overtime hours': '加班工时', 'Overtime rule': '加班规则', 'Owner of the vehicle': '车辆所有人', 'Rate pack': '税率包', 'Paid by': '付款方', 'Business share, percent': '业务比例（百分比）', 'A day of the period': '期间内的一天', 'Day of the rate': '汇率日期', 'Kind of reason': '理由类别', 'Reading of the report': '报告读取记录', 'Days of notice': '提前天数', 'CRA remitter type': 'CRA 汇缴类型', 'Export': '导出文件', 'Revision': '版本', 'Expected from': '应自何日起', 'Source page': '来源网页', 'Started on': '开始日期', 'Business share as stated, percent': '声明的业务比例（百分比）', 'Matched with': '匹配对象', 'Ledger entry': '账簿分录', 'TD1 federal amount': 'TD1 联邦金额', 'TD1 Ontario amount': 'TD1 安省金额', 'Title': '标题', 'To': '目的地', 'New status': '新状态', 'Also to Todoist': '同时发到 Todoist', 'Tolerances': '容差', 'Total area': '总面积', 'Transaction amount': '交易金额', 'Transaction currency': '交易币种', 'Unpaid hours': '无薪工时', 'Vacation pay method': '假期工资支付方式', 'Hours a week': '每周工时', 'Goods or services': '货物或服务', 'Question code': '问题代码', 'Year to': '年度截止', 'Account kinds': '科目类别', 'Other names of the company': '公司的其他名称', 'Own share for one cost': '单项费用的单独比例', 'Exchange rate': '汇率', 'Days': '日期明细', 'Vacation hours': '休假工时', 'Tolls and parking paid by': '过路费和停车费付款方', 'Closing a to-do': '结束待办', 'Year files': '生成年度文件', 'Year lock set': '锁定或解锁年度', 'Km': '公里', 'Mi': '英里', 'Mdy': '月日年', 'Dmy': '日月年', 'Employee code': '员工编号', 'What will be recorded': '将记录的内容', 'No value is entered.': '没有填写任何数值。', 'Entries': '记录条目', 'Entry': '记录', 'Values': '内容', 'Figures up to': '数字截至日', 'Taxable benefit': '应税福利', 'Deduction on the bonus': '奖金相应扣减额', 'Vacation pay owed': '应付假期工资', 'Date format': '日期格式', 'Columns of the file': '文件中的列', 'Distance': '里程', 'Activity': '业务类别', 'Purpose': '用途', 'What was asked': '要求的内容', 'See the technical details.': '见技术细节。', 'Reason (optional)': '理由（可不填）', 'Decline': '谢绝', 'Tool': '工具', 'Request': '请求内容', 'Bound to': '绑定对象', 'Dry run': '试运行', 'Decision SHA-256': '决定 SHA-256',
   'No decision waits for you.': '没有决定等您。', 'Your AI assistant proposes these; only you decide them, here. Each one runs exactly as previewed.': '这些由您的 AI 助手提出，只有您能在这里决定。每一个都会完全按预览执行。', 'what this decision is about changed after it was proposed; ask your AI assistant to propose it again': '提出之后内容已改变；请让您的 AI 助手重新提出',
   'the decision shown is not the one recorded; open Decisions again': '显示的决定与记录的不同，请重新打开“决定”页', 'the decision was already confirmed or declined': '这个决定已确认或谢绝过', 'The decision is confirmed and done.': '决定已确认并执行。', 'The decision was not confirmed: {w1}.': '决定没有确认：{w1}。', 'The decision is declined; nothing was done.': '决定已谢绝，什么都没有做。', 'Not declined: {w1}.': '没有谢绝：{w1}。',
   'Classification rule set': '设定分类规则', 'Coa GIFI set': '设定科目的 GIFI 代码', 'CPA adjustment record': '记录 CPA 调整', 'Expected document mark': '标记应收文件', 'Ledger change request': '更换账本', 'Line classify': '给交易行分类', 'Line fx record': '记录交易行的汇率', 'Match resolve': '处理匹配', 'Reconciliation rules set': '设定对账规则', 'Supplier document classify': '给供应商文件分类', 'Year status transition': '改变财年状态',
@@ -1387,7 +1388,7 @@ export const ZH = {
   'Eligible dividends, taxable amount': '合资格股息，应税金额', 'Eligible dividends, tax credit': '合资格股息，税收抵免', 'Equity linked notes interest': '股票挂钩票据利息', 'Capital gains': '资本利得', 'Lump-sum pension income': '一次性养老金收入',
   'Foreign business income': '外国营业收入', 'Foreign non-business income': '外国非营业收入', 'Other income': '其他收入', 'Capital gains eligible for deduction': '可扣除的资本利得', 'Foreign business tax paid': '已付外国营业税',
   'Foreign non-business tax paid': '已付外国非营业税', 'Change of the cost base': '成本基数的变动', 'Face amount': '面值', 'Cost or book value': '成本或账面价值', 'Proceeds of disposition or settlement': '处置或结算所得',
-  // WP-16: the page CPA and the six tax kinds of the page Registers
+  // WP-16: the CPA area and the six tax kinds of the page Registers
   'Tax balances': '税务结余', 'Tax year: answers of the CPA': '税务年度：CPA 的回答', 'Capital cost allowance by class': '按类别的资本成本免税额（CCA）', 'Associated and related corporations': '关联和相关公司',
   'Lines of the filed or assessed return': '已报或已评税申报表的各行', 'Returns and what became of them': '各项申报及其结果', 'Answer for a tax year': '税务年度的回答', 'New tax balance': '新增税务结余', 'New amounts of a class': '新增类别金额',
   'New corporation': '新增公司', 'New line of a return': '新增申报表的一行', 'New outcome of a return': '新增申报结果', 'All in Ontario': '全部在安大略省', 'The largest amount': '最高金额', 'GRIP, general rate income pool': 'GRIP（一般税率收入池）',
@@ -1529,7 +1530,7 @@ export const ZH = {
   'No line of a filed or assessed return is entered.': '还没有输入已报或已评税申报表的数字。', 'Enter a line of the return': '输入申报表的一行', 'No trial balance': '没有试算表', 'Class {v1}': '第 {v1} 类', 'Class {n1}, {w1}': '第 {n1} 类，{w1}',
   'Open question': '待回答', 'Answers': '回答', 'Taxable income and tax': '应税收入和税额', 'On the return': '申报表上', 'Worked out here': '这里的计算', 'Ordered {d1}': '{d1} 下单', 'Not complete. Missing:': '不完整。缺少：', 'Part': '部分',
   'Paper': '底稿', 'Archive this year': '归档这一年', 'The CPA package is ordered. Every paper is written again where something changed.': 'CPA 资料包已下单。有变动的底稿都会重写。', 'The archive of the year is ordered.': '年度归档已下单。',
-  'The files appear within about half an hour. Load the page again to see them.': '文件大约半小时内出现。请重新打开此页查看。', 'It is being written already.': '已经在写了。', 'Line {n1}': '第 {n1} 行', 'Donations': '捐款',
+  'The files appear within about half an hour. This page updates by itself.': '文件大约半小时内出现。本页会自动更新。', 'It is being written already.': '已经在写了。', 'Line {n1}': '第 {n1} 行', 'Donations': '捐款',
   'Every paper that the year needs is in it.': '这一年需要的底稿都在里面。', 'No open point.': '没有待处理的事项。', 'Open points ({n1})': '待处理事项（{n1}）', 'Earlier ones ({n1})': '以前的（{n1}）', 'Papers ({n1})': '底稿（{n1}）',
   'Schedules that do not apply ({n1})': '不适用的附表（{n1}）', 'No line differs.': '没有不同的行。', 'Lines that agree ({n1})': '相符的行（{n1}）', 'Left to the CPA': '留给 CPA', 'debits': '借方', 'credits': '贷方', 'day {d1}': '日期 {d1}',
   'CPA': 'CPA', 'The settings have no fiscal year yet.': '设置中还没有财年。', 'Balance: owed, or refund with a minus': '余额：应付为正，退税为负', 'Grip': 'GRIP', 'Net result': '损益', 'Differs by': '差额', 'Written files': '已写文件',
@@ -1542,10 +1543,10 @@ export const ZH = {
   'No task is open. Ask your AI assistant to begin one, for example to reconcile a month.': '没有进行中的任务。请让 AI 助手开始一个，例如对账某个月。', 'Reconcile a month': '月度对账', 'Take in bills and receipts': '录入账单和收据',
   'Take in bank and card statements': '录入银行和信用卡对账单', 'Work out a payroll': '计算工资', 'Prepare the year for the CPA': '为 CPA 准备年度资料', 'How the assistants work': '助手的工作方法', 'In use': '使用中', 'In use: version {n1}': '使用中：第 {n1} 版',
   'Not in use yet': '还没有使用', 'Replaced': '已被取代', 'What the assistant is told': '给助手的说明', 'version {n1}': '第 {n1} 版', 'Version {n1}': '第 {n1} 版',
-  'An AI assistant wrote this version. It is used only after you put it into use.': '这一版由 AI 助手编写。您启用后才会使用。', 'Tools added': '增加的工具', 'Tools taken away': '减少的工具', 'Limits': '限额', 'Test it and put it into use': '测试并启用',
-  'Test them and put them into use': '测试并全部启用', '{n1} packages of this release are not in use. An AI assistant can begin a task only with a package in use.': '本版本有 {n1} 个工作方法还没有启用。AI 助手只能用已启用的方法开始任务。',
-  'The package is tested and in use.': '工作方法已测试并启用。', 'The packages of this release are tested and in use.': '本版本的工作方法已测试并启用。', 'Your instructions': '您的指令',
-  'Every AI assistant gets these lines. They come from your temporary requirements; tell an assistant to add or end one. They give no permission.': '每个 AI 助手都会收到这些指令。它们来自您的临时需求；要增加或结束一条，告诉助手即可。指令不授予任何权限。',
+  'An AI assistant wrote this version. It is used only after you put it into use.': '这一版由 AI 助手编写。您启用后才会使用。', 'Tools added': '增加的工具', 'Tools taken away': '减少的工具', 'Limits': '限额', 'Check it and put it into use': '检查并启用',
+  'Check them and put them into use': '检查并全部启用', '{n1} packages of this release are not in use. An AI assistant can begin a task only with a package in use.': '本版本有 {n1} 个工作方法还没有启用。AI 助手只能用已启用的方法开始任务。',
+  'The package is checked and in use.': '工作方法已检查并启用。', 'The packages of this release are checked and in use.': '本版本的工作方法已检查并启用。', 'Your instructions': '您的指令',
+  'Every AI assistant gets these lines. They come from the requirements you gave; tell an assistant to add or end one. They give no permission.': '每个 AI 助手都会收到这些指令。它们来自您提出的要求；要增加或结束一条，告诉助手即可。指令不授予任何权限。',
   'Unconfirmed': '未确认', 'Most writing calls': '写入次数上限', 'Most minutes': '分钟上限', 'Most further attempts': '再次尝试次数上限', 'What you want': '您的要求', 'For': '适用于', 'All companies': '所有公司', 'This company': '本公司', 'No line is active.': '没有生效的指令。', 'AI task waits for you': '个 AI 任务等您处理', '{n1} AI task waits for you': '{n1} 个 AI 任务等您处理',
   '{n1} AI tasks wait for you': '{n1} 个 AI 任务等您处理', 'All tasks': '全部任务', 'Stop this task': '停止这个任务', 'Stop it': '停止', 'Your answers': '您的回答', 'period': '期间',
   'A document, a rule or the package of this task has changed since it began, so nothing more can be recorded in it. Ask your AI assistant to go on with the new ones.': '任务开始后，它用的文件、规则或工作方法有变动，不能再往里记录。请让 AI 助手按新的继续。',
@@ -1559,7 +1560,7 @@ export const ZH = {
   'It is recorded how the step ended.': '步骤的结果已记录。', 'The task is stopped. What it made stays, and nothing more is written for it.': '任务已停止。它建立的内容保留，不会再为它写入。', 'its time ran out': '时间用完',
   'it has changed meanwhile; look at it again': '期间有变动，请重新查看', 'it is stopped': '它已停止', 'it is finished': '它已完成', 'it has not started': '它还没有开始', 'it is in work': '它正在进行', 'every further attempt is used up': '再次尝试的次数已用完',
   'its number of calls is used up': '调用次数已用完', 'this is not possible with the task as it is now': '任务目前的状态不允许这样做', 'the task waits for your answer': '任务在等您回答', 'the limit of the task is reached': '任务已到限额',
-  'the test of this package failed': '这个工作方法的测试没有通过', 'this is done already': '已经做过了', 'how this step ended is recorded already': '这一步的结果已经记录过', 'choose how the step ended': '请选择这一步的结果', 'write it in a few words': '请简短写明',
+  'the check of this package failed': '这个工作方法的检查没有通过', 'this is done already': '已经做过了', 'how this step ended is recorded already': '这一步的结果已经记录过', 'choose how the step ended': '请选择这一步的结果', 'write it in a few words': '请简短写明',
   'answer': '回答', 'result': '结果',
   // OD-115: the six areas of one fiscal year on Home (areas_view.js)
   'The work of one fiscal year': '一个财年的工作', 'Every button here works for this fiscal year. You can press it again after a change.': '这里每个按钮都只处理这个财年。资料有变动后可以再按。',
@@ -1574,7 +1575,7 @@ export const ZH = {
   '{n1} open point.': '有 {n1} 个待处理事项。', '{n1} open points.': '有 {n1} 个待处理事项。', 'CPA package:': 'CPA 资料包：', 'No CPA package yet.': '还没有 CPA 资料包。',
   'No report of this fiscal year yet.': '这个财年还没有报表。', '{n1} report is written.': '已生成 {n1} 份报表。', '{n1} reports are written.': '已生成 {n1} 份报表。', 'Last one: {d1}.': '最近一份：{d1}。',
   '{n1} report is being written.': '正在生成 {n1} 份报表。', '{n1} reports are being written.': '正在生成 {n1} 份报表。', '{n1} report failed.': '有 {n1} 份报表没能生成。', '{n1} reports failed.': '有 {n1} 份报表没能生成。',
-  'Prepare all reports': '生成全部报表', 'Open the page Office and vehicle': '打开办公室和车辆页面', 'Open the page Invoices': '打开发票页面', 'Open the page CPA': '打开 CPA 页面', 'Open the page Registers': '打开登记表页面',
+  'Prepare all reports': '生成全部报表', 'Open the page Office and vehicle': '打开办公室和车辆页面', 'Open the page Invoices': '打开发票页面', 'Open the CPA area': '打开 CPA 专区', 'Open the page CPA area': '打开 CPA 专区页面', 'CPA area': 'CPA 专区', 'Open the page Registers': '打开登记表页面',
   'Reconcile the bank and card statements of {v1} in TaxFinanceAI with the ledger reports for the fiscal year {d1} to {d2}, then go through the differences with me.': '请在 TaxFinanceAI 里把 {v1} 财年 {d1} 至 {d2} 的银行和信用卡对账单与账本报表核对，然后和我一起处理差异。',
   'Go through the open payroll steps of {v1} in TaxFinanceAI with me, one by one.': '请和我一起逐个处理 TaxFinanceAI 里 {v1} 等待处理的工资步骤。',
   'Prepare all corporate reports of {v1} in TaxFinanceAI for the fiscal year {d1} to {d2} and tell me what is missing.': '请在 TaxFinanceAI 里生成 {v1} 财年 {d1} 至 {d2} 的全部公司报表，并告诉我还缺什么。',
@@ -1583,7 +1584,7 @@ export const ZH = {
   // ---- the two kinds of users (Owner order of 2026-12-25)
   'Send this number and your e-mail address to your CPA. Sign in again when your access is confirmed.': '请把这个号码和您的电邮地址发给您的 CPA。确认开通后再登录。',
   'AI assistants can be connected by the CPA only. Please use the web app.': '只有 CPA 可以连接 AI 助手。请使用网页版。', 'This Google account has no access to TaxFinanceAI.': '这个 Google 账号没有 TaxFinanceAI 的使用权限。',
-  'Check the invoices': '核对发票', 'Generate the company reports': '生成公司报表', 'Open the page Working papers': '打开工作底稿页面',
+  'Check the invoices': '核对发票', 'Generate the company reports': '生成公司报表',
   'A PDF or a picture is fine. The CPA reviews each file; an accepted file is copied to the folder Processed and read.': 'PDF 或图片都可以。CPA 审核每份文件；接受的文件会复制到已处理文件夹并读取。',
   'Please ask your CPA.': '请向您的 CPA 查询。', 'No account yet. Accounts are registered from the statements.': '还没有账户。账户会从对账单登记。', 'The CPA adds a company.': '公司由 CPA 添加。', 'Add it on the page Clients.': '请在客户页面添加。',
   'Open the page Clients': '打开客户页面', 'This question cannot be answered from the records shown here.': '这里的资料无法回答这个问题。',
@@ -1673,7 +1674,7 @@ export const ZH = {
   'It works in its own application, connected to TaxFinanceAI with your Google account.': '它在自己的应用里工作，用您的 Google 账号连接 TaxFinanceAI。',
   'The company code, for example F012. File names and the choice of the company show it.': '公司代码，例如 F012。文件名和公司选择里会显示它。',
   // lock, 2026-12-25
-  'this belongs to a locked fiscal year, in whole or in part: use a report that starts after that year, or the CPA unlocks the year on the page Working papers': '内容全部或部分属于已锁定的财年：请改用从该财年之后开始的报表，或由 CPA 在工作底稿页解锁',
+  'this belongs to a locked fiscal year, in whole or in part: use a report that starts after that year, or the CPA unlocks the year in the CPA area': '内容全部或部分属于已锁定的财年：请改用从该财年之后开始的报表，或由 CPA 在 CPA 专区解锁',
   'the return of this year is not recorded as filed yet': '还没有记录这一年的申报已提交',
   'the notice of assessment of the CRA is not recorded yet': '还没有记录 CRA 的评税通知',
   'the notice of the CRA is not reviewed yet; press "Read the letters and compare" first': '还没有审核 CRA 的通知；请先点“读取来函并核对”',
@@ -1794,7 +1795,7 @@ export const ZH = {
   'The report is marked for correction. Correct it in Wave, export it again and put it into the Inbox.': '报表已标为需要修正。请在 Wave 改好，重新导出并放进收件箱。', '{n1} reports wait for their correction': '有 {n1} 份报表等待修正', 'Earlier versions ({n1})': '较早的版本（{n1}）',
   // the activity log, the frame
   'Activity log': '操作记录', 'Everything that happened in this company, the newest first.': '这家公司的全部操作，最新的在前。', 'No entry yet.': '还没有记录。', 'Markham, Ontario, Canada': '加拿大安大略省万锦市', 'archived, read-only': '已归档，只读',
-  'Choose a company': '选择公司', 'Working papers': '工作底稿', 'Grey buttons and fields are for the CPA.': '灰色的按钮和栏位由 CPA 使用。',
+  'Choose a company': '选择公司', 'Grey buttons and fields are for the CPA.': '灰色的按钮和栏位由 CPA 使用。',
   // working papers
   'Earlier versions': '较早的版本', 'Not generated yet for this year.': '这一年还没有生成。', 'Open the settings': '打开公司设置', 'Working papers with their lines': '工作底稿明细', 'Company reports': '公司报表',
   'For the management of the company. They are not used for the tax return.': '供公司内部管理使用，不用来报税。', 'The company reports are ordered. They appear below as soon as they are written.': '公司报表已开始生成，完成后会显示在下面。', 'Tax forms': '报税表', 'Generate the tax forms': '生成报税表',
@@ -1807,7 +1808,7 @@ export const ZH = {
   'The unchanged pay slip in the timesheet folder of the Inbox is enough. For another one, such as a signed scan, put it in the same folder, process the Inbox, and enter its figures here.': '把原样的工资单放回收件箱的工时表文件夹即可。如果是另一份（例如签名扫描件），请放进同一文件夹，处理收件箱，再在这里填写数字。',
   'The entry is proposed with the account names of your ledger, approved on the page Decisions, and made in the ledger by hand.': '分录按您账本里的科目名称提出，在决定页面批准，再由人手记入账本。', 'For example 1250.00': '例如 1250.00',
   // reset, readings
-  'This applies to this company only.': '只影响这家公司。', 'The backup is verified by a test restore.': '备份会通过试恢复来核验。', 'The reset log keeps every step of the request.': '重置记录会保留请求的每一步。', 'The state of the backups is not available now.': '现在无法显示备份状态。',
+  'This applies to this company only.': '只影响这家公司。', 'The backup is verified by a trial restore.': '备份会通过试恢复来核验。', 'The reset log keeps every step of the request.': '重置记录会保留请求的每一步。', 'The state of the backups is not available now.': '现在无法显示备份状态。',
   'Type the code of the company to confirm the deletion:': '请输入公司代码以确认删除：', 'Type the legal name of the company exactly:': '请准确输入公司的法定名称：', 'A check of the statement: it is cleared only by a statement that agrees': '对账单的检查项：只有对账单核对一致才能解除',
   'A high or critical exception blocks only the results that depend on it.': '高风险或严重的问题只影响依赖它的结果。', 'No page named': '没有注明页码', 'Recorded as a defect of the document. It stays open.': '已记为文件缺陷，仍未解决。',
   // settings
@@ -1849,7 +1850,7 @@ export const ZH = {
   'the file changed after this page was opened; look at it again': '打开本页后文件有变动，请重新查看', 'the file is processed already; its copy is on the page Processed': '文件已处理，副本在已处理页面', 'a processed file was changed in place; ask for a new file under another name': '已处理的文件被直接改动；请让客户用新文件名重新提交',
   'write it in at most 400 characters': '最多填写 400 个字符', 'the file is no longer in the Inbox': '文件已不在收件箱', 'the file is not in a state that allows it': '文件目前的状态不允许这样做', 'this is not the link of a folder in Google Drive': '这不是 Google Drive 文件夹的链接',
   'the system is being updated; try again in a few minutes': '系统正在更新，请过几分钟再试', 'Rejected, does not count': '已拒绝，不计入', 
-  'backed up; waiting for the test restore of the backup': '已备份，等待试恢复', 'the backup is verified; waiting for your second confirmation': '备份已核验，等待您第二次确认', 'what you typed is not exactly the text asked for': '输入的内容与要求的不完全一致', 'the backup is not verified yet': '备份还没有核验',
+  'backed up; waiting for the trial restore of the backup': '已备份，等待试恢复', 'the backup is verified; waiting for your second confirmation': '备份已核验，等待您第二次确认', 'what you typed is not exactly the text asked for': '输入的内容与要求的不完全一致', 'the backup is not verified yet': '备份还没有核验',
   'the 15 minutes for the confirmation are over; look at the preview again': '15 分钟的确认时间已过，请重新查看预览', 'the preview has changed; look at it again': '预览有变动，请重新查看', 'the data of the company changed after the backup': '备份后公司资料有变动', 'this request has already ended': '这个请求已经结束', 'a request is open already': '已有一个请求在进行',
   'Province': '省份', 'CCPC all year': '全年为 CCPC', 'GST/HST since': 'GST/HST 登记日期', 'GST/HST period': 'GST/HST 申报期', 'GST/HST instalments': 'GST/HST 分期预缴', 'Year-end month': '年结月份', 'The province of the head office. It decides the GST/HST rate.': '总部所在省份，决定 GST/HST 税率。',
   'A Canadian-controlled private corporation during the whole tax year.': '在整个税务年度内都是加拿大控股私人公司。', 'Line 360 of the T2 return of the year before; for associated corporations the total of the group.': '上年 T2 报税表第 360 行；有关联公司的填集团合计。',
@@ -1883,7 +1884,7 @@ export const ZH = {
   '{n1} files': '{n1} 份文件',
   '{n1} waiting': '{n1} 份待审核',
   'A new account is read from its first statement and proposed here; it is confirmed with the settings.': '新账户从它的第一份对账单读出，在这里列为建议，随公司设置一起确认。',
-  'The request needs a sign-in of the last five minutes. The company takes no changes from the request until it ends. The next nightly backup is verified by a test restore; then you see what will be cleared and confirm a second time by typing the code or the legal name of the company.': '提出请求需要五分钟内登录过。从提出请求到结束，这家公司不接受任何改动。下一次夜间备份经试恢复核验后，您会看到将要清除的内容，并输入公司代码或公司法定名称作第二次确认。',
+  'The request needs a sign-in of the last five minutes. The company takes no changes from the request until it ends. The next nightly backup is verified by a trial restore; then you see what will be cleared and confirm a second time by typing the code or the legal name of the company.': '提出请求需要五分钟内登录过。从提出请求到结束，这家公司不接受任何改动。下一次夜间备份经试恢复核验后，您会看到将要清除的内容，并输入公司代码或公司法定名称作第二次确认。',
   'One address for one company; empty: no client account': '一家公司一个地址；留空表示没有客户账号',
   'This connects the automation agent, finds the Inbox and Processed folders of the company in Google Drive and creates the ones that are missing. No folder is renamed, moved or deleted.': '这一步会连接自动代理程序，在 Google Drive 中找到公司的 Inbox 和 Processed 文件夹，并建立缺少的文件夹。不会改名、移动或删除任何文件夹。',
 };

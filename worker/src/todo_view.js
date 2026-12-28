@@ -52,7 +52,7 @@ export async function todoPost(action, form, cid, { call }) {
   const page = get(form, 'back');
   const [tool, keys, view, say] = {
     answer: ['todo_answer', ['todo_id', 'answer', 'note', 'later_on'], 'exceptions', (r) => (r.state === 'POSTPONED' ? 'The to-do is postponed. You are reminded on that day.' : 'Your answer is recorded. The CPA reviews it.')],
-    add: ['todo_add', ['title', 'detail'], /^(invoices|ledger|payroll|workpapers)$/.test(page) ? page : 'exceptions', () => 'The client has the to-do.'],
+    add: ['todo_add', ['title', 'detail'], /^(invoices|ledger|payroll|cpa)$/.test(page) ? page : 'exceptions', () => 'The client has the to-do.'],
     close: ['todo_close', ['todo_id', 'decision', 'note'], 'decisions', () => (get(form, 'decision') === 'BACK' ? 'The to-do is open again; the client sees your note.' : 'The to-do is closed.')],
   }[action] ?? [];
   if (!tool) return null;

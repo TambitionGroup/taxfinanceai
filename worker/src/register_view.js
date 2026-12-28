@@ -48,7 +48,7 @@ const LABEL = {
 };
 // where a field of one kind is called something else
 const LABEL_OF = { 'CCA_CLASS.class': 'CCA class', 'CCA_CLASS.opening': 'Undepreciated capital cost at the start', 'TAX_LINE.basis': 'Which return', 'TAX_LINE.amount': 'Amount on the return' };
-const labelOf = (kind, f) => LABEL_OF[`${kind}.${f}`] ?? LABEL[f];
+export const labelOf = (kind, f) => LABEL_OF[`${kind}.${f}`] ?? LABEL[f];
 const HINT = {
   'ASSET.cost': 'In Canadian dollars, without the GST/HST that is claimed back', 'ASSET.tax_class': 'For the CPA, for example 50 for computers', 'ASSET.life_months': 'For the straight line', 'ASSET.rate': 'For the declining balance', 'INVESTMENT.rate': 'Of the interest', 'LOAN.payment': 'Principal and interest together',
   'INVESTMENT.holding': 'Never the full number', 'SHAREHOLDER.account': 'Each person has an account of their own', 'SHAREHOLDER.opening': 'A plus is owed to the person, a minus to the company', 'SHAREHOLDER.lead_days': 'Empty: 90, 30, 7', 'SHAREHOLDER.window': 'Empty: 30. A loan this soon after a repayment is asked about',

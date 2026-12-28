@@ -98,7 +98,7 @@ export function areasHtml({ c, d, year, costs, tax, outputs, pay, csrf }) {
     card('reconcile', 'worklist', 'Reconciliation', reconcile, [form('check/invoices', { fiscal_year: fy, period_end: year.end }, 'Check the invoices'), link(`invoices?side=EXPENSE&amp;year=${fy}#problems`, 'Open the page Invoices')]),
     card('payroll', 'payroll', 'Payroll', `${payroll}${says('T4, T4A and T5 slips follow the calendar year, as the CRA requires.')}`, [...(pay?.ok && paid ? [form('payroll/report', { report: 'PAYROLL_REGISTER', year: fy, period_end: year.end }, 'Prepare the payroll register')] : []),
       link(`payroll?year=${fy}`, 'Open the page Payroll')]),
-    card('cpa', 'cpa', 'CPA worksheets', cpa, [...(running ? [] : [form('cpa/package', { period_end: year.end }, 'Prepare the CPA package')]), link(`cpa?end=${e(year.end)}`, 'Open the page CPA')]),
-    card('reports', 'registers', 'Corporate reports', reports, [form('papers/generate', { fiscal_year: fy, part: 'REPORTS', end: year.end }, 'Generate the company reports'), link(`workpapers?end=${e(year.end)}`, 'Open the page Working papers')]),
+    card('cpa', 'cpa', 'CPA worksheets', cpa, [...(running ? [] : [form('cpa/package', { period_end: year.end }, 'Prepare the CPA package')]), link(`cpa?end=${e(year.end)}`, 'Open the CPA area')]),
+    card('reports', 'registers', 'Corporate reports', reports, [form('papers/generate', { fiscal_year: fy, part: 'REPORTS', end: year.end }, 'Generate the company reports'), link(`cpa?end=${e(year.end)}`, 'Open the CPA area')]),
   ].join('')}</div></section>`;
 }

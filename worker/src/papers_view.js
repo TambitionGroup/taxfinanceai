@@ -1,12 +1,12 @@
-// The page Working papers (Owner order of 2026-12-25): two buttons, one for the reports of the company, which are not for the tax
+// The CPA area (one page; next version). The working papers part (Owner order of 2026-12-25): two buttons, one for the reports of the company, which are not for the tax
 // return, and one for the tax forms. Each writes its files for one fiscal year to Google Drive; an earlier version stays.
 // Below: the files, the comparison with the CPA's return and the letters of the CRA, and the working papers with their lines.
 // Under the letters of the CRA stands the lock of the year. K3 decides and calculates; the page only forwards. Nothing is filed.
 import { escapeHtml as e } from './util.js';
-import { icon, when, words } from './look.js';
+import { icon, poll, when, words } from './look.js';
 import { data, get, hidden } from './invoice_view.js';
 import { checkHtml, checkRefusal } from './check_view.js';
-import { BLOCKED, comparedHtml } from './cpa_view.js';
+import { BLOCKED, cpaHtml } from './cpa_view.js';
 import { openLink } from './files_view.js';
 import { text } from './invoice_view.js';
 
@@ -51,18 +51,17 @@ export function lockHtml(y, ctx) {
 // r: { list: workpaper_list, tax: tax_worksheets, out: output_list of the year, check: check_list of the year, lock: year_lock_list of the year }
 export function papersHtml(r, papers, csrf, cid, { owner }) {
   const { tax, out, check, lock } = r;
-  if (!tax.ok) return { status: 409, body: `<p>${e(checkRefusal(tax))}</p>` };
-  const id = e(cid);
-  if (!(tax.years ?? []).length) return { status: 200, body: `<section class="panel"><p>The settings have no fiscal year yet. <a href="/app/c/${id}/settings">Open the settings</a></p></section>` };
+  const cpa = cpaHtml(tax, csrf, cid);
+  if (cpa.body !== undefined) return cpa;  // refused, or no fiscal year yet
   const fy = Number(tax.fiscal_year);
   const end = String(tax.period_end);
   const twice = tax.years.filter((y) => y.period_end.slice(0, 4) === end.slice(0, 4)).length > 1;
-  const nav = `<p class="row" role="group" aria-label="Year">${[...tax.years].reverse().map((y) => (y.period_end === end ? `<strong class="pill">Fiscal year to ${e(end)}</strong>` : `<a class="button quiet" translate="no" href="/app/c/${id}/workpapers?end=${e(y.period_end)}">${e(y.period_end)}</a>`)).join('')}</p>`;
   const part = (k) => `<section class="panel"><h2 id="${k.toLowerCase()}">${PART[k].title}</h2><p>${PART[k].says}</p><form method="post" action="/app/papers/generate">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('part', k)}${hidden('fiscal_year', fy)}${hidden('end', end)}${twice ? hidden('period_end', end) : ''}`
     + `<p><button>${icon('play')}${PART[k].button}</button></p></form>${out?.ok ? filesHtml(out, k, twice ? `to ${end}` : '') : ''}</section>`;
   const stop = out?.blocked ? `<p class="notice warn">${e(BLOCKED[out.blocked] ?? checkRefusal({ code: out.blocked }))}</p>` : '';
-  return { status: 200, body: `${nav}${stop}${part('REPORTS')}${part('TAX')}<p class="hint">Both are also copied to the Inbox of the client, into the folder ${data('99-From-CPA')}. That folder is never read as an Inbox.</p>`
-    + `${checkHtml('cra', check, csrf, cid, { fy, end, owner })}${lockHtml(lock?.ok ? lock.years.find((y) => y.period_end === end) : null, `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('fiscal_year', fy)}${hidden('end', end)}`)}${comparedHtml({ id, fy }, tax)}<h2 id="papers">Working papers with their lines</h2>${papers}` };
+  const wait = out?.ok && out.versions.some((v) => v.state === 'REQUESTED') ? poll(`/app/c/${cid}/cpa?end=${end}`) : '';
+  return { status: 200, body: `${wait}${cpa.top}${stop}${part('REPORTS')}${part('TAX')}<p class="hint">Both are also copied to the Inbox of the client, into the folder ${data('99-From-CPA')}. That folder is never read as an Inbox.</p>`
+    + `${checkHtml('cra', check, csrf, cid, { fy, end, owner })}${lockHtml(lock?.ok ? lock.years.find((y) => y.period_end === end) : null, `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('fiscal_year', fy)}${hidden('end', end)}`)}${cpa.figures}<h2 id="papers">Working papers with their lines</h2>${papers}` };
 }
 
 export const papersQuery = (url) => {

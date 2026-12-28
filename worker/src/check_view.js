@@ -13,7 +13,7 @@ export const KINDS = {
     says: 'Compares the ledger reports of the fiscal year with the bank and card statements, the invoices and the other records. An error is corrected in Wave: export the report again and put it into the Inbox.' },
   payroll: { what: 'PAYROLL', view: 'payroll', title: 'Check of the payroll', button: 'Check the payroll', none: 'Every pay agrees with its timesheet.',
     says: 'Compares every pay of the fiscal year with the original timesheets.' },
-  cra: { what: 'CRA', view: 'workpapers', title: 'Review of the CPA and CRA results', button: 'Read the letters and compare', none: 'The results of the CPA and the CRA agree with the figures here.',
+  cra: { what: 'CRA', view: 'cpa', title: 'Review of the CPA and CRA results', button: 'Read the letters and compare', none: 'The results of the CPA and the CRA agree with the figures here.',
     says: 'Reads the filed return of the CPA and the notices of the CRA, and compares them line by line with the figures here. Letters that were not read yet are given to the AI assistant of the CPA first; compare again after that.' },
 };
 const TEXT = {

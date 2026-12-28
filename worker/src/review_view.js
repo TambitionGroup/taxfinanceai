@@ -111,7 +111,7 @@ const WAITS = {
   COPY_NOT_PROVEN: 'It is not proven that the reading came from the verified copy.',
   CHECK_FAILED: 'The balances, lines or dates of the statement do not agree.',
   VALUE_REJECTED: 'You rejected a value of this reading.',
-  SOURCE_EXCEPTION_OPEN: 'A check of this document is still open in the Worklist.',
+  SOURCE_EXCEPTION_OPEN: 'A check of this document is still open on the page Confirmation.',
   LINE_INCOMPLETE: 'A line has no date or no amount.',
   AMOUNT_FORMAT: 'An amount has more decimals than its currency.',
   ACCOUNT_UNKNOWN: 'No active account has these last four digits.',
@@ -130,7 +130,7 @@ export function acceptanceHtml(q) {
     return '<p class="notice">Used without your confirmation: two readings agree, the balances add up and the statement continues the account. '
       + 'If a value is wrong, press Does not match.</p>';
   }
-  if (q.accepted_at) return '<p class="notice warn">The automatic acceptance no longer holds: a value was rejected or a check is open in the Worklist.</p>';
+  if (q.accepted_at) return '<p class="notice warn">The automatic acceptance no longer holds: a value was rejected or a check is open on the page Confirmation.</p>';
   return `<p class="notice warn">This statement waits for you:</p><ul>${(q.reasons ?? []).map((x) => `<li>${e(WAITS[x] ?? words(x))}</li>`).join('')}</ul>`
     + ((q.differences ?? []).length ? `<p>The two readings differ at:</p><ul>${q.differences.map((d) => `<li translate="no">${e(keyText(d.key))}</li>`).join('')}</ul>` : '');
 }
@@ -395,7 +395,7 @@ export function workpaperHtml(r, cid) {
   return {
     status: 200,
     body: `<h2 translate="no">${e(r.title)}</h2><p>${e(r.period_start)} to ${e(r.period_end)}, ${e(words(r.label))}${r.stale ? ', out of date' : ''}. `
-      + `<a href="/app/c/${e(cid)}/workpapers">All workpapers</a></p>`
+      + `<a href="/app/c/${e(cid)}/cpa#papers">All workpapers</a></p>`
       + (rows ? '<table><tr><th>Line</th><th>Category</th><th>Description</th><th class="num">Amount</th>'
         + `<th>Comes from</th></tr>${rows}</table>` : '<p>No line.</p>')
       + '<p class="lead">Each amount opens its trace.</p>',

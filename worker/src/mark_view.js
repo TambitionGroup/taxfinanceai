@@ -24,7 +24,7 @@ export function marksHtml(r, q, csrf, cid, side) {
   const id = e(cid);
   const at = (y, from = 0) => `/app/c/${id}/invoices?side=${side}${y ? `&amp;year=${y}` : ''}${from ? `&amp;from=${from}` : ''}`;
   const pill = (href, label, on) => (on ? `<strong class="pill">${label}</strong>` : `<a class="button quiet" href="${href}">${label}</a>`);
-  const nav = `<p class="row" role="group" aria-label="Year">${pill(at(''), 'All years', q.all)}${[...r.years].sort((a, b) => b - a).map((y) => pill(at(y), `Fiscal year ${y}`, r.fiscal_year === y)).join('')}</p>`;
+  const nav = `<p class="row" role="group" aria-label="Year">${pill(at(''), 'All', q.all)}${[...r.years].sort((a, b) => b - a).map((y) => pill(at(y), `Fiscal year ${y}`, r.fiscal_year === y)).join('')}</p>`;
   const head = `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('side', side)}${q.all ? '' : hidden('fiscal_year', r.fiscal_year)}`;
   const row = (d) => {
     const m = d.mark ?? 'NONE';

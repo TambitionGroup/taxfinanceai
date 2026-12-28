@@ -6,8 +6,8 @@
 // checked in PostgreSQL; the call is recorded with channel APP (§13, H-01 binding on every database action).
 import { googleIdentity, googleRedirect } from './google.js';
 import { escapeHtml, randomToken, sha256Hex, UUID_RE } from './util.js';
-import { LOOKS, frame, icon, lookAsset, money, notice, unknown, words } from './look.js';
-import { AI, heroHtml, homeHtml, homeScript, matters, onlyAi, yearOf } from './home_view.js';
+import { LOOKS, frame, icon, lookAsset, lookOf, pageScript, money, notice, unknown, words } from './look.js';
+import { AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi, yearOf } from './home_view.js';
 import { areasHtml } from './areas_view.js';
 import { CHIPS, answer } from './ask.js';
 import { LANGS, formsScript, langOf, localize } from './lang.js';
@@ -15,7 +15,7 @@ import { recordsLocation, refusalText, settingsPage, settingsScript, submitSetti
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
 import { OPEN as RUNNING, intakeRefusal } from './inbox_view.js';
-import { acceptedHtml, backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage } from './files_view.js';
+import { backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage } from './files_view.js';
 import { answeredHtml, titleHtml, todoPost, todosHtml } from './todo_view.js';
 import { checkHtml, checkPost, checkQuery } from './check_view.js';
 import { ledgerHtml, ledgerPost, ledgerQuery } from './ledger_view.js';
@@ -31,12 +31,12 @@ import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { costsHtml, costsPost, costsQuery } from './costs_view.js';
 import { gstHtml, gstPost, gstQuery } from './gst_view.js';
 import { registerPost, registerQuery, registersHtml } from './register_view.js';
-import { cpaHtml, cpaPost, cpaQuery } from './cpa_view.js';
+import { cpaPost } from './cpa_view.js';
 import { tasksHtml, tasksPost, tasksRead } from './task_view.js';
 import { calendarHtml, calendarPost } from './calendar_view.js';
 import { invoicePost, invoiceQuery, invoicesHtml } from './invoice_view.js';
 import { payrollHtml, payrollPost, periodHtml } from './payroll_view.js';
-import { decisionInput, decisionRefusal, decisionsHtml } from './decision_view.js';
+import { decisionInput, decisionRefusal, decisionsHtml, together } from './decision_view.js';
 import { wakeRequestOf } from './intake.js';
 
 const COOKIE = '__Host-tfai_s';
@@ -116,7 +116,7 @@ async function waiting(call, cid) {
   return { confirm: conf.records?.length ?? 0, exceptions: exc.exceptions?.length ?? 0, decisions: dec.decisions?.length ?? 0, inbox: todo.inbox ?? 0, areas: todo.areas ?? 0, todo: open.filter((t) => t.state === 'OPEN').length, answered, conf, exc, dec, todos: todo };
 }
 // the numbers beside the names of the menu: for the CPA what waits for the CPA, for a client the to-dos
-const badges = (n, client) => (client ? { exceptions: n.todo } : { inbox: n.inbox, costs: n.areas, confirm: n.confirm, exceptions: n.exceptions, decisions: n.decisions + n.answered });
+const badges = (n, client) => (client ? { confirm: n.todo } : { inbox: n.inbox, costs: n.areas, confirm: n.confirm + n.exceptions, decisions: n.decisions + n.answered });
 
 // a refused sign-in in words; E-SIGNIN-UNBOUND of a person who is no client shows the identifier that the Owner needs
 const SIGNIN = { 'E-CLIENT-LIMIT': 'The hours of use of this month are used up. You can come in again next month, or as soon as your CPA raises the limit.',
@@ -138,7 +138,7 @@ async function firstCompany(call, live) {
 
 // The Home page of one company (UL-031, OD-110): what the tools answer, the matters in their order, the one asked for
 // (on) or the first, and the answer to a question ({ key, text })
-async function companyHome(call, c, csrf, { on, end, ask, foot, client, ai }) {
+async function companyHome(call, c, csrf, { on, end, ask, foot, client, ai, look }) {
   const company_id = c.company_id;
   const [n, st, ps, intake, wl, pay] = await Promise.all([waiting(call, company_id), call('settings_get', { company_id }),
     call('proposal_list', { company_id, status: 'PENDING_APPROVAL' }), call('intake_status', { company_id }), call('worklist', { company_id }),
@@ -170,7 +170,7 @@ async function companyHome(call, c, csrf, { on, end, ask, foot, client, ai }) {
   }
   const free = ask?.key === 'free';
   const q = { chips: CHIPS, ...(ask ? { free, asked: free ? ask.text : CHIPS.find(([k]) => k === ask.key)[1], answer: answer(ask.key, ask.text, { c, d, list, x }) } : {}) };
-  return { n, hero: heroHtml(c, d, list, current), body: homeHtml({ c, d, list, current, x, csrf, q, foot, ai }),
+  return { n, list, hero: heroHtml(c, d, list, current, undefined, look), body: homeHtml({ c, d, list, current, x, csrf, q, foot, ai }),
     headers: x.record?.ok ? { 'content-security-policy': CONFIRM_CSP } : {} };
 }
 
@@ -250,6 +250,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     // the installed application: manifest, icons, the device's worker and the page script (no company data)
     const own = deviceAsset(path, /^zh/i.test(url.searchParams.get('lang') ?? '') ? 'zh' : 'en');
     if (own) return own;
+  }
+  if (request.method === 'GET' && path === '/app/assets/page.js') {
+    // R-029: the reaction to a press, on every page (no company data)
+    return new Response(pageScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
   if (request.method === 'GET' && path === '/app/assets/settings.js') {
     // FU-11 item 0: the field rule check of the Settings view (the rule file and check code; no company data)
@@ -379,7 +384,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const foot = ctx.client ? '' : `<section>${archived ? `<h2>Archived companies</h2>${gone ? `<ul>${gone}</ul>` : '<p>No archived company.</p>'}` : ''}<p>${archived
         ? '<a href="/app/">Hide archived companies</a>' : '<a href="/app/?archived=1">Show archived companies</a>'}</p></section>`;
       if (!c) return html('Home', `${top}${ctx.client ? '<p>No company is open to this account. Please contact your CPA.</p>' : `<p>No company yet.</p><p><a class="button" href="/app/clients">${icon('company')}Add a company</a></p>`}${foot}`, status);
-      const home = await companyHome(call, c, csrf, { on: url.searchParams.get('on'), end: url.searchParams.get('end'), ask: note.ask, foot, client: ctx.client, ai });
+      const home = await companyHome(call, c, csrf, { on: url.searchParams.get('on'), end: url.searchParams.get('end'), ask: note.ask, foot, client: ctx.client, ai, look: lookOf(look) });
+      const group = url.searchParams.get('window');
+      if (home.list && Object.hasOwn(GROUPS, group)) {
+        ctx = { ...ctx, company: shown(c), counts: badges(home.n, ctx.client) };
+        return html(GROUPS[group][0], top + groupHtml(c.company_id, home.list, group), status);
+      }
       ctx = { ...ctx, company: shown(c), counts: badges(home.n, ctx.client), hero: home.hero };
       return html('Home', top + home.body, status, home.headers);
     }
@@ -418,7 +428,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (!name) return missing();
     const [, cid, id] = views[name];
     if (!UUID_RE.test(cid) || (id !== undefined && !UUID_RE.test(id))) return missing();
-    const MENU_OF = { record: 'confirm', wp: 'workpapers', trace: 'workpapers', period: 'payroll' };
+    const MENU_OF = { record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll' };
     const co = await owned(cid, MENU_OF[name] ?? name, name === 'reset');
     if (!co) return missing();
     const owner = !ctx.client;
@@ -452,21 +462,18 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return viewed('Ledger Reports', ledgerHtml(papers, check, csrf, cid, { fy, owner }));
     }
     // WP-03 (FU-11 item 0): Confirmation, Worklist and exceptions, Trace
-    if (name === 'confirm') {
-      const q = filesQuery(url);
-      const [waits, done] = await Promise.all([call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' }), call('processed_list', { company_id: cid, ...q })]);
-      const r = confirmListHtml(waits, cid);
-      return viewed('Confirmation', { ...r, body: r.body + acceptedHtml(done, cid, q) });
+    // R-031: one page for what needs an answer: the readings, the to-dos and the open exceptions. The former address of the
+    // Worklist shows the same page, so that links, notifications and the return after a to-do stay where they are.
+    if (name === 'confirm' || name === 'exceptions') {
+      const [reads, open, disp, wl] = await Promise.all([call('extraction_get', { company_id: cid, review: 'NEEDS_CONFIRMATION' }),
+        call('exception_list', { company_id: cid, status: 'OPEN' }), call('exception_list', { company_id: cid, status: 'DISPOSITIONED' }), call('worklist', { company_id: cid })]);
+      const list = confirmListHtml(reads, cid);
+      const rest = exceptionsHtml(open, disp, ctx.n, wl, cid, owner);
+      return viewed('Confirmation', { status: Math.max(list.status ?? 200, rest.status), body: list.body + todosHtml(ctx.n.todos, csrf, cid, owner) + rest.body });
     }
     if (name === 'record') {
       const r = confirmRecordHtml(await call('extraction_get', { company_id: cid, record_id: id }), csrf, cid);
       return viewed('Confirmation', { ...r, headers: r.status === 200 ? { 'content-security-policy': CONFIRM_CSP } : {} });
-    }
-    if (name === 'exceptions') {
-      const [open, disp, wl] = await Promise.all([call('exception_list', { company_id: cid, status: 'OPEN' }),
-        call('exception_list', { company_id: cid, status: 'DISPOSITIONED' }), call('worklist', { company_id: cid })]);
-      const r = exceptionsHtml(open, disp, ctx.n, wl, cid, owner);
-      return viewed('Worklist', { ...r, body: todosHtml(ctx.n.todos, csrf, cid, owner) + r.body });
     }
     if (name === 'decisions') {
       const r = decisionsHtml(ctx.n.dec, cid, csrf);
@@ -495,20 +502,22 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
         says: 'Only an accepted invoice is copied to the folder Processed under its standard name and counts in the reports.' });
       return viewed('Invoices', { ...r, body: marksHtml(docs, m, csrf, cid, q.side) + news + check + r.body });
     }
-    if (name === 'costs') return viewed('Office and vehicle', costsHtml(await call('cost_list', { company_id: cid, ...costsQuery(url) }), csrf, cid, { areas: (await call('office_area_list', { company_id: cid })).areas ?? [], client: ctx.client }));  // WP-17 (FU-51 to FU-54)
+    if (name === 'costs') {  // WP-17 (FU-51 to FU-54)
+      const [costs, offices] = await Promise.all([call('cost_list', { company_id: cid, ...costsQuery(url) }), call('office_area_list', { company_id: cid })]);
+      return viewed('Office and vehicle', costsHtml(costs, csrf, cid, { areas: offices.areas ?? [], client: ctx.client }));
+    }
     if (name === 'gst') return viewed('GST/HST', gstHtml(await call('gst_list', { company_id: cid, ...gstQuery(url) }), csrf, cid));  // WP-18 (FU-55 to FU-59)
     if (name === 'calendar') return viewed('Calendar', calendarHtml(await call('calendar_list', { company_id: cid, details: true, all: true }), csrf, cid));  // WP-11 (FU-60 to FU-63)
     if (name === 'registers') {  // WP-15 (FU-64 to FU-72); after a refusal the form shows what was typed (note.typed)
       const { q, input } = registerQuery(url);
       return viewed('Registers', registersHtml(await call('register_list', { company_id: cid, ...input }), csrf, cid, q, note.typed ?? null));
     }
-    if (name === 'cpa') return viewed('CPA', cpaHtml(await call('tax_worksheets', { company_id: cid, ...cpaQuery(url) }), csrf, cid));  // WP-16 (FU-73 to FU-79)
     if (name === 'tasks') return viewed('AI tasks', tasksHtml(await tasksRead(url, cid, call), csrf, cid));  // WP-07 (FU-6, FU-12, FU-22, FU-23)
-    if (name === 'workpapers') {
+    if (name === 'cpa' || name === 'workpapers') {  // the CPA area; its old second address still works
       const [list, tax] = await Promise.all([call('workpaper_list', { company_id: cid }), call('tax_worksheets', { company_id: cid, ...papersQuery(url) })]);
       const fy = Number(tax.fiscal_year);
       const [out, check, lock] = fy ? await Promise.all([call('output_list', { company_id: cid, fiscal_year: fy }), call('check_list', { company_id: cid, ...checkQuery('cra', url, fy) }), call('year_lock_list', { company_id: cid, fiscal_year: fy, period_end: tax.period_end })]) : [];
-      return viewed('Working papers', papersHtml({ tax, out, check, lock }, workpapersHtml(list, cid).body, csrf, cid, { owner }));
+      return viewed('CPA area', papersHtml({ tax, out, check, lock }, workpapersHtml(list, cid).body, csrf, cid, { owner }));
     }
     if (name === 'wp') return viewed('Working paper', workpaperHtml(await call('workpaper_get', { company_id: cid, workpaper_id: id }), cid));
     return viewed('Trace', traceHtml(await call('figure_trace', { company_id: cid, line_id: id }), cid, csrf));
@@ -696,8 +705,8 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const r = await ledgerPost(book[1], form, cid, { call });
       if (r) return land('ledger', r);
     }
-    if (path === '/app/papers/generate') return land('workpapers', await papersPost(form, cid, { call }));
-    if (path === '/app/papers/lock') return land('workpapers', await lockPost(form, cid, { call }));
+    if (path === '/app/papers/generate') return land('cpa', await papersPost(form, cid, { call }));
+    if (path === '/app/papers/lock') return land('cpa', await lockPost(form, cid, { call }));
     if (path === '/app/invoices/mark') return land('invoices', await markPost(form, cid, { call }));
     // WP-03 (FU-3 item 2, INT-015, F-077): the Confirmation view's decision on one value, bound to the value hash shown
     // or, REL-R1-USE-005, on all the values one document page showed
@@ -714,6 +723,21 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
           : 'The value is rejected. The document must be read again.');
     }
     // R1B-REV-012: the Decisions view's buttons; each is the K3 tool of the web channel, which decides
+    // R-046: the marked decisions, each confirmed on its own with the hash that was shown; invoices are never among them
+    if (path === '/app/decision/together') {
+      const picked = form.getAll('pick').map((x) => String(x).split(':'));
+      const list = await call('decision_list', { company_id: cid });
+      if (!list.ok) return refused(at('decisions'), `The decision was not confirmed: ${decisionRefusal(list)}.`);
+      const allowed = new Set(list.decisions.filter((d) => together(d.tool)).map((d) => d.decision_id));
+      if (!picked.length || picked.some(([id]) => !allowed.has(id))) return refused(at('decisions'), 'Mark at least one decision.');
+      let n = 0;
+      for (const [id, sha] of picked) {
+        const r = await call('decision_confirm', { company_id: cid, decision_id: id, decision_sha256: String(sha ?? '') });
+        if (!r.ok) return refused(at('decisions'), `Confirmed: ${n}. The next one was not confirmed: ${decisionRefusal(r)}.`);
+        n += 1;
+      }
+      return done(at('decisions'), `Confirmed: ${n}.`);
+    }
     if (path === '/app/decision/confirm' || path === '/app/decision/decline') {
       const d = decisionInput(form);
       if (d.refused) return refused(at('decisions'), unknown(d.refused), 400);
@@ -777,7 +801,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     // FU-32, R1A2-REV-007: the user's attestation of an entered figure, bound to the trace, value and currency shown
     if (path === '/app/trace/attest') {
       const line = String(form.get('line_id') ?? '');
-      const here = UUID_RE.test(line) ? at(`trace/${line}`) : at('workpapers');
+      const here = UUID_RE.test(line) ? at(`trace/${line}`) : at('cpa');
       const a = attestInput(form, fieldValid);
       if (a.refused) return refused(here, a.refused === 'F-157' ? fieldMessage('F-157') : a.refused, 400);
       const r = await call('figure_attest', { company_id: cid, ...a.input });
