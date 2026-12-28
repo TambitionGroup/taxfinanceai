@@ -27,7 +27,7 @@ def day(text):
 
 class Bank:
     """What the Bank of Canada publishes: 1.3900 (EUR 1.5000, GBP 1.7000, JPY 0.0095) on every business day, and what a test says otherwise."""
-    USUAL = {"USD": "1.3900", "EUR": "1.5000", "GBP": "1.7000", "JPY": "0.0095"}
+    USUAL = {"USD": "1.3900", "EUR": "1.5000", "GBP": "1.7000", "JPY": "0.0095", "CNY": "0.1950", "KRW": "0.0010"}
 
     def __init__(self, **own):
         self.last, self.own, self.asked = day("2026-07-09"), {k: dict(v) for k, v in own.items()}, []
@@ -289,3 +289,29 @@ def test_rates_typed_in_before_stay_readable_and_only_the_closed_year_goes_on_us
     # a downloaded rate is history: the way back is closed
     res = inst.manage("migrate", "--database", "operator", "banking", "0052_rights", check=False)
     assert "E-FX-HISTORY" in res.stdout + res.stderr
+
+
+# go-live 1, first correction: an invoice in renminbi was refused, though the Bank publishes the rate
+def test_every_currency_with_a_rate_of_the_bank_is_known_and_its_invoices_are_converted(tmp_path_factory, bootstrapped):
+    w = made(tmp_path_factory, "fxc", ledger=False)
+    inst = w["inst"]
+    at(inst, datetime(2026, 7, 10, 15, tzinfo=UTC))
+    known = {c: e for c, e in inst.sql("SELECT code, exponent FROM tfai_currency")}
+    published = {c for c, in inst.sql("SELECT currency FROM tfai_fx_published()")}
+    assert len(known) == 25 and set(known) == published | {"CAD"} and {c for c, e in known.items() if e == 0} == {"JPY", "KRW"}
+    from core.money import CURRENCY_EXPONENTS
+    assert CURRENCY_EXPONENTS == known
+    buy(w, "Synthetic Supplier CN-1", "1000.00", "2026-03-04", number="CN-1", gst=None, currency="CNY")
+    buy(w, "Synthetic Supplier KR-1", "50000", "2026-03-04", number="KR-1", gst=None, currency="KRW")
+    check(w)
+    assert docs(w)["CN-1"]["rate"] == {"state": "FETCHING"}
+    bank = Bank()
+    assert download(inst, bank) == "NOTHING" and [q["currencies"] for q in bank.asked] == [["CNY", "KRW"]]
+    d = docs(w)
+    assert (d["CN-1"]["value"], d["CN-1"]["rate"]["rate"]) == (19500, "0.1950")  # 1,000.00 at 0.1950
+    assert d["KR-1"]["value"] == 5000                                           # 50,000 won, without decimals, at 0.0010
+    # the Bank did not publish these from 2020 to April 2026: an own rate is needed there
+    assert look(w, "THB", "2026-03-04") == {"state": "MISSING"} and look(w, "THB", "2026-06-04") == {"state": "FETCHING"}
+    # the way back is closed as long as a record uses one of them
+    res = inst.manage("migrate", "--database", "operator", "banking", "0064_papers", check=False)
+    assert res.returncode != 0 and "E-CURRENCY-HISTORY" in res.stdout + res.stderr

@@ -50,7 +50,7 @@ const said = (t) => unescape(t.match(/<p class="notice[^>]*>([^<]*)/)?.[1] ?? ''
 const option = (t, form, has) => { const f = t.slice(t.indexOf(`action="/app/invoices/${form}"`)); return [...f.matchAll(/<option [^>]*value="([^"]*)"[^>]*>([^<]*)/g)].find((m) => m[2].includes(has))[1]; };
 
 test('amounts are written in the currency of their document, and a refusal is said in words', () => {
-  assert.deepEqual([minor(123456789), minor(-5, 'CAD'), minor(1250, 'JPY'), minor(null), minor(0)], ['1,234,567.89', '-0.05', '1,250', '', '0.00']);
+  assert.deepEqual([minor(123456789), minor(-5, 'CAD'), minor(1250, 'JPY'), minor(1250, 'KRW'), minor(1250, 'CNY'), minor(null), minor(0)], ['1,234,567.89', '-0.05', '1,250', '1,250', '12.50', '', '0.00']);
   assert.equal(invoiceRefusal({ code: 'E-INVOICE-ACCOUNT', field: 'account' }), 'choose the ledger account: cost or income account');
   assert.match(invoiceRefusal(undefined), /E-UNAVAILABLE/);
 });

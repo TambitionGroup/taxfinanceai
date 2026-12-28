@@ -16,7 +16,7 @@
    "type": "string"
   },
   "after_line": {
-   "type": "string"
+   "type": "integer"
   },
   "company_id": {
    "type": "string"
@@ -25,7 +25,7 @@
    "type": "string"
   },
   "fiscal_year": {
-   "type": "string"
+   "type": "integer"
   }
  },
  "required": [

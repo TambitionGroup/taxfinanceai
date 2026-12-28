@@ -13,7 +13,7 @@
    "type": "string"
   },
   "fiscal_year": {
-   "type": "string"
+   "type": "integer"
   }
  },
  "required": [
