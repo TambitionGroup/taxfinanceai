@@ -14,8 +14,8 @@ import tomllib
 
 import pytest
 
-from .test_rel_r1_previous_release import (DEPLOYED, deployed_tree, fifth_tree, first_tree, fourth_tree, kept,  # noqa: F401  (fixtures)
-                                           records, rows, second_tree, sixth_tree, third_tree, with_nightly_backup)
+from .test_rel_r1_previous_release import (SEVENTH, fifth_tree, first_tree, fourth_tree, kept, records, rows,  # noqa: F401  (fixtures)
+                                           second_tree, seventh_tree, sixth_tree, third_tree, with_nightly_backup)
 from .test_rel_r1_update6 import Desk6
 from .test_wp00_upgrade import ROOT, keys, r0_tree, r0_world, script, steps  # noqa: F401  (fixtures)
 
@@ -35,7 +35,7 @@ class Desk7(Desk6):
     def __init__(self, tmp, inst, keys):  # noqa: F811
         super().__init__(tmp, inst, keys)
         git = shutil.which("git")
-        subprocess.run([git, "worktree", "add", "-q", "--detach", str(self.home / "tfai-r1u6"), DEPLOYED],
+        subprocess.run([git, "worktree", "add", "-q", "--detach", str(self.home / "tfai-r1u6"), SEVENTH],
                        cwd=self.home / "taxfinanceai", check=True)
         toml = (self.home / "tfai-r1u5/worker/wrangler.production.toml").read_text()
         for k in ("MIN", "MAX"):
@@ -53,12 +53,12 @@ class Desk7(Desk6):
 
 
 @pytest.fixture
-def desk(r0_tree, first_tree, second_tree, third_tree, fourth_tree, fifth_tree, sixth_tree, deployed_tree, keys, tmp_path):  # noqa: F811
+def desk(r0_tree, first_tree, second_tree, third_tree, fourth_tree, fifth_tree, sixth_tree, seventh_tree, keys, tmp_path):  # noqa: F811
     inst = r0_world("u7" + secrets.token_hex(2), tmp_path, r0_tree)
     for name, tree in (("first", first_tree), ("second", second_tree), ("third", third_tree), ("fourth", fourth_tree),
-                       ("fifth", fifth_tree), ("sixth", sixth_tree), ("seventh", deployed_tree)):
+                       ("fifth", fifth_tree), ("sixth", sixth_tree), ("seventh", seventh_tree)):
         script("upgrade", inst, keys, tmp_path / name, check=True, cwd=tree)
-    inst.code_root = deployed_tree
+    inst.code_root = seventh_tree
     with_nightly_backup(inst, tmp_path)
     return Desk7(tmp_path, inst, keys)
 
@@ -187,6 +187,6 @@ def test_only_the_marks_of_accepted_invoices_may_grow(module, capsys):
 
 def test_the_release_named_in_the_script_is_in_this_history_and_has_its_schema_head(module):
     git = lambda *a: subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True)  # noqa: E731
-    assert module.OLD == DEPLOYED and git("merge-base", "--is-ancestor", module.RELEASE, "HEAD").returncode == 0
+    assert module.OLD == SEVENTH and git("merge-base", "--is-ancestor", module.RELEASE, "HEAD").returncode == 0
     toml = tomllib.loads(git("show", f"{module.RELEASE}:worker/wrangler.toml").stdout)
     assert (toml["vars"]["SCHEMA_HEAD_MAX"], toml["triggers"]["crons"]) == (str(module.HEAD), ["0 1,4,10,22 * * *"])

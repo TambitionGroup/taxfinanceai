@@ -2,10 +2,11 @@
 
 tests/test_wp00_upgrade.py starts from R0. Production no longer runs R0: it was upgraded to ``0c11ea8`` (schema head
 36), got its backup key, agents, backup sets and a compliance decision, and was upgraded to ``cf7cb65`` (schema head 44),
-``506fdf0`` (48), ``9438300`` (49), ``a775f8d`` (55), ``d27d071`` (61) and ``e3562a6`` (62). It holds the Owner's records. This test
+``506fdf0`` (48), ``9438300`` (49), ``a775f8d`` (55), ``d27d071`` (61), ``e3562a6`` (62) and
+``1fd29df`` (78). It holds the Owner's records. This test
 builds that installation with the released commits' own files (``git archive``) and history, with synthetic records, takes the
 release checked out here through ``release/upgrade.sh`` as the plan of
-update 7 does (data class REAL, records present, the nightly backup in place of an archive, here with the retained branch made
+update 8 does (data class REAL, records present, the nightly backup in place of an archive, here with the retained branch made
 under the fence), and shows that
 
 * the schema head is this release's, with every set-up row and every record kept with its values and the next night's backup
@@ -34,7 +35,8 @@ THIRD = "506fdf016fa2a5e4bbfe6a3e44f4b8a03b61a8bd"  # in production on 2026-12-2
 FOURTH = "94383001e4049472ef60f26eb477da238ffe235a"  # in production on 2026-12-24 (update 3)
 FIFTH = "a775f8dd250bdf5eb55e8d40ce03ec94f160b2b8"  # in production from 2026-12-24 to 2026-12-25 (update 4)
 SIXTH = "d27d071f9350e15879eac9c5b4be27e9229569b8"  # in production on 2026-12-25 (update 5)
-DEPLOYED = "e3562a66b305925b9583f40f6afc72817d0fbf13"  # update 6, the release that update 7 starts from
+SEVENTH = "e3562a66b305925b9583f40f6afc72817d0fbf13"  # in production from 2026-12-25 to 2026-12-28 (update 6)
+DEPLOYED = "1fd29df278de24429a3651bfb9c83eedc8408561"  # update 7, the release that update 8 starts from
 SETUP = ("auth_user", "tfai_company", "tfai_membership", "tfai_account", "tfai_settings_version", "tfai_profile_version",
          "tfai_compliance_event", "tfai_connection", "tfai_agent", "tfai_agent_secret", "tfai_bk.backup_key",
          "tfai_bk.backup_set")
@@ -84,6 +86,11 @@ def fifth_tree(tmp_path_factory):
 @pytest.fixture(scope="module")
 def sixth_tree(tmp_path_factory):
     return tree_of(SIXTH, tmp_path_factory)
+
+
+@pytest.fixture(scope="module")
+def seventh_tree(tmp_path_factory):
+    return tree_of(SEVENTH, tmp_path_factory)
 
 
 @pytest.fixture(scope="module")
@@ -139,11 +146,11 @@ def logged(out):
 
 
 def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_runs(
-        r0_tree, first_tree, second_tree, third_tree, fourth_tree, fifth_tree, sixth_tree, deployed_tree, keys,  # noqa: F811
-        tmp_path):
+        r0_tree, first_tree, second_tree, third_tree, fourth_tree, fifth_tree, sixth_tree, seventh_tree,  # noqa: F811
+        deployed_tree, keys, tmp_path):
     old_head, new_head = head_of(deployed_tree), head_of(ROOT)
-    assert (old_head, new_head) == (62, 78)
-    # ---- production's history: R0 (here with synthetic records), the upgrades of the seven releases since, each with its
+    assert (old_head, new_head) == (78, 79)
+    # ---- production's history: R0 (here with synthetic records), the upgrades of the eight releases since, each with its
     # own script, then the set-up with the deployed release's commands
     inst = r0_world("prv", tmp_path, r0_tree)
     script("upgrade", inst, keys, tmp_path / "to_first", check=True, cwd=first_tree)
@@ -152,9 +159,11 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
     script("upgrade", inst, keys, tmp_path / "to_fourth", check=True, cwd=fourth_tree)
     script("upgrade", inst, keys, tmp_path / "to_fifth", check=True, cwd=fifth_tree)
     script("upgrade", inst, keys, tmp_path / "to_sixth", check=True, cwd=sixth_tree)
+    script("upgrade", inst, keys, tmp_path / "to_seventh", check=True, cwd=seventh_tree)
     res = script("upgrade", inst, keys, tmp_path / "first", check=True, cwd=deployed_tree)
     assert f"UPGRADE_OK schema_head={old_head}" in res.stdout
     inst.code_root = deployed_tree
+    inst.manage("tfai_installation", "--edition", "PLATFORM", "--by", "Owner")
     code, folder, first = with_nightly_backup(inst, tmp_path)
     inst.manage("tfai_bk", "agent-register", "--label", "production-intake")
     paths, account, projects = inst.sql("SELECT paths, google_account, cloud_project_ids FROM tfai_compliance_event "
@@ -175,7 +184,7 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
     age_key, pub = keys
     env = dict(inst.env(), TFAI_PYTHON=PY, TFAI_UPGRADE_DIR=str(tmp_path / "second"), TFAI_BACKUP_RECIPIENT=pub,
                TFAI_BACKUP_IDENTITY=str(age_key), TFAI_UPGRADE_WORKER_CONFIG="QA_SKIP",
-               TFAI_UPGRADE_RESTORE_POINT="pre-r1-update-7", TFAI_UPGRADE_BACKUP="NIGHTLY")
+               TFAI_UPGRADE_RESTORE_POINT="pre-r1-update-8", TFAI_UPGRADE_BACKUP="NIGHTLY")
     env.pop("TFAI_SOFTWARE_COMMIT", None)
     proc = subprocess.Popen(["release/upgrade.sh"], cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
@@ -189,7 +198,7 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
     db, copy = inst.db, f"tfai_test_upgprvcopy_{RUN}_{secrets.token_hex(2)}"
     with_copy = subprocess.run(["psql", inst.super_url("postgres"), "-Xqc", f'CREATE DATABASE {copy} TEMPLATE {db}'],
                                capture_output=True, text=True)
-    out, _ = proc.communicate("pre-r1-update-7\n", timeout=600)
+    out, _ = proc.communicate("pre-r1-update-8\n", timeout=600)
     out = "".join(seen) + out
     assert with_copy.returncode == 0, with_copy.stderr
     assert proc.returncode == 0 and f"UPGRADE_OK schema_head={new_head}" in out, out[-4000:]
@@ -203,8 +212,7 @@ def test_the_deployed_release_upgrades_to_this_one_and_its_retained_copy_still_r
     # ---- upgraded: only the new migrations were added, every set-up row has its values, the next night's backup runs
     after = inst.state()
     assert (after["schema_head"], after["mode"]) == (new_head, "NORMAL")
-    assert set(after["applied"]) - set(state["applied"]) == {"tenancy.0016_four_roles"} | {
-        f"banking.{f.stem}" for f in (ROOT / "banking/migrations").glob("00*.py") if 49 <= int(f.stem[:4]) <= 64}
+    assert set(after["applied"]) - set(state["applied"]) == {"banking.0065_real_reports"}
     assert kept(before, rows(inst)) and kept(held, records(inst))
     inst.code_root = ROOT
     second = night(inst, code, folder)
