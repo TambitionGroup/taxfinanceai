@@ -107,6 +107,7 @@ CREATE TABLE public.tfai_store_ticket (
   ticket_sha256 text PRIMARY KEY CHECK (ticket_sha256 ~ '^[0-9a-f]{64}$'),
   of_company uuid NOT NULL REFERENCES public.tfai_company (id),  -- not a record of the company: not in its backup, not in the count of a reset
   file_id text NOT NULL,
+  by_user bigint NOT NULL,
   made_at timestamptz NOT NULL,
   used_at timestamptz
 );

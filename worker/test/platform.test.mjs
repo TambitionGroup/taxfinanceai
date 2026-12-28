@@ -21,7 +21,20 @@ after(() => Promise.all([app.end(), jobs.end()]));
 const B = FX.binding ?? {};
 const google = new FakeGoogle(CLIENT);
 let clock = Date.now();
-const worker = createWorker({ query: () => async (t, p) => (await app.query(t, p)).rows, backupQuery: () => async (t, p) => (await jobs.query(t, p)).rows,
+// what the database refused or could not do stands beside a finding: the pages say it in general words only
+const trouble = [];
+const asked = (pool) => () => async (t, p) => {
+  try {
+    const { rows } = await pool.query(t, p);
+    if (rows[0]?.r?.ok === false) trouble.push(`${p[1]}: ${JSON.stringify(rows[0].r).slice(0, 200)}`);
+    return rows;
+  } catch (x) {
+    trouble.push(`${p?.[1]}: ${x.message} ${String(x.where ?? '').slice(0, 300)}`);
+    throw x;
+  }
+};
+const lately = () => ` [${trouble.slice(-6).join(' | ')}]`;
+const worker = createWorker({ query: asked(app), backupQuery: asked(jobs),
   fetch: google.fetch, wait: async () => {}, now: () => clock });
 const env = { OAUTH_KV: new FakeKV(), PUBLIC_ORIGIN: ORIGIN, GOOGLE_CLIENT_ID: CLIENT, GOOGLE_CLIENT_SECRET: 'google-secret', STORE_KEY: 'ab'.repeat(32),
   INSTANCE_UID: B.instance_uid, CONTRACT_DIGEST: B.contract_digest, SCHEMA_HEAD_MIN: String(B.schema_head), SCHEMA_HEAD_MAX: String(B.schema_head),
@@ -52,7 +65,7 @@ function user(token) {
   const text = async (res, status) => {
     const t = await res.text();
     await settled();
-    assert.equal(res.status, status, plain(t).slice(0, 700));
+    assert.equal(res.status, status, plain(t).slice(0, 700) + lately());
     assert.ok(!t.includes('undefined') && !t.includes('[object') && !t.includes('NaN') && !t.includes('>null<'), 'a value that is not there is shown');
     return t;
   };
@@ -143,7 +156,7 @@ test('a user uploads a file; it lies in a folder without the name of the company
     const link = listed(t, 'Synthetic receipt.pdf');
     assert.ok(link, 'the file is not in the list');
     const res = await u.raw(link);
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 200, lately());
     assert.deepEqual([res.headers.get('content-type'), res.headers.get('cache-control')], ['application/pdf', 'private, no-store']);
     assert.match(res.headers.get('content-disposition'), /^inline; filename="Synthetic receipt\.pdf"/);
     assert.equal(sha(new Uint8Array(await res.arrayBuffer())), sha(pdf('one')));
@@ -206,7 +219,7 @@ test('an accepted file is copied to Processed, and every file goes encrypted int
   await work();
   const done = await cpa.get(`/app/c/${FX.k1}/processed?year=all`);
   const links = [...new Set([...done.matchAll(/href="(\/app\/c\/[^"]*\/file\/pf_[0-9a-f]{32})"/g)].map((m) => m[1]))];
-  assert.ok(links.length >= 1, plain(done).slice(0, 900));
+  assert.ok(links.length >= 1, plain(done).slice(400, 900) + lately());
   for (const l of links) assert.equal(sha(new Uint8Array(await (await cpa.raw(l)).arrayBuffer())), sha(pdf('one')));
   await work('2026-07-02T07:00:00Z');
   const copies = [...google.drive('copies').values()].filter((f) => f.name.endsWith('.tfai'));
@@ -257,7 +270,7 @@ test('the second way sends a file through the server, and only the announced one
     return uma.json('/app/upload/send', data);
   };
   assert.match((await send(pdf('something else'))).text, /what arrived is not the file/);
-  assert.equal((await send(bytes)).state, 'RECEIVED');
+  assert.equal((await send(bytes)).state, 'RECEIVED', lately());
   assert.ok(listed(await uma.get(inbox(FX.k1)), 'Synthetic server.pdf'));
   await admin.post('/app/admin/settings', { storage_mb: '500', upload_way: 'DIRECT' });
 });

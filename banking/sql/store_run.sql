@@ -297,13 +297,13 @@ BEGIN
   IF f.missing_at IS NOT NULL THEN PERFORM public.tfai_refuse('E-FILE-MISSING', jsonb_build_object('field', 'file_id', 'name', f.name)); END IF;
   IF (public.tfai_store_drive('FILES')).id IS NULL THEN PERFORM public.tfai_refuse('E-STORE-ENDED', '{"field": "file_id"}'); END IF;
   DELETE FROM public.tfai_store_ticket t WHERE t.made_at < public.tfai_clock() - interval '1 hour';
-  v_ticket := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
-  INSERT INTO public.tfai_store_ticket (ticket_sha256, of_company, file_id, made_at) VALUES (encode(sha256(convert_to(v_ticket, 'UTF8')), 'hex'), p_company, f.id, public.tfai_clock());
   -- the opening of a paper of a client by the CPA is part of the record, once an hour for each file
   IF public.tfai_lead_role(p_company) = 'CPA' AND NOT public.tfai_is_client(p_user) AND f.role <> 'RESULT'
-     AND NOT EXISTS (SELECT 1 FROM public.tfai_audit_event e WHERE e.company_id = p_company AND e.actor_user_id = p_user AND e.action = 'FILE_OPENED' AND e.subject_ref = 'file:' || f.id AND e.at > clock_timestamp() - interval '1 hour') THEN
+     AND NOT EXISTS (SELECT 1 FROM public.tfai_store_ticket t WHERE t.of_company = p_company AND t.file_id = f.id AND t.by_user = p_user AND t.made_at > public.tfai_clock() - interval '1 hour') THEN
     PERFORM public.tfai_audit(p_company, p_user, 'FILE_OPENED', 'file:' || f.id, jsonb_build_object('name', left(f.name, 120)));
   END IF;
+  v_ticket := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+  INSERT INTO public.tfai_store_ticket (ticket_sha256, of_company, file_id, by_user, made_at) VALUES (encode(sha256(convert_to(v_ticket, 'UTF8')), 'hex'), p_company, f.id, p_user, public.tfai_clock());
   RETURN jsonb_build_object('ticket', v_ticket, 'file_id', f.id, 'name', f.name, 'media_type', f.media_type, 'size', f.size_bytes, 'revision', f.revision, 'sha256', f.sha256, 'md5', f.md5);
 END
 $fn$;
