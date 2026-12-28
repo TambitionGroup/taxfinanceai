@@ -1938,7 +1938,7 @@
     "./files_view.js: driveFile",
     "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
     "./look.js: icon, unknown, when",
-    "./reason_view.js: filedYears, reasonOf, reasonSelect",
+    "./reason_view.js: filedYears, reasonAsk, reasonOf, reasonRefusal",
     "./review_view.js: WAITS, driveLink",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearName"
@@ -2051,7 +2051,7 @@
     "./files_view.js: openLink",
     "./invoice_view.js: data, field, get, hidden, minor, option, select, text",
     "./look.js: icon, notice, when",
-    "./reason_view.js: reasonOf, reasonSelect, refusedHtml",
+    "./reason_view.js: reasonAsk, reasonOf, refusedHtml",
     "./rec_view.js: OPEN",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearOf"
@@ -2249,7 +2249,7 @@
     "./inbox_view.js: KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml",
     "./invoice_view.js: data, get, hidden",
     "./look.js: icon, poll, when, words",
-    "./reason_view.js: changedLines, filedHtml, filedYears, reasonOf, reasonSelect, refusedHtml",
+    "./reason_view.js: changedLines, filedHtml, filedYears, reasonAsk, reasonOf, reasonRefusal, reasonSelect, refusedHtml",
     "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
@@ -2398,10 +2398,10 @@
     "./inbox_view.js: KIND_TEXT",
     "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
     "./look.js: icon, when",
-    "./reason_view.js: filedYears, reasonOf, reasonSelect",
+    "./reason_view.js: filedYears, reasonAsk, reasonOf, reasonRefusal",
     "./review_view.js: driveLink",
     "./util.js: UUID_RE, escapeHtml, e",
-    "./years.js: yearFields, yearName, yearOf"
+    "./years.js: findYear, yearFields, yearName, yearOf"
    ],
    "literals": [
     "`/app/c/`",
@@ -2484,9 +2484,15 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
     "`/invoices\">Invoices</a></p>`",
     "`/rates\">Exchange rates</a></p>`",
+    "`/review?filter=clear`",
     "`/review?filter=question`",
+    "`/review?id=`",
+    "`/review?id=`",
     "`/review`",
     "`/review`"
    ],
@@ -2615,7 +2621,7 @@
     "`<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 900\" fill=\"none\" stroke=\"`"
    ],
    "names": {
-    "addEventListener": 5,
+    "addEventListener": 6,
     "export": 20,
     "fetch": 1,
     "import": 7,
@@ -2825,7 +2831,7 @@
    ],
    "literals": [],
    "names": {
-    "export": 8,
+    "export": 10,
     "import": 4
    },
    "outbound": [],
