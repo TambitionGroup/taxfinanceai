@@ -128,7 +128,7 @@ def test_a_cost_that_becomes_an_invoice_keeps_its_part_of_the_company(cw):  # li
     w, i, bk = cw, cw["inst"], cw["bk"]
     copy_of = lambda src: i.sql("SELECT b.copy_file_id, s.blob_sha256 FROM tfai_custody_binding b JOIN tfai_source_record s ON s.id = b.source_id WHERE s.id = %s ORDER BY b.binding_no DESC LIMIT 1", [src])[0]  # noqa: E731
 
-    def bill(n, total, review=True, invoiced=None):
+    def bill(n, total, review=True, invoiced=None, **said):
         src = i.register(bk.usr, bk.cid, f"%PDF-1.4 a synthetic yearly bill {n}".encode(), f"yearly {n}.pdf", "application/pdf")
         item = web(w, "cost_item_enter", source_id=src, use="HOME_INSURANCE", party="Quarry Mutual", from_date="2026-05-01", to_date="2026-05-31", date=f"2026-05-{10 + n}", total=total, tax="0", payer="OWNER", paid_by="Sam Example")["item"]
         if review:
@@ -136,7 +136,7 @@ def test_a_cost_that_becomes_an_invoice_keeps_its_part_of_the_company(cw):  # li
         copy, sha = copy_of(src)
         rec = i.ok(bk.owner, "extraction_submit", company_id=bk.cid, source_id=src, copy_file_id=copy, host="claude", model="synthetic-model-1", observed_sha256=sha, classification={"kind": "BILL", "evidence": ["supplier header"]},
                    values=[val(k, v, 10 + m) for m, (k, v) in enumerate(doc("Quarry Mutual", invoiced or total, f"2026-05-{10 + n}", f"QM-{n}", buyer="CO-INV Synthetic"))])
-        i.ok(bk.owner, "invoice_review", company_id=bk.cid, record_id=rec["record_id"], result="OK")
+        i.ok(bk.owner, "invoice_review", company_id=bk.cid, record_id=rec["record_id"], result="OK", **said)
         return src
 
     found = lambda n: next(d for d in full(w, "EXPENSE")["documents"] if d["number"] == f"QM-{n}")  # noqa: E731
@@ -157,3 +157,23 @@ def test_a_cost_that_becomes_an_invoice_keeps_its_part_of_the_company(cw):  # li
     assert refused(w, "invoice_mark", source_id=c, mark="ACCEPTED")[1] == "reason"
     web(w, "invoice_mark", source_id=c, mark="ACCEPTED", reason="The first entry had the amount of last year")
     assert kept(found(3)) == (25000, 27.5, "HOME_INSURANCE", "OWNER_PAID")
+
+    # finding F2 of the review of step 5: an AI takes the document of a reviewed cost for a private one. Private is a difference like any other, so it needs a reason
+    def asks(**p):
+        r = i.web_call(bk.owner, "invoice_mark", company_id=bk.cid, mark="ACCEPTED", **p)
+        assert r["ok"] is False, r
+        return r["code"], r["field"], [x["code"] for x in r["items"]]
+
+    d = bill(4, "210.00", private_cost=True)
+    assert asks(source_id=d, cost="PERSONAL") == ("E-INVOICE-REASON", "reason", ["COST_DIFFERS"])
+    # a cost of the company: the part that was reviewed, with one press, also against the AI
+    web(w, "invoice_mark", source_id=d, mark="ACCEPTED", cost="COMPANY")
+    assert kept(found(4)) == (21000, 27.5, "HOME_INSURANCE", "OWNER_PAID")
+    # private with a reason; and back again it is the reviewed part, not the whole amount
+    web(w, "invoice_mark", source_id=d, mark="ACCEPTED", cost="PERSONAL", reason="It insures the cottage")
+    assert kept(found(4))[:2] == (21000, 0.0)
+    web(w, "invoice_mark", source_id=d, mark="ACCEPTED", cost="COMPANY", reason="It was the policy of the home after all")
+    assert kept(found(4))[:2] == (21000, 27.5)
+    # the same document taken for an invoice to a customer: the cost would be gone and the amount would count as income
+    code, field, items = asks(source_id=bill(5, "200.00"), side="INCOME")
+    assert (code, field) == ("E-INVOICE-REASON", "reason") and "COST_AS_INCOME" in items, items

@@ -349,7 +349,8 @@ DECLARE
   g record;
   s public.tfai_statement;
 BEGIN
-  SELECT coalesce(jsonb_agg(z.j) FILTER (WHERE z.adj IS NULL), '[]'::jsonb), coalesce(jsonb_agg(z.j) FILTER (WHERE z.adj IS NOT NULL), '[]'::jsonb) INTO v_rows, v_cpa FROM (
+  -- of the entries of the CPA only those of this year: one of another year changes nothing in the balances of this one
+  SELECT coalesce(jsonb_agg(z.j) FILTER (WHERE z.adj IS NULL), '[]'::jsonb), coalesce(jsonb_agg(z.j) FILTER (WHERE z.adj IS NOT NULL AND (z.j ->> 'day')::date BETWEEN per.start_date AND per.end_date), '[]'::jsonb) INTO v_rows, v_cpa FROM (
     SELECT r.adjustment_id AS adj, jsonb_build_object('k', r.k, 'day', r.day, 'amt', r.amt, 'w', to_jsonb(public.tfai_rec_words(r.descr)), 't', upper(btrim(r.descr)), 'ref', r.entry_no, 'bank', r.bank_id, 'adj', r.adjustment_id, 'acc', r.akey,
              'about', lower(concat_ws(' ', r.account, r.name)), 'type', r.type, 'role', r.role,
              'd', jsonb_strip_nulls(jsonb_build_object('key', r.k, 'account', concat_ws(' ', r.account, nullif(nullif(r.name, ''), r.account)), 'day', r.day, 'text', r.descr, 'amount', r.amt, 'entry', r.entry_no))) AS j
@@ -428,15 +429,17 @@ BEGIN
     END IF;
     SELECT coalesce(sum((x ->> 'effect')::bigint) FILTER (WHERE x ->> 'code' <> 'ADJUSTING_ENTRY'), 0), coalesce(sum((x ->> 'effect')::bigint) FILTER (WHERE x ->> 'code' = 'AFTER_YEAR_END'), 0) INTO v_all, v_late FROM jsonb_array_elements(v_new) x;
     v_left := v_book + v_adj - v_bank;  -- what stays after the entries of the CPA
-    v_items := v_items || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('key', 'BALANCE:' || l.account_id, 'source', 'BALANCE', 'day', per.end_date, 'text', l.name, 'account_id', l.account_id, 'amount', v_bank, 'ledger', v_book, 'difference', v_book - v_bank,
+    -- entries that close the difference explain it. What they leave, or make, is a difference: then the balance shown is the one after them (ledger), with their amount (adjusted)
+    v_items := v_items || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('key', 'BALANCE:' || l.account_id, 'source', 'BALANCE', 'day', per.end_date, 'text', l.name, 'account_id', l.account_id, 'amount', v_bank,
+        'ledger', CASE WHEN v_left = 0 THEN v_book ELSE v_book + v_adj END, 'difference', CASE WHEN v_left = 0 THEN v_book - v_bank ELSE v_left END, 'adjusted', CASE WHEN v_adj <> 0 AND v_left <> 0 THEN v_adj END,
         'cur', CASE WHEN s.currency <> v_func THEN s.currency END, 'famt', CASE WHEN s.currency <> v_func THEN v_said END, 'rate', v_rate, 'rate_day', v_fx ->> 'rate_date',
         'docs', jsonb_build_array(jsonb_build_object('type', 'STATEMENT', 'id', s.id, 'account_id', l.account_id, 'day', per.end_date, 'text', l.name, 'amount', v_bank)), 'rows', jsonb_build_array(jsonb_build_object('account', coalesce(l.ledger, l.name), 'day', per.end_date, 'text', '', 'amount', v_book)),
         'entries', CASE WHEN v_adj <> 0 THEN (SELECT jsonb_agg(DISTINCT x -> 'adj') FROM jsonb_array_elements(v_cpa) x WHERE x ->> 'bank' = l.account_id::text) END)) || CASE
           WHEN v_adj = 0 AND v_left = 0 THEN '{"group": "AGREES", "code": "AGREES"}'::jsonb
-          WHEN v_adj <> 0 AND (v_left = 0 OR v_book = v_bank) THEN '{"group": "EXPLAINED", "code": "ADJUSTING_ENTRY"}'
+          WHEN v_left = 0 THEN '{"group": "EXPLAINED", "code": "ADJUSTING_ENTRY"}'
           WHEN v_left = v_late THEN '{"group": "EXPLAINED", "code": "AFTER_YEAR_END"}'
           WHEN v_left = v_all THEN '{"group": "DIFFERS", "code": "BALANCE_ITEMS"}'
-          WHEN v_rate IS NOT NULL AND abs(v_left) <= abs(v_bank) * 0.03 THEN jsonb_build_object('group', 'OTHER_RATE', 'code', 'OTHER_RATE', 'rates', jsonb_build_object('paper', public.tfai_rec_rate(v_bank, v_said, v_func, s.currency), 'ledger', public.tfai_rec_rate(v_book + v_adj, v_said, v_func, s.currency)))
+          WHEN v_rate IS NOT NULL AND abs(v_left) <= abs(v_bank) * 0.03 AND (v_adj = 0 OR abs(v_left) < abs(v_book - v_bank)) THEN jsonb_build_object('group', 'OTHER_RATE', 'code', 'OTHER_RATE', 'rates', jsonb_build_object('paper', public.tfai_rec_rate(v_bank, v_said, v_func, s.currency), 'ledger', public.tfai_rec_rate(v_book + v_adj, v_said, v_func, s.currency)))
           ELSE jsonb_build_object('group', 'DIFFERS', 'code', 'BALANCE', 'rest', v_left - v_all) END);
   END LOOP;
 
@@ -504,7 +507,8 @@ BEGIN
       FROM (SELECT m.*, coalesce(m.received_at, m.found_at)::date AS day FROM public.tfai_mail_message m WHERE m.company_id = p_company) q WHERE q.day BETWEEN per.start_date AND per.end_date;
   END IF;
 
-  -- an item of a bank account that comes from another item: one thing to correct, not two
+  -- an item of a bank account that comes from another item: one thing to correct, not two. Where an entry of the CPA explains the other item and not the one of the bank account, the bank account still
+  -- differs: its item stands by itself
   WITH i AS MATERIALIZED (SELECT q.x, q.n, q.x ->> 'key' AS key, q.x ->> 'source' AS src, coalesce(q.x ->> 'was', q.x ->> 'group') AS grp, coalesce(q.x ->> 'was_code', q.x ->> 'code') AS code FROM jsonb_array_elements(v_items) WITH ORDINALITY q (x, n) WHERE q.x ->> 'group' <> 'AGREES'),
   bl AS (SELECT i.key, i.grp, d ->> 'id' AS line FROM i CROSS JOIN LATERAL jsonb_array_elements(i.x -> 'docs') d WHERE i.src = 'BANK'),
   br AS (SELECT i.key, i.grp, d ->> 'day' AS day, upper(btrim(d ->> 'text')) AS t, abs((d ->> 'amount')::bigint) AS amt FROM i CROSS JOIN LATERAL jsonb_array_elements(i.x -> 'rows') d WHERE i.src = 'BANK'),
@@ -514,7 +518,7 @@ BEGIN
     SELECT bl.key AS child, dl.key AS lead, 1 AS o FROM bl JOIN dl ON dl.line = bl.line WHERE dl.grp = bl.grp OR (dl.grp IN ('DIFFERS', 'OTHER_RATE') AND dl.code <> ALL ('{ACCOUNT,ACCOUNT_KIND,PERSONAL,TAX}'::text[]))
     UNION ALL SELECT br.key, dr.key, 2 FROM br JOIN dr ON (dr.day, dr.t, dr.amt) = (br.day, br.t, br.amt) WHERE br.grp <> 'DOCUMENTS_ONLY'
     UNION ALL SELECT b.key, i.key, 3 FROM i JOIN i b ON b.src = 'BANK' AND b.grp = 'DOCUMENTS_ONLY' AND (b.x ->> 'amount')::bigint = -(i.x ->> 'amount')::bigint AND abs((b.x ->> 'day')::date - (i.x ->> 'day')::date) <= 5 WHERE i.src IN ('GST', 'CRA') AND i.grp = 'DOCUMENTS_ONLY'),
-  f AS (SELECT DISTINCT ON (w.child) w.child, w.lead FROM w ORDER BY w.child, w.o, w.lead)
+  f AS (SELECT DISTINCT ON (w.child) w.child, w.lead FROM w JOIN i c ON c.key = w.child JOIN i p ON p.key = w.lead WHERE c.x ->> 'code' = 'ADJUSTING_ENTRY' OR p.x ->> 'code' <> 'ADJUSTING_ENTRY' ORDER BY w.child, w.o, w.lead)
   SELECT coalesce(jsonb_agg((i.x - 'lines') || CASE WHEN f.lead IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('with', f.lead) END ORDER BY i.n), '[]'::jsonb) INTO v_new FROM i LEFT JOIN f ON f.child = i.key;
   RETURN jsonb_build_object('currency', v_func, 'interim', p_interim, 'year', jsonb_build_object('from', per.start_date, 'to', per.end_date), 'gaps', v_gaps, 'items', v_new,
     'agreed', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('key', x -> 'key', 'source', x -> 'source', 'code', nullif(x ->> 'code', 'AGREES'), 'day', x -> 'day', 'row_day', x -> 'row_day', 'text', x -> 'text', 'number', x -> 'number', 'side', x -> 'side', 'amount', x -> 'amount', 'account_id', x -> 'account_id',

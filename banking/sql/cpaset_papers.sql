@@ -955,7 +955,8 @@ BEGIN
   IF cardinality(c.sources) > 0 THEN
     r := public.tfai_rec_latest(p_company, per.id);
     IF r.id IS NOT NULL THEN
-      SELECT coalesce(jsonb_agg(jsonb_build_array(i ->> 'source', i ->> 'group', i -> 'day', coalesce(i ->> 'text', ''), i -> 'amount', i -> 'ledger', i -> 'difference', CASE i ->> 'state' WHEN 'OPEN' THEN 'Open' WHEN 'PROPOSED' THEN 'Open' ELSE 'Explained' END, coalesce(i #>> '{said,reason}', '')) ORDER BY n), '[]'::jsonb) INTO v_rows
+      SELECT coalesce(jsonb_agg(jsonb_build_array(i ->> 'source', i ->> 'group', i -> 'day', coalesce(i ->> 'text', ''), i -> 'amount', i -> 'ledger', i -> 'difference', CASE i ->> 'state' WHEN 'OPEN' THEN 'Open' WHEN 'PROPOSED' THEN 'Open' ELSE 'Explained' END,
+               concat_ws('; ', CASE WHEN i ? 'adjusted' THEN 'Ledger amount with entries of the CPA of ' || public.tfai_minor_decimal((i ->> 'adjusted')::bigint, r.result ->> 'currency') END, nullif(i #>> '{said,reason}', ''))) ORDER BY n), '[]'::jsonb) INTO v_rows
         FROM (SELECT z.i, z.n FROM jsonb_array_elements(public.tfai_rec_state(p_company, per.id, r.result -> 'items')) WITH ORDINALITY z (i, n) WHERE z.i ->> 'source' = ANY (c.sources) ORDER BY z.n LIMIT 5000) q;
       v_sheets := v_sheets || jsonb_build_array(public.tfai_cost_sheet('Reconciliation', 'Records:TEXT|Kind:TEXT|Date:DATE|Text:TEXT|Records amount:MONEY|Ledger amount:MONEY|Difference:MONEY|State:TEXT|Explanation:TEXT',
         (SELECT coalesce(jsonb_agg(jsonb_build_array(public.tfai_rec_word(y ->> 0), public.tfai_rec_word(y ->> 1)) || (y - 0 - 0) ORDER BY n), '[]'::jsonb) FROM jsonb_array_elements(v_rows) WITH ORDINALITY z (y, n))));

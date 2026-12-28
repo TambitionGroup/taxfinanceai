@@ -294,6 +294,76 @@ def test_a_bank_account_is_linked_with_its_account_in_the_ledger_by_a_person(tmp
     assert shown(w)["open"] == [] and web(w, "reconcile_year", fiscal_year=Y)["counts"]["BANK"]["groups"] == {"AGREES": 1}
 
 
+def entry(w, no, day, text, **lines):
+    """One entry of the CPA with its own report, recorded by a person. lines: account and signed amount, debit positive."""
+    v = [(f"aje_{no}.date", day), (f"aje_{no}.description", text)]
+    for n, (acct, amount) in enumerate(lines.items(), 1):
+        v += [(f"aje_{no}.line.{n}.account_code", acct[1:]), (f"aje_{no}.line.{n}.{'credit' if amount.startswith('-') else 'debit'}", amount.lstrip("-"))]
+    _, rec = pdf_reading(w["bk"], v, kind="OTHER", label=f"cpa-{no}")
+    assert record(w, rec, locator=f"aje_{no}", kind="BOOK")["ok"]
+
+
+def side(x):
+    return {k: x.get(k) for k in ("group", "code", "amount", "ledger", "difference", "adjusted", "rest", "state")} | {"entries": [e["no"] for e in x.get("entries", [])]}
+
+
+# R-088, R-090 (11.7), finding F1 of the review: ledger and statement agree, and an entry of the CPA moves the bank account away from the statement.
+# That is a difference and no explanation: 10,000.00 + 500.00 stand at the bank, 1,000.00 less in the books after the entry
+def test_an_entry_of_the_cpa_that_moves_a_bank_balance_off_its_statement_is_a_difference(tmp_path_factory, bootstrapped):
+    coa = COA + [("1020", "US dollar account", "Cash and Bank")]
+    rows = [("2026-02-10", "Loan from the owner", {"1010": "500.00", "3500": "-500.00"}), ("2026-06-30", "Deposit in US dollars", {"1020": "6900.00", "3500": "-6900.00"})]
+    w = company(tmp_path_factory, "recmove", rows, [("2026-02-10", "LOAN FROM OWNER", "500.00")], None, coa=coa, rates=(("USD", "2026-06-30", "1.3800"), ("USD", "2026-12-30", "1.3800")), balance=True)
+    usd = new_account(w["bk"], "7788", currency="USD", name="US dollar account")
+    statement(w, usd, [("2026-06-30", "DEPOSIT", "5000.00")])
+    web(w, "ledger_account_link", account_id=usd, ledger_account="1020")
+    both_sides(w)
+    open_ = lambda: web(w, "reconcile_year", fiscal_year=Y)["open_differences"]  # noqa: E731
+    waits = lambda: [x["reason"] for x in web(w, "year_review", fiscal_year=Y)["missing"] if x["code"] == "NOT_RECONCILED"]  # noqa: E731
+    assert (open_(), shown(w)["items"], waits()) == (0, [], [])
+    entry(w, 1, "2026-12-31", "Software of December", a5300="1000.00", a1010="-1000.00")
+    assert open_() == 1
+    x = one(shown(w), "BALANCE", "BALANCE")
+    assert side(x) == {"group": "DIFFERS", "code": "BALANCE", "amount": c("10500"), "ledger": c("9500"), "difference": c("-1000"), "adjusted": c("-1000"), "rest": c("-1000"), "state": "OPEN", "entries": [1]}
+    assert waits() == ["DIFFERENCES"]
+    # a person says why; one more entry moves the balance again, and the reason of the earlier amount no longer holds
+    assert web(w, "difference_explain", fiscal_year=Y, keys=[x["key"]], reason_code="OTHER", reason="The payment left the bank in January")["open_differences"] == 0
+    entry(w, 2, "2026-12-31", "Charges of the bank", a5900="70.00", a1010="-20.00", a1020="-50.00")
+    assert open_() == 2
+    got = {x["account_id"]: side(x) for x in shown(w)["items"]}
+    assert got == {w["bk"].acct: {"group": "DIFFERS", "code": "BALANCE", "amount": c("10500"), "ledger": c("9480"), "difference": c("-1020"), "adjusted": c("-1020"), "rest": c("-1020"), "state": "OPEN", "entries": [1, 2]},
+                   # 50.00 of 6,900.00 lies within the range of another rate; but the ledger had the right rate, and the entry made the difference
+                   usd: {"group": "DIFFERS", "code": "BALANCE", "amount": c("6900"), "ledger": c("6850"), "difference": c("-50"), "adjusted": c("-50"), "rest": c("-50"), "state": "OPEN", "entries": [2]}}
+
+
+# the same on two neighbouring paths: an entry that books only the invoice does not explain that its payment is missing at the bank, and an entry of
+# another fiscal year explains nothing in this one
+def test_an_entry_of_the_cpa_explains_only_what_it_books_and_only_in_its_year(tmp_path_factory, bootstrapped):
+    w = company(tmp_path_factory, "recentry", [("2026-02-10", "Loan from the owner", {"1010": "500.00", "3500": "-500.00"})],
+                [("2026-02-10", "LOAN FROM OWNER", "500.00"), ("2026-05-06", "BIRCH HOSTING", "-226.00"), ("2026-12-30", "MONTHLY FEE", "-30.00")], None, balance=True)
+    buy(w, "Birch Hosting", "226.00", "2026-05-05", number="B-9", subtotal="200.00", tax="26.00")
+    both_sides(w)
+
+    def report():
+        n = web(w, "reconcile_year", fiscal_year=Y)["open_differences"]
+        return n, [(x["source"], x["text"], x["state"], x["code"], x["difference"], [p["text"] for p in x.get("parts", [])]) for x in sorted(shown(w)["items"], key=lambda x: (x["source"], x["day"]))]
+
+    waiting = ("BALANCE", "Chequing", "OPEN", "BALANCE_ITEMS", c("256"), [])
+    fee = ("BANK", "MONTHLY FEE", "OPEN", "NOT_IN_LEDGER", c("30"), [])
+    assert report() == (3, [waiting, fee, ("INVOICES", "Birch Hosting", "OPEN", "NOT_IN_LEDGER", c("-226"), ["BIRCH HOSTING"])])
+    # the entry books the cost and what is owed: the invoice is explained, the payment stands open by itself, and with it the balance
+    entry(w, 1, "2026-05-06", "Birch Hosting B-9", a5300="200.00", a2210="26.00", a2000="-226.00")
+    assert report() == (3, [waiting, ("BANK", "BIRCH HOSTING", "OPEN", "NOT_IN_LEDGER", c("226"), []), fee, ("INVOICES", "Birch Hosting", "EXPLAINED", "ADJUSTING_ENTRY", c("-226"), [])])
+    entry(w, 2, "2026-05-06", "Cleared on 6 May", a2000="226.00", a1010="-226.00")
+    paid = ("INVOICES", "Birch Hosting", "EXPLAINED", "ADJUSTING_ENTRY", c("-226"), ["BIRCH HOSTING"])
+    assert report() == (2, [("BALANCE", "Chequing", "OPEN", "BALANCE_ITEMS", c("30"), []), fee, paid])
+    # the fee of 30 December, booked by an entry of the next fiscal year: in this one it is still missing
+    w["inst"].sql("INSERT INTO tfai_fiscal_period (company_id, label, start_date, end_date, kind, status, reason, settings_version_no) VALUES (%s, 'FY2027-12-31', '2027-01-01', '2027-12-31', 'REGULAR', 'OPEN', 'REGULAR', 1) ON CONFLICT DO NOTHING", [w["bk"].cid])
+    entry(w, 3, "2027-01-04", "Fee of the bank", a5900="30.00", a1010="-30.00")
+    assert report() == (2, [("BALANCE", "Chequing", "OPEN", "BALANCE_ITEMS", c("30"), []), fee, paid])
+    entry(w, 4, "2026-12-31", "Fee of the bank", a5900="30.00", a1010="-30.00")
+    assert report() == (0, [("BALANCE", "Chequing", "EXPLAINED", "ADJUSTING_ENTRY", c("256"), []), ("BANK", "MONTHLY FEE", "EXPLAINED", "ADJUSTING_ENTRY", c("30"), []), paid])
+
+
 # R-193 (16.12): money in another currency has the rate of the last day of the year; the Bank gave none for it, so the one of the day before counts, with its day.
 # 5,000.00 at 1.3700 came in, 6,850.00; at the end they are worth 6,900.00
 def test_a_bank_account_in_us_dollars_is_compared_at_the_rate_of_the_last_day(tmp_path_factory, bootstrapped):

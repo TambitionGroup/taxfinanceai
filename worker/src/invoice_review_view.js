@@ -18,7 +18,7 @@ export const REVIEW_CLASS = { WAITING: 'waiting', ACCEPTED: 'accepted', REJECTED
 export const CARRIED = { MARK: 'Accepted before the review was introduced', INBOX: 'Accepted in the Inbox before the review was introduced', YEAR: 'Accepted with the closing of the fiscal year, before the review was introduced' };
 const AI = { OK: 'In order', QUESTION: 'Question', NOT_INVOICE: 'Not an invoice', REJECT: 'Reject' };
 const FINDING = { NO_YEAR: 'No fiscal year of the company holds its date', WRONG_YEAR: 'It lies in the folder of another fiscal year', INCOMPLETE: 'A value is missing or not right', OTHER_READING: 'This file was read more than once; compare the values with the original, only this reading will count', NO_AI_REVIEW: 'The AI has not reviewed it', AI_REJECTED: 'The AI would not accept it',
-  COST_ENTERED: 'It was entered as a cost that no person has reviewed', COST_DIFFERS: 'It was entered as a cost with another amount, another part of the company or two payers' };
+  COST_ENTERED: 'It was entered as a cost that no person has reviewed', COST_DIFFERS: 'It was entered as a cost with another amount, another part of the company or two payers', COST_AS_INCOME: 'It was entered as a cost and would now count as income' };
 const FIELD = { party: 'Supplier or customer', document_number: 'Number', issue_date: 'Date', due_date: 'Due date', currency: 'Currency', subtotal: 'Amount before tax', tax_amount: 'GST/HST', other_tax_amount: 'Other tax', tip_amount: 'Tip', total: 'Total',
   supplier_gst_hst_number: 'GST/HST number of the supplier', buyer: 'Made out to', description: 'Description', account: 'Account', side: 'Kind', cost: 'Whose cost', result: 'Result' };
 const COST = { COMPANY: 'A cost of the company', PERSONAL: 'A private cost', MIXED: 'Partly a cost of the company' };
@@ -26,7 +26,7 @@ const OTHER = { ...Object.fromEntries(['BANKING', 'INVESTMENT', 'LEDGER_REPORT',
 // the field that a check speaks about
 const AT = { BAD_ARITHMETIC: 'total', WRONG_RATE: 'tax_amount', NO_TAX_STATEMENT: 'tax_amount', NO_TAX_CHARGED: 'tax_amount', TAX_NOT_REGISTERED: 'tax_amount', NO_SUPPLIER_NUMBER: 'supplier_gst_hst_number', SUPPLIER_NOT_REGISTERED: 'supplier_gst_hst_number',
   CHECK_REGISTRY: 'supplier_gst_hst_number', WRONG_OWN_NUMBER: 'supplier_gst_hst_number', NO_OWN_NUMBER: 'supplier_gst_hst_number', OTHER_BUYER: 'buyer', NO_BUYER: 'buyer', NO_YEAR: 'issue_date', WRONG_YEAR: 'issue_date', RATE_MISSING: 'currency', RATE_FETCHING: 'currency',
-  WRONG_FOLDER: 'side', DUPLICATE: 'document_number', NO_DESCRIPTION: 'description', NO_TERMS: 'due_date', ASSET_OR_EXPENSE: 'account' };
+  WRONG_FOLDER: 'side', COST_AS_INCOME: 'side', DUPLICATE: 'document_number', NO_DESCRIPTION: 'description', NO_TERMS: 'due_date', ASSET_OR_EXPENSE: 'account' };
 const CODES = { 'E-INVOICE-CHECK': 'a check does not pass; correct the marked fields', 'E-INVOICE-REASON': 'write the reason why it is accepted as it is', 'E-REASON-MISSING': 'choose the reason of the change', 'E-NUMBER-TAKEN': 'the number printed on it belongs to the series and is given already; decide whether it gets the next number',
   'E-SERIES-USED': 'numbers with this beginning were given already, so it stays', 'E-SERIES-SAME': 'the two beginnings must differ, also when capital and small letters are not told apart', 'E-CONFIRM-PERSON': 'only the owner or the CPA decides on an invoice, in the web application',
   'E-VALUE-UNCONFIRMED': 'a value was rejected on the page Confirmation; enter the right one', 'E-CURRENCY': 'this currency is not known', 'E-INPUT-DATE': 'this day is not right', 'E-INPUT-AMOUNT': 'this amount is not right', 'E-FIELD-RULE': 'this entry has not the right form', 'E-NOT-FOUND': 'this invoice was read again or is no longer there' };
@@ -68,8 +68,12 @@ function remarks(d, refusal) {
   if (d.difference) add('total', `<span class="msg"><span>Total by the parts</span>: ${[d.difference.total !== undefined ? `<span>difference</span> ${data(d.difference.total)}` : '', d.difference.lines !== undefined ? `<span>difference of the lines</span> ${data(d.difference.lines)}` : ''].filter(Boolean).join(', ')}</span>`);
   const ai = (d.reviews ?? []).find((w) => w.actor === 'AI' && w.current);
   for (const p of ai?.points ?? []) add(p.field === 'supplier' || p.field === 'customer' ? 'party' : FIELD[p.field] || LINE.test(p.field) ? p.field : '', `<span class="msg"><strong>AI</strong>: ${data(p.reason)}</span>`);
+  if (ai?.private_cost && keeps(d)) add('cost', '<span class="msg note"><strong>AI</strong>: <span>It may be a private cost.</span> <span>The part of the company was reviewed with the cost and stays, unless you choose otherwise.</span></span>');
   return { by, ai };
 }
+
+// a person reviewed the cost that was entered with this document and gave the company a part of it: the mark "private" of the AI does not choose against that
+const keeps = (d) => d.entered_cost?.state === 'ACCEPTED' && Number(d.entered_cost.share) > 0;
 
 // the same document entered before as a cost of the home or the vehicle: what the invoice takes over
 function enteredHtml(d) {
@@ -101,7 +105,7 @@ function invoiceHtml(d, ctx, typed, refusal) {
   const lines = Object.keys(v).filter((k) => LINE.test(k)).sort((a, b) => a.split('.')[1] - b.split('.')[1] || (a < b ? 1 : -1));
   const accounts = ctx.accounts ?? [];
   const account = typed?.get('account') ?? last?.account ?? ai?.account ?? '';
-  const cost = typed?.get('cost') || (ai?.private_cost && !last && d.cost !== 'MIXED' ? 'PERSONAL' : d.cost || 'COMPANY');
+  const cost = typed?.get('cost') || (ai?.private_cost && !last && !keeps(d) && d.cost !== 'MIXED' ? 'PERSONAL' : d.cost || 'COMPANY');
   const side = typed?.get('side') ?? d.side;
   const choose = (k, map, chosen) => Object.entries(map).map(([id, t]) => `<option value="${e(id)}"${id === chosen ? ' selected' : ''}>${e(t)}</option>`).join('');
   const more = [mark('side', select('side', FIELD.side, choose('side', SIDE, side))),

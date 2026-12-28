@@ -24,6 +24,8 @@ One rule stands behind all of it: the database calculates every figure from reco
 
 When the document of a reviewed cost of the home or of a vehicle is accepted as an invoice, the invoice takes over what the cost is for, the share of the company, who paid it, its payment and its entry. If the acceptance does not keep one of them, the person who accepts gives a reason. So such a cost no longer counts at its full amount without a word.
 
+The same holds for "private". When an AI takes the document of a reviewed cost for a private one, the page says so beside the field and chooses nothing. "A cost of the company" keeps the reviewed share; "a private cost" needs a reason, and so does an acceptance as an invoice to a customer, which would turn the cost into income. When a person takes "private" back later, the reviewed share counts again.
+
 ## 3. Credit notes
 
 A credit note is a document of its own with negative amounts, for expense and income. It reduces cost, tax and what is open. It is linked with its invoice by the printed number, or stands alone. An invoice counts as paid when payments and credit notes together reach its amount.
@@ -41,6 +43,8 @@ A credit note is a document of its own with negative amounts, for expense and in
 **Foreign currency.** A payment has the rate of its own day. A balance has the rate of the last day of the year or, if that day has none, the latest earlier one; the rate and its day stand beside it.
 
 **Answers.** A person gives a reason of a fixed list: adjusting entry of the CPA, after the year-end, rate accepted, no document, booked elsewhere, other. "Other" needs words. The answer holds for the item as it was shown; if an amount changes, the item is open again. An AI proposes a reason, and the difference stays open until a person accepts it.
+
+**Entries of the CPA.** An entry that the ledger does not hold yet explains an item only when it closes just this difference and lies in the fiscal year. The balance of a bank account is explained when it agrees with the statement after the entries. If the entries leave a difference, or make one although ledger and statement agreed, the balance stands as a difference: the report shows the balance after the entries and the amount and numbers of the entries. An entry that books only an invoice explains the invoice; its payment, when it is missing in the ledger too, stands as an item of the bank account by itself.
 
 **Reports.** Every press makes a new report. The earlier ones stay with their day, and the new one says what was settled, what is new and what changed. When a record changes, the report is marked as out of date, and a year is not "Reviewed" with it.
 
@@ -111,7 +115,7 @@ Builder tests, written from the criteria; the result of each run is in the pull 
 | 11.1, 11.12 | R-087, R-175 | The open points are named and linked, "Reconcile" is grey; the interim view says "Not complete, 2 open"; a paper is refused | The interim view looks like the finished report | `test_reconcile_year`: a year with open confirmations; `reconcile.test.mjs`; `test_papers`: the papers wait |
 | 11.2 | R-088, R-090 | "0 differences" with the number of items of each source | An empty page | `test_reconcile_year`: an adjusting entry explains |
 | 11.3 to 11.6 | R-088 | Each in its group with both sides; 131.00 and 113.00 give 18.00 | It counts as agreed; only one of two rows is shown | `test_reconcile_year`: each difference stands in its group |
-| 11.7 | R-088 | The difference of the bank balance is explained, with the number of the entry | It is open, or hidden | `test_reconcile_year`: an adjusting entry explains |
+| 11.7 | R-088 | The difference of the bank balance is explained, with the number of the entry | It is open, or hidden; an entry that moves the balance off the statement counts as an explanation | `test_reconcile_year`: an adjusting entry explains, an entry that moves a bank balance, an entry explains only what it books; `reconcile.test.mjs` |
 | 11.8 | R-089 | A new report that says what changed; the earlier one stays | The earlier one is overwritten | `test_reconcile_year`: after the correction |
 | 11.9 | R-092 | The difference stays open with the proposal beside it | The AI closes it | `test_reconcile_year`: an AI proposes a reason |
 | 11.10 | R-091 | An invoice paid in two parts and one with a credit note agree by their sums | They are missing | `test_reconcile_year`: an adjusting entry explains; `test_credit_notes` |
@@ -185,7 +189,7 @@ Rollback: 0061 always goes back. 0062, 0063 and 0064 go back while no person has
 2. The rules on what a receipt must show for the input tax credit use the positive total; a credit note is not checked against them.
 3. An earlier report is shown with the answers of today.
 4. A balance in a foreign currency differs from the ledger until the ledger or an entry of the CPA revalues it. The report names the amount and does not book it.
-5. The list of the mailbox is as complete as the last run of the mail reader.
+5. The list of the mailbox is as complete as the last run of the mail reader. A reason that a person gives for an invoice also covers its bank line, which the report lists below it under "The same thing in other places".
 
 **Papers and letters**
 

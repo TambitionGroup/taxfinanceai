@@ -81,6 +81,15 @@ test('an explained difference shows the entry that explains it; what the system 
   assert.ok(t.includes('Take the reason back') && t.includes('Synthetic words'));
 });
 
+// finding F1 of the review of step 5
+test('a balance that an entry of the CPA moves off its statement stands open, with the amount of the entry', () => {
+  const own = item({ key: `BALANCE:${ACC}`, source: 'BALANCE', group: 'DIFFERS', state: 'OPEN', code: 'BALANCE', text: 'Synthetic Bank', number: undefined, diffs: undefined, amount: 1050000, ledger: 950000, difference: -100000, adjusted: -100000, rest: -100000,
+    docs: [{ type: 'STATEMENT', id: OLD, account_id: ACC, day: '2026-12-31', text: 'Synthetic Bank', amount: 1050000 }], rows: [{ account: '1010 Synthetic Cash', day: '2026-12-31', text: '', amount: 1050000 }], entries: [{ id: ADJ, no: 1 }] });
+  const t = show(ran({ left: 1, total: 1, items: [own], groups: { DIFFERS: 1 } }));
+  assert.ok(plain(t).includes('9,500.00') && /Of this, entries of the CPA \S*1,000\.00\S* Entry 1/.test(plain(t)) && t.includes('name="key"'), plain(t));
+  assert.ok(!plain(show(ran({ total: 1, items: [{ ...own, adjusted: undefined, group: 'EXPLAINED', state: 'EXPLAINED', code: 'ADJUSTING_ENTRY' }], groups: { EXPLAINED: 1 } }))).includes('Of this, entries of the CPA'));
+});
+
 test('a new report says what changed since the last, an earlier one stays readable, a changed fact asks for a new one (11.8)', () => {
   let t = show(ran({ since: { run_at: '2027-03-09T15:00:00Z', new: 1, changed: 0, settled: [{ source: 'INVOICES', group: 'DIFFERS', code: 'AMOUNT', text: 'Synthetic Supplies', difference: 1800 }] }, runs: [{ run_id: RUN, run_at: '2027-03-10T15:00:00Z', found: 1 }, { run_id: OLD, run_at: '2027-03-09T15:00:00Z', found: 2 }] }));
   assert.ok(plain(t).includes('new 1, changed 0, settled 1.') && t.includes(`/ledger?run=${OLD}#reconcile`) && plain(t).includes('differences found: 2') && !t.includes(`run=${RUN}`));

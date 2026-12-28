@@ -61,7 +61,9 @@ function sideHtml(ctx, x, which) {
     const foreign = x.famt !== undefined && x.cur && x.cur !== cur ? `<br><small>${data(x.cur)} ${minor(x.famt, x.cur)}${x.rate ?? x.rates?.paper ? ` <span>at</span> ${e(x.rate ?? x.rates.paper)}${x.rate_day ? ` <span>of ${e(x.rate_day)}</span>` : ''}` : ''}</small>` : '';
     return `${few(x.docs ?? [], (d) => docHtml(ctx, d))}${x.amount !== undefined ? `<br><b class="sum">${amt(x.amount, cur)}</b>` : ''}${foreign}${x.taxes?.paper !== undefined ? `<br><small><span>GST/HST</span> ${amt(x.taxes.paper, cur)}</small>` : ''}`;
   }
-  return `${few(x.rows ?? [], (d) => rowHtml(ctx, d))}${x.ledger !== undefined ? `<br><b class="sum">${amt(x.ledger, cur)}</b>` : ''}${x.rates?.ledger ? `<br><small><span>at</span> ${e(x.rates.ledger)}</small>` : ''}${x.taxes?.ledger !== undefined ? `<br><small><span>GST/HST</span> ${amt(x.taxes.ledger, cur)}</small>` : ''}`;
+  // entries of the CPA that leave a difference, or make one: the sum is the one after them, and they are named with their amount
+  const moved = x.adjusted !== undefined ? `<br><small><span>Of this, entries of the CPA</span> ${amt(x.adjusted, cur)}${(x.entries ?? []).map((n) => ` <span>Entry ${e(n.no)}</span>`).join('')}</small>` : '';
+  return `${few(x.rows ?? [], (d) => rowHtml(ctx, d))}${x.ledger !== undefined ? `<br><b class="sum">${amt(x.ledger, cur)}</b>` : ''}${moved}${x.rates?.ledger ? `<br><small><span>at</span> ${e(x.rates.ledger)}</small>` : ''}${x.taxes?.ledger !== undefined ? `<br><small><span>GST/HST</span> ${amt(x.taxes.ledger, cur)}</small>` : ''}`;
 }
 
 const stateHtml = (x) => {

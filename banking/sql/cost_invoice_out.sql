@@ -51,12 +51,18 @@ BEGIN
 END
 $fn$;
 
--- What the invoice does not take over is never silent: it needs a reason. p_doc: the invoice as it counts after the press; p_cost: whose cost the person chose
-CREATE FUNCTION public.tfai_invoice_cost_differs(p_company uuid, p_source uuid, p_doc jsonb, p_cost text) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+-- The part of the company (percent) when a person reviewed the cost and it is more than nothing. Then "a cost of the company" means this part, and the mark "private" of an AI does not take it away
+CREATE FUNCTION public.tfai_cost_kept(p_company uuid, p_source uuid) RETURNS numeric LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT CASE WHEN q.v ->> 'state' = 'ACCEPTED' THEN nullif(round((q.v ->> 'share')::numeric, 2), 0) END FROM (SELECT public.tfai_cost_of_source(p_company, p_source) AS v) q
+$fn$;
+
+-- What the invoice does not take over is never silent, also when a person or an AI calls it private: it needs a reason. p_doc: the invoice as it counts after the press; p_side: EXPENSE or INCOME
+CREATE FUNCTION public.tfai_invoice_cost_differs(p_company uuid, p_source uuid, p_doc jsonb, p_side text) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT CASE WHEN q.v IS NULL OR p_doc ->> 'id' IS NULL THEN '[]'::jsonb
+      WHEN p_side = 'INCOME' THEN jsonb_build_array(jsonb_build_object('code', 'COST_AS_INCOME', 'detail', q.was))
       WHEN q.v ->> 'state' = 'ENTERED' THEN jsonb_build_array(jsonb_build_object('code', 'COST_ENTERED', 'detail', q.was))
       WHEN q.v ->> 'payer' = 'MIXED' OR (p_doc ->> 'cur' = 'CAD' AND (p_doc ->> 'total')::bigint <> (q.v ->> 'total')::bigint)
-        OR (p_cost IS DISTINCT FROM 'PERSONAL' AND abs((p_doc ->> 'share')::numeric - (q.v ->> 'share')::numeric) > 0.01) THEN
+        OR abs((p_doc ->> 'share')::numeric - (q.v ->> 'share')::numeric) > 0.01 THEN
         jsonb_build_array(jsonb_build_object('code', 'COST_DIFFERS', 'detail', q.was || ' -> ' || public.tfai_minor_decimal((p_doc ->> 'total')::bigint, p_doc ->> 'cur') || ' ' || (p_doc ->> 'cur') || ', ' || trim_scale((p_doc ->> 'share')::numeric) || ' %'))
       ELSE '[]'::jsonb END
     FROM (SELECT z.v, public.tfai_minor_decimal((z.v ->> 'total')::bigint, 'CAD') || ' CAD, ' || trim_scale((z.v ->> 'share')::numeric) || ' %' AS was FROM (SELECT public.tfai_cost_of_source(p_company, p_source) AS v) z) q
@@ -69,24 +75,29 @@ DECLARE
   d text;
   pairs text[] := ARRAY[
     ['public.tfai_invoice_decide_do(uuid,bigint,jsonb)',
-$a$    IF v_gap IS NULL AND v_side = 'EXPENSE' AND v_cost IS DISTINCT FROM v_cost0$a$,
+$a$    IF v_gap IS NULL AND v_side = 'EXPENSE' AND v_cost IS DISTINCT FROM v_cost0 AND NOT (v_cost = 'COMPANY' AND v_cost0 IS NULL AND NOT coalesce(ai.private_cost, false)) AND v_cost IS NOT NULL THEN
+      INSERT INTO public.tfai_invoice_answer (company_id, side, subject, question, target, answer, reason, answered_by_id, answered_at)
+      VALUES (p_company, 'EXPENSE', 'DOC:' || t.id, 'COST', '', v_cost, coalesce($a$,
 $a$    IF v_gap IS NULL AND v_side = 'EXPENSE' THEN PERFORM public.tfai_invoice_cost_carry(p_company, p_user, v_source, t.id); END IF;
-    IF v_gap IS NULL AND v_side = 'EXPENSE' AND v_cost IS DISTINCT FROM v_cost0$a$],
+    IF v_gap IS NULL AND v_side = 'EXPENSE' AND v_cost IS DISTINCT FROM v_cost0 AND NOT (v_cost = 'COMPANY' AND v_cost0 IS NULL AND (NOT coalesce(ai.private_cost, false) OR public.tfai_cost_kept(p_company, v_source) IS NOT NULL)) AND v_cost IS NOT NULL THEN
+      INSERT INTO public.tfai_invoice_answer (company_id, side, subject, question, target, answer, value, reason, answered_by_id, answered_at)
+      VALUES (p_company, 'EXPENSE', 'DOC:' || t.id, 'COST', '', CASE WHEN v_cost = 'COMPANY' AND public.tfai_cost_kept(p_company, v_source) < 100 THEN 'MIXED' ELSE v_cost END,
+              CASE WHEN v_cost = 'COMPANY' AND public.tfai_cost_kept(p_company, v_source) < 100 THEN jsonb_build_object('percent', trim_scale(public.tfai_cost_kept(p_company, v_source))::text) ELSE '{}'::jsonb END, coalesce($a$],
     ['public.tfai_invoice_decide_do(uuid,bigint,jsonb)',
 $a$ELSE jsonb_build_array(v_gap) END;
 $a$,
-$a$ELSE jsonb_build_array(v_gap) END || CASE WHEN v_gap IS NULL AND v_side = 'EXPENSE' THEN public.tfai_invoice_cost_differs(p_company, v_source, c -> 'document', v_cost) ELSE '[]'::jsonb END;
+$a$ELSE jsonb_build_array(v_gap) END || CASE WHEN v_gap IS NULL THEN public.tfai_invoice_cost_differs(p_company, v_source, c -> 'document', v_side) ELSE '[]'::jsonb END;
 $a$],
     ['public.tfai_invoice_decide_do(uuid,bigint,jsonb)',
 $a$w.findings @> jsonb_build_array(jsonb_build_object('code', z -> 'code')), false));$a$,
 $a$w.findings @> jsonb_build_array(jsonb_build_object('code', z -> 'code')), false))
-       AND NOT (z ->> 'code' IN ('COST_ENTERED', 'COST_DIFFERS') AND coalesce(w.result = 'ACCEPTED' AND w.findings @> jsonb_build_array(z), false));  -- the same difference was accepted before$a$],
+       AND NOT (z ->> 'code' IN ('COST_ENTERED', 'COST_DIFFERS', 'COST_AS_INCOME') AND coalesce(w.result = 'ACCEPTED' AND w.findings @> jsonb_build_array(z), false));  -- the same difference was accepted before$a$],
     ['public.tfai_invoice_decide_do(uuid,bigint,jsonb)',
 $a$FROM jsonb_array_elements(v_ask) z WHERE z ->> 'code' NOT IN ('NO_AI_REVIEW', 'AI_REJECTED', 'WRONG_YEAR');$a$,
-$a$FROM jsonb_array_elements(v_ask) z WHERE z ->> 'code' NOT IN ('NO_AI_REVIEW', 'AI_REJECTED', 'WRONG_YEAR', 'COST_ENTERED', 'COST_DIFFERS');$a$],
+$a$FROM jsonb_array_elements(v_ask) z WHERE z ->> 'code' NOT IN ('NO_AI_REVIEW', 'AI_REJECTED', 'WRONG_YEAR', 'COST_ENTERED', 'COST_DIFFERS', 'COST_AS_INCOME');$a$],
     ['public.tfai_invoice_finding_weight(text)',
 $a$'NO_AI_REVIEW', 'AI_REJECTED') THEN 'REASON'$a$,
-$a$'NO_AI_REVIEW', 'AI_REJECTED', 'COST_ENTERED', 'COST_DIFFERS') THEN 'REASON'$a$],
+$a$'NO_AI_REVIEW', 'AI_REJECTED', 'COST_ENTERED', 'COST_DIFFERS', 'COST_AS_INCOME') THEN 'REASON'$a$],
     ['public.tfai_invoice_review_json(uuid,uuid)',
 $a$'document_id', t.id,$a$,
 $a$'document_id', t.id, 'entered_cost', CASE WHEN r.kind <> 'INVOICE' THEN public.tfai_cost_of_source(p_company, p_source) END,$a$]];
@@ -105,7 +116,7 @@ BEGIN
   END LOOP;
 END
 $do$;
-REVOKE ALL ON FUNCTION public.tfai_cost_of_source(uuid, uuid), public.tfai_invoice_cost_carry(uuid, bigint, uuid, uuid), public.tfai_invoice_cost_differs(uuid, uuid, jsonb, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.tfai_cost_of_source(uuid, uuid), public.tfai_invoice_cost_carry(uuid, bigint, uuid, uuid), public.tfai_cost_kept(uuid, uuid), public.tfai_invoice_cost_differs(uuid, uuid, jsonb, text) FROM PUBLIC;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 

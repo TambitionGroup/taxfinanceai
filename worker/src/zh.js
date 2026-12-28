@@ -2375,4 +2375,7 @@ export const ZH = {
   'A quarter of the net tax of the reporting period to {d1}, as worked out here. The return is not recorded as filed.': '按截至 {d1} 申报期净税额的四分之一计算。该净税额由本系统算出，申报表尚无申报记录。',
   'A quarter of the net tax of the reporting period to {d1}, as assessed by the CRA.': '按截至 {d1} 申报期净税额的四分之一计算，净税额为 CRA 核定的数额。',
   'A quarter of the net tax of the reporting period to {d1}, as filed.': '按截至 {d1} 申报期净税额的四分之一计算，净税额为已申报的数额。',
+  // Step 5, corrections after the review: a balance after entries of the CPA, a reviewed cost that is called private
+  'It was entered as a cost and would now count as income': '它曾录为费用，现在却会计为收入', 'It may be a private cost.': '这可能是私人费用。',
+  'The part of the company was reviewed with the cost and stays, unless you choose otherwise.': '公司承担的比例已随该费用审核，除非您另行选择，否则保持不变。', 'Of this, entries of the CPA': '其中 CPA 分录',
 };

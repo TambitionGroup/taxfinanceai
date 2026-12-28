@@ -126,9 +126,23 @@ test('the invoice shows what it takes over from the cost entered before, and wha
   assert.deepEqual([kept, open].flatMap(untranslated), []);
 });
 
+// Step 5, finding F2 of its review: the AI takes the document for a private one, and the page chose "private" for a cost that a person had reviewed
+test('the mark "private" of the AI chooses nothing against a reviewed cost', () => {
+  const at = (cost) => formOf(reviewHtml(answer(invoice({ entered_cost: cost })), 't', CID, {}, Y).body, 0);
+  const kept = at({ state: 'ACCEPTED', share: '27.5', items: [] });
+  assert.match(kept, /<option value="COMPANY" selected>/);
+  assert.ok(!/<option value="PERSONAL" selected>/.test(kept) && kept.includes('It may be a private cost.') && kept.includes('stays, unless you choose otherwise.'), 'the person sees what the AI thinks');
+  assert.deepEqual(untranslated(kept), []);
+  for (const cost of [undefined, { state: 'ENTERED', share: '27.5', items: [] }, { state: 'ACCEPTED', share: '0', items: [] }]) {
+    const f = at(cost);
+    assert.match(f, /<option value="PERSONAL" selected>/);
+    assert.ok(!f.includes('It may be a private cost.'));
+  }
+});
+
 test('a press that is refused for the entered cost names it beside its reason', () => {
   const page = (code) => reviewHtml(answer(invoice({ findings: [] })), 't', CID, {}, Y, { typed: new URLSearchParams({}), refusal: { code: 'E-INVOICE-REASON', field: 'reason', items: [{ code }] } }).body;
-  for (const [code, text] of [['COST_ENTERED', 'It was entered as a cost that no person has reviewed'], ['COST_DIFFERS', 'It was entered as a cost with another amount, another part of the company or two payers']]) {
+  for (const [code, text] of [['COST_ENTERED', 'It was entered as a cost that no person has reviewed'], ['COST_DIFFERS', 'It was entered as a cost with another amount, another part of the company or two payers'], ['COST_AS_INCOME', 'It was entered as a cost and would now count as income']]) {
     const body = page(code);
     assert.ok(body.includes(text) && formOf(body, 0).includes('name="reason"'), code);
     assert.deepEqual(untranslated(body), []);
