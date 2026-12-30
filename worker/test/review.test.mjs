@@ -125,6 +125,17 @@ test('Confirmation POST: a rejection needs no box and records the fixed reason; 
   assert.ok(html.includes('<strong>Confirmed</strong>, usable') && html.includes('<strong>Rejected</strong>'));
 });
 
+test('the choice between two readings goes to the database and nowhere else; nothing chosen is said on the page (R-242)', async () => {
+  let res = await post('/app/extraction/choose', { company_id: A, record_id: P.record_id, key_0: 'line.300' });
+  assert.equal(res.status, 400);
+  assert.ok((await res.text()).includes('Choose the right reading of at least one value.'));
+  res = await post('/app/extraction/choose', { company_id: A, record_id: P.record_id, key_0: 'line.300', take_0: 'SECOND' });
+  const t = await res.text();
+  assert.ok(res.status >= 400 && t.includes('The choice was not recorded:'), t);  // this record has no second reading
+  res = await post('/app/extraction/choose', { csrf: 'x', company_id: A, record_id: P.record_id, key_0: 'line.300', take_0: 'SECOND' });
+  assert.equal(res.status, 403);
+});
+
 test('Confirmation of a value on page two: the outline is a locator only; confirmed only with the page box (R1A2-REV-010)',
   async () => {
     let html = await (await get(`/app/c/${A}/confirm/${P.record_id}`)).text();

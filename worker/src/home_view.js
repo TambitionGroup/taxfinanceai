@@ -58,8 +58,8 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
   if (n.exceptions) add('problems', 'figures', `${n.exceptions} ${plural(n.exceptions, 'problem is', 'problems are')} open`);
   if (n.areas && !client) add('areas', 'decisions', 'The office areas of the client wait for you');
   if (n.answered && !client) add('answers', 'decisions', `${n.answered} ${plural(n.answered, 'answer', 'answers')} of the client ${plural(n.answered, 'waits', 'wait')} for you`);
-  if (n.decisions) add('decisions', 'decisions', `${n.decisions} ${plural(n.decisions, 'decision waits', 'decisions wait')} for you`);
-  if (proposals.length) add('proposals', 'decisions', `${proposals.length} ${plural(proposals.length, 'proposal waits', 'proposals wait')} for your approval`);
+  if (n.decisions) add('decisions', 'decisions', `${n.decisions} ${plural(n.decisions, 'decision waits', 'decisions wait')} for ${client ? 'your CPA' : 'you'}`);
+  if (proposals.length) add('proposals', 'decisions', `${proposals.length} ${plural(proposals.length, 'proposal waits', 'proposals wait')} for ${client ? 'the approval of your CPA' : 'your approval'}`);
   if (payroll.length) add('payroll', 'figures', `${payroll.length} ${plural(payroll.length, 'step of the payroll waits', 'steps of the payroll wait')} for you`);
   const open = invoices.reduce((s, x) => s + x.problems, 0);
   if (open) add('invoices', 'figures', `${open} ${plural(open, 'question about invoices is', 'questions about invoices are')} open`);

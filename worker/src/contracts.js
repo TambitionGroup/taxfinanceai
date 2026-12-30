@@ -163,6 +163,7 @@ export const TYPES = {
   proposal_validate: { object_version: 'integer', task_version: 'integer' },
   proposal_withdraw: { object_version: 'integer', task_version: 'integer' },
   readback_evaluate: { object_version: 'integer', task_version: 'integer' },
+  reading_choose: { choices: 'array', object_version: 'integer', task_version: 'integer' },
   reconcile_list: { fiscal_year: 'integer', interim: 'boolean', start: 'integer' },
   reconcile_year: { fiscal_year: 'integer', object_version: 'integer', task_version: 'integer' },
   reconciliation_rules_set: { object_version: 'integer', rules: 'object', task_version: 'integer' },

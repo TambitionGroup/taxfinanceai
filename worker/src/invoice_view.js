@@ -26,7 +26,7 @@ export const PROBLEM = {
   PAYMENT_PROPOSED: 'Is this its bank line?', PAID_NO_LINE: 'Marked paid, but no bank or card line fits', OVERDUE: 'Overdue', PARTLY_PAID: 'Paid in part, and overdue',
   DUPLICATE: 'The same document twice', ASSET_OR_EXPENSE: 'Asset or expense?', NO_SUPPLIER_NUMBER: 'No GST/HST number of the supplier', NO_BUYER: 'The buyer is not named',
   NO_TAX_STATEMENT: 'Neither the GST/HST nor that it is included is shown', NO_DESCRIPTION: 'What was bought is not described', NO_TERMS: 'No terms of payment', OTHER_BUYER: 'Made out to another name',
-  BAD_ARITHMETIC: 'The parts do not add up to the total', WRONG_RATE: 'GST/HST at a rate that was not in force', SUPPLIER_NOT_REGISTERED: 'The supplier is not registered for GST/HST',
+  BAD_ARITHMETIC: 'The parts do not add up to the total', SMALL_DIFFERENCE: 'The parts and the total differ by a small amount', WRONG_RATE: 'GST/HST at a rate that was not in force', SUPPLIER_NOT_REGISTERED: 'The supplier is not registered for GST/HST',
   RATE_MISSING: 'The exchange rate is missing', RATE_FETCHING: 'The exchange rate is being fetched', WRONG_FOLDER: 'It lies in the folder of the other side', NO_OWN_NUMBER: 'The GST/HST number of the company is missing',
   WRONG_OWN_NUMBER: 'Another GST/HST number than the one of the company', NO_TAX_CHARGED: 'No GST/HST charged', TAX_NOT_REGISTERED: 'GST/HST charged without a registration',
   NUMBER_GAP: 'A number is missing in the series', AGEING_PAID: 'Open in the ageing report, but settled', AGEING_MISSING: 'Open, but not in the ageing report', AGEING_NO_INVOICE: 'In the ageing report, but no such invoice',

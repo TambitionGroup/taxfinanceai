@@ -48,6 +48,7 @@ export function reviewRefusal(r) {
     'E-USER-ACTION-REQUIRED': 'only you can do this, in this web application',
     'E-FIELD-RULE': 'the reason is not valid',
     'E-NOT-FOUND': 'not found in this company',
+    'E-INPUT-DECISIONS': 'choose the right reading of at least one value',
     'E-COMPANY-FROZEN': 'a reset, archive or deletion request holds the company',
     'E-COMPANY-ARCHIVED': 'the company is archived (read-only)',
   }[code];
@@ -121,15 +122,45 @@ export const WAITS = {
   CLOSING_BALANCE_DIFFERS: 'The closing balance is not the opening balance of the statement after it.',
 };
 
-export function acceptanceHtml(q) {
-  if (!q) return '';
+// R-242: the papers with figures that are read twice like a statement; two readings that agree are enough for them
+const PAPERS = new Set(['ASSESSMENT_NOTICE', 'TAX_RETURN', 'CPA_FINAL_STATEMENTS', 'INVESTMENT_STATEMENT']);
+const PAPER_WAITS = { READINGS_DIFFER: 'Two readings of this document differ.', CHECK_FAILED: 'The figures or dates of the document do not agree.' };
+
+export function acceptanceHtml(q, kind) {
+  const paper = PAPERS.has(kind);
+  if (!q) return paper ? '<p class="notice">Read once. Your AI assistant reads it a second time; when both readings agree, the values are used without your confirmation.</p>' : '';
+  if (q.holds && paper) return '<p class="notice">Used without your confirmation: two readings agree. If a value is wrong, press Does not match.</p>';
   if (q.holds) {
     return '<p class="notice">Used without your confirmation: two readings agree, the balances add up and the statement continues the account. '
       + 'If a value is wrong, press Does not match.</p>';
   }
   if (q.accepted_at) return '<p class="notice warn">The automatic acceptance no longer holds: a value was rejected or a check is open on the page Confirmation.</p>';
-  return `<p class="notice warn">This statement waits for you:</p><ul>${(q.reasons ?? []).map((x) => `<li>${e(WAITS[x] ?? words(x))}</li>`).join('')}</ul>`
-    + ((q.differences ?? []).length ? `<p>The two readings differ at:</p><ul>${q.differences.map((d) => `<li translate="no">${e(keyText(d.key))}</li>`).join('')}</ul>` : '');
+  return `<p class="notice warn">${paper ? 'This document waits for you:' : 'This statement waits for you:'}</p><ul>${(q.reasons ?? []).map((x) => `<li>${e((paper ? PAPER_WAITS[x] : null) ?? WAITS[x] ?? words(x))}</li>`).join('')}</ul>`
+    + ((q.differences ?? []).length && !paper ? `<p>The two readings differ at:</p><ul>${q.differences.map((d) => `<li translate="no">${e(keyText(d.key))}</li>`).join('')}</ul>` : '');
+}
+
+// Two readings of a paper that differ stand side by side beside the document; a person says for each value which one is right (R-242)
+const HEAD = { kind: (rec) => words(rec.kind), account_last4: (rec) => rec.account_last4 ?? '', currency: (rec) => rec.currency ?? '' };
+function chooseHtml(rec, csrf, cid) {
+  const list = rec.second_reading?.differences ?? [];
+  if (!PAPERS.has(rec.kind) || rec.state !== 'ACTIVE' || rec.second_reading?.accepted_at || !list.length) return '';
+  const first = (d) => (HEAD[d.key] ? HEAD[d.key](rec) : (rec.values ?? []).find((v) => v.key === d.key && v.present)?.value);
+  const shown = (v, code) => (v === undefined || v === null || v === '' ? '<em>not present</em>' : `<strong${code ? '' : ' translate="no"'}>${e(code ? words(v) : v)}</strong>`);
+  const pick = (d, i, take, name) => `<label><input type="radio" name="take_${i}" value="${take}"> ${name}</label>`;
+  const rows = list.slice(0, 200).map((d, i) => `<tr><td>${e(keyText(d.key))}${hidden(`key_${i}`, d.key)}</td><td>${shown(first(d))}<br>${pick(d, i, 'FIRST', 'First reading')}</td><td>${shown(d.second, d.key === 'kind')}<br>${pick(d, i, 'SECOND', 'Second reading')}</td></tr>`).join('');
+  return `<section class="panel" id="choose"><h2>Two readings differ</h2><p>Compare each value with the document and choose the reading that is right. Both readings stay in the history.</p>`
+    + `<form method="post" action="/app/extraction/choose">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('record_id', rec.record_id)}<table><tr><th>Field</th><th>First reading</th><th>Second reading</th></tr>${rows}</table>`
+    + `${list.length > 200 ? '<p>The first 200 differences are shown. The others follow after this choice.</p>' : ''}<p><button>${icon('yes')}Use the chosen values</button></p></form></section>`;
+}
+export function chooseInput(form) {
+  const rec = String(form.get('record_id') ?? '');
+  const choices = [];
+  for (let i = 0; i < 200; i += 1) {
+    const [key, take] = [form.get(`key_${i}`), form.get(`take_${i}`)];
+    if (key && ['FIRST', 'SECOND'].includes(take)) choices.push({ key: String(key).slice(0, 200), take });
+  }
+  if (!UUID_RE.test(rec)) return { refused: 'Malformed request.' };
+  return choices.length ? { input: { record_id: rec, choices } } : { refused: 'NONE' };
 }
 
 // --------------------------------------------------------------------------------------------------- Confirmation
@@ -141,7 +172,7 @@ export function confirmListHtml(r, cid) {
     status: 200,
     body: (rows ? '<table><tr><th>Document</th><th>Kind</th><th class="num">Values to confirm</th><th>Read</th><th>Read by</th></tr>'
       + `${rows}</table>` : '<p>No value waits for your confirmation.</p>')
-      + '<p class="lead">A bank or card statement is used without your confirmation when two readings agree and its balances and dates hold. '
+      + '<p class="lead">A bank or card statement is used without your confirmation when two readings agree and its balances and dates hold; a notice of assessment, a tax return, the statements of a CPA and an investment statement when two readings agree. '
       + 'Every other value read by OCR or by an AI host is used only after you confirm it against the document.</p>',
   };
 }
@@ -247,10 +278,10 @@ export function confirmRecordHtml(r, csrf, cid) {
     body: `<p><strong${rec.source_name ? ' translate="no"' : ''}>${e(rec.source_name ?? words(rec.kind))}</strong>: ${left ? `${e(left)} ${left === 1 ? 'value waits' : 'values wait'} for your confirmation`
       : 'nothing waits for you here'}. `
       + `<a href="/app/c/${e(cid)}/confirm">All readings</a></p>`
-      + (rec.state === 'SUPERSEDED' ? '' : acceptanceHtml(rec.second_reading))
+      + (rec.state === 'SUPERSEDED' ? '' : acceptanceHtml(rec.second_reading, rec.kind))
       + (lim ? `<p class="notice warn">Limitations of this reading: ${lim}.</p>` : '')
       + (rec.state === 'SUPERSEDED' ? '<p class="notice warn">A newer reading replaced this record; nothing here can be confirmed.</p>' : '')
-      + `<div class="review"><div class="document">${doc}</div><div>`
+      + `<div class="review"><div class="document">${doc}</div><div>${chooseHtml(rec, csrf, cid)}`
       + `<table><tr><th>Field</th><th>Value</th><th>Where on the page</th><th>Your decision</th></tr>${rows}</table>`
       + '<p class="lead">Compare each value with the document at the page and place its locator names. When every value of a page '
       + 'matches, the button under the page confirms them together; when one does not, reject that one first. A wrong value is '
@@ -385,7 +416,7 @@ export function workpapersHtml(r, cid) {
 }
 
 // R-219: the user of a CPA reads the name of a working paper, and its figures only in a report that the CPA released
-const heldPaper = (cid) => ({ status: 200, body: `<p class="notice">Not released by the CPA yet</p><p><a class="button quiet" href="/app/c/${e(cid)}/reports">${icon('file')}Company reports</a></p>` });
+export const heldPaper = (cid) => ({ status: 200, body: `<p class="notice">Not released by the CPA yet</p><p><a class="button quiet" href="/app/c/${e(cid)}/reports">${icon('file')}Company reports</a></p>` });
 
 export function workpaperHtml(r, cid) {
   if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>` };

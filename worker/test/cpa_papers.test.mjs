@@ -203,6 +203,45 @@ test('the filed return beside the draft: a line that differs takes a reason of t
   assert.equal(w.sent.length, 0);
 });
 
+test('open questions of the tax stand above the comparison, and each line they can change says so; a paper read once is named (12.25, 12.26, 7.25)', () => {
+  const questions = [{ code: 'NEED_ASSOCIATED', says: 'Is the corporation associated with another one in the year?', open: true }, { code: 'ASSET_SOLD', name: 'Synthetic <b>van</b>', amount: 120000, day: '2026-05-20', open: true }, { code: 'SETTLED', says: 'Synthetic settled point' }];
+  const t = comparedHtml(ctx(), compared([cmp({ open: true }), cmp({ code: '360', state: 'EQUAL', difference_minor: 0, open: true }), cmp({ code: '400' })], { tax: { state: 'QUESTIONS_OPEN', questions }, waits: [{ source_id: DOC, record_id: LINE, kind: 'TAX_RETURN', name: 'synthetic <i>return</i>.pdf' }] }));
+  assert.equal((t.match(/>Open question</g) ?? []).length, 2);
+  assert.ok(plain(t).includes('Calculated, questions open.') && t.includes('Is the corporation associated') && t.includes('Synthetic &lt;b&gt;van&lt;/b&gt;') && t.includes('1,200.00') && !t.includes('Synthetic settled point'));
+  assert.ok(t.includes(`/app/c/${CID}/registers?new=TAX_YEAR#form`), 'the question leads to its answer');
+  assert.ok(plain(t).includes('The comparison waits for the second reading of these documents:') && t.includes(`href="/app/c/${CID}/confirm/${LINE}"`) && t.includes('synthetic &lt;i&gt;return&lt;/i&gt;.pdf'));
+  assert.ok(!t.includes('undefined'));
+  assert.deepEqual(untranslated(t), []);
+  const none = comparedHtml(ctx(), compared([cmp()], { tax: { state: 'CALCULATED', questions: [questions[2]] } }));
+  assert.ok(!none.includes('Open question') && !none.includes('<th>Question</th>') && !none.includes('waits for the second reading'));
+});
+
+test('an entry can bring an account that the trial balance does not hold: its kind and its CRA code go with its lines (12.27, 12.28)', async () => {
+  const bare = list({ entries: [], chart: [{ account: 'Office supplies', name: '' }] });
+  const t = entriesHtml(ctx(), bare);
+  assert.equal((t.match(/name="new_account"/g) ?? []).length, 4);
+  assert.ok(!t.includes('<details id="new-accounts" open') && ['ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE'].every((k) => t.includes(`<option value="${k}">`)));
+  assert.ok(!entriesHtml(ctx(), list({ chart: [{ account: '5200', name: 'Office', type: 'EXPENSE' }] })).includes('new_account'), 'an imported chart is changed in the ledger');
+  assert.deepEqual(untranslated(t), []);
+  const w = wire({ ok: false, code: 'E-INPUT-MISSING', field: 'gifi_code', row: 1 });
+  const typed = (code) => [['account', 'Accrued audit fees'], ['debit', ''], ['credit', '900.00'], ['account', 'Office supplies'], ['debit', '900.00'], ['credit', ''], ['new_account', ' accrued AUDIT fees '], ['new_group', 'LIABILITY'], ['new_code', code], ['new_account', ''], ['new_group', ''], ['new_code', '']];
+  const entry = { kind: 'BOOK', entry_date: '2026-12-31', reference: 'Synthetic', description: 'Synthetic' };
+  let r = await setPost('entry', F(entry, typed('')), CID, w);
+  assert.deepEqual(w.sent.pop()[1].lines, [{ account: 'Accrued audit fees', credit: '900.00', group: 'LIABILITY' }, { account: 'Office supplies', debit: '900.00' }]);
+  assert.equal(r.text, 'Not done: line 1: the books do not have this account; enter its kind and its CRA code under New accounts.');
+  assert.ok(entriesHtml(ctx({ typed: r.typed, refusal: r.refusal }), bare).includes('<details id="new-accounts" open'), 'the form opens where something is missing and keeps what was typed');
+  const says = [r.text];
+  for (const [x, want] of [[{ code: 'E-INPUT', field: 'gifi_code', rule: 'GROUP', row: 1 }, 'the CRA code does not fit the kind'], [{ code: 'E-INPUT', field: 'group', row: 2 }, 'line 2: choose the kind'], [{ code: 'E-INPUT', field: 'account', max: 60, row: 1 }, 'at most 60 letters']]) {
+    w.set({ ok: false, ...x });
+    r = await setPost('entry', F(entry, typed('2620')), CID, w);
+    assert.ok(r.text.includes(want), r.text);
+    says.push(r.text);
+  }
+  assert.deepEqual(w.sent.pop()[1].lines[0], { account: 'Accrued audit fees', credit: '900.00', group: 'LIABILITY', gifi_code: '2620' });
+  const zh = makeTranslator(ZH);
+  for (const x of says) assert.ok(zh(x) && !/[a-z]{3}/.test(zh(x)), `${x} -> ${zh(x)}`);
+});
+
 test('after a notice of the CRA the lines that differ and the three ways stand there; findings leave the filed figures alone (12.6, 13.6)', () => {
   let t = noticeHtml(ctx(), { stated: 2, equal: 1, lines: [{ form: 'T2', code: '300', filed_minor: 80000000, assessed_minor: 81000000, difference_minor: 1000000, source_id: DOC }] });
   for (const x of ['Accept', 'Object', 'Adjust', 'href="#new-entry"', '810,000.00', '10,000.00', 'The system changes no figure by itself.']) assert.ok(t.includes(x), x);

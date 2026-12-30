@@ -6,6 +6,7 @@ of three companies are invented; every expected figure is worked out here by han
 import pytest
 
 from .step5_world import COA, Y, company, later, ledger, statement, trial_balance
+from .test_statement_accept import PAPERS, read, reasons, verify
 from .test_wp05_chain import new_account
 from .test_wp06_cpa import pdf_reading, record
 from .test_wp12_desk import _functions, _head
@@ -234,6 +235,22 @@ def test_an_invoice_in_the_mailbox_that_is_not_in_the_inbox_is_named(ow):
     assert "MAILBOX_NOT_READ" in {g["code"] for g in r["gaps"]}
 
 
+# R-242 (7.25): a paper that was read once holds only what uses it. The investment account stays open, the return belongs to the comparison
+def test_an_investment_statement_that_was_read_once_leaves_its_account_open_and_stops_nothing_else(ow):
+    w, bk = ow, ow["bk"]
+    later(w, 1)
+    values = PAPERS["INVESTMENT_STATEMENT"]
+    x = read(bk, values, "8801", kind="INVESTMENT_STATEMENT")
+    read(bk, PAPERS["TAX_RETURN"], None, kind="TAX_RETURN")
+    gaps = lambda: [(g["name"], g["source_id"]) for g in shown(w)["gaps"] if g["code"] == "INVESTMENT_NOT_CONFIRMED"]  # noqa: E731
+    assert shown(w)["open"] == [] and web(w, "reconcile_year", fiscal_year=Y)["counts"]["BANK"]["n"] == 6
+    assert gaps() == [("*8801", x["sid"])]
+    # the second reading agrees: the report is out of date, and the next one names no account
+    assert reasons(verify(bk, x, values)) == [] and shown(w)["run"]["current"] is False
+    web(w, "reconcile_year", fiscal_year=Y)
+    assert gaps() == [] and shown(w)["run"]["current"] is True
+
+
 # ---------------------------------------------------------------- a year that is not confirmed yet
 FORTY = [("2026-02-%02d" % (n % 28 + 1), f"Supply {n:02d}", {"5200": f"{10 + n}.00", "1010": f"-{10 + n}.00"}) for n in range(40)]
 
@@ -276,7 +293,7 @@ def test_a_year_with_open_confirmations_is_not_reconciled_and_the_interim_view_s
     assert [(x["code"], x["count"]) for x in shown(w)["open"]] == [("INVOICES_WAITING", 1)]
     i.sql("UPDATE tfai_invoice_mark SET mark = 'ACCEPTED', note = NULL WHERE company_id = %s", [bk.cid])
     both_sides(w)
-    # a paper that is only kept for reference holds nothing, although nobody confirmed its reading; the statements of the CPA do
+    # a paper that is only kept for reference holds nothing, although nobody confirmed its reading
     pdf_reading(bk, [("title", "Synthetic reference")], kind="OTHER", confirm=False, label="reference")
     assert shown(w)["open"] == []
     # an invoice dated before the first fiscal year belongs to no year: it waits in the review and holds none

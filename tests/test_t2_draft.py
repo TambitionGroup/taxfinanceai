@@ -12,10 +12,11 @@ import pytest
 
 from .step5_world import company, trial_balance
 from .test_papers import CODES, c, no, press
+from .test_statement_accept import read, reasons, verify
 from .test_wp02_intake import at
 from .test_wp13_invoices import refused, web
 from .test_wp15_registers import paper, put
-from .test_wp16_cpa import calc, period, status
+from .test_wp16_cpa import asks, calc, period, status
 
 COA = [("1010", "Chequing", "Cash and Bank"), ("1740", "Equipment", "Asset"), ("1741", "Accumulated amortization", "Asset"), ("3500", "Common shares", "Equity"), ("3600", "Retained earnings", "Equity"),
        ("3700", "Dividends declared", "Equity"), ("4000", "Fees", "Income"), ("4200", "Interest income", "Income"), ("4210", "Dividend income", "Income"), ("4300", "Gain on disposal", "Income"),
@@ -284,6 +285,81 @@ def test_each_difference_from_the_filed_return_gets_a_reason_of_the_list_with_it
     r = web(w, "tax_compare", fiscal_year=y)["compared"]
     assert (r["counts"]["not_calculated"], r["ready"]) == (1, False)
     assert web(w, "tax_difference_explain", **{**say("T2 360", reason=""), "output_id": ""})["compared"]["counts"]["unexplained"] == 1
+
+
+# R-241 (12.25, 12.26): the comparison says which figures a question can still change, and with which asset
+def test_an_open_question_of_the_tax_stands_beside_the_figures_it_can_change(tax):
+    w = company(None, "t2", (), None, None, coa=COA, codes=GIFI, inst=tax["PROFIT"]["inst"], name="NODAY", **{"F-016": "2020-01-15"})
+    books(w, "2026-12-31", {**CASES["PROFIT"][0], "1740": "10000"})
+    put(w, "TAX_YEAR", year_end="2026-12-31", **EASY)
+    cabinet = dict(name="Cabinet", category="OTHER", how="PURCHASE", acquired="2026-03-01", cost="10000.00", tax_class="8")
+    item = put(w, "ASSET", **cabinet)
+    # the return as filed holds the claim of the first year: 20% of 10,000 and of half of them
+    for form, code, amount in (("S1", "403", "3000.00"), ("T2", "300", "117000.00"), ("T2", "360", "117000.00"), ("T2", "700", "10530.00"), ("GIFI", "8299", "150000.00")):
+        put(w, "TAX_LINE", year_end="2026-12-31", form=form, code=code, amount=amount, basis="FILED")
+
+    def seen():
+        r = web(w, "tax_compare", fiscal_year=2026)
+        return r, {(x["form"], x["code"]): (x["state"], x.get("open", False)) for x in r["compared"]["lines"]}
+
+    r, by = seen()
+    assert r["tax"]["state"] == "QUESTIONS_OPEN" and [(q["code"], q["name"], q["amount"]) for q in r["tax"]["questions"] if q["open"]] == [("ASSET_NO_USE_DAY", "Cabinet", c("10000"))], r["tax"]
+    ask = next(q for q in r["tax"]["questions"] if q["open"])
+    assert {"S1 403", "T2 300", "T2 360", "T2 700"} <= set(ask["lines"]) and "GIFI 8299" not in ask["lines"]
+    assert {by[k][1] for k in (("S1", "403"), ("T2", "300"), ("T2", "360"), ("T2", "700"))} == {True} and by[("GIFI", "8299")] == ("EQUAL", False)
+    assert by[("T2", "360")][0] == "DIFFERENT" and r["compared"]["ready"] is False
+    put(w, "ASSET", item=item, reason="The day of first use", **cabinet, in_service="2026-03-01")
+    r, by = seen()
+    assert r["tax"]["state"] == "CALCULATED" and not [q for q in r["tax"]["questions"] if q["open"]]
+    assert {by[k] for k in (("S1", "403"), ("T2", "300"), ("T2", "360"), ("T2", "700"), ("GIFI", "8299"))} == {("EQUAL", False)} and r["compared"]["ready"] is True
+
+
+# R-242 (7.25): a return that was read once only waits in the comparison, by name; two equal readings end the wait
+def test_the_comparison_waits_for_a_return_that_was_read_once(tax):
+    w, i = tax["FORWARD"], tax["FORWARD"]["inst"]
+    values = [("period_end", "2025-12-31"), ("line.300", "50000.00"), ("line.700", "2700.00")]
+    x = read(w["bk"], values, None, kind="TAX_RETURN")
+    r = web(w, "tax_compare", fiscal_year=2025)
+    assert [(q["source_id"], q["kind"]) for q in r["waits"]] == [(x["sid"], "TAX_RETURN")] and r["waits"][0]["name"].endswith(".pdf") and r["compared"]["ready"] is False
+    assert "waits" not in web(w, "tax_compare", fiscal_year=2024)  # only the year that the return is of
+    assert reasons(verify(w["bk"], x, values)) == []
+    assert "waits" not in web(w, "tax_compare", fiscal_year=2025)
+    assert i.sql("SELECT count(*) FROM tfai_second_reading WHERE record_id = %s", [x["rec"]["record_id"]]) == [(1,)]
+
+
+# R-245 (12.27, 12.28): a ledger that exports only its trial balances. The entries of the CPA name the accounts of the balance; a new account brings its group and its code
+def test_the_cpa_corrects_the_books_of_a_ledger_without_a_chart(tax):
+    w = company(None, "t2", (), None, None, coa=COA, link=False, charted=False, inst=tax["PROFIT"]["inst"], name="PLAIN", **{"F-016": "2020-01-15"})
+    books(w, "2026-12-31", {"4000": "-60000", "5200": "10000"})
+    put(w, "TAX_YEAR", year_end="2026-12-31", **EASY)
+    codes = [{"account_code": a, "gifi_code": GIFI[a]} for a in ("1010", "3500", "4000", "5200")]
+    web(w, "coa_gifi_set", codes=codes, reason="Synthetic codes")
+    cost = lambda: calc(w, 2026)["totals"]["expenses"]  # noqa: E731
+    assert cost() == c("10000")
+    pair = lambda a, b="500.00", **more: [{"account": a, "debit": b, **more}, {"account": "1010", "credit": b}]  # noqa: E731
+    enter = lambda lines, no="AJE 1": w["inst"].web_call(w["bk"].owner, "cpa_adjustment_record", company_id=w["bk"].cid, action="ENTER", kind="BOOK", entry_date="2026-12-31", reference=no, description="Costs of December", lines=lines)  # noqa: E731
+    r = enter(pair("5200"))
+    assert (r["ok"], r["outcome"], r["state"], enter(pair("5200"))["outcome"]) == (True, "RECORDED", "IDENTIFIED", "UNCHANGED"), r
+    assert cost() == c("10500")  # once
+    # an account is known by its name too, in any case of its letters
+    assert enter(pair("office SUPPLIES", "20.00"), "AJE 2")["outcome"] == "RECORDED" and cost() == c("10520")
+    # a new account: the group and the code belong together, and neither may be missing
+    known = lambda: [(a["account_code"], a["gifi_code"]) for a in w["inst"].ok(w["bk"].owner, "coa_map_get", company_id=w["bk"].cid)["accounts"]]  # noqa: E731
+    was = known()
+    for more, want in (({"group": "EXPENSE"}, ("E-INPUT-MISSING", "gifi_code", 1)), ({}, ("E-INPUT-MISSING", "gifi_code", 1)), ({"gifi_code": "8860"}, ("E-INPUT", "group", 1)), ({"group": "ASSET", "gifi_code": "8861"}, ("E-INPUT", "gifi_code", 1)),
+                       ({"group": "EXPENSE", "gifi_code": "88"}, ("E-INPUT", "gifi_code", 1)), ({"group": "COSTS", "gifi_code": "8860"}, ("E-INPUT", "group", 1))):
+        assert no(enter(pair("Professional fees", **more), "AJE 3")) == want, more
+    assert (known(), cost(), len(w["inst"].ok(w["bk"].owner, "cpa_adjustment_list", company_id=w["bk"].cid)["adjustments"])) == (was, c("10520"), 2)  # nothing of a refused entry stays
+    assert enter(pair("Professional fees", "300.00", group="EXPENSE", gifi_code="8860"), "AJE 3")["outcome"] == "RECORDED"
+    assert (known(), cost()) == ([*was, ("Professional fees", "8860")], c("10820"))
+    # from now on it is an account like the others: named again it needs neither, and in the draft each account stands under its code
+    assert enter(pair("professional FEES", "30.00"), "AJE 4")["outcome"] == "RECORDED"
+    x = calc(w, 2026)
+    assert (x["state"], x["totals"]["expenses"], x["totals"]["net"], asks(x, "NO_GIFI", "NO_TYPE")) == ("CALCULATED", c("10850"), c("49150"), [])
+    d = draft(w, "2026-12-31")["Schedule 125"]
+    assert (d["8810"], d["8860"], d["9368"]) == (c("10520"), c("330"), c("10850"))
+    assert w["inst"].sql("SELECT count(*) FROM tfai_ledger_report WHERE company_id = %s AND kind = 'CHART_OF_ACCOUNTS'", [w["bk"].cid]) == [(0,)]
+
 
 
 def empty_everywhere(w, unknown):

@@ -112,16 +112,21 @@ const ABOUT = { file: 'File', folder: 'Folder', document: 'Document', account: '
   total_area: 'Total area', unit: 'Unit', deadline: 'Deadline', due: 'Due' };
 const PREVIEW = { distance_km: 'Kilometres in all', employer_cpp_minor: 'CPP of the employer', employer_cpp2_minor: 'CPP2 of the employer', employer_ei_minor: 'EI of the employer' };
 const previewName = (k) => PREVIEW[k] ?? wordOf(k);
-export const decisionLabels = () => [EMPTY, ...Object.values(ABOUT), ...Object.values(PREVIEW), ...Object.values(NAMES), ...Object.values(TOOL_NAMES).flatMap((x) => Object.values(x)), ...Object.values(TITLES)];
+export const decisionLabels = () => [EMPTY, ...Object.values(HELD), ...Object.values(ABOUT), ...Object.values(PREVIEW), ...Object.values(NAMES), ...Object.values(TOOL_NAMES).flatMap((x) => Object.values(x)), ...Object.values(TITLES)];
 // R-046: several decisions of one kind are confirmed together; an invoice never is
 export const together = (tool) => !String(tool).startsWith('invoice_');
 
 // what the decision acts on, named by K3 (tfai_decision_about): files, documents, bank lines, open items, people, each with its original
 const aboutHtml = (d) => ((d.about ?? []).length ? `<h3>What it acts on</h3><ul>${d.about.map((x) => `<li>${facts(x, (k) => ABOUT[k] ?? k)}${original(d.originals, x.source_id)}</li>`).join('')}</ul>` : '');
 const EMPTY = 'Left empty: a value recorded before is removed';
+// R-246: the user of a CPA reads which decisions wait and since when. What they change, with its amounts, comes with the release of the CPA.
+const HELD = { PENDING: 'Waits for your CPA', CONFIRMED: 'Confirmed', DECLINED: 'Declined' };
+const heldHtml = (list) => (list.length ? `<section class="card"><table><tr><th>Decision</th><th>Proposed</th><th>State</th></tr>${list.map((d) => `<tr><td>${e(toolText(d.tool))}</td><td>${e(when(d.proposed_at))}</td><td>${HELD[d.state] ?? e(words(d.state))}</td></tr>`).join('')}</table></section>`
+  : '<p>No decision waits for your CPA.</p>') + '<p class="lead">Your CPA decides these. You see the figures as soon as the CPA releases them.</p>';
 
 export function decisionsHtml(r, cid, csrf, years = []) {
   if (!r.ok) return { status: 409, body: `<p>${e(decisionRefusal(r))}</p>` };
+  if (r.held) return { status: 200, body: heldHtml(r.decisions) };
   const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
   const open = (d) => together(d.tool) && d.subject_current !== 'CHANGED';
   const many = new Set(r.decisions.filter((d, i, all) => open(d) && all.some((x, j) => j !== i && open(x) && x.tool === d.tool)).map((d) => d.tool));

@@ -37,13 +37,16 @@ const UNCLEAR = { ROW_OLDER: 'The ledger holds a like entry that was there befor
 const KIND = { BOOK: 'For the books and the papers', TAX_ONLY: 'For the tax return only' };
 const CODES = { 'E-PAPER-FIXED': 'this paper belongs to every year and stays on the list', 'E-PAPER-REVIEWED': 'the year is reviewed; withdraw the review first', 'E-PAPER-NOT-LISTED': 'this paper is not on the list of this year', 'E-PAPER-WAITS': 'open points come first',
   'E-LETTER-AMOUNT': 'the text of a letter holds no amount and no date; use the places that the system fills in', 'E-LETTER-PLACE': 'a place in curly brackets is not one of this letter, or the place of the table is missing or not on a line of its own', 'E-VER-STALE': 'a newer report of the ledger came in; look at the entry again',
-  'E-PERIOD-NONE': 'the settings have no fiscal year for this day', 'E-CONFIRM-PERSON': 'only a person with the right to confirm can do this', 'E-ACCOUNT-UNMAPPED': 'the chart of accounts has no such account; import the chart of accounts first', 'E-LEDGER-UNDESIGNATED': 'choose the ledger of the company first' };
+  'E-PERIOD-NONE': 'the settings have no fiscal year for this day', 'E-CONFIRM-PERSON': 'only a person with the right to confirm can do this', 'E-ACCOUNT-UNMAPPED': 'the chart of accounts has no such account; add it in the ledger and import the chart of accounts again', 'E-LEDGER-UNDESIGNATED': 'choose the ledger of the company first' };
 const FIELD = { kind: 'choose what the entry is for', reason: 'write the reason in at least three letters', title: 'the title has 3 to 60 letters, digits, spaces, dots or dashes', question: 'write the question that the paper answers', codes: 'choose at least one that is still there', accounts: 'choose at least one account of the trial balance',
   entry_date: 'write the date of the entry', reference: 'write the reference of the entry', description: 'describe the entry in a few words', lines: 'each line has an account and either a debit or a credit, and there are at least two lines', account: 'write the account of each line', amount: 'write the amount', evidence_source_id: 'the document is not there any more',
   evidence: 'write where this can be seen, in at least three letters', firm: 'the name of the firm has 2 to 120 letters', cpa_name: 'the name of the CPA has 2 to 120 letters', address: 'the address has 3 to 300 letters', phone: 'the phone number has 7 to 40 digits, spaces or signs such as + and -', email: 'the e-mail address is not right',
   body: 'the text has 20 to 12000 letters', gifi_code: 'a CRA code has four digits', place: 'choose one of the two answers', report_id: 'a newer report of the ledger came in; look at the entry again' };
+// an account that the books do not have yet: its kind and its CRA code come with the entry
+const GROUP = { ASSET: 'Asset', LIABILITY: 'Liability', EQUITY: 'Equity', INCOME: 'Income', EXPENSE: 'Expense' };
+const NEW = { gifi_code: 'the books do not have this account; enter its kind and its CRA code under New accounts', group: 'choose the kind of the new account', account: 'the name of a new account has at most 60 letters', fit: 'the CRA code does not fit the kind of the new account' };
 const ORDER = { ORDERED: 'ordered', UNCHANGED: 'unchanged', WAITS: 'waiting' };
-export const setLabels = () => [STATE, WHY, Object.fromEntries(Object.entries(POINT).map(([k, [t]]) => [k, t])), NOT_RECONCILED, Object.fromEntries(Object.entries(FACT).map(([k, [t]]) => [k, t])), MADE, PLACE, PLACED, UNCLEAR, KIND, CODES, FIELD].flatMap((x) => Object.values(x));
+export const setLabels = () => [STATE, WHY, Object.fromEntries(Object.entries(POINT).map(([k, [t]]) => [k, t])), NOT_RECONCILED, Object.fromEntries(Object.entries(FACT).map(([k, [t]]) => [k, t])), MADE, PLACE, PLACED, UNCLEAR, KIND, CODES, FIELD, GROUP, NEW].flatMap((x) => Object.values(x));
 
 const points = (items) => (items ?? []).map((x) => POINT[x.code]?.[0]).filter(Boolean);
 export function setRefusal(r) {
@@ -53,6 +56,8 @@ export function setRefusal(r) {
     if (list.length) return `these points come first: ${list.join(', ')}`;
   }
   if (c === 'E-INPUT' && r.rule === 'BALANCED') return `debits and credits differ by ${minor(r.difference)}`;
+  const fresh = !r?.row ? null : r.field === 'gifi_code' ? (r.rule === 'GROUP' ? NEW.fit : NEW.gifi_code) : r.field === 'group' ? NEW.group : r.field === 'account' && r.max === 60 ? NEW.account : null;
+  if (fresh) return `line ${r.row}: ${fresh}`;
   if (r?.row && ['lines', 'account'].includes(r.field) && FIELD[r.field]) return `line ${r.row}: ${FIELD[r.field]}`;
   return CODES[c] ?? (['E-INPUT', 'E-INPUT-TEXT', 'E-INPUT-MISSING', 'E-NOT-FOUND'].includes(c) ? FIELD[r.field] : undefined) ?? checkRefusal(r);
 }
@@ -199,6 +204,7 @@ export function codesHtml(ctx, s) {
 const amount = (v) => e(String(v ?? '').replace(/\B(?=(\d{3})+(?!\d))(?<!\.\d*)/g, ','));
 const LINES = 8;
 const MORE = 20;
+const FRESH = 4;
 // the adjusting entries of the CPA of this year (R-090, R-101): where each one stands, the question, and an entry typed in
 export function entriesHtml(ctx, s, { filed = false, sources = [] } = {}) {
   const list = s.entries ?? [];
@@ -217,11 +223,16 @@ export function entriesHtml(ctx, s, { filed = false, sources = [] } = {}) {
   const line = (i) => `<tr><td><input name="account" value="${e(at('account', i))}" maxlength="120" list="chart" autocomplete="off" aria-label="Account of line ${i + 1}"></td><td><input name="debit" value="${e(at('debit', i))}" maxlength="20" inputmode="decimal" autocomplete="off" aria-label="Debit of line ${i + 1}"></td><td><input name="credit" value="${e(at('credit', i))}" maxlength="20" inputmode="decimal" autocomplete="off" aria-label="Credit of line ${i + 1}"></td></tr>`;
   const grid = (from, to) => `<table><tr><th>Account</th><th>Debit</th><th>Credit</th></tr>${Array.from({ length: to - from }, (_, i) => line(from + i)).join('')}</table>`;
   const beyond = Array.from({ length: MORE - LINES }, (_, i) => at('account', LINES + i)).some(Boolean);
+  // where only trial balances were imported, an entry can bring an account that they do not hold
+  const bare = (s.chart ?? []).length > 0 && s.chart.every((a) => !a.type);
+  const fresh = (i) => `<tr><td><input name="new_account" value="${e(at('new_account', i))}" maxlength="60" autocomplete="off" aria-label="Name of new account ${i + 1}"></td><td><select name="new_group" aria-label="Kind of new account ${i + 1}"><option value="">Not chosen</option>${Object.entries(GROUP).map(([k, v]) => `<option value="${k}"${at('new_group', i) === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>`
+    + `<td><input name="new_code" value="${e(at('new_code', i))}" maxlength="4" pattern="[0-9]{4}" inputmode="numeric" size="5" autocomplete="off" aria-label="CRA code of new account ${i + 1}"></td></tr>`;
+  const accounts = bare ? `<details id="new-accounts"${['gifi_code', 'group'].includes(ctx.refusal?.field) || Array.from({ length: FRESH }, (_, i) => at('new_account', i)).some(Boolean) ? ' open' : ''}><summary>New accounts</summary><p>Only for an account that the trial balance does not hold: its name as in the line above, its kind and its four-digit CRA code (GIFI).</p><table><tr><th>Account</th><th>Kind</th><th>CRA code</th></tr>${Array.from({ length: FRESH }, (_, i) => fresh(i)).join('')}</table></details>` : '';
   const entry = ctx.client ? '' : `<details id="new-entry"${t.form ? ' open' : ''}><summary>Enter an adjusting entry</summary><p>For example an entry that follows from a notice of the CRA. The system never changes the ledger; the entry is added in the papers and stays marked until a new report of the ledger holds it.</p>${ctx.refusal?.code === 'E-REASON-MISSING' ? refusedHtml(ctx.refusal) : ''}`
     + formOf(ctx, 'entry', `<div class="fields">${select('kind', 'What the entry is for', Object.entries(KIND).map(([k, v]) => `<option value="${k}"${t.kind === k ? ' selected' : ''}>${v}</option>`).join(''))}${field('Date of the entry', (id) => `<input type="date" id="${id}" name="entry_date" value="${e(t.entry_date ?? ctx.y.end)}" min="${e(ctx.y.start)}" max="${e(ctx.y.end)}" required>`)}`
       + `${text('reference', 'Reference', { max: 120, value: t.reference ?? '', hint: 'The number of the entry, or the notice of the CRA with its date' })}${text('description', 'Description', { value: t.description ?? '' })}`
       + `${sources.length ? select('evidence_source_id', 'Notice that it follows from', `${option(['', 'None'])}${sources.map((x, i) => `<option value="${e(x)}"${t.evidence_source_id === x ? ' selected' : ''}>Notice of the CRA ${i + 1}</option>`).join('')}`, '', true) : ''}</div>`
-      + `${grid(0, LINES)}<details${beyond ? ' open' : ''}><summary>More lines</summary>${grid(LINES, MORE)}</details><datalist id="chart">${(s.chart ?? []).map((a) => `<option value="${e(a.account)}" translate="no">${e(a.name ?? '')}</option>`).join('')}</datalist>`
+      + `${grid(0, LINES)}<details${beyond ? ' open' : ''}><summary>More lines</summary>${grid(LINES, MORE)}</details><datalist id="chart">${(s.chart ?? []).map((a) => `<option value="${e(a.account)}" translate="no">${e(a.name ?? '')}</option>`).join('')}</datalist>${accounts}`
       + `<div class="fields">${text('amount', 'Amount, only for an entry for the tax return', { max: 20, optional: true, value: t.amount ?? '', hint: 'It raises the income for tax; with a minus sign it lowers it' })}</div>${filed ? `<p>${reasonAsk(t.reason_code ?? '', t.reason ?? '')}</p>` : ''}<p><button${off(ctx.closed)}>${icon('save')}Record the entry</button></p>`) + '</details>';
   return `<section class="panel"><h2 id="entries">Adjusting entries of the CPA</h2><p>Each entry is counted once: it is added in the papers as long as the ledger does not hold it.</p>${unclear ? `<p class="notice warn">${unclear === 1 ? '1 entry has to be clarified before the papers can be made.' : `${unclear} entries have to be clarified before the papers can be made.`}</p>` : ''}`
     + `${list.length ? `<table class="wide"><tr><th>Entry</th><th>Content</th><th>State</th></tr>${list.map(row).join('')}</table>` : '<p>No adjusting entry of this year.</p>'}${entry}</section>`;
@@ -296,7 +307,9 @@ export async function setPost(action, form, cid, { call }) {
   if (action === 'entry') {
     const [kind, date, reference, description, source] = ['kind', 'entry_date', 'reference', 'description', 'evidence_source_id'].map((k) => get(form, k));
     const [acc, dr, cr] = ['account', 'debit', 'credit'].map((k) => form.getAll(k).map(String));
-    const lines = acc.map((a, i) => ({ account: a.trim(), debit: plainAmount(dr[i]), credit: plainAmount(cr[i]) })).filter((l) => l.account || l.debit || l.credit).map((l) => Object.fromEntries(Object.entries(l).filter(([k, v]) => v || k === 'account')));
+    const [names, groups, gifis] = ['new_account', 'new_group', 'new_code'].map((k) => form.getAll(k).map((v) => String(v).trim()));
+    const brought = new Map(names.map((a, i) => [a.toLowerCase(), { group: groups[i] ?? '', gifi_code: gifis[i] ?? '' }]).filter(([a]) => a));
+    const lines = acc.map((a, i) => ({ account: a.trim(), debit: plainAmount(dr[i]), credit: plainAmount(cr[i]), ...brought.get(a.trim().toLowerCase()) })).filter((l) => l.account || l.debit || l.credit).map((l) => Object.fromEntries(Object.entries(l).filter(([k, v]) => v || k === 'account')));
     const r = await call('cpa_adjustment_record', { company_id: cid, action: 'ENTER', kind, entry_date: date, reference, description, ...(kind === 'TAX_ONLY' ? { amount: plainAmount(form.get('amount')) } : { lines }), ...(UUID_RE.test(source) ? { evidence_source_id: source } : {}), ...reasonOf(form) });
     return r.ok ? yes('#entries', r.outcome === 'UNCHANGED' ? 'This entry is recorded already.' : 'The entry is recorded and counts in the papers.') : no('#new-entry', r, 'entry');
   }

@@ -34,7 +34,7 @@ How to work
 
 const WORK = {
   CHECK: (x) => `Look at the waiting file of the Inbox and say with inbox_check what it is: its fiscal year (named by the year in which it starts), its kind, whether it names this company and whether it can be read. File: ${x.id}.`,
-  COMPARE: (x) => `Do the second reading of the bank or card statement with the source_id ${x.id}: take its record from extraction_get, call extraction_verify with the record_id alone to see which keys are needed, open the document, read every value anew from the pages and submit them. If the reading is accepted, enter the statement with statement_import.`,
+  COMPARE: (x) => `Do the second reading of the document with the source_id ${x.id}: call extraction_verify with the source_id alone to see its record_id and which keys are needed, open the document, read every value anew from the pages and submit them with extraction_verify. If it is a bank or card statement and the reading is accepted, enter the statement with statement_import.`,
   ENTER: (x) => `The reading of the statement with the source_id ${x.id} is accepted. Take its record from extraction_get and enter it with statement_import.`,
   REVIEW: (x) => `Review the invoice with the source_id ${x.id}: take its record from extraction_get, open the document, compare every value with the pages, and give your result with invoice_review.`,
   EXPLAIN: (x) => `Look at the open problem ${x.id} (exception_list) with its papers and find out what it comes from. If it is a difference of the reconciliation, propose its reason with difference_propose; otherwise end with one sentence that says what you found.`,
@@ -173,7 +173,7 @@ export function systemAi(deps) {
       const items = next.questions.map((q) => ({ ...q }));
       for (const year of next.years) {
         const r = await db.aiCall(run, 'ai_steps', { fiscal_year: year });
-        if (r.ok === true) for (const s of r.steps) if (s.state === 'OPEN') for (const i of s.items) items.push({ year, step: s.code, what: i.what, id: i.id, name: i.name });
+        if (r.ok === true) for (const s of r.steps) if (s.state === 'OPEN') for (const i of s.items) if (i.what !== 'STOPPED') items.push({ year, step: s.code, what: i.what, id: i.id, name: i.name });
       }
       const said = await db.aiCall(run, 'instructions_get', {});
       const work = await step('PICK', { ...run, items });

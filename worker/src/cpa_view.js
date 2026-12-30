@@ -6,7 +6,7 @@ import { icon, notice, poll, when, words } from './look.js';
 import { data, hidden, invoiceRefusal, minor } from './invoice_view.js';
 import { yearFields, yearName, yearOf } from './years.js';
 
-export const STATE = { CALCULATED: 'Every answer is there. The draft is worked out.', CPA_CONFIRMATION_REQUIRED: 'Answers are missing. The tax is worked out once they are there.', UNSUPPORTED: 'The tax of this year is not worked out here. The CPA does it.' };
+export const STATE = { CALCULATED: 'Every answer is there. The draft is worked out.', QUESTIONS_OPEN: 'Calculated, questions open. The lines marked below can still change.', CPA_CONFIRMATION_REQUIRED: 'Answers are missing. The tax is worked out once they are there.', UNSUPPORTED: 'The tax of this year is not worked out here. The CPA does it.' };
 const YEAR = { OPEN: 'Open', INTAKE_COMPLETE: 'Documents complete', RECONCILED: 'Reconciled', CPA_PACKAGE_READY: 'Ready for the CPA', FINALIZED: 'Finished: the return is filed' };
 export const TB = { OK: 'Debits and credits agree', NO_TRIAL_BALANCE: 'No trial balance of the last day of the fiscal year', TB_OTHER_DAY: 'The trial balance is of another day', YEAR_RUNNING: 'The fiscal year has not ended, its books still change', OPENING_OPEN: 'The balance of an account at the start of the year is not known', TB_UNEQUAL: 'Debits and credits differ', ADJUSTMENT_UNCLEAR: 'It is not certain whether the ledger already holds an entry of the CPA' };
 const APPLIES = { APPLICABLE: 'Applies', NOT_APPLICABLE: 'Does not apply', UNCERTAIN: 'Not certain yet', YES: 'Applies', NO: 'Does not apply' };
@@ -31,7 +31,7 @@ const table = (heads, rows) => `<table${heads.length > 4 ? ' class="wide"' : ''}
 const td = (x) => `<td>${x}</td>`;
 const num = (n) => `<td class="num">${minor(n)}</td>`;
 const says = (x) => `<span>${e(x)}</span>`;
-const register = (ctx, more, label) => `<a class="button quiet" href="/app/c/${ctx.id}/registers${more.replace(/^&/, '?')}">${icon('link')}${e(label)}</a>`;
+const register = (ctx, more, label) => `<a class="button quiet" href="${ctx.at ?? `/app/c/${ctx.id}`}/registers${more.replace(/^&/, '?')}">${icon('link')}${e(label)}</a>`;
 
 // the name of an open point is data (an account, an asset, a person), but for these codes it is a text of ours
 const OURS = /^(BALANCE_|LOSS_ABOVE|CCA_OPENING$|CCA_OPENING_ESTIMATE|CCA_CLAIM|CLASS_FOR_CPA|DAYS_OUTSIDE|INSTALMENT_TAX)/;
@@ -48,10 +48,13 @@ function where(ctx, p) {
   return '';
 }
 
+// one row for a question: what it asks, what it is about, and the way to its answer
+export const pointRow = (ctx, p) => `<tr>${td(says(p.says ?? words(p.code)))}${td([p.name ? (OURS.test(p.code) ? says : data)(p.name) : '', p.amount === undefined ? '' : minor(p.amount), p.day ? e(p.day) : ''].filter(Boolean).join(', '))}${td(where(ctx, p))}</tr>`;
+
 function missingHtml(ctx, st) {
   const need = [...(st.missing ?? []), ...(st.unsupported ?? [])];
   const list = st.questions ?? [];
-  const row = (p) => `<tr>${td(says(p.says ?? words(p.code)))}${td([p.name ? (OURS.test(p.code) ? says : data)(p.name) : '', p.amount === undefined ? '' : minor(p.amount), p.day ? e(p.day) : ''].filter(Boolean).join(', '))}${td(where(ctx, p))}</tr>`;
+  const row = (p) => pointRow(ctx, p);
   return `<section class="panel"><h2 id="missing">What is missing</h2><p>${says(STATE[st.state] ?? words(st.state))}</p>${need.length ? table(['Question', 'Details', ''], need.map(row)) : ''}`
     + (list.length ? `<details${list.length <= 8 ? ' open' : ''}><summary>Open points (${list.length})</summary>${table(['What', 'Details', ''], list.map(row))}</details>` : '<p>No open point.</p>') + '</section>';
 }

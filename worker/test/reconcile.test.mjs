@@ -136,7 +136,7 @@ test('every text of the reconciliation has its Chinese', () => {
     const t = zh(`Not done: ${recRefusal(r)}.`);
     assert.ok(t && !/[a-z]{3}/.test(t), `${recRefusal(r)} -> ${t}`);
   }
-  const gaps = [{ code: 'LEDGER_DAYS', from: '2026-11-01', to: '2026-12-31' }, { code: 'YEAR_RUNNING', to: '2026-11-30' }, { code: 'BALANCE_NOT_COMPARED', name: 'Synthetic Bank', to: '2026-12-31', why: 'OPENING_OPEN' }, { code: 'RATE_MISSING', name: 'USD', count: 2 }, { code: 'TB_OTHER_DAY', day: '2026-11-30' }];
+  const gaps = [{ code: 'LEDGER_DAYS', from: '2026-11-01', to: '2026-12-31' }, { code: 'YEAR_RUNNING', to: '2026-11-30' }, { code: 'BALANCE_NOT_COMPARED', name: 'Synthetic Bank', to: '2026-12-31', why: 'OPENING_OPEN' }, { code: 'RATE_MISSING', name: 'USD', count: 2 }, { code: 'TB_OTHER_DAY', day: '2026-11-30' }, { code: 'INVESTMENT_NOT_CONFIRMED', source_id: DOC, name: '*8801' }];
   const many = Array.from({ length: 8 }, (_, i) => row({ key: `r${i}` }));
   const groups = { AGREES: 43, DIFFERS: 1, EXPLAINED: 1 };
   const pages = [show(answer({ open: [{ code: 'INBOX_WAITING', count: 2 }, { code: 'RATE_MISSING', currency: 'USD', from: '2026-01-02', to: '2026-01-05' }], open_count: 3 })),
@@ -147,4 +147,5 @@ test('every text of the reconciliation has its Chinese', () => {
     show(ran({ run: { run_id: OLD, run_at: '2027-03-09T15:00:00Z', latest: false } }), { asked: { group: 'AGREES' } }), show(ran({ stage: 'CLOSED', counts: {} })), show(answer({ interim: true, open_count: 0 })),
     ledgerHtml({ ok: true, day: '2026-05-20', entries: [] }, undefined, 't', CID, { y: Y }).body];
   for (const t of pages) assert.deepEqual(untranslated(t), []);
+  assert.ok(plain(pages[1]).includes('The investment statement was read once only and is not confirmed: *8801'));
 });

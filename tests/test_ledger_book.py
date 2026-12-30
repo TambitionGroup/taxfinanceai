@@ -21,7 +21,7 @@ from .test_wp06_cpa import pdf_reading, record
 from .test_wp13_invoices import buy, export, refused, run, sell, web
 from .test_wp13_invoices import full as invoices
 from .test_wp15_registers import made, paper, put
-from .test_wp16_cpa import asks, calc, chart, sheets, tb
+from .test_wp16_cpa import asks, calc, chart, period, sheets, tb
 from .test_wui_folders import _functions, _head
 
 NOW = datetime(2026, 5, 10, 15, tzinfo=timezone.utc)
@@ -204,8 +204,8 @@ def test_the_chart_keeps_every_state_of_an_account_and_a_used_one_is_archived_no
     got = web(own, "chart_account_list")
     acc = {x["name"]: x for x in got["accounts"]}
     assert (acc["Insurance"]["gifi_code"], acc["Insurance"]["group"], acc["Insurance"]["gifi_version"], acc["Insurance"]["names"]["zh-Hans"]) == ("8690", "EXPENSE", "RC4088 Rev. 23", "保险费")
-    # three accounts of the list have no code yet, and they are named; the account for what is not clear needs none
-    assert {x["name"] for x in got["without_code"]} == {"Dividends declared, not yet paid", "Exchange differences", "Vehicle costs"}
+    # every account of the list has its code of the guide RC4088 (R-248); the account for what is not clear needs none
+    assert got["without_code"] == [] and [acc[n]["gifi_code"] for n in ("Dividends declared, not yet paid", "Income received in advance", "Exchange differences", "Vehicle costs")] == ["2962", "2770", "8231", "9281"]
     assert acc["Chequing"]["special"] == "BANK" and acc["Chequing"]["bank_account_id"] == own["bk"].acct
     # an account below another takes over its group and its code
     sub = web(own, "chart_account_set", name="Fire insurance", parent_id=a["Insurance"], reason="Own line in the reports")
@@ -1159,6 +1159,41 @@ def test_the_ledger_goes_back_while_no_person_entered_anything_and_what_was_acce
     res = inst.manage("migrate", "--database", "operator", "banking", "0048_two_roles", check=False)
     assert res.returncode != 0 and "E-BOOK-HISTORY" in res.stdout + res.stderr and _head(inst) == 63
     assert inst.sql("SELECT count(*) FROM tfai_chart_account WHERE company_id = %s AND name = 'Parking'", [bk.cid]) == [(1,)]
+
+
+# R-248 (15.17): the update brings the code of the guide to an account of the ready chart, in every year that is open
+def test_a_new_code_of_the_ready_chart_leaves_the_code_of_a_person_and_a_closed_year_alone(tmp_path_factory, bootstrapped):
+    inst = world(tmp_path_factory, "codes", lines=False)
+    at(inst, NOW)
+    now = _head(inst)
+    inst.manage("migrate", "--database", "operator", "banking", "0067_platform_store")
+    assert _head(inst) == 81
+    name, both = "Income received in advance", {}
+    for label in ("CA", "CB"):
+        w = both[label] = {"inst": inst, "bk": Books(inst, label)}
+        cid, owner = w["bk"].cid, w["bk"].owner["id"]
+        period(w, "2025-01-01", "2025-12-31")
+        w["years"] = [year_id(w, "2025-12-31"), year_id(w)]
+        inst.sql("INSERT INTO tfai_book (company_id, period_id, source, set_at) VALUES (%s, %s, 'WAVE', now()) ON CONFLICT DO NOTHING", [cid, w["years"][0]])
+        for y in w["years"]:
+            assert inst.sql("SELECT tfai_book_source_set_do(%s, %s, %s, 'OWN', 'The books are kept here')", [cid, owner, y])[0][0]["outcome"] == "RECORDED"
+        w["a"] = dict(inst.sql("SELECT name, id::text FROM tfai_chart_account WHERE company_id = %s", [cid]))
+        for day in ("2025-06-01", "2026-02-01"):
+            post(w, kind="JOURNAL", date=day, description="Paid before the work", lines=[dr(w["a"]["Cash"], "100.00"), cr(w["a"][name], "100.00")])
+    code = lambda w, y: inst.sql("SELECT gifi_code, closing FROM tfai_book_balance(%s, %s) WHERE account_id = %s", [w["bk"].cid, y, w["a"][name]])[0]  # noqa: E731
+    a, b = both["CA"], both["CB"]
+    assert [code(w, y) for w in (a, b) for y in w["years"]] == [("2960", -10000), ("2960", -20000)] * 2
+    assert web(b, "chart_account_set", account_id=b["a"][name], version_no=1, gifi_code="2961", reason="Deposits of customers")["gifi_code"] == "2961"
+    inst.sql("INSERT INTO tfai_year_lock (company_id, year_start, year_end, act, note, proof, acted_by_id, acted_at) VALUES (%s, '2025-01-01', '2025-12-31', 'LOCK', 'Synthetic', '{}', %s, %s)", [a["bk"].cid, a["bk"].owner["id"], NOW + timedelta(days=1)])
+    at(inst, NOW + timedelta(days=2))
+    inst.manage("migrate", "--database", "operator", "--noinput")
+    assert _head(inst) == now
+    assert [code(a, y) for y in a["years"]] == [("2960", -10000), ("2770", -20000)]  # closed, open
+    assert [code(b, y) for y in b["years"]] == [("2961", -10000), ("2961", -20000)]  # what a person chose
+    # each change stands in the history of the account with its reason
+    assert inst.sql("SELECT version_no, content ->> 'gifi_code' FROM tfai_chart_account_version WHERE company_id = %s AND account_id = %s ORDER BY 1", [a["bk"].cid, a["a"][name]]) == [(1, "2960"), (2, "2770")]
+    assert inst.sql("SELECT count(*) FROM tfai_chart_account WHERE company_id = %s AND version_no > 1", [b["bk"].cid]) == [(4,)]  # three new codes, and the one of the person
+    assert web(a, "chart_account_list")["without_code"] == web(b, "chart_account_list")["without_code"] == []
 
 
 def test_a_foreign_account_gets_an_account_of_its_own_without_a_guessed_code(own):

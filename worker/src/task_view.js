@@ -47,9 +47,9 @@ function needsHtml(ctx, list) {
 // stand ready for the assistant. The work happens in the application of the assistant.
 const ORDER = { INBOX: ['Check the files of the Inbox', 'Year, kind and company of each file, and whether it can be read.'], STATEMENTS: ['Read the bank and card statements', 'Each statement is read, read a second time and entered.'],
   INVOICES: ['Read and review the invoices', 'Each invoice is read and then looked at a second time. A person decides afterwards.'], TIMESHEETS: ['Read the timesheets', 'The hours of each sheet are read. A person confirms them.'],
-  LEDGER: ['Read the reports of the ledger', 'The reports are read and compared with each other.'], PAPERS: ['Read the letters of the CRA and the other papers', 'What a letter says waits for a confirmation.'], DIFFERENCES: ['Explain the differences', 'Each open problem of the year is looked at with its papers.'],
+  LEDGER: ['Read the reports of the ledger', 'The reports are read and compared with each other.'], PAPERS: ['Read the letters of the CRA and the other papers', 'Notices, returns, statements of a CPA and investment statements are read a second time. What a letter says waits for a confirmation.'], DIFFERENCES: ['Explain the differences', 'Each open problem of the year is looked at with its papers.'],
   PAPER_LIST: ['Decide which CPA papers the year needs', 'The accounts and the facts of the year decide it. The CPA can change the list.'], PAPER_MAKE: ['Make the CPA papers', 'Each paper that waits for nothing is written as PDF and Excel.'] };
-const WORK = { CHECK: 'to check', READ: 'to read', COMPARE: 'to read a second time', ENTER: 'to enter', REVIEW: 'to review', EXPLAIN: 'to explain', RECONCILE: 'to reconcile', EXPLAIN_DIFFERENCE: 'differences to explain', PAPER_LIST: 'to decide', PAPER_MAKE: 'to make' };
+const WORK = { CHECK: 'to check', READ: 'to read', COMPARE: 'to read a second time', STOPPED: 'stopped by a check, a person brings a corrected file', ENTER: 'to enter', REVIEW: 'to review', EXPLAIN: 'to explain', RECONCILE: 'to reconcile', EXPLAIN_DIFFERENCE: 'differences to explain', PAPER_LIST: 'to decide', PAPER_MAKE: 'to make' };
 const ORDER_STATE = { OPEN: 'Can be done now', WAITS: 'Waits', DONE: 'Done' };
 const SAY = {
   INBOX: (c, y) => `Check the waiting files of ${c} in the TaxFinanceAI Inbox for the fiscal year ${y}: year, kind, company and whether each can be read.`,
@@ -57,7 +57,7 @@ const SAY = {
   INVOICES: (c, y) => `Read the invoices of ${c} for the fiscal year ${y} in TaxFinanceAI and then review each one that is read.`,
   TIMESHEETS: (c, y) => `Read the timesheets of ${c} for the fiscal year ${y} in TaxFinanceAI and submit the hours of each person.`,
   LEDGER: (c, y) => `Read the ledger reports of ${c} for the fiscal year ${y} in TaxFinanceAI.`,
-  PAPERS: (c, y) => `Read the letters of the CRA and the other papers of ${c} for the fiscal year ${y} in TaxFinanceAI and submit what they say.`,
+  PAPERS: (c, y) => `Read the letters of the CRA and the other papers of ${c} for the fiscal year ${y} in TaxFinanceAI, submit what they say, and read each notice of assessment, tax return, statement of a CPA and investment statement a second time.`,
   DIFFERENCES: (c, y) => `Reconcile the fiscal year ${y} of ${c} in TaxFinanceAI, then go through its differences and open problems and explain each with its papers.`,
   PAPER_LIST: (c, y) => `Read the list of the CPA papers of ${c} for the fiscal year ${y} in TaxFinanceAI and propose which papers and schedules this year needs, each with its reason.`,
   PAPER_MAKE: (c, y) => `Make the CPA papers of ${c} for the fiscal year ${y} in TaxFinanceAI that are needed and wait for nothing.`,

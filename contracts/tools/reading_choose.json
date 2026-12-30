@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:reading_choose",
+ "title": "reading_choose",
+ "description": "Choose between two readings of one document that differ, by a person in the web app only: record_id and choices [{key, take}] with take FIRST or SECOND for each value that differs. Both readings stay in the history.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "choices": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "record_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

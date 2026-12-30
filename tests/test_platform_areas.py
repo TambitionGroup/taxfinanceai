@@ -6,8 +6,10 @@ worker/test/platform_parts.test.mjs and platform_people.test.mjs. Synthetic data
 import json
 from datetime import datetime, timezone
 
+import psycopg
 import pytest
 
+from .coa_seed import NO_CHART
 from .platform_world import platform
 from .step5_world import AFTER, at, company, new_account, statement, web
 from .test_r1c_clients import did, use
@@ -143,8 +145,57 @@ def test_a_user_gets_a_result_only_in_the_version_that_was_released(ow):
         assert by(ow, "uma", "result_release", "K1", output_ids=[v])["code"] == "E-AUTH-ROLE"
 
 
+PROPOSAL = """WITH v AS (SELECT '{"entry_date": "2026-05-20", "lines": [{"account": "Office supplies", "amount": "6543.21", "side": "DEBIT"}]}'::jsonb AS c),
+  p AS (INSERT INTO tfai_proposal (company_id, id, kind, status, current_version_no, created_by, origin) VALUES (%(c)s, gen_random_uuid(), 'EXPENSE', 'PROPOSED', 1, %(u)s, 'MANUAL') RETURNING id)
+  INSERT INTO tfai_proposal_version (company_id, proposal_id, version_no, content, content_sha256, profile_version_no, profile_material_hash, created_by)
+  SELECT %(c)s, p.id, 1, v.c, encode(sha256(convert_to(v.c::text, 'UTF8')), 'hex'), 1, 'synthetic', %(u)s FROM p, v"""
+
+
+def entry_of_the_cpa(w, co, day, minor):
+    """An adjusting entry of the CPA in the books of a company, as the tool leaves it when the company has its accounts."""
+    who, lines = me(w, "ada")["id"], [{"account": "Office supplies", "debit_minor": minor, "credit_minor": 0}, {"account": "Trade payables", "debit_minor": 0, "credit_minor": minor}]
+    with psycopg.connect(w["inst"].super_url(), autocommit=False) as c:
+        c.execute("SET LOCAL session_replication_role = replica")
+        a = c.execute("INSERT INTO tfai_cpa_adjustment (company_id, id, period_id, locator, kind, entry_date, currency, lines, description, value_ids, change_request_id, reference, created_by_id, created_at) "
+                      "SELECT f.company_id, gen_random_uuid(), f.id, 'hand_1', 'BOOK', %s, 'CAD', %s::jsonb, 'Synthetic entry', '{}', gen_random_uuid(), 'Synthetic paper', %s, now() FROM tfai_fiscal_period f "
+                      "WHERE f.company_id = %s AND %s::date BETWEEN f.start_date AND f.end_date AND f.status <> 'WITHDRAWN' RETURNING id", [day, json.dumps(lines), who, w[co], day]).fetchone()[0]
+        c.execute("INSERT INTO tfai_cpa_adjustment_state (company_id, adjustment_id, version_no, state, set_by_id, set_at) VALUES (%s, %s, 1, 'IDENTIFIED', %s, now())", [w[co], a, who])
+
+
 # 4.42
 def test_an_adjusting_entry_of_the_cpa_does_not_stand_in_the_day_of_the_ledger_for_the_user(ow):
     text = ow["inst"].sql("SELECT pg_get_functiondef('public.tfai_ledger_paper_list_do(uuid, bigint, jsonb)'::regprocedure)")[0][0]
     assert text.count("b.origin <> 'CPA' OR NOT public.tfai_held(p_company, p_user)") == 1
-    assert did(by(ow, "uma", "ledger_papers", "K1", fiscal_year=2026, day="2026-05-20"))["entries"] == []
+    day = lambda who: [(e["origin"], e["account"], e.get("debit"), e.get("credit")) for e in did(by(ow, who, "ledger_papers", "K1", fiscal_year=2026, day="2026-05-20"))["entries"]]  # noqa: E731
+    assert day("uma") == day("ada") == []
+    entry_of_the_cpa(ow, "K1", "2026-05-20", 487613)
+    assert day("ada") == [("CPA", "Office supplies", 487613, None), ("CPA", "Trade payables", None, 487613)]
+    r = did(by(ow, "uma", "ledger_papers", "K1", fiscal_year=2026, day="2026-05-20"))
+    assert r["entries"] == [] and "4876" not in json.dumps(r)
+
+
+# R-246 (5.35)
+def test_a_user_sees_that_a_proposal_waits_for_the_cpa_and_no_amount_of_it(ow):
+    inst, k1 = ow["inst"], ow["K1"]
+    sign_in(ow, "uma")
+    NO_CHART.add(k1)
+    amounts = ("4321.07", "8765.43", "1250.55")
+    for n, amount in enumerate(amounts):
+        r = ai(ow, "ada", "cpa_adjustment_record", "K1", action="ENTER", kind="TAX_ONLY", entry_date="2026-12-31", reference=f"Synthetic paper {n}", description=f"Synthetic difference {n}", amount=amount)
+        assert r["outcome"] == "AWAITING_USER_CONFIRMATION", r
+    with psycopg.connect(inst.super_url(), autocommit=False) as c:  # a draft from the time before the company was held here
+        c.execute("SET LOCAL session_replication_role = replica")
+        c.execute(PROPOSAL, {"c": k1, "u": me(ow, "ada")["id"]})
+    seen = did(by(ow, "ada", "decision_list", "K1"))
+    assert "held" not in seen and [d["input"]["amount"] for d in seen["decisions"]] == list(reversed(amounts))
+    assert did(by(ow, "ada", "proposal_list", "K1"))["proposals"][0]["content"]["lines"][0]["amount"] == "6543.21"
+    # the user sees by the page and by a direct call: the kind and the day, no word and no figure of the CPA
+    for tool, key, fields in (("decision_list", "decisions", {"tool", "proposed_at", "state"}), ("proposal_list", "proposals", {"proposal_id", "kind", "status", "created_at"})):
+        for more in ({}, {"state": "ALL"}) if tool == "decision_list" else ({}, {"status": "PROPOSED"}):
+            r = did(by(ow, "uma", tool, "K1", **more))
+            assert (r["held"], [set(x) for x in r[key]]) == (True, [fields] * (3 if tool == "decision_list" else 1)), r
+            assert not [a for a in (*amounts, "432107", "876543", "125055", "6543", "Synthetic") if a in json.dumps(r)], r
+    assert {(d["tool"], d["state"]) for d in did(by(ow, "uma", "decision_list", "K1"))["decisions"]} == {("cpa_adjustment_record", "PENDING")}
+    p = did(by(ow, "uma", "proposal_list", "K1"))["proposals"][0]
+    one = by(ow, "uma", "proposal_get", "K1", proposal_id=p["proposal_id"])
+    assert (one["held"], one["kind"], one["status"], "content" in one, "6543" in json.dumps(one)) == (True, "EXPENSE", "PROPOSED", False, False), one

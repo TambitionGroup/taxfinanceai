@@ -156,6 +156,13 @@ def waits(w, co):
     return {p["code"]: p["count"] for p in points(w, co) if p["code"] in ("REPORT_STOPPED", "EARLY_ROWS")}
 
 
+def ledger_step(w, co, year=2025):
+    """The step "Ledger" of the work of the year: is it done, and the reports a check stopped."""
+    k = next(s for s in do(w, co, "ai_steps", fiscal_year=year)["steps"] if s["code"] == "LEDGER")
+    assert k["work"].get("STOPPED", 0) == len([x for x in k["items"] if x["what"] == "STOPPED"]), k
+    return k["state"] == "DONE", [x["name"] for x in k["items"] if x["what"] == "STOPPED"]
+
+
 ALL_PASS = {1: "PASS", 2: "PASS", 3: "PASS", 4: "PASS", 5: "PASS"}
 MOVED = {CASH: 589150, HST: -10400, SHARES: -500000, SALES: -100000, OFFICE: 21250}
 
@@ -252,14 +259,16 @@ def test_a_changed_digit_a_missing_row_and_a_missing_page_are_named_with_their_p
 
 
 def test_a_report_that_fails_a_check_is_not_used_and_the_same_content_is_taken_once(yw):
-    """8.3, 8.5, 8.18: nothing of a stopped report counts; the CSV gives the same balances as the PDF, and afterwards nothing is taken twice."""
+    """8.3, 8.5, 8.18, 12.29: nothing of a stopped report counts; the CSV gives the same balances as the PDF, and afterwards nothing is taken twice."""
     co = firm(yw, "W3")
     sid, _ = bring(yw, co, "damaged.pdf", pages(put(ledger(co["legal"]), (CASH, "2025-08-20"), 3, "228.00")))
     assert report(yw, co, sid)["state"] == "STOPPED" and balance(yw, co) == {}
     assert yw["inst"].sql("SELECT count(*) FROM tfai_ledger_report WHERE company_id = %s", [co["cid"]]) == [(0,)]
+    assert ledger_step(yw, co) == (False, ["damaged.pdf"])  # a stopped report is no finished work (R-247)
     gl = read_csv(yw, co, sheet(ledger(co["legal"])).encode(), "account transactions.csv", WAVE)
     assert (report(yw, co, gl)["state"], report(yw, co, gl)["medium"], results(report(yw, co, gl))) == ("USED", "CSV", ALL_PASS)
     assert balance(yw, co) == {a: (0, m) for a, m in MOVED.items()}
+    assert ledger_step(yw, co) == (True, [])  # a good report of the same kind and days took its place
     again, _ = bring(yw, co, "general ledger.pdf", pages(ledger(co["legal"])))
     r = report(yw, co, again)
     assert (r["state"], r["ledger_report_id"]) == ("SAME", report(yw, co, gl)["ledger_report_id"])
@@ -358,10 +367,12 @@ def test_a_ledger_that_differs_from_the_trial_balance_waits_and_is_taken_when_bo
     six = next(c for c in r["checks"] if c["no"] == 6)
     assert sorted((f["account"], f["expected"], f["found"]) for f in six["found"]) == [(SALES, -99000, -100000), (HST, -11400, -10400)]
     assert waits(yw, co) == {"REPORT_STOPPED": 1}  # the ledger itself is stopped: the year waits for it
+    assert ledger_step(yw, co) == (False, ["general ledger.pdf"])
     r = do(yw, co, "year_import", fiscal_year=2025)  # the press changes nothing while both still differ
     assert (r["files"], r["again"], r["solved"]) == (0, 1, 0)
     bring(yw, co, "trial balance 2.pdf", pages(trial(co["legal"])))
     assert report(yw, co, sid)["state"] == "USED" and balance(yw, co)[HST] == (0, -10400)
+    assert ledger_step(yw, co) == (True, [])
 
 
 # ---------------------------------------------------------------- 4. pictures
@@ -632,7 +643,7 @@ def test_a_report_that_the_earlier_program_stopped_is_used_after_one_press(tmp_p
     sid, _ = bring(w, co, "account transactions.pdf", wave(co["legal"], BREAKS))
     assert report(w, co, sid)["state"] == "STOPPED" and balance(w, co) == {}
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 81 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
+    assert _head(inst) == 82 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
     moved(w)
     assert report(w, co, sid)["state"] == "STOPPED"  # nothing happens without the press of a person
     r = do(w, co, "year_import", fiscal_year=2025)
@@ -653,7 +664,7 @@ def test_the_release_goes_back_and_forward_and_keeps_the_answers_of_a_person(tmp
     inst.manage("migrate", "--database", "operator", "banking", "0054_invoice_review")
     assert _head(inst) == 68 and not [f for f in _functions(inst) if "tfai_wave" in f[0] or "early" in f[0]]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 81 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
+    assert _head(inst) == 82 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
     # the answer of a person does
     inst.sql("INSERT INTO tfai_early_row (company_id, entry_date, account, description, debit_minor, credit_minor, nth, answer, answered_by_id, answered_at) VALUES (%s, '2025-05-20', 'Synthetic', 'Synthetic', 100, 0, 1, 'YEAR', %s, now())", [co["cid"], co["owner"]["id"]])
     p = inst.manage("migrate", "--database", "operator", "banking", "0054_invoice_review", check=False)

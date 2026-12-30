@@ -66,7 +66,7 @@ const fileOf = (r, id) => { const f = r.originals?.[id]; return f ? driveFile(f.
 // what stays out of the list, with its reason (11.20): the others go on
 function outsideHtml(ctx, r) {
   const out = [];
-  for (const s of r.failed ?? []) out.push(`<li>${nameOf(r, s)} ${span(s.from, s.to)}: <strong>${WAIT[s.reason] ?? unknown(s.reason)}</strong>${s.difference_minor !== undefined && s.difference_minor !== null ? ` <span>Difference</span> <b>${money(s.difference_minor, s.currency)}</b>` : ''} ${fileOf(r, s.source_id)} <a href="?statement=${e(s.statement_id)}">Correct beside the original</a></li>`);
+  for (const s of r.failed ?? []) out.push(`<li>${nameOf(r, s)} ${span(s.from, s.to)}: <strong>${WAIT[s.reason] ?? unknown(s.reason)}</strong>${s.difference_minor !== undefined && s.difference_minor !== null ? ` <span>Difference</span> <b>${money(s.difference_minor, s.currency)}</b>` : ''} ${fileOf(r, s.source_id)} <a href="${ctx.at}?statement=${e(s.statement_id)}">Correct beside the original</a></li>`);
   for (const x of r.readings ?? []) out.push(`<li>${fileOf(r, x.source_id)}: ${(x.reasons ?? []).map((k) => `<strong>${WAITS[k] ?? (k === 'SECOND_READING' ? SECOND : unknown(k))}</strong>`).join(' ')} <a href="/app/c/${e(ctx.cid)}/confirm/${e(x.record_id)}">Compare with the original</a></li>`);
   for (const m of r.missing ?? []) out.push(`<li>${data(m.account)}: <strong>No statement for these days</strong> ${span(m.from, m.to)}</li>`);
   for (const d of r.repeated ?? []) out.push(`<li>${data(d.name ?? '')}: <strong>${REPEATED}</strong>, <span>counted once</span> ${fileOf(r, d.source_id)}</li>`);
@@ -106,7 +106,7 @@ function linesHtml(ctx, r, lines, s, bad) {
       + `<td class="paper">${paper}</td><td>${wrong ? `<span class="state rejected">${CHANGED}</span> ` : ''}<a class="state ${l.confirmation ? 'accepted' : 'waiting'}" href="${ctx.at}?line=${e(l.line_id)}" title="History">${!l.confirmation ? 'Waits' : l.confirmation.basis === 'BEFORE' ? 'Accepted earlier' : 'Confirmed'}</a>${l.corrected ? ' <span class="state">Corrected</span>' : ''}</td></tr>`;
   };
   return `<section class="statement"><h3>${nameOf(r, s)} ${span(s.from, s.to)}</h3><p class="tally"><span><span>Opening balance</span> <b>${money(s.opening_minor, s.currency)}</b></span><span><span>Money in</span> <b>${money(s.in_minor, s.currency)}</b></span><span><span>Money out</span> <b>${money(s.out_minor, s.currency)}</b></span>`
-    + `<span><span>Closing balance</span> <b>${money(s.closing_minor, s.currency)}</b> ${data(s.currency)}</span><span>${fileOf(r, s.source_id)}</span><a href="?statement=${e(s.statement_id)}">Correct beside the original</a></p>`
+    + `<span><span>Closing balance</span> <b>${money(s.closing_minor, s.currency)}</b> ${data(s.currency)}</span><span>${fileOf(r, s.source_id)}</span><a href="${ctx.at}?statement=${e(s.statement_id)}">Correct beside the original</a></p>`
     + `<table class="lines"><tr><th></th><th>Date</th><th>Text</th><th class="num">Money in</th><th class="num">Money out</th><th>What for</th><th>Paper</th><th>State</th></tr>${lines.map(row).join('')}</table></section>`;
 }
 
@@ -122,7 +122,7 @@ function answerHtml(ctx, docs) {
 function lineHtml(ctx, r) {
   const list = (title, rows) => (rows.length ? `<h2>${title}</h2><table class="wide">${rows.join('')}</table>` : '');
   const by = (x) => `<td>${x.by ? data(x.by) : ''}</td><td>${e(when(x.at))}</td>`;
-  return `<p><a class="button quiet" href="${ctx.at}">${icon('back')}Bookkeeping</a> <a class="button quiet" href="?statement=${e(r.statement_id)}">${icon('file')}Correct beside the original</a></p><h2>The line and its versions</h2><p><span>Line ${e(r.line_no)}</span> ${fileOf(r, r.source_id)}</p>`
+  return `<p><a class="button quiet" href="${ctx.at}">${icon('back')}Bookkeeping</a> <a class="button quiet" href="${ctx.at}?statement=${e(r.statement_id)}">${icon('file')}Correct beside the original</a></p><h2>The line and its versions</h2><p><span>Line ${e(r.line_no)}</span> ${fileOf(r, r.source_id)}</p>`
     + `<table class="wide"><tr><th class="num">Version</th><th>Date</th><th>Text</th><th class="num">Amount</th><th>State</th><th>Replaced</th></tr>${r.versions.map((v) => `<tr><td class="num">${e(v.version_no)}</td><td>${e(v.date)}</td><td>${data(v.description)}</td>${num(v.amount_minor, v.currency)}<td>${confirmedHtml(v.confirmation)}</td><td>${v.replaced_at ? `${e(when(v.replaced_at))} ${data(v.reason ?? '')}` : ''}</td></tr>`).join('')}</table>`
     + list('What for', (r.classes ?? []).map((c) => `<tr><td>${whatHtml(c.class)}</td><td>${SAID[c.basis] ? `<span>${SAID[c.basis]}</span>` : ''}</td><td>${data(c.reason ?? '')}</td>${by(c)}</tr>`))
     + list('Notes and papers', (r.notes ?? []).map((n) => `<tr><td>${data(n.note ?? '')}</td><td>${n.source_id ? fileOf(r, n.source_id) : ''}</td>${by(n)}</tr>`));

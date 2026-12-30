@@ -1240,6 +1240,10 @@
   "letter_list": {
    "effect": "READ",
    "note": "TFAI-DEC-NEXT-006: the letters of a year with their text, for the CPA's own mail program; the program itself writes to nobody"
+  },
+  "reading_choose": {
+   "effect": "DECISION",
+   "note": "R-242 (OD-184): the owner or the CPA settles, in the web app only, the values that two readings of one paper read differently, one of the two figures each; a new record takes the place of the first reading; nothing is posted, paid or filed"
   }
  },
  "worker_routes": {
@@ -1804,6 +1808,10 @@
   "/app/terms": {
    "effect": "READ",
    "note": "TFAI-DEC-NEXT-006: the terms and the privacy text in force"
+  },
+  "/app/extraction/choose": {
+   "effect": "DECISION",
+   "note": "reading_choose (R-242, OD-184): one of two figures for each value that two readings of a paper read differently; the database refuses it on any other channel"
   }
  },
  "harness_routes": {
@@ -2366,12 +2374,13 @@
    ],
    "literals": [
     "`/app/c/`",
+    "`/app/c/`",
     "`/cpa`",
     "`/registers`",
     "`/settings\">Look at the settings</a></p></section>`"
    ],
    "names": {
-    "export": 8,
+    "export": 9,
     "import": 4
    },
    "outbound": [],
@@ -2381,14 +2390,16 @@
    "imports": [
     "./check_view.js: FORM",
     "./cpa_papers_view.js: pointHtml, setRefusal",
+    "./cpa_view.js: STATE, pointRow",
     "./invoice_view.js: data, get, hidden, minor, text",
-    "./look.js: icon, when",
+    "./look.js: icon, when, words",
     "./rec_view.js: itemHtml",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearOf"
    ],
    "literals": [
     "`/bookkeeping?line=`",
+    "`/confirm/`",
     "`/ledger#reconcile\"><span>Ledger and comparison</span></a></p>`",
     "`/rates\">`",
     "`/registers\"><span>Registers</span></a></li>`",
@@ -2396,7 +2407,7 @@
    ],
    "names": {
     "export": 7,
-    "import": 7
+    "import": 8
    },
    "outbound": [],
    "path_reads": []
@@ -2778,10 +2789,18 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
     "`/invoices\">Invoices</a></p>`",
     "`/rates\">Exchange rates</a></p>`",
     "`/review?filter=clear`",
+    "`/review?filter=finding&code=`",
+    "`/review?filter=finding`",
     "`/review?filter=question`",
+    "`/review?id=`",
+    "`/review?id=`",
     "`/review?id=`",
     "`/review?id=`",
     "`/review`",
@@ -2790,7 +2809,7 @@
    "names": {
     "export": 8,
     "import": 9,
-    "searchParams": 2
+    "searchParams": 4
    },
    "outbound": [],
    "path_reads": []
@@ -3234,7 +3253,7 @@
    ],
    "names": {
     "addEventListener": 5,
-    "export": 22,
+    "export": 24,
     "import": 4,
     "trace": 1
    },
@@ -3378,7 +3397,10 @@
     "`/`",
     "`/`",
     "`/settings\">Cancel</a></div></form>`",
-    "`/settings\">`"
+    "`/settings\">`",
+    "`/settings?change=`",
+    "`/settings?change=`",
+    "`/settings?version=`"
    ],
    "names": {
     "addEventListener": 3,
@@ -3540,7 +3562,7 @@
     "./rec_view.js: recQuery",
     "./register_view.js: registerPost, registerQuery, registersHtml",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
-    "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
+    "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, chooseInput, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./role_view.js: forClient, forRights",
     "./settings_papers_view.js: fillPost, numberPost",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",

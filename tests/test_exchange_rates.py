@@ -210,17 +210,23 @@ def test_a_failure_is_logged_the_third_gives_one_notice_and_a_wrong_answer_is_re
         if n == 3:
             return {"status": 200, "body": bank.answer(q, observations=json.loads(bank.answer(q))["observations"][:1])}, "NOT_COMPLETE"
         rows = json.loads(bank.answer(q))["observations"]
-        rows[-1]["FXUSDCAD"]["v"] = "2.9000"  # more than twice the one before
+        rows[-1][f"FX{q['currencies'][0]}CAD"]["v"] = "9.9000"  # more than twice the one before
         return {"status": 200, "body": bank.answer(q, observations=rows)}, "VALUE_JUMPS"
 
+    # without a connection nothing more is asked in that run; an answer that is at fault itself is asked for again, one currency at a time
+    alone = [["EUR"], ["GBP"], ["USD"]]
+    questions = [[["EUR", "GBP", "USD"]], [["EUR", "GBP", "USD"], *alone], [["EUR"]], alone, alone]
     for n in range(5):
         at(inst, now + timedelta(hours=3 * n))
-        q = step(inst, "CLAIM")
-        assert q["state"] == "ASK", q
-        assert step(inst, "CLAIM")["state"] == "BUSY"
-        p, reason = bad(q, n)
-        assert step(inst, "RECORD", request_id=q["request_id"], **p) == {"ok": True, "state": "FAILED", "reason": reason}
-        assert step(inst, "CLAIM")["state"] == "WAIT" and notices("OPEN") == (1 if n >= 2 else 0)
+        asked, c = [], step(inst, "CLAIM")
+        while c["state"] == "ASK":
+            q = c
+            asked.append(q["currencies"])
+            assert step(inst, "CLAIM")["state"] == "BUSY"
+            p, reason = bad(q, n)
+            assert step(inst, "RECORD", request_id=q["request_id"], **p) == {"ok": True, "state": "FAILED", "reason": reason}
+            c = step(inst, "CLAIM")
+        assert (c["state"], asked, notices("OPEN")) == ("WAIT", questions[n], 1 if n >= 2 else 0)
     assert inst.sql("SELECT count(*) FROM tfai_fx_rate") == stored
     # other work went on meanwhile; then the service answers again, and the missing day comes with it
     assert web(w, "invoice_reconcile", fiscal_year=2026, side="EXPENSE")
@@ -231,6 +237,44 @@ def test_a_failure_is_logged_the_third_gives_one_notice_and_a_wrong_answer_is_re
     assert step(inst, "RECORD", request_id=q["request_id"], status=200, body="{}")["code"] == "E-NOT-FOUND"
     with psycopg.connect(inst.app_dsn(), autocommit=True) as c, pytest.raises(psycopg.errors.InsufficientPrivilege):
         c.execute("SELECT tfai_bk.fx_step('{}', 'CLAIM', '{}')")
+
+
+# step 7, block 7.0 (R-247; 9.41)
+def test_a_currency_that_the_bank_does_not_answer_for_is_named_and_stops_no_other_one(fx):
+    w, inst, bank = fx, fx["inst"], fx["bank"]
+
+    def run(when, *refused_for):
+        """One run of the timer; the Bank refuses every question in which one of these currencies stands."""
+        at(inst, when)
+        bank.last, asked = when.date(), []
+        while (q := step(inst, "CLAIM"))["state"] == "ASK":
+            asked.append(q["currencies"])
+            no = set(q["currencies"]) & set(refused_for)
+            r = step(inst, "RECORD", request_id=q["request_id"], **({"status": 404, "body": ""} if no else {"status": 200, "body": bank.answer(q)}))
+            assert (r["state"], r.get("reason")) == (("FAILED", "NO_SERIES") if no else ("RECORDED", None)), r
+        return q["state"], asked
+
+    def named():
+        return [x for x, in inst.sql("SELECT source_ref FROM tfai_event_log WHERE code = 'FX-RATES' AND state = 'OPEN' ORDER BY 1")]
+
+    buy(w, "Synthetic Supplier K-1", "100000", "2026-07-02", number="K-1", gst=None, currency="KRW")
+    check(w)
+    assert look(w, "KRW", "2026-07-02") == {"state": "FETCHING"}
+    evening = datetime(2026, 7, 14, 22, tzinfo=UTC)
+    assert run(evening, "GBP", "KRW") == ("NOTHING", [["KRW"], ["EUR", "GBP", "USD"], ["EUR"], ["GBP"], ["USD"]])
+    assert [look(w, c, "2026-07-14")["rate_date"] for c in ("EUR", "USD", "GBP")] == ["2026-07-14", "2026-07-14", "2026-07-13"]
+    assert look(w, "KRW", "2026-07-02") == {"state": "MISSING"}  # it does not say "is being fetched" for ever: an own rate can be entered
+    assert named() == ["exchange-rates:GBP", "exchange-rates:KRW"]
+    texts = [x for x, in inst.sql("SELECT text FROM tfai_event_log WHERE code = 'FX-RATES' AND state = 'OPEN' ORDER BY source_ref")]
+    assert "GBP" in texts[0] and "KRW" in texts[1] and "three times" not in "".join(texts)
+    assert [(x["currency"], x["reason"]) for x in web(w, "fx_rate_list", fiscal_year=2026)["service"]["silent"]] == [("GBP", "NO_SERIES"), ("KRW", "NO_SERIES")]
+    # the next day the others come together and the two are asked for alone; nobody gets a second notice
+    assert run(evening + timedelta(days=1), "GBP", "KRW") == ("WAIT", [["KRW"], ["EUR", "USD"], ["GBP"]])
+    assert named() == ["exchange-rates:GBP", "exchange-rates:KRW"] and look(w, "USD", "2026-07-15")["rate_date"] == "2026-07-15"
+    # the Bank answers again: the notices end by themselves
+    assert run(evening + timedelta(days=2)) == ("NOTHING", [["KRW"], ["EUR", "KRW", "USD"], ["GBP"]])
+    assert named() == [] and web(w, "fx_rate_list", fiscal_year=2026)["service"]["silent"] == []
+    assert (look(w, "GBP", "2026-07-16")["rate_date"], look(w, "KRW", "2026-07-02")["rate"]) == ("2026-07-16", "0.0010")
 
 
 # R-190, R-191 (9.32)

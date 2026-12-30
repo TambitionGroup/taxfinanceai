@@ -29,7 +29,7 @@ async function ask(q, fetchImpl) {
   }
 }
 
-// deps: { query (the tfai_backup login) or null, binding, fetchImpl }. Never throws. -> the last state: NOTHING, WAIT, BUSY, FAILED, MORE or UNAVAILABLE
+// deps: { query (the tfai_backup login) or null, binding, fetchImpl }. Never throws. -> the last state: NOTHING, WAIT, BUSY, MORE or UNAVAILABLE
 export async function fetchRates({ query, binding, fetchImpl }) {
   if (!query) return 'UNAVAILABLE';
   const step = async (name, p = {}) => (await query(STEP, [JSON.stringify(binding), name, JSON.stringify(p)]))[0].r;
@@ -40,7 +40,8 @@ export async function fetchRates({ query, binding, fetchImpl }) {
       if (q.state !== 'ASK') return q.state;
       const answer = asked(q) ? await ask(q, fetchImpl) : { error: 'NETWORK' };
       const r = await step('RECORD', { request_id: q.request_id, ...answer });
-      if (r?.state !== 'RECORDED') return r?.state ?? 'UNAVAILABLE';
+      // an answer that is at fault for one currency holds no other one up: the database says whether there is more to ask (WAIT when the service itself failed)
+      if (!['RECORDED', 'FAILED'].includes(r?.state)) return r?.state ?? 'UNAVAILABLE';
     }
     return 'MORE';
   } catch {

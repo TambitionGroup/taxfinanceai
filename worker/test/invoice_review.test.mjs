@@ -33,7 +33,7 @@ test('the original stands on the left, the values on the right, each doubt besid
   assert.match(f, /id="correct" name="v_/, 'the control Correct leads to a field that needs a look');
   assert.equal((body.match(/id="correct"/g) ?? []).length, 1);
   assert.match(f, /name="v_buyer"[^]*?<strong>AI<\/strong>: <span translate="no">Another &lt;i&gt;name&lt;\/i&gt;/);
-  assert.match(f, new RegExp(`The same document twice</span>: <a href="\\?id=${S2}">`));
+  assert.match(f, new RegExp(`The same document twice</span>: <a href="/app/c/${CID}/review\\?id=${S2}">`));
   assert.match(f, /<option value="PERSONAL" selected>/, 'the AI took it for a private cost');
   assert.match(f, /<option translate="no" value="5000" selected>/);
   assert.match(f, /name="reason"/, 'a doubt needs a reason');
@@ -117,9 +117,74 @@ test('the invoices without a question stand in one list, each ticked and each wi
   for (const x of ['Mark at least one invoice.', '1 invoice is accepted.', '12 invoices are accepted.']) assert.ok(t(x), x);
 });
 
+// R-243, R-244 (9.36 to 9.39): the invoices with the same question in one list, one reason for all of them
+const ASKED = [{ ...CLEAR[0], fits: true, others: [], said: [{ field: 'total', reason: 'Synthetic <i>doubt</i>' }] }, { ...CLEAR[1], fits: false, others: ['WRONG_YEAR'], said: [] }];
+const findingPage = (over = {}, note) => reviewHtml(answer(undefined, { invoice: undefined, series: undefined, void: undefined, other_kinds: undefined, filter: 'FINDING', finding: 'SMALL_DIFFERENCE', accept: true, reason: true,
+  groups: [{ code: 'SMALL_DIFFERENCE', count: 2, weight: 'REASON' }, { code: 'BAD_ARITHMETIC', count: 1, weight: 'HARD' }, { code: 'AI_QUESTION', count: 1, weight: 'REASON' }], list: ASKED, more: false, accounts: [{ account: '5000', name: 'Office' }], ...over }), 't', CID, { view: 'REVIEW', filter: 'FINDING' }, Y, note).body;
+const listOf = (body) => body.match(/<form method="post" action="\/app\/review\/list">[^]*?<\/form>/)[0];
+
+test('the invoices with the same question stand in one list; one with another question besides is named and not ticked', () => {
+  const body = findingPage(), f = listOf(body);
+  assert.deepEqual([...f.matchAll(/name="invoice" value="([^"]+)"( checked)?/g)].map((m) => [m[1], m[2] !== undefined]), [[`${S1}:${S2}`, true], [`${S2}:${S1}`, false]]);
+  assert.ok(f.includes('Another question') && f.includes('Synthetic &lt;i&gt;doubt&lt;/i&gt;') && f.includes('113.00 CAD') && f.includes('/file/d/Synthetic-Copy-1/') && f.includes('name="finding" value="SMALL_DIFFERENCE"'));
+  assert.deepEqual([...f.matchAll(/<button name="mark" value="(\w+)"/g)].map((m) => m[1]), ['ACCEPTED', 'REJECTED', 'NOT_INVOICE']);
+  assert.deepEqual([...body.matchAll(/filter=finding&amp;code=(\w+)"( aria-current="true")?><span>[^<]+<\/span> <span translate="no">(\d+)</g)].map((m) => [m[1], m[2] !== undefined, m[3]]), [['SMALL_DIFFERENCE', true, '2'], ['BAD_ARITHMETIC', false, '1'], ['AI_QUESTION', false, '1']]);
+  assert.ok(body.includes('The parts and the total differ by a small amount'));
+  // a question that only a correction settles offers no acceptance, and of two copies nobody is chosen beforehand
+  const hard = listOf(findingPage({ finding: 'BAD_ARITHMETIC', accept: false }));
+  assert.ok(!hard.includes('value="ACCEPTED"') && hard.includes('value="REJECTED"') && !/name="invoice"[^>]*checked/.test(hard));
+  assert.ok(!/name="invoice"[^>]*checked/.test(listOf(findingPage({ finding: 'DUPLICATE' }))));
+  assert.ok(findingPage({ more: true }).includes('More of them follow after these.') && findingPage({ groups: [] }).includes('No invoice with a question waits.') && !findingPage({ groups: [] }).includes('/app/review/list'));
+  assert.deepEqual([body, findingPage({ finding: 'BAD_ARITHMETIC', accept: false, more: true }), findingPage({ finding: 'AI_QUESTION' }), findingPage({ finding: 'DUPLICATE', reason: false }), findingPage({ groups: [] })].flatMap(untranslated), []);
+});
+
+test('one press answers the question for the marked invoices with one reason; what is refused keeps the words and the marks', async () => {
+  const sent = [], more = [];
+  let next = { ok: true, outcome: 'RECORDED', mark: 'ACCEPTED', decided: 2, accepted: 2, numbers: ['T-Y25-0001', 'T-Y25-0002'], left: [] };
+  const call = async (tool, p) => { sent.push([tool, p]); return next; };
+  const form = (o, ...x) => { const p = new URLSearchParams({ filter: 'finding', finding: 'SMALL_DIFFERENCE', reason: '', document_kind: '', ...o }); for (const v of x) p.append('invoice', v); return p; };
+  const two = [`${S1}:${S2}`, `${S2}:${S1}`], both = [{ source_id: S1, record_id: S2 }, { source_id: S2, record_id: S1 }];
+  let r = await reviewPost('list', form({ mark: 'ACCEPTED', reason: ' Rounded by the supplier ' }, ...two), CID, { call });
+  assert.deepEqual(sent.pop(), ['invoice_mark', { company_id: CID, mark: 'ACCEPTED', invoices: both, finding: 'SMALL_DIFFERENCE', reason: 'Rounded by the supplier' }]);
+  assert.deepEqual([r.ok, r.view, r.text], [true, '?filter=finding&code=SMALL_DIFFERENCE', '2 invoices are accepted.']);
+  const said = [];
+  for (const [mark, extra, one, many] of [['REJECTED', { reason: 'Synthetic reason' }, /^1 invoice is rejected\./, /^2 invoices are rejected\./], ['NOT_INVOICE', { document_kind: 'CRA_REPORT' }, /^1 file is no longer an invoice\./, /^2 files are no longer invoices\./]]) {
+    for (const [n, text] of [[1, one], [2, many]]) {
+      next = { ok: true, outcome: 'RECORDED', mark, decided: n, accepted: 0, numbers: [], left: [] };
+      r = await reviewPost('list', form({ mark, ...extra }, ...two), CID, { call });
+      assert.deepEqual(sent.pop()[1], { company_id: CID, mark, invoices: both, ...extra });
+      assert.match(r.text, text);
+      said.push(r.text);
+    }
+  }
+  // what was left as it is says why, and names the other question
+  next = { ok: true, outcome: 'UNCHANGED', mark: 'ACCEPTED', decided: 0, accepted: 0, numbers: [], left: [{ source_id: S2, name: 'b.pdf', code: 'E-INVOICE-REASON', findings: ['WRONG_YEAR'] }, { source_id: S1, name: 'a.pdf', code: 'E-YEAR-LOCKED' }] };
+  r = await reviewPost('list', form({ mark: 'ACCEPTED', reason: 'Synthetic' }, ...two), CID, { call });
+  assert.ok(!r.ok && r.more.includes('there is another question about it; open it and decide') && r.more.includes('its fiscal year is closed') && r.more.includes(`review?id=${S2}`));
+  more.push(r.more);
+  next = { ok: false, code: 'E-INPUT-TEXT', field: 'reason' };
+  const typed = form({ mark: 'REJECTED', reason: 'no' }, two[1]);
+  r = await reviewPost('list', typed, CID, { call });
+  assert.match(r.text, /^Not done: /);
+  const again = listOf(findingPage({}, r));
+  assert.ok(again.includes('name="reason" value="no"') && !again.includes(`value="${two[0]}" checked`) && again.includes(`value="${two[1]}" checked`), 'the page keeps what was typed and marked');
+  sent.length = 0;
+  r = await reviewPost('list', form({ mark: 'REJECTED', reason: 'Synthetic' }), CID, { call });
+  assert.deepEqual([r.text, sent.length], ['Mark at least one invoice.', 0]);
+  // a mark or a question that the page does not have goes nowhere as it came
+  next = { ok: true, decided: 1, accepted: 1, numbers: [], left: [] };
+  await reviewPost('list', form({ mark: 'DELETE', finding: "x' OR 1" }, two[0]), CID, { call });
+  assert.deepEqual(sent.pop()[1], { company_id: CID, mark: 'ACCEPTED', invoices: [both[0]] });
+  const t = makeTranslator(ZH);
+  for (const x of said) assert.ok(t(x), x);
+  assert.deepEqual(more.flatMap((x) => untranslated(x)), []);
+});
+
 test('the address names the invoice, the one before and the filter, and nothing else', () => {
   assert.deepEqual(reviewQuery(new URL(`https://x/?id=${S1}&filter=question&view=ALL`)), { view: 'REVIEW', source_id: S1, filter: 'QUESTION' });
   assert.deepEqual(reviewQuery(new URL('https://x/?filter=clear')), { view: 'REVIEW', filter: 'CLEAR' });
+  assert.deepEqual(reviewQuery(new URL('https://x/?filter=finding&code=NO_TERMS')), { view: 'REVIEW', filter: 'FINDING', finding: 'NO_TERMS' });
+  assert.deepEqual(reviewQuery(new URL('https://x/?filter=finding&code=no%20terms%27')), { view: 'REVIEW', filter: 'FINDING' });
   assert.deepEqual(reviewQuery(new URL(`https://x/?after=${S2}&id=1%27`)), { view: 'REVIEW', after: S2 });
 });
 

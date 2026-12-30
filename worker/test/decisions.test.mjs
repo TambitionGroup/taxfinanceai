@@ -132,6 +132,17 @@ test('the values a decision records stand on its card, outside the technical det
   assert.deepEqual(untranslated(shown).filter((x) => !/^(E01|LOAN|KM)$/.test(x)), []);
 });
 
+test('the user of a CPA reads what waits and since when, and no value, amount or control of it (R-246, 5.35)', () => {
+  const show = (decisions) => decisionsHtml({ ok: true, held: true, decisions }, A, 'csrf');
+  const { status, body } = show([{ tool: 'cpa_adjustment_record', proposed_at: '2026-12-26T15:00:00Z', state: 'PENDING' }, { tool: 'register_set', proposed_at: '2026-12-25T15:00:00Z', state: 'PENDING' }]);
+  assert.equal(status, 200);
+  assert.equal((body.match(/Waits for your CPA/g) ?? []).length, 2);
+  assert.ok(body.includes('2026-12-26') && body.includes('Your CPA decides these.') && !/<form|<input|<button|undefined/.test(body), body);
+  assert.ok(!/[0-9]+[.,][0-9]{2}\b/.test(body), 'no amount');
+  assert.ok(show([]).body.includes('No decision waits for your CPA.'));
+  assert.deepEqual([body, show([]).body].flatMap(untranslated), []);
+});
+
 test('every field of a decision has its name, and a field that several tools share has the right one (review of step 2, N4)', () => {
   const tools = ('calendar_mark calendar_set register_set gst_method_set gst_record invoice_settings_set invoice_answer invoice_correct office_set vehicle_set vehicle_rate_set mileage_record cost_entry '
     + 'payroll_settings_set employee_set employee_sin_set payroll_rates_confirm timesheet_record payroll_amount_set payroll_opening_set classification_rule_set client_set coa_gifi_set cpa_adjustment_record '

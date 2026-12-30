@@ -37,8 +37,8 @@ import { lockPost, papersHtml, papersPost } from './papers_view.js';
 import { logHtml } from './log_view.js';
 import { deviceAsset, deviceHtml } from './device_view.js';
 import { UPLOAD_CSP, storeNotice, uploadPost, uploadScript } from './upload_view.js';
-import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput,
-  confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
+import { CONFIRM_FRAME_SRC, attestInput, attestScript, chooseInput, confirmInput, confirmListHtml, confirmPageInput,
+  confirmRecordHtml, confirmScript, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { costsHtml, costsPost } from './costs_view.js';
 import { gstHtml, gstPost } from './gst_view.js';
@@ -257,6 +257,7 @@ async function companyHome(a, c, n, csrf, { on, ask, foot, client, ai, look }) {
 
 // One proposal: the approval binds the content hash shown under the technical details
 function proposalHtml(p, csrf, cid, pid) {
+  if (p.held) return heldPaper(cid);
   const lines = (p.content?.lines ?? []).map((l) => `<tr><td translate="no">${escapeHtml(l.account)}</td><td>${escapeHtml(words(l.side))}</td>`
     + `<td class="num">${escapeHtml(money(l.amount_minor, l.currency))}</td><td>${escapeHtml(l.tax_code)}</td></tr>`).join('');
   const hidden = (k, v) => `<input type="hidden" name="${k}" value="${escapeHtml(v)}">`;
@@ -965,6 +966,16 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return done(here, whole ? `${c.input.decisions.length} values are confirmed and may be used.`
         : c.input.decisions[0].decision === 'CONFIRM' ? 'The value is confirmed and may be used.'
           : 'The value is rejected. The document must be read again.');
+    }
+    // R-242: the choice between two readings of a document that differ
+    if (path === '/app/extraction/choose') {
+      const rec = String(form.get('record_id') ?? '');
+      const here = UUID_RE.test(rec) ? at(`confirm/${rec}`) : at('confirm');
+      const c = chooseInput(form);
+      if (c.refused) return refused(here, c.refused === 'NONE' ? 'Choose the right reading of at least one value.' : unknown(c.refused), 400);
+      const r = await call('reading_choose', { company_id: cid, ...c.input });
+      if (!r.ok) return refused(here, `The choice was not recorded: ${reviewRefusal(r)}.`);
+      return done(at(`confirm/${r.record_id}`), 'The choice is recorded. Both readings stay in the history.');
     }
     // R1B-REV-012: the Decisions view's buttons; each is the K3 tool of the web channel, which decides
     // R-046: the marked decisions, each confirmed on its own with the hash that was shown; invoices are never among them

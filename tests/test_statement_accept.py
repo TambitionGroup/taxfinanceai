@@ -46,12 +46,13 @@ def read(bk, values, last4, kind="BANK_STATEMENT", observed=True, **over):
     copy = bk.i.sql("SELECT copy_file_id FROM tfai_custody_binding WHERE source_id = %s ORDER BY binding_no DESC LIMIT 1",
                     [sid])[0][0]
     proof = {"observed_sha256": hashlib.sha256(data).hexdigest()} if observed else {}
+    four = {"account_last4": last4} if last4 else {}  # a paper has no account number
     rec = bk.i.ok(bk.owner, "extraction_submit", **{**dict(
-        company_id=bk.cid, source_id=sid, copy_file_id=copy, host="claude", model="synthetic-model-1", account_last4=last4,
+        company_id=bk.cid, source_id=sid, copy_file_id=copy, host="claude", model="synthetic-model-1",
         classification={"kind": kind, "evidence": ["institution header", "statement period"]},
-        values=[val(k, v, 10 + n) for n, (k, v) in enumerate(values)]), **proof, **over})
+        values=[val(k, v, 10 + n) for n, (k, v) in enumerate(values)]), **four, **proof, **over})
     again = dict(company_id=bk.cid, record_id=rec["record_id"], copy_file_id=copy, host="claude", model="synthetic-model-1",
-                 kind=kind, account_last4=last4, currency="CAD", observed_sha256=hashlib.sha256(data).hexdigest())
+                 kind=kind, currency="CAD", observed_sha256=hashlib.sha256(data).hexdigest(), **four)
     return {"sid": sid, "rec": rec, "again": again}
 
 
@@ -186,10 +187,9 @@ def test_only_a_proven_reading_of_a_bank_or_card_statement_by_a_host_is_read_twi
     for k, v in (("accepted", True), ("method", "PARSER"), ("binding", "BOUND"), ("basis", "PREVIOUS_STATEMENT")):
         res = verify(bk, x, edit(APRIL, line__1__amount="-49.00"), **{k: v})
         assert res["ok"] is False or res["accepted"] is False, k
-    # an investment statement, an invoice, an OCR reading and an unproven copy keep the user's confirmation
-    for kind in ("INVESTMENT_STATEMENT", "INVOICE"):
-        y = read(bk, APRIL, "7404", kind=kind)
-        assert verify(bk, y, APRIL)["code"] == "E-INPUT-KIND"
+    # an invoice, an OCR reading and an unproven copy keep the user's confirmation
+    y = read(bk, APRIL, "7404", kind="INVOICE")
+    assert verify(bk, y, APRIL)["code"] == "E-INPUT-KIND"
     y = read(bk, APRIL, "7404", observed=False)
     assert reasons(verify(bk, y, APRIL)) == ["COPY_NOT_PROVEN"]
     y = read(bk, APRIL, "7404", reader="OCR")
@@ -321,6 +321,116 @@ def test_a_first_statement_is_accepted_against_the_opening_balance_of_the_settin
     assert ok(own, "statement_import", company_id=cid, record_id=rec["record_id"])["statement_id"]
 
 
+# the papers with figures that are no bank or card statement; the words beside a figure may be written in another way
+PAPERS = {
+    "ASSESSMENT_NOTICE": [("tax_year_end", "2025-12-31"), ("notice_date", "2026-05-20"), ("line.300", "50000.00"), ("line.700", "1250.00"), ("line.700.label", "Part I tax")],
+    "TAX_RETURN": [("period_end", "2025-12-31"), ("line.300", "50000.00"), ("line.700", "1250.00"), ("line.331", "-2000.00")],
+    "CPA_FINAL_STATEMENTS": [("period_end", "2025-12-31"), ("line.1.account_code", "1000"), ("line.1.account_name", "Cash at bank"), ("line.1.amount", "10000.00"),
+                             ("line.2.account_code", "3000"), ("line.2.account_name", "Retained earnings"), ("line.2.amount", "-10000.00")],
+    "INVESTMENT_STATEMENT": [("period_start", "2026-04-01"), ("period_end", "2026-04-30"), ("opening_balance", "8000.00"), ("closing_balance", "8040.00"),
+                             ("line.1.date", "2026-04-15"), ("line.1.amount", "40.00"), ("line.1.description", "Interest")],
+}
+WORDS = {"line.700.label": "Tax of Part I", "line.1.account_name": "Cash in the bank", "line.1.description": "Interest received"}
+
+
+def choose(bk, x, who=None, **take):
+    """The choice of a person beside the picture; keys written with __ for a dot."""
+    return bk.i.web_call(who or bk.owner, "reading_choose", company_id=bk.cid, record_id=x["rec"]["record_id"],
+                         choices=[{"key": k.replace("__", "."), "take": v} for k, v in take.items()])
+
+
+def got(bk, record_id):
+    return bk.i.ok(bk.owner, "extraction_get", company_id=bk.cid, record_id=record_id)["records"][0]
+
+
+# R-242 (7.23)
+def test_every_paper_with_figures_can_be_read_a_second_time(aw):
+    bk, i = aw["bk"], aw["inst"]
+    for kind, values in PAPERS.items():
+        last4 = "8801" if kind == "INVESTMENT_STATEMENT" else None
+        x = read(bk, values, last4, kind=kind)
+        # by the document alone, without knowing its record; every key is named and no value of the first reading is shown
+        ask = i.ok(bk.owner, "extraction_verify", company_id=bk.cid, source_id=x["sid"])
+        assert (ask["needs"], ask["record_id"], sorted(ask["head_keys"])) == ("SECOND_READING", x["rec"]["record_id"], sorted(k for k, _ in values)), (kind, ask)
+        assert not [v for k, v in values if len(v) > 4 and v in str(ask)], (kind, ask)
+        waits = i.ok(bk.owner, "extraction_get", company_id=bk.cid, review="NEEDS_CONFIRMATION")["records"]
+        assert x["rec"]["record_id"] in [r["record_id"] for r in waits], kind
+        two = [(k, WORDS.get(k, v)) for k, v in values]
+        res = verify(bk, x, two)
+        assert reasons(res) == [] and (res["second_reading"]["basis"], res["second_reading"]["compared"] > 0) == ("TWO_READINGS", True), (kind, res)
+        rec = got(bk, x["rec"]["record_id"])
+        assert (rec["review"], rec["second_reading"]["holds"], {v["usable"] for v in rec["values"]}) == ("COMPLETE", True, {True}), (kind, rec)
+        assert i.sql("SELECT count(*) FROM tfai_second_reading WHERE record_id = %s", [x["rec"]["record_id"]]) == [(1,)]
+        acts = [r[0] for r in i.sql("SELECT action FROM tfai_audit_event WHERE subject_ref = %s ORDER BY id", [f"extraction_record:{x['rec']['record_id']}"])]
+        assert "EXTRACTION_VERIFY" in acts and "READING_ACCEPTED" in acts, kind
+        # both readings are there already: nothing is left to choose, and the paper is not read a third time
+        assert choose(bk, x, line__300="FIRST")["code"] == "E-STATE-TRANSITION", kind
+        assert verify(bk, x, two)["code"] == "E-STATE-TRANSITION", kind
+
+
+# R-242 (7.24): one figure differs, so a person decides beside the picture
+def test_a_figure_that_differs_waits_for_a_person_whose_choice_counts(aw):
+    bk, i = aw["bk"], aw["inst"]
+    one = PAPERS["ASSESSMENT_NOTICE"]
+    two = edit(one, line__700="1205.00")
+    for take, want in (("SECOND", "1205.00"), ("FIRST", "1250.00")):
+        x = read(bk, one, None, kind="ASSESSMENT_NOTICE")
+        res = verify(bk, x, two)
+        assert reasons(res) == ["READINGS_DIFFER"]
+        assert res["second_reading"]["differences"] == [{"key": "line.700", "difference": "DIFFERENT", "second": "1205.00"}]  # both values stand beside the picture
+        rec = got(bk, x["rec"]["record_id"])
+        assert rec["review"] == "NEEDS_CONFIRMATION" and {v["usable"] for v in rec["values"]} == {False}
+        # an AI never chooses, a choice names each difference once, and what did not differ is no choice
+        ask = dict(company_id=bk.cid, record_id=x["rec"]["record_id"], choices=[{"key": "line.700", "take": take}])
+        assert i.call(bk.owner, "reading_choose", **ask)["ok"] is False
+        for bad in ({}, {"line__700": "THIRD"}, {"line__300": "FIRST"}, {"line__700": take, "line__999": "FIRST"}):
+            r = choose(bk, x, **bad)
+            assert (r["code"], r["field"]) == ("E-INPUT-DECISIONS", "choices"), bad
+        new = choose(bk, x, line__700=take)
+        assert new["ok"] is True and (new["supersedes_record_id"], new["review"], new["second_reading"]["holds"]) == (x["rec"]["record_id"], "COMPLETE", True), new
+        v = {q["key"]: (q["value"], q["state"], q["usable"]) for q in new["values"]}
+        assert v["line.700"] == (want, "CONFIRMED", True) and v["line.300"] == ("50000.00", "VALIDATED", True)
+        # both readings stay in the history, and the first record can be used no more
+        assert got(bk, x["rec"]["record_id"])["state"] == "SUPERSEDED"
+        assert i.sql("SELECT differences -> 0 ->> 'second' FROM tfai_second_reading WHERE record_id = %s", [x["rec"]["record_id"]]) == [("1205.00",)]
+        assert i.sql("SELECT count(*) FROM tfai_audit_event WHERE action = 'READING_CHOSEN' AND subject_ref = %s", [f"extraction_record:{new['record_id']}"]) == [(1,)]
+        assert choose(bk, x, line__700=take)["code"] == "E-EXTRACT-SUPERSEDED"
+
+
+# R-242 (7.24): what a difference is
+def test_the_same_figure_in_another_form_agrees_and_a_sign_or_a_missing_line_does_not(aw):
+    bk, i = aw["bk"], aw["inst"]
+    one = PAPERS["TAX_RETURN"]
+
+    def differ(values, **over):
+        res = verify(bk, read(bk, one, None, kind="TAX_RETURN"), values, **over)
+        return {(d["key"], d["difference"], d.get("second")) for d in res["second_reading"]["differences"]} if res["ok"] else (res["code"], res.get("field"))
+
+    assert differ(edit(one, line__300="$50,000.00", line__331="(2,000.00)")) == set()
+    assert differ(edit(one, line__331="2000.00")) == {("line.331", "DIFFERENT", "2000.00")}
+    assert differ(edit(one, line__700="125000")) == {("line.700", "DIFFERENT", "125000")}
+    assert differ(one + [("line.760", "10.00")]) == {("line.760", "ONLY_IN_SECOND", "10.00")}
+    assert differ(edit(one, period_end="2025-12-30")) == {("period_end", "DIFFERENT", "2025-12-30")}
+    assert differ(one, kind="ASSESSMENT_NOTICE") == {("kind", "DIFFERENT", "ASSESSMENT_NOTICE")}
+    # a line that the second reader does not name is asked for; one that is not on the page is said so
+    assert differ([v for v in one if v[0] != "line.331"])[0] == "E-INPUT-VALUES"
+    x = read(bk, one, None, kind="TAX_RETURN")
+    res = i.call(bk.owner, "extraction_verify", **x["again"], values=[{"key": k, "value": v} for k, v in one if k != "line.331"] + [{"key": "line.331", "absent": True}])
+    assert reasons(res) == ["READINGS_DIFFER"] and res["second_reading"]["differences"] == [{"key": "line.331", "difference": "ONLY_IN_FIRST"}]
+    # several differences may be settled one after the other; the paper waits until the last one
+    x = read(bk, one, None, kind="TAX_RETURN")
+    assert reasons(verify(bk, x, edit(one, line__300="51000.00", line__700="1255.00"))) == ["READINGS_DIFFER"]
+    half = choose(bk, x, line__300="SECOND")
+    assert half["ok"] is True and half["second_reading"]["reasons"] == ["READINGS_DIFFER"] and [d["key"] for d in half["second_reading"]["differences"]] == ["line.700"]
+    done = choose(bk, {"rec": half}, line__700="FIRST")
+    assert {q["key"]: (q["value"], q["usable"]) for q in done["values"]} == {"period_end": ("2025-12-31", True), "line.300": ("51000.00", True), "line.700": ("1250.00", True), "line.331": ("-2000.00", True)}
+    # another company's owner chooses nothing here
+    other = Books(i, "AE", owner=None)
+    y = read(bk, one, None, kind="TAX_RETURN")
+    assert reasons(verify(bk, y, edit(one, line__700="1.00"))) == ["READINGS_DIFFER"]
+    assert i.web_call(other.owner, "reading_choose", company_id=other.cid, record_id=y["rec"]["record_id"], choices=[{"key": "line.700", "take": "FIRST"}])["code"] == "E-NOT-FOUND"
+
+
 @pytest.mark.req("SRC-007")
 def test_the_reverse_gives_every_function_and_tool_back(aw):
     bk, i = aw["bk"], aw["inst"]
@@ -336,4 +446,4 @@ def test_the_reverse_gives_every_function_and_tool_back(aw):
     assert not [r for r in _functions(i) if "second_reading" in str(r)] and "extraction_verify" not in str(old)
     assert take(bk, x)["code"] == "E-VALUE-UNCONFIRMED"  # the acceptance went with the table: the user confirms
     i.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(i) == 81 and (_functions(i), i.sql(tools)) == here
+    assert _head(i) == 82 and (_functions(i), i.sql(tools)) == here
