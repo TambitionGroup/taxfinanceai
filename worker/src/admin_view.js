@@ -49,7 +49,8 @@ function drivesHtml(p, csrf) {
 
 function filesHtml(f = {}) {
   return `<dl><dt>Files stored</dt><dd>${e(f.count ?? 0)} <span>(${mb(f.bytes)} MB)</span></dd><dt>Copied and up to date</dt><dd>${e(f.copied ?? 0)}</dd><dt>Last copy</dt><dd>${f.last_copy ? e(when(f.last_copy)) : 'None yet'}</dd>`
-    + `<dt>Originals not available</dt><dd>${f.missing ? `<strong class="rose">${e(f.missing)}</strong>` : '0'}</dd></dl>`;
+    + `<dt>Originals not available</dt><dd>${f.missing ? `<strong class="rose">${e(f.missing)}</strong>` : '0'}</dd>`
+    + `${f.unchecked ? `<dt>Still to be looked at after a restore</dt><dd><strong>${e(f.unchecked)}</strong></dd>` : ''}</dl>`;
 }
 
 function settingsHtml(s, csrf) {

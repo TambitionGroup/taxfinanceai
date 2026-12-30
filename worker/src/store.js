@@ -257,7 +257,8 @@ export function platformStore(deps) {
     await step('BACKUP_DONE', { ...at, drive_id: id, sha256: f.sha256, cipher_sha256: m.sha256, key_mark: await storeKeyMark(env) });
   }
   // Never throws. -> the number of jobs done, or null: no Drive is connected, or the database cannot be reached
-  async function run({ check = false, jobs = JOBS, ms = RUN_MS } = {}) {
+  // left: called when a run stopped at its limit, so that the timer goes on with the rest
+  async function run({ check = false, jobs = JOBS, ms = RUN_MS, left } = {}) {
     const until = Date.now() + ms;
     let n = 0;
     try {
@@ -279,6 +280,7 @@ export function platformStore(deps) {
           }
         }
       }
+      if (n >= jobs || Date.now() >= until) await left?.();
       return n;
     } catch {
       return n || null;

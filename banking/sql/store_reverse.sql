@@ -1,4 +1,4 @@
--- Reverse of store_base.sql, people_base.sql, ai_base.sql, store_run.sql, people_run.sql, ai_run.sql, area_run.sql and store_out.sql. A connected Drive, a file, a setting, a message, a
+-- Reverse of store_base.sql, people_base.sql, ai_base.sql, store_run.sql, people_run.sql, ai_run.sql, area_run.sql, store_out.sql and company_restore.sql. A connected Drive, a file, a setting, a message, a
 -- cost of the AI, a registration or the third language of a client is history: with one row of it the migration is not reversed.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
@@ -8,6 +8,7 @@ BEGIN
      OR EXISTS (SELECT 1 FROM public.tfai_account_limit)
      OR EXISTS (SELECT 1 FROM public.tfai_platform_setting s WHERE s.set_at IS NOT NULL)
      OR EXISTS (SELECT 1 FROM public.tfai_store_trash)
+     OR EXISTS (SELECT 1 FROM public.tfai_company_quarantine q WHERE q.state = 'RELEASED' AND q.release_snapshot_id IS NULL)
      OR EXISTS (SELECT 1 FROM public.tfai_terms)
      OR EXISTS (SELECT 1 FROM public.tfai_terms_acceptance)
      OR EXISTS (SELECT 1 FROM public.tfai_account_self)
@@ -31,11 +32,13 @@ BEGIN
 END
 $guard$;
 RESET ROLE;
+DROP FUNCTION tfai_bk.company_restore_finish(jsonb, uuid, jsonb, jsonb), tfai_bk.company_restore_load(uuid, text, jsonb), tfai_bk.company_restore_begin(jsonb, uuid, boolean),
+  tfai_bk.company_restore_keeps(text);
 DELETE FROM public.tfai_tool WHERE name = ANY ('{platform_settings,platform_settings_set,account_limit_set,platform_drive_set,platform_drive_end,upload_begin,upload_finish,document_open,result_release,terms_set,message_list,message_add,message_draft,message_approve,message_seen,leave_get,leave_begin,leave_confirm,cpa_change_get,cpa_change,cpa_change_end,ai_costs,ai_key_set,ai_key_end,ai_ask,ai_allowance_set,ai_price_set,ai_bill_set,ai_call_settle,area_banking,area_files,company_document_set,work_overview,letter_list}');
 UPDATE public.tfai_tool SET params = array_remove(params, 'ask_days'), description = replace(replace(description, ' ask_days: a missing paper is asked for again after so many days, 0 to 90; 0 = never.', ''), ' (0 to 744, needed with an address)', ' (empty: no limit)') WHERE name = 'client_set';
 GRANT CREATE ON SCHEMA tfai_bk TO tfai_bk_owner;
 SET LOCAL ROLE tfai_bk_owner;
-DROP FUNCTION tfai_bk.store_step(jsonb, text, jsonb), tfai_bk.ai_step(jsonb, text, jsonb);
+DROP FUNCTION tfai_bk.store_step(jsonb, text, jsonb), tfai_bk.ai_step(jsonb, text, jsonb), tfai_bk.others_digest(uuid);
 RESET ROLE;
 REVOKE CREATE ON SCHEMA tfai_bk FROM tfai_bk_owner;
 
@@ -151,6 +154,7 @@ $a$      ('PLATFORM_SETTINGS_SET', 'EVENT', false, 'The settings of the platform
       ('MESSAGE_WRITTEN', 'EVENT', false, CASE d ->> 'kind' WHEN 'QUESTION' THEN 'A question was asked.' ELSE 'A message was written.' END),
       ('ANSWER_DRAFTED', 'EVENT', false, 'The answer to a question was drafted.'),
       ('ANSWER_APPROVED', 'EVENT', false, 'The answer to a question was approved.'),
+      ('COMPANY_RESTORED', 'EVENT', false, 'The company was restored from the backup of ' || coalesce(left(d ->> 'set_created_at', 10), '') || '. What was entered after it must be entered again.'),
       ('LEAVE_STARTED', 'EVENT', false, 'The archives with all documents were prepared: ' || coalesce(d ->> 'files', '0') || ' files in ' || coalesce(d ->> 'parts', '0') || CASE d ->> 'parts' WHEN '1' THEN ' part.' ELSE ' parts.' END),
       ('CLIENT_LEFT', 'EVENT', false, 'The client left with ' || coalesce(d ->> 'files', '0') || ' files; the access has ended.'),
       ('CPA_CHANGE_ASKED', 'EVENT', false, 'Another CPA was asked for: ' || coalesce(d ->> 'name', '') || '.'),
@@ -288,6 +292,9 @@ END$a$],
 $a$  IF v_company IS NULL AND p ->> 'company' IS NOT NULL THEN v_company := public.tfai_page_opened(p ->> 'company', public.tfai_ctx_user_id()); END IF;  -- step 6: open to the administrator for a time
   IF v_company IS NULL AND p -> 'or_first' = 'true'::jsonb THEN$a$,
 $a$  IF v_company IS NULL AND p -> 'or_first' = 'true'::jsonb THEN$a$],
+    ['public.tfai_op_recovery_config()',
+$a$jsonb_build_object('company_id', c.id, 'store', public.tfai_is_store(c.id),$a$,
+$a$jsonb_build_object('company_id', c.id,$a$],
     ['public.tfai_web_session_open(jsonb, text, text, text, text)',
 $a$  IF s ->> 'code' = 'E-SIGNIN-UNBOUND' THEN  -- nobody the platform knows: a person may register alone while the administrator allows it
     v_code := public.tfai_registration_begin(p_subject_sha256, p_token_sha256, p_email);
@@ -314,6 +321,7 @@ BEGIN
   END LOOP;
 END
 $do$;
+REVOKE EXECUTE ON FUNCTION public.tfai_validity_invalidate(uuid, text, text, text, bigint, text) FROM tfai_migrator;
 RESET ROLE;
 DROP TRIGGER tfai_store_file_gone ON public.tfai_store_file;
 SET LOCAL ROLE tfai_svc;
@@ -421,6 +429,11 @@ DROP FUNCTION
   public.tfai_store_received(public.tfai_upload, jsonb),
   public.tfai_store_meta_fault(public.tfai_store_file, jsonb),
   public.tfai_store_next(jsonb),
+  public.tfai_op_restore_release(jsonb),
+  public.tfai_store_swept(uuid, uuid),
+  public.tfai_store_seen(uuid, text, text, text),
+  public.tfai_store_back(),
+  public.tfai_store_unchecked(),
   public.tfai_store_file_json(public.tfai_store_file),
   public.tfai_store_desk_folders(uuid[]),
   public.tfai_store_place(uuid),
@@ -459,5 +472,12 @@ ALTER TABLE public.tfai_client_todo DROP CONSTRAINT tfai_client_todo_kind_check;
 ALTER TABLE public.tfai_client_todo ADD CONSTRAINT tfai_client_todo_kind_check CHECK (kind IN ('INBOX', 'INVOICE', 'OFFICE', 'MANUAL'));
 DROP TABLE public.tfai_ai_look, public.tfai_ai_bill, public.tfai_ai_notice, public.tfai_ai_call, public.tfai_ai_run, public.tfai_ai_key, public.tfai_ai_allowance, public.tfai_ai_price, public.tfai_company_document, public.tfai_cpa_wanted, public.tfai_leave, public.tfai_message_seen, public.tfai_message, public.tfai_registration, public.tfai_account_self, public.tfai_terms_acceptance, public.tfai_terms, public.tfai_release_result, public.tfai_store_copy, public.tfai_store_trash, public.tfai_store_ticket, public.tfai_upload, public.tfai_store_file, public.tfai_store_folder, public.tfai_store, public.tfai_platform_drive, public.tfai_account_limit, public.tfai_platform_setting;
 REVOKE INSERT (label, backup_authority) ON public.tfai_agent FROM tfai_svc;
+DROP POLICY tfai_company_quarantine_svc_update ON public.tfai_company_quarantine;
+DROP POLICY tfai_release_check_svc_select ON public.tfai_release_check;
+REVOKE UPDATE (state, released_at) ON public.tfai_company_quarantine FROM tfai_svc;
+REVOKE SELECT ON public.tfai_release_check FROM tfai_svc;
+ALTER TABLE public.tfai_company_quarantine DROP CONSTRAINT tfai_company_quarantine_check;
+ALTER TABLE public.tfai_company_quarantine ADD CONSTRAINT tfai_company_quarantine_check CHECK ((state = 'RELEASED') = (released_by IS NOT NULL) AND (released_by IS NULL) = (released_at IS NULL)
+  AND (released_by IS NULL) = (release_snapshot_id IS NULL));
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 80;
 UPDATE public.tfai_instance SET schema_head = 80;

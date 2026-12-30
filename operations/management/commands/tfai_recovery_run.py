@@ -15,7 +15,8 @@ order of the runbook, all of them on the recovery workstation:
               made before the loss
   open        step 15: what may have happened in the ledger or bank and is not known here. A list for the user, never a failure
   intake      step 16: a dry run of the intake over local copies of the Inbox folders (--inbox COMPANY=FOLDER, one for each company)
-  companies   step 17: the companies released (company_release) and the ones kept frozen, each with the step that found the reason
+  companies   step 17: the companies released (company_release) and the ones kept frozen, each with the step that found the reason.
+              --release: first release every company without an outside ledger whose files were looked at and that no step left open
   finish      the measured RPO (--lost-at) and RTO; with steps 1 to 17 passed the record goes beside the set as
               <set>.RESTORE_VERIFIED.json. --record: also mark the set in the database in use
 
@@ -53,6 +54,7 @@ class Command(BaseCommand):
         parser.add_argument("--sin-key-file", action="append", default=[])
         parser.add_argument("--before", help="compute: the record made before the loss")
         parser.add_argument("--inbox", action="append", default=[], metavar="COMPANY=FOLDER")
+        parser.add_argument("--release", action="store_true", help="companies: release the companies without an outside ledger first")
         parser.add_argument("--lost-at", help="finish: when the installation was lost (default: the start of the recovery)")
         parser.add_argument("--record", action="store_true", help="finish: mark the set in the database in use")
         parser.add_argument("--out", help="before: the file to write")
@@ -112,7 +114,10 @@ class Command(BaseCommand):
         action = o["action"]
         args = {"config": [o["secret"], o["sin_key_file"]], "compute": [o["before"]], "intake": [self.inboxes(o["inbox"])]}.get(action, [])
         check = {"open": steps.outside}.get(action) or getattr(steps, action)
+        now = steps.release(d) if o["release"] and action == "companies" else None
         ok, res = steps.run(d, STEP[action], check, *args)
+        if now:
+            res = {**res, "release": now["companies"]}
         return ("DRILL_STEP_PASSED" if ok else "DRILL_STEP_FAILED"), res
 
     def inboxes(self, pairs):

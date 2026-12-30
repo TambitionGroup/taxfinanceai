@@ -93,7 +93,8 @@ BEGIN
     'drives', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', q.id, 'purpose', q.purpose, 'connected_at', q.connected_at, 'ended_at', q.ended_at, 'code', q.end_code)) ORDER BY q.purpose DESC), '[]'::jsonb)
                  FROM (SELECT DISTINCT ON (d.purpose) d.* FROM public.tfai_platform_drive d ORDER BY d.purpose, d.id DESC) q),
     'files', (SELECT jsonb_build_object('count', count(*), 'bytes', coalesce(sum(f.size_bytes), 0), 'missing', count(*) FILTER (WHERE f.missing_at IS NOT NULL),
-                       'copied', count(c.copied_at) FILTER (WHERE c.sha256 = f.sha256), 'last_copy', max(c.copied_at))
+                       'copied', count(c.copied_at) FILTER (WHERE c.sha256 = f.sha256), 'last_copy', max(c.copied_at),
+                       'unchecked', (SELECT count(*) FROM public.tfai_store_unchecked()))
                 FROM public.tfai_store_file f LEFT JOIN public.tfai_store_copy c ON c.company_id = f.company_id AND c.file_id = f.id WHERE f.state = 'READY'),
     'accounts', (SELECT coalesce(jsonb_agg(jsonb_build_object('user_id', q.user_id, 'name', public.tfai_person_name(q.user_id), 'cpa', public.tfai_is_cpa_account(q.user_id), 'companies', q.n, 'used_bytes', public.tfai_storage_used(q.user_id),
                           'limit_mb', public.tfai_storage_limit_mb(q.user_id), 'own_limit', EXISTS (SELECT 1 FROM public.tfai_account_limit l WHERE l.user_id = q.user_id), 'suspended', public.tfai_account_suspended(q.user_id)) ORDER BY q.user_id), '[]'::jsonb)
@@ -360,6 +361,73 @@ CREATE FUNCTION public.tfai_store_file_json(f public.tfai_store_file) RETURNS js
   SELECT jsonb_strip_nulls(jsonb_build_object('file_id', f.id, 'company_id', f.company_id, 'key', public.tfai_store_place(f.company_id), 'path', f.path, 'name', f.name, 'media_type', f.media_type, 'drive_id', f.drive_id, 'state', f.state,
     'size', f.size_bytes, 'sha256', f.sha256, 'revision', f.revision))
 $fn$;
+-- the files that nobody has looked at since the last restore, of the installation or of the company alone
+CREATE FUNCTION public.tfai_store_unchecked() RETURNS SETOF public.tfai_store_file LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT s.* FROM public.tfai_store w JOIN public.tfai_store_file s ON s.company_id = w.company_id AND s.state = 'READY'
+   WHERE coalesce(s.checked_at, s.made_at) < greatest(w.check_from, (SELECT max(q.restored_at) FROM public.tfai_company_quarantine q WHERE q.company_id = w.company_id))
+$fn$;
+-- a file that is missing comes back from its original or from the encrypted copy
+CREATE FUNCTION public.tfai_store_back() RETURNS TABLE (company_id uuid, file_id text, tried_at timestamptz, missing_at timestamptz, from_id text, copy_id text, key_mark text, cipher_sha256 text)
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT s.company_id, s.id, s.tried_at, s.missing_at, z.id, k.drive_id, k.key_mark, k.cipher_sha256 FROM public.tfai_store_file s
+    LEFT JOIN public.tfai_store_file z ON s.role = 'PROCESSED' AND z.company_id = s.company_id AND z.id = s.origin AND z.state = 'READY' AND z.missing_at IS NULL AND z.sha256 = s.sha256
+    LEFT JOIN public.tfai_store_copy k ON k.company_id = s.company_id AND k.file_id = s.id AND k.copied_at IS NOT NULL AND k.sha256 = s.sha256 AND k.account_sha256 = (public.tfai_store_drive('BACKUP')).account_sha256
+   WHERE s.state = 'READY' AND s.missing_at IS NOT NULL AND (z.id IS NOT NULL OR k.file_id IS NOT NULL)
+$fn$;
+CREATE FUNCTION public.tfai_store_seen(p_company uuid, p_file text, p_root text, p_place text) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT CASE WHEN p_file IS NOT NULL THEN coalesce((SELECT jsonb_build_object('status', 'OK', 'sha256', s.sha256, 'bytes_read', s.size_bytes::text,
+      'm1', jsonb_build_object('head_revision', s.revision, 'sha256', s.sha256, 'trashed', false, 'parent_count', 1, 'shared_drive', false, 'chain', jsonb_build_array(p_root, 'ph_' || p_place, 'platform')))
+    FROM public.tfai_store_file s WHERE s.company_id = p_company AND s.id = p_file AND s.state = 'READY' AND s.missing_at IS NULL), '{"status": "NOT_FOUND"}'::jsonb) END
+$fn$;
+-- a restored company: when every file was looked at, and every missing one was looked for in the backup, the result is kept as the restore sweep that its release needs
+CREATE FUNCTION public.tfai_store_swept(p_company uuid, p_backup uuid) RETURNS boolean LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  v_place text := public.tfai_store_place(p_company);
+  v_run text;
+  v_seen timestamptz;
+  r record;
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.tfai_store_unchecked() x WHERE x.company_id = p_company) OR EXISTS (SELECT 1 FROM public.tfai_store_back() x WHERE x.company_id = p_company AND x.tried_at IS NULL)
+     OR NOT EXISTS (SELECT 1 FROM public.tfai_agent_binding b WHERE b.company_id = p_company AND b.agent_id = public.tfai_store_agent() AND b.status = 'ACTIVE') THEN RETURN false; END IF;
+  SELECT max(s.checked_at) INTO v_seen FROM public.tfai_store_file s WHERE s.company_id = p_company AND s.state = 'READY';
+  IF EXISTS (SELECT 1 FROM public.tfai_sweep_run w WHERE w.company_id = p_company AND w.mode = 'RESTORE' AND w.backup_id = p_backup AND w.finished_at IS NOT NULL AND (v_seen IS NULL OR w.window_to IS NULL OR w.window_to >= v_seen)) THEN RETURN false; END IF;
+  v_run := public.tfai_op_sweep_start(jsonb_build_object('company_id', p_company, 'mode', 'RESTORE', 'backup_id', p_backup)) ->> 'sweep_run_id';
+  FOR r IN SELECT DISTINCT ON (b.source_id) b.source_id, b.binding_no, b.copy_file_id, b.inbox_file_id FROM public.tfai_custody_binding b
+             JOIN public.tfai_source_record s ON s.company_id = b.company_id AND s.id = b.source_id AND s.integrity_state = 'VERIFIED'
+            WHERE b.company_id = p_company ORDER BY b.source_id, b.binding_no DESC LOOP
+    PERFORM public.tfai_op_custody_observe(jsonb_build_object('sweep_run_id', v_run, 'source_id', r.source_id, 'binding_no', r.binding_no, 'observed_at', coalesce(v_seen, public.tfai_clock()),
+      'copy', public.tfai_store_seen(p_company, r.copy_file_id, 'pp_' || v_place, v_place), 'inbox', public.tfai_store_seen(p_company, r.inbox_file_id, 'pi_' || v_place, v_place)));
+  END LOOP;
+  PERFORM public.tfai_op_sweep_finish(jsonb_build_object('sweep_run_id', v_run, 'skipped', '0'));
+  RETURN true;
+END
+$fn$;
+-- step 17 of the recovery for a company without an outside ledger: its files were looked at, nothing that was approved waits to be entered elsewhere, and so there is no ledger to
+-- compare it with. skip: companies that an earlier step left open. The others say why they stay frozen; one with an outside ledger is released with company_release.
+CREATE FUNCTION public.tfai_op_restore_release(p jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+  q public.tfai_company_quarantine;
+  v_why text;
+  v_out jsonb := '[]';
+BEGIN
+  FOR q IN SELECT x.* FROM public.tfai_company_quarantine x WHERE x.state = 'QUARANTINED' ORDER BY x.company_id FOR UPDATE LOOP
+    v_why := CASE WHEN coalesce(p -> 'skip', '[]'::jsonb) ? q.company_id::text THEN 'OPEN_IN_AN_EARLIER_STEP'
+                  WHEN NOT EXISTS (SELECT 1 FROM public.tfai_sweep_run w WHERE w.company_id = q.company_id AND w.mode = 'RESTORE' AND w.backup_id = q.backup_id AND w.complete) THEN 'FILES_NOT_LOOKED_AT'
+                  WHEN EXISTS (SELECT 1 FROM public.tfai_ledger_designation d WHERE d.company_id = q.company_id AND d.superseded_at IS NULL) THEN 'OUTSIDE_LEDGER'
+                  WHEN EXISTS (SELECT 1 FROM public.tfai_restore_obligation o WHERE o.company_id = q.company_id AND o.backup_id = q.backup_id) THEN 'APPROVED_ENTRIES' END;
+    IF v_why IS NULL THEN
+      BEGIN
+        UPDATE public.tfai_company_quarantine SET state = 'RELEASED', released_at = public.tfai_clock() WHERE company_id = q.company_id AND backup_id = q.backup_id;
+        INSERT INTO public.tfai_audit_event (company_id, actor_user_id, actor_kind, action, subject_ref, detail)
+        VALUES (q.company_id, NULL, 'OPERATOR', 'COMPANY_RELEASED', 'company:' || q.company_id, jsonb_build_object('backup_id', q.backup_id, 'snapshot_id', NULL, 'checks', 0));
+      EXCEPTION WHEN SQLSTATE 'TFA01' THEN v_why := SQLERRM;
+      END;
+    END IF;
+    v_out := v_out || jsonb_build_object('company_id', q.company_id, 'released', v_why IS NULL, 'why', v_why);
+  END LOOP;
+  RETURN jsonb_build_object('companies', v_out, 'instance_normal', public.tfai_instance_release_if_done());
+END
+$fn$;
 CREATE FUNCTION public.tfai_store_next(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   v_agent uuid := public.tfai_store_agent();
@@ -374,7 +442,8 @@ DECLARE
   v_out jsonb;
   w jsonb;
 BEGIN
-  FOR c IN SELECT b.company_id FROM public.tfai_agent_binding b WHERE b.agent_id = v_agent AND b.status = 'ACTIVE' ORDER BY b.company_id LOOP
+  FOR c IN SELECT b.company_id FROM public.tfai_agent_binding b WHERE b.agent_id = v_agent AND b.status = 'ACTIVE'
+             AND NOT EXISTS (SELECT 1 FROM public.tfai_company_quarantine q WHERE q.company_id = b.company_id AND q.state = 'QUARANTINED') ORDER BY b.company_id LOOP  -- a restored company takes nothing new before its release
     BEGIN
       PERFORM public.tfai_intake_bound(v_agent, c.company_id);
       v_ok := v_ok || c.company_id;
@@ -455,17 +524,22 @@ BEGIN
     UPDATE public.tfai_store_trash SET tries = tries + 1, tried_at = v_now WHERE drive_id = r.drive_id;
     RETURN jsonb_build_object('kind', 'TRASH', 'drive_id', r.drive_id);
   END IF;
-  -- a file that is missing comes back from its original or from the encrypted copy
-  SELECT s.company_id, s.id, z.id AS from_id, k.drive_id AS copy_id, k.key_mark, k.cipher_sha256 INTO r FROM public.tfai_store_file s
-    LEFT JOIN public.tfai_store_file z ON s.role = 'PROCESSED' AND z.company_id = s.company_id AND z.id = s.origin AND z.state = 'READY' AND z.missing_at IS NULL AND z.sha256 = s.sha256
-    LEFT JOIN public.tfai_store_copy k ON k.company_id = s.company_id AND k.file_id = s.id AND k.copied_at IS NOT NULL AND k.sha256 = s.sha256 AND k.account_sha256 = (public.tfai_store_drive('BACKUP')).account_sha256
-   WHERE s.state = 'READY' AND s.missing_at IS NOT NULL AND (s.tried_at IS NULL OR s.tried_at < v_now - interval '1 hour') AND (z.id IS NOT NULL OR k.file_id IS NOT NULL) ORDER BY s.missing_at, s.id LIMIT 1;
-  IF r.id IS NOT NULL THEN
-    UPDATE public.tfai_store_file SET tried_at = v_now WHERE company_id = r.company_id AND id = r.id RETURNING * INTO f;
+  SELECT x.* INTO r FROM public.tfai_store_back() x WHERE x.tried_at IS NULL OR x.tried_at < v_now - interval '1 hour' ORDER BY x.missing_at, x.file_id LIMIT 1;
+  IF r.file_id IS NOT NULL THEN
+    UPDATE public.tfai_store_file SET tried_at = v_now WHERE company_id = r.company_id AND id = r.file_id RETURNING * INTO f;
     SELECT * INTO g FROM public.tfai_store_file s WHERE s.company_id = r.company_id AND s.id = r.from_id;
     RETURN jsonb_strip_nulls(jsonb_build_object('kind', 'RECOVER', 'file', public.tfai_store_file_json(f), 'from', CASE WHEN g.id IS NOT NULL THEN public.tfai_store_file_json(g) END,
       'copy', CASE WHEN g.id IS NULL THEN jsonb_build_object('drive_id', r.copy_id, 'key_mark', r.key_mark, 'cipher_sha256', r.cipher_sha256) END));
   END IF;
+  -- after a restore every file is asked for once, and then the result of a restored company is kept
+  SELECT * INTO f FROM public.tfai_store_unchecked() s WHERE s.tried_at IS NULL OR s.tried_at < v_now - interval '1 hour' ORDER BY s.company_id, s.made_at, s.id LIMIT 1;
+  IF f.id IS NOT NULL THEN
+    UPDATE public.tfai_store_file SET tried_at = v_now WHERE company_id = f.company_id AND id = f.id;
+    RETURN jsonb_build_object('kind', 'CHECK', 'file', public.tfai_store_file_json(f));
+  END IF;
+  FOR c IN SELECT q.company_id, q.backup_id FROM public.tfai_company_quarantine q JOIN public.tfai_store w ON w.company_id = q.company_id WHERE q.state = 'QUARANTINED' ORDER BY q.company_id LOOP
+    PERFORM public.tfai_store_swept(c.company_id, c.backup_id);
+  END LOOP;
   -- once a month every file is asked for: is it still there, and is it the same
   IF p -> 'check' = 'true'::jsonb THEN
     SELECT * INTO f FROM public.tfai_store_file s WHERE s.state = 'READY' AND (s.tried_at IS NULL OR s.tried_at < v_now - interval '1 hour') AND coalesce(s.checked_at, s.made_at) < v_now - CASE WHEN s.missing_at IS NULL THEN interval '30 days' ELSE interval '1 day' END ORDER BY coalesce(s.checked_at, s.made_at), s.id LIMIT 1;
@@ -594,7 +668,7 @@ BEGIN
       PERFORM public.tfai_log_fault_over(v_cid, 'file:' || f.id);
       RETURN '{"ok": true, "result": "THERE"}';
     END IF;
-    UPDATE public.tfai_store_file SET checked_at = v_now, missing_at = coalesce(missing_at, v_now), code = 'E-FILE-MISSING' WHERE company_id = v_cid AND id = f.id;
+    UPDATE public.tfai_store_file SET checked_at = v_now, missing_at = coalesce(missing_at, v_now), code = 'E-FILE-MISSING', tried_at = NULL WHERE company_id = v_cid AND id = f.id;
     PERFORM public.tfai_log_put(v_cid, 'FAULT', 'E-FILE-MISSING', 'SYSTEM', false, 'Original not available: ' || f.name || '. The figures stay; the file is looked for in the backup.', 'file:' || f.id, NULL, NULL);
     RETURN '{"ok": true, "result": "MISSING"}';
   ELSIF p_step = 'RECOVERED' THEN  -- another file with the same content takes the place of the missing one

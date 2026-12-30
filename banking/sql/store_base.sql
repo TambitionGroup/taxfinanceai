@@ -49,7 +49,8 @@ CREATE UNIQUE INDEX tfai_platform_drive_one ON public.tfai_platform_drive (purpo
 CREATE TABLE public.tfai_store (
   company_id uuid PRIMARY KEY REFERENCES public.tfai_company (id),
   key text NOT NULL UNIQUE CHECK (key ~ '^[0-9a-f]{32}$'),
-  opened_at timestamptz NOT NULL
+  opened_at timestamptz NOT NULL,
+  check_from timestamptz            -- the company alone was restored then: every file last seen before it is looked at again
 );
 CREATE TABLE public.tfai_store_folder (
   company_id uuid NOT NULL REFERENCES public.tfai_company (id),
@@ -138,6 +139,14 @@ CREATE TABLE public.tfai_release_result (
   released_at timestamptz NOT NULL,
   PRIMARY KEY (company_id, output_id)
 );
+-- after a restore a company without an outside ledger has nothing to be compared with: the operator releases it when its files were looked at (tfai_op_restore_release)
+ALTER TABLE public.tfai_company_quarantine DROP CONSTRAINT tfai_company_quarantine_check;
+ALTER TABLE public.tfai_company_quarantine ADD CONSTRAINT tfai_company_quarantine_check CHECK ((state = 'RELEASED') = (released_at IS NOT NULL)
+  AND (released_by IS NULL) = (release_snapshot_id IS NULL) AND (released_at IS NOT NULL OR released_by IS NULL));
+GRANT UPDATE (state, released_at) ON public.tfai_company_quarantine TO tfai_svc;
+GRANT SELECT ON public.tfai_release_check TO tfai_svc;  -- its gate reads it
+CREATE POLICY tfai_release_check_svc_select ON public.tfai_release_check FOR SELECT TO tfai_svc USING (true);
+CREATE POLICY tfai_company_quarantine_svc_update ON public.tfai_company_quarantine FOR UPDATE TO tfai_svc USING (true) WITH CHECK (true);
 GRANT INSERT (label, backup_authority) ON public.tfai_agent TO tfai_svc;  -- the store of the platform stands in the register of agents, without a secret: nothing can sign in with it
 
 DO $rls$ DECLARE t text; BEGIN

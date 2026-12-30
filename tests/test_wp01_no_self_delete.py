@@ -51,6 +51,8 @@ FUNCTIONS = {
     # this database may ever hold, which refuses a database holding a user, a company or an earlier attempt.
     "tfai_bk.restore_prepare": "the fresh target's own tables, in the one restore transaction (E-RECOVER-TARGET-NOT-EMPTY "
                                "and E-RECOVER-TARGET-USED otherwise)",
+    "tfai_bk.company_restore_begin": "one company restored alone (TFAI-DEC-NEXT-006): its present rows give way to those of the set in the "
+                                     "same transaction, which fails when a row differs or a row of another company would change",
     # WP-09a increment D2, the Owner's reset and deletion of one company (FSD FU-33 (b) step 6, (c)): the only clearing
     # of business rows. Reached only from the second confirmation (tfai_reset_confirm_do), executable by tfai_svc alone.
     "tfai_bk.reset_execute": "the rows of one company that its restore-verified snapshot holds, in the confirming "

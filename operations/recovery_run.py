@@ -269,7 +269,8 @@ def outside(t):
 def intake(t, inboxes):
     """Step 16, a dry run: the bytes of every file in the local copy of an Inbox against the restored sources. ``inboxes``:
     {company id: folder}. Every company with a registered Inbox needs one."""
-    want = {x["company_id"] for x in t.config["companies"] if "INBOX" in x["folders"]}
+    # a company in the Drive of the platform has no Inbox folder: its files came through the website and are known by their records
+    want = {x["company_id"] for x in t.config["companies"] if "INBOX" in x["folders"] and not x["store"]}
     inboxes = {recover._company(c): Path(d) for c, d in inboxes.items()}
     unknown = sorted(set(inboxes) - set(t.companies()))
     if unknown:
@@ -299,6 +300,20 @@ def intake(t, inboxes):
             dup.append(c)
     left = sorted(want - set(inboxes))
     return not dup and not left, {"companies": out, "without_an_inbox": left, "open": dup}
+
+
+def release(drill):
+    """Step 17 for the companies without an outside ledger (tfai_op_restore_release): every file was looked at and nothing approved waits to be
+    entered elsewhere. A company that step 14, 15 or 16 left open stays frozen; a missing original alone (step 13) is no reason."""
+    steps = drill.rec["steps"] if drill else {}
+    skip = sorted({c for n in ("14", "15", "16") for c in steps.get(n, {}).get("detail", {}).get("open", [])})
+    with Target(drill):  # the right database: refused otherwise
+        pass
+    try:
+        with psycopg.connect(recover.target_url()) as db, db.cursor() as cur:
+            return ask(cur, "SELECT public.tfai_op_restore_release(%s::jsonb)", [json.dumps({"skip": skip})])
+    except psycopg.Error as exc:
+        raise RecoverError(recover._k3_error(exc)) from None
 
 
 def companies(t):

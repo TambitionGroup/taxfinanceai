@@ -178,6 +178,7 @@ $a$      ('PLATFORM_SETTINGS_SET', 'EVENT', false, 'The settings of the platform
       ('MESSAGE_WRITTEN', 'EVENT', false, CASE d ->> 'kind' WHEN 'QUESTION' THEN 'A question was asked.' ELSE 'A message was written.' END),
       ('ANSWER_DRAFTED', 'EVENT', false, 'The answer to a question was drafted.'),
       ('ANSWER_APPROVED', 'EVENT', false, 'The answer to a question was approved.'),
+      ('COMPANY_RESTORED', 'EVENT', false, 'The company was restored from the backup of ' || coalesce(left(d ->> 'set_created_at', 10), '') || '. What was entered after it must be entered again.'),
       ('LEAVE_STARTED', 'EVENT', false, 'The archives with all documents were prepared: ' || coalesce(d ->> 'files', '0') || ' files in ' || coalesce(d ->> 'parts', '0') || CASE d ->> 'parts' WHEN '1' THEN ' part.' ELSE ' parts.' END),
       ('CLIENT_LEFT', 'EVENT', false, 'The client left with ' || coalesce(d ->> 'files', '0') || ' files; the access has ended.'),
       ('CPA_CHANGE_ASKED', 'EVENT', false, 'Another CPA was asked for: ' || coalesce(d ->> 'name', '') || '.'),
@@ -314,6 +315,9 @@ END$a$],
 $a$  IF v_company IS NULL AND p -> 'or_first' = 'true'::jsonb THEN$a$,
 $a$  IF v_company IS NULL AND p ->> 'company' IS NOT NULL THEN v_company := public.tfai_page_opened(p ->> 'company', public.tfai_ctx_user_id()); END IF;  -- step 6: open to the administrator for a time
   IF v_company IS NULL AND p -> 'or_first' = 'true'::jsonb THEN$a$],
+    ['public.tfai_op_recovery_config()',
+$a$jsonb_build_object('company_id', c.id,$a$,
+$a$jsonb_build_object('company_id', c.id, 'store', public.tfai_is_store(c.id),$a$],
     ['public.tfai_web_session_open(jsonb, text, text, text, text)',
 $a$    IF v_code IS NULL THEN v_code := public.tfai_cpa_link(p_subject_sha256, p_email); END IF;$a$,
 $a$    IF v_code IS NULL THEN v_code := public.tfai_cpa_link(p_subject_sha256, p_email); END IF;
@@ -342,6 +346,7 @@ END
 $do$;
 
 REVOKE ALL ON FUNCTION
+  public.tfai_store_unchecked(), public.tfai_store_back(), public.tfai_store_seen(uuid, text, text, text), public.tfai_store_swept(uuid, uuid), public.tfai_op_restore_release(jsonb),
   public.tfai_is_store(uuid),
   public.tfai_store_drive(text),
   public.tfai_store_wanted(uuid),
@@ -545,6 +550,7 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_tool_area_files(jsonb), public.tfai_tool_letter_list(jsonb),
   public.tfai_tool_company_document_set(jsonb) TO tfai_app;
 GRANT EXECUTE ON FUNCTION public.tfai_store_step(jsonb, text, jsonb), public.tfai_ai_step(jsonb, text, jsonb) TO tfai_bk_owner;
+GRANT EXECUTE ON FUNCTION public.tfai_op_restore_release(jsonb) TO tfai_migrator;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 
@@ -570,9 +576,9 @@ VALUES ('platform_settings', 'tfai_tool_platform_settings', false, 'DENY_PLATFOR
         'Change the settings of the platform, by its administrator in the web app only.'),
        ('account_limit_set', 'tfai_tool_account_limit_set', false, 'DENY_ACCOUNT_LIMIT_SET', NULL, NULL, false, NULL, false, false, '{user_id,storage_mb}', '{"user_id": {"type": "integer"}, "storage_mb": {"type": "integer"}}', 'NO', 'ADMINISTRATOR',
         'Set the storage of one account in the Drive of the platform, by its administrator in the web app only: user_id and storage_mb.'),
-       ('platform_drive_set', 'tfai_tool_platform_drive_set', false, 'DENY_PLATFORM_DRIVE_SET', NULL, NULL, false, NULL, false, false, '{purpose,sealed,key_mark,account,root_id}', '{}', 'NO', 'ADMINISTRATOR',
+       ('platform_drive_set', 'tfai_tool_platform_drive_set', false, 'DENY_PLATFORM_DRIVE_SET', NULL, NULL, false, NULL, false, true, '{purpose,sealed,key_mark,account,root_id}', '{}', 'NO', 'ADMINISTRATOR',
         'Record the connection to the Drive of the platform (purpose FILES) or to the account of the copies (BACKUP), handed over encrypted by the server after the administrator signed in at Google. In the web app only.'),
-       ('platform_drive_end', 'tfai_tool_platform_drive_end', false, 'DENY_PLATFORM_DRIVE_END', NULL, NULL, false, NULL, false, false, '{purpose}', '{}', 'NO', 'ADMINISTRATOR',
+       ('platform_drive_end', 'tfai_tool_platform_drive_end', false, 'DENY_PLATFORM_DRIVE_END', NULL, NULL, false, NULL, false, true, '{purpose}', '{}', 'NO', 'ADMINISTRATOR',
         'End the connection to the Drive of the platform or to the account of the copies, by the administrator in the web app only. Files stay; uploading and opening them stop.'),
        ('upload_begin', 'tfai_tool_upload_begin', true, 'DENY_UPLOAD', NULL, NULL, false, 'IMPORT_SOURCES', false, false, '{year,kind,name,size,sha256}', '{"year": {"type": "integer"}, "size": {"type": "integer"}}', 'WRITE', 'ANY',
         'Announce a document that a person uploads in the web app: fiscal year, kind of document, name, size and SHA-256. Type, size, storage and a document that is there already are checked before any of its content is taken.'),

@@ -55,6 +55,7 @@ const jsonResponse = (body, status = 200, extra = {}) => new Response(JSON.strin
 // after these steps of the agent there may be new files of an Inbox
 const DAILY_HOUR = 10;  // UTC, one of the hours of the timer in wrangler.toml
 export const AI_TIMER = '*/10 * * * *';  // the second timer there: the work of the AI that the server calls (OD-171)
+const STORE_DUE = 'tfai:files-due';  // more jobs for the platform's Drive wait than one run does
 const NEWS_OF_AGENT = new Set(['agent_intake_progress']);
 const COMPANY_PATH = /^\/app\/c\/([0-9a-f-]{36})\//;
 const HEALTH_TTL_MS = 60_000;  // H-03: readiness only may be cached
@@ -94,10 +95,11 @@ export function createWorker(deps = {}) {
   const storeOf = (ownEnv, ctx) => {
     const store = platformStore({ query: makeBackupQuery(ownEnv), binding: bindingOf(ownEnv), env: ownEnv, fetchImpl, wait: deps.wait });
     const later = (run) => { const p = run.then((r) => r ?? 'NOTHING'); if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(p); return p; };
-    return { ...store, soon: () => later(store.run()), wanted: () => {
+    const run = (o) => store.run({ ...o, left: () => ownEnv?.OAUTH_KV?.put(STORE_DUE, '1', { expirationTtl: 86_400 }) });
+    return { ...store, run, soon: () => later(run()), wanted: () => {
       if (now() - storeAt < STORE_EVERY_MS) return undefined;
       storeAt = now();
-      return later(store.run());
+      return later(run());
     } };
   };
   // Step 6 (OD-171 to OD-173): the AI that the server calls. It works on the timer; after a change in the web app only the time of its next look is kept
@@ -326,6 +328,10 @@ export function createWorker(deps = {}) {
     // Step 6: the second timer does the work of the AI that the server calls; while nothing is due it does not wake the database.
     async scheduled(event, workerEnv, ctx) {
       if (event.cron === AI_TIMER) {
+        if (await workerEnv.OAUTH_KV?.get(STORE_DUE)) {  // a run stopped at its limit, as after a restore, when every file is asked for
+          await workerEnv.OAUTH_KV.delete(STORE_DUE);
+          await storeOf(workerEnv, ctx).run({ jobs: 40, ms: 120_000 });
+        }
         await aiOf(workerEnv, ctx).run();
         return;
       }
