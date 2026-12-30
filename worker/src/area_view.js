@@ -6,7 +6,8 @@ import { icon, poll, unknown, when, words } from './look.js';
 import { data, get, hidden, minor, select, text, field } from './invoice_view.js';
 import { driveFile, openLink } from './files_view.js';
 import { folderLink } from './inbox_view.js';
-import { noticesHtml } from './notice_view.js';
+import { days } from './calendar_view.js';
+import { dueHtml, noticesHtml } from './notice_view.js';
 import { UPLOAD_CSP, uploadHtml } from './upload_view.js';
 import { yearFields } from './years.js';
 
@@ -71,7 +72,9 @@ export function bankingHtml(r, ctx) {
 export function craHtml(n, r, ctx) {
   if (!r?.ok) return refused(r);
   const list = noticesHtml(n, ctx.csrf, ctx.cid, ctx.client, 'cra');
-  return page(ctx, `${list || '<section class="panel" id="notices"><h2>Notices of the CRA</h2><p>No notice is confirmed yet. A letter of the CRA appears here with its amount and due date as soon as it was read and confirmed.</p></section>'}`
+  // what is still to be settled stands first, the nearest day at the top
+  const due = (n?.years ?? []).flatMap((y) => y.notices).filter((x) => x.due_on && !x.done_on).sort((a, b) => (a.due_on < b.due_on ? -1 : 1)).map((x) => ({ ...x, days: Math.round((Date.parse(x.due_on) - Date.parse(n.today)) / 864e5) }));
+  return page(ctx, `${due.length ? `<section class="panel" id="due"><h2>To settle</h2>${dueHtml(due, days)}</section>` : ''}${list || '<section class="panel" id="notices"><h2>Notices of the CRA</h2><p>No notice is confirmed yet. A letter of the CRA appears here with its amount and due date as soon as it was read and confirmed.</p></section>'}`
     + `<h2 id="files">All papers of the CRA</h2>${filesTable(ctx.cid, r.files, 'No paper of the CRA is there for this selection.')}${wayIn(ctx, 'CRA_REPORT')}`
     + '<p class="hint">Nothing is paid, answered or filed here. A payment to the CRA is made at your bank.</p>');
 }
@@ -129,7 +132,7 @@ export function documentsPanel(r, ctx) {
     + `${select('kind', 'Kind', `<option value="">Choose</option>${Object.entries(DOCUMENT).map(([k, t]) => `<option value="${k}"${k === d.kind ? ' selected' : ''}>${t}</option>`).join('')}`)}${text('title', 'Title', { max: 200, optional: true, value: d.title ?? '' })}`
     + `${['day', 'valid_to'].map((k) => field(k === 'day' ? 'Date of the document' : 'Valid until', (id) => `<input type="date" id="${id}" name="${k}" value="${e(d[k] ?? '')}">`, '', true)).join('')}</div><p><button>${icon('save')}Save</button></p></form></details>`; };
   const row = (f) => { const d = f.document ?? {}; return `<tr><td>${d.kind ? DOCUMENT[d.kind] : '<span class="state waiting">Not described yet</span>'}</td><td>${driveFile(f.file_id, d.title || f.name)}${d.title ? `<br><small translate="no">${e(f.name)}</small>` : ''}</td><td>${e(d.day ?? f.day ?? '')}</td>`
-    + `<td>${d.valid_to ? `${e(d.valid_to)}${d.valid_to < today ? '<br><span class="state rejected">No longer valid</span>' : ''}` : ''}</td><td>${f.inbox ? stateOf(ctx.cid, f) : ctx.client ? '' : form(f)}</td></tr>`; };
+    + `<td>${d.valid_to ? `${e(d.valid_to)}${d.valid_to < today ? '<br><span class="state rejected">No longer valid</span>' : Date.parse(d.valid_to) - Date.parse(today) <= 60 * 864e5 ? '<br><span class="state waiting">Ends soon</span>' : ''}` : ''}</td><td>${f.inbox ? stateOf(ctx.cid, f) : ctx.client ? '' : form(f)}</td></tr>`; };
   const order = Object.keys(DOCUMENT);
   const list = [...r.files].sort((a, b) => (order.indexOf(a.document?.kind) + 1 || 99) - (order.indexOf(b.document?.kind) + 1 || 99));
   return `<section class="panel" id="documents"><h2>Company documents</h2><p>Articles, registrations, business number, minutes, contracts and insurance, each with its original.</p>`

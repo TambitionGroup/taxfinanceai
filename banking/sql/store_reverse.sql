@@ -131,6 +131,10 @@ $a$  IF TG_TABLE_NAME = 'tfai_drive_root' AND EXISTS (SELECT 1 FROM public.tfai_
     PERFORM public.tfai_compliance_require('AGENT_INTAKE', v_cid);  -- a folder of the platform's own storage: it is opened with the company, not by an agent
     RETURN NEW;
   END IF;
+  IF TG_TABLE_NAME = 'tfai_sweep_run' AND session_user = 'tfai_backup' AND to_jsonb(NEW)->>'mode' = 'RESTORE' AND public.tfai_is_store(v_cid) THEN
+    PERFORM public.tfai_compliance_require('AGENT_INTAKE', v_cid);  -- the platform looks at its own files after a restore
+    RETURN NEW;
+  END IF;
   IF TG_TABLE_NAME IN ('tfai_verification_receipt', 'tfai_custody_observation', 'tfai_custody_binding', 'tfai_drive_root')
      AND session_user = 'tfai_backup' THEN$a$,
 $a$  IF TG_TABLE_NAME IN ('tfai_verification_receipt', 'tfai_custody_observation', 'tfai_custody_binding', 'tfai_drive_root')
@@ -184,6 +188,9 @@ $a$'closed_at', o.closed_at,
     'totals', CASE WHEN NOT public.tfai_output_held(o) THEN o.totals END, 'files', CASE WHEN public.tfai_output_held(o) THEN '[]'::jsonb ELSE o.files END))$a$,
 $a$'closed_at', o.closed_at, 'totals', o.totals,
     'files', o.files))$a$],
+    ['public.tfai_inbox_list_do(uuid, bigint, jsonb)',
+$a$jsonb_agg(public.tfai_inbox_json(f) || coalesce((SELECT jsonb_strip_nulls(jsonb_build_object('by', public.tfai_person_name(s.made_by_id), 'sent_at', s.made_at, 'away', s.missing_at)) FROM public.tfai_store_file s WHERE s.company_id = p_company AND s.id = f.file_id AND s.made_by_id IS NOT NULL), '{}'::jsonb) ORDER BY$a$,
+$a$jsonb_agg(public.tfai_inbox_json(f) ORDER BY$a$],
     ['public.tfai_inbox_list_do(uuid, bigint, jsonb)',
 $a$'mail', public.tfai_mail_json(p_company), 'uploads', public.tfai_uploads_open(p_company),$a$,
 $a$'mail', public.tfai_mail_json(p_company),$a$],
@@ -252,7 +259,8 @@ $a$  IF o.offered_by_id = p_user AND o.asked_by_id IS NOT NULL THEN PERFORM publ
 $a$  v_state := CASE WHEN o.offered_by_id = p_user THEN 'WITHDRAWN' ELSE 'DECLINED' END;$a$],
     ['public.tfai_holder_offer_list_do(bigint)',
 $a$'from', public.tfai_person_name(o.offered_by_id), 'to', public.tfai_person_name(o.user_id), 'asked', o.asked_by_id IS NOT NULL,
-        'years', (SELECT coalesce(jsonb_agg(f.year_name ORDER BY f.start_date), '[]'::jsonb) FROM public.tfai_fiscal_period f WHERE f.company_id = o.company_id AND f.status <> 'WITHDRAWN'))$a$,
+        'years', (SELECT coalesce(jsonb_agg(f.year_name ORDER BY f.start_date), '[]'::jsonb) FROM public.tfai_fiscal_period f WHERE f.company_id = o.company_id AND f.status <> 'WITHDRAWN'),
+        'away', (SELECT coalesce(jsonb_agg(DISTINCT s.name), '[]'::jsonb) FROM public.tfai_store_file s WHERE s.company_id = o.company_id AND s.state = 'READY' AND s.missing_at IS NOT NULL))$a$,
 $a$'from', public.tfai_person_name(o.offered_by_id), 'to', public.tfai_person_name(o.user_id))$a$],
     ['public.tfai_push_news(bigint)',
 $a$AND a.state = 'WAITING' WHERE mine.role <> 'CLIENT'

@@ -156,6 +156,10 @@ $a$  IF TG_TABLE_NAME = 'tfai_drive_root' AND EXISTS (SELECT 1 FROM public.tfai_
     PERFORM public.tfai_compliance_require('AGENT_INTAKE', v_cid);  -- a folder of the platform's own storage: it is opened with the company, not by an agent
     RETURN NEW;
   END IF;
+  IF TG_TABLE_NAME = 'tfai_sweep_run' AND session_user = 'tfai_backup' AND to_jsonb(NEW)->>'mode' = 'RESTORE' AND public.tfai_is_store(v_cid) THEN
+    PERFORM public.tfai_compliance_require('AGENT_INTAKE', v_cid);  -- the platform looks at its own files after a restore
+    RETURN NEW;
+  END IF;
   IF TG_TABLE_NAME IN ('tfai_verification_receipt', 'tfai_custody_observation', 'tfai_custody_binding', 'tfai_drive_root')
      AND session_user = 'tfai_backup' THEN$a$],
     ['public.tfai_intake_request_do(uuid, bigint, jsonb)',
@@ -210,6 +214,9 @@ $a$'closed_at', o.closed_at,
     ['public.tfai_inbox_list_do(uuid, bigint, jsonb)',
 $a$'mail', public.tfai_mail_json(p_company),$a$,
 $a$'mail', public.tfai_mail_json(p_company), 'uploads', public.tfai_uploads_open(p_company),$a$],
+    ['public.tfai_inbox_list_do(uuid, bigint, jsonb)',
+$a$jsonb_agg(public.tfai_inbox_json(f) ORDER BY$a$,
+$a$jsonb_agg(public.tfai_inbox_json(f) || coalesce((SELECT jsonb_strip_nulls(jsonb_build_object('by', public.tfai_person_name(s.made_by_id), 'sent_at', s.made_at, 'away', s.missing_at)) FROM public.tfai_store_file s WHERE s.company_id = p_company AND s.id = f.file_id AND s.made_by_id IS NOT NULL), '{}'::jsonb) ORDER BY$a$],
     ['public.tfai_refusal_detail(text)',
 $a$'allowed', 'min', 'max', 'number', 'next', 'use', 'difference']) k$a$,
 $a$'allowed', 'min', 'max', 'number', 'next', 'use', 'difference', 'name']) k$a$],
@@ -276,7 +283,8 @@ $a$  IF o.offered_by_id = p_user AND o.asked_by_id IS NOT NULL THEN PERFORM publ
     ['public.tfai_holder_offer_list_do(bigint)',
 $a$'from', public.tfai_person_name(o.offered_by_id), 'to', public.tfai_person_name(o.user_id))$a$,
 $a$'from', public.tfai_person_name(o.offered_by_id), 'to', public.tfai_person_name(o.user_id), 'asked', o.asked_by_id IS NOT NULL,
-        'years', (SELECT coalesce(jsonb_agg(f.year_name ORDER BY f.start_date), '[]'::jsonb) FROM public.tfai_fiscal_period f WHERE f.company_id = o.company_id AND f.status <> 'WITHDRAWN'))$a$],
+        'years', (SELECT coalesce(jsonb_agg(f.year_name ORDER BY f.start_date), '[]'::jsonb) FROM public.tfai_fiscal_period f WHERE f.company_id = o.company_id AND f.status <> 'WITHDRAWN'),
+        'away', (SELECT coalesce(jsonb_agg(DISTINCT s.name), '[]'::jsonb) FROM public.tfai_store_file s WHERE s.company_id = o.company_id AND s.state = 'READY' AND s.missing_at IS NOT NULL))$a$],
     ['public.tfai_push_news(bigint)',
 $a$AND a.state = 'WAITING' WHERE mine.role <> 'CLIENT') x (at)$a$,
 $a$AND a.state = 'WAITING' WHERE mine.role <> 'CLIENT'
@@ -366,6 +374,8 @@ REVOKE ALL ON FUNCTION
   public.tfai_platform_drive_set_do(bigint, jsonb),
   public.tfai_platform_drive_end_do(bigint, jsonb),
   public.tfai_upload_kinds(),
+  public.tfai_upload_same(uuid, text),
+  public.tfai_uploads_open(uuid),
   public.tfai_upload_type(text),
   public.tfai_upload_begin_do(uuid, bigint, jsonb),
   public.tfai_upload_finish_do(uuid, bigint, jsonb),
@@ -587,7 +597,7 @@ VALUES ('platform_settings', 'tfai_tool_platform_settings', false, 'DENY_PLATFOR
         'Announce a document that a person uploads in the web app: fiscal year, kind of document, name, size and SHA-256. Type, size, storage and a document that is there already are checked before any of its content is taken.'),
        ('upload_finish', 'tfai_tool_upload_finish', true, 'DENY_UPLOAD', NULL, NULL, false, 'IMPORT_SOURCES', false, false, '{upload_id}', '{}', 'WRITE', 'ANY',
         'What became of an upload of the web app: received, refused with its reason, or still open.'),
-       ('document_open', 'tfai_tool_document_open', true, 'DENY_FILE_OPEN', NULL, NULL, false, 'IMPORT_SOURCES', false, false, '{file_id,source_id}', '{}', 'WRITE', 'ANY',
+       ('document_open', 'tfai_tool_document_open', true, 'DENY_FILE_OPEN', NULL, NULL, false, 'IMPORT_SOURCES', false, true, '{file_id,source_id}', '{}', 'WRITE', 'ANY',
         'Open one document of the company by its file_id or source_id, in the storage of the platform. A document of another company and a number that does not exist get the same answer.'),
        ('result_release', 'tfai_tool_result_release', true, 'DENY_RESULT_RELEASE', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{output_ids}', '{"output_ids": {"type": "array"}}', 'NO', 'HOLDER',
         'Release papers, letters and drafts for the client of the company, in the web app only: output_ids. The client sees and downloads exactly these versions; a later version is released again.'),

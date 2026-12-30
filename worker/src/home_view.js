@@ -27,7 +27,7 @@ export const goneOf = (y) => y.rows.map((r) => ({ name: r.name, data: r.data,
   months: r.months.filter((m) => m.state === 'MISSING').map((m) => m.month) })).filter((r) => r.months.length);
 
 // client: the user is a client, who sees the to-dos given to them, the deadlines and the documents that are missing
-export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [], notices = [], letters = 0, unread = 0, client = false }) {
+export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [], notices = [], letters = 0, unread = 0, client = false, store = '' }) {
   const out = [];
   const add = (key, group, title) => out.push({ key, group, title });
   const cur = st.pending ?? st.accepted;
@@ -40,7 +40,7 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
     if (missing) add('fields', 'company', `${missing} ${plural(missing, 'field', 'fields')} of the settings ${plural(missing, 'is', 'are')} empty`);
     if (st.pending) add('settings', 'company', `Settings version ${st.pending.version_no} waits for your confirmation`);
   }
-  if (intake.ok && !intake.binding) add('agent', 'company', 'The automation agent is not connected yet');
+  if (intake.ok && !intake.binding && !store) add('agent', 'company', 'The automation agent is not connected yet');
   // a deadline that is late or due within a week comes before the documents, a later one after them
   const late = deadlines.filter((x) => x.days < 0).length;
   const due = () => deadlines.length && add('due', 'company', late ? `${late} ${plural(late, 'deadline is', 'deadlines are')} late` : `${deadlines.length} ${plural(deadlines.length, 'deadline is', 'deadlines are')} in the next 30 days`);

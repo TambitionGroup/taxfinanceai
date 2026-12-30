@@ -86,7 +86,7 @@ test('a wrong type, an empty file, a large file, the same file, other bytes and 
   await no(pdf('x'), 'Program.exe', {}, /this type is not accepted/);
   await no(new Uint8Array(), 'Empty.pdf', {}, /the file is empty/);
   await no(pdf('x'), 'Large.pdf', { size: String(35 * 1048576) }, /has 35\.0 MB; at most 20 MB/);
-  await no(pdf('one'), 'Again.pdf', {}, /the same file is there already under the name Synthetic receipt\.pdf/);
+  await no(pdf('one'), 'Again.pdf', {}, /the same file is there already under the name Synthetic receipt\.pdf, kind [^,]+, received on \d{4}-\d{2}-\d{2}/);
   await no(pdf('x'), 'NoYear.pdf', { year: '' }, /choose the fiscal year/);
   // what arrives is not what was announced
   const r = await uma.json('/app/upload/begin', announce(FX.k1, pdf('two'), 'Synthetic other.pdf'));
@@ -182,6 +182,100 @@ test('the second way sends a file through the server, and only the announced one
   assert.equal((await send(bytes)).state, 'RECEIVED', lately());
   assert.ok(listed(await uma.get(inbox(FX.k1)), 'Synthetic server.pdf'));
   await admin.post('/app/admin/settings', { storage_mb: '500', upload_way: 'DIRECT' });
+});
+
+test('the same content sent twice is stored once, the same file at another company is no matter, and the sender is named', async () => {
+  // two windows announce the same content under two names before either has arrived
+  const bytes = pdf('sent twice');
+  const [a, b] = [await uma.json('/app/upload/begin', announce(FX.k1, bytes, 'Synthetic twice.pdf')), await uma.json('/app/upload/begin', announce(FX.k1, bytes, 'Synthetic again.pdf', { kind: 'OTHER' }))];
+  assert.ok(a.ok && b.ok && a.upload_id !== b.upload_id);
+  for (const r of [a, b]) await google.fetch(r.url, { method: 'PUT', body: bytes });
+  assert.equal((await uma.json('/app/upload/finish', { company_id: FX.k1, upload_id: a.upload_id })).state, 'RECEIVED', lately());
+  const second = await uma.json('/app/upload/finish', { company_id: FX.k1, upload_id: b.upload_id });
+  assert.match(second.text, /the same file is there already under the name Synthetic twice\.pdf, kind [^,]+, received on \d{4}-\d{2}-\d{2}/);
+  const page = await uma.get(inbox(FX.k1));
+  assert.ok(listed(page, 'Synthetic twice.pdf') && !page.includes('Synthetic again.pdf'));
+  // the other company learns nothing of it: the file is new there
+  await upload(uri, FX.k2, bytes, 'Synthetic twice elsewhere.pdf');
+  // the CPA uploads for one of two companies
+  await upload(cpa, FX.k1, pdf('statement'), 'Synthetic bank paper.pdf', { kind: 'BANKING' });
+  const row = plain((await uma.get(inbox(FX.k1))).match(/<tr><td><a [^>]*>Synthetic bank paper\.pdf<\/a>.*?<\/tr>/s)[0]);
+  assert.match(row, /Uploaded on \d{4}-\d{2}-\d{2} \d{2}:\d{2}.* by Ada Example/);
+  assert.ok(!(await cpa.get(inbox(FX.k2))).includes('Synthetic bank paper.pdf'));
+});
+
+test('a file that did not arrive completely is named until it is sent again', async () => {
+  const bytes = pdf('cut off');
+  const r = await uma.json('/app/upload/begin', announce(FX.k1, bytes, 'Synthetic cut off.pdf'));
+  assert.ok(r.ok);
+  const early = await uma.json('/app/upload/finish', { company_id: FX.k1, upload_id: r.upload_id });
+  assert.equal(early.state, 'OPEN');
+  const lost = plain((await uma.get(inbox(FX.k1))).match(/<section class="panel" id="lost">.*?<\/section>/s)[0]);
+  assert.ok(lost.includes('Not complete') && lost.includes('Synthetic cut off.pdf') && lost.includes('do not count'));
+  assert.ok(!(await uri.get(inbox(FX.k2))).includes('Synthetic cut off.pdf'));
+  await upload(uma, FX.k1, bytes, 'Synthetic cut off.pdf');
+  const page = await uma.get(inbox(FX.k1));
+  assert.ok(listed(page, 'Synthetic cut off.pdf') && !page.includes('id="lost"'), lately());
+});
+
+test('more bytes than announced, and a file in another folder than the one of the company, do not count', async () => {
+  const finish = async (name, bytes, sent, change) => {
+    const r = await uma.json('/app/upload/begin', announce(FX.k1, bytes, name));
+    await google.fetch(r.url, { method: 'PUT', body: sent });
+    change?.([...google.drive('store').values()].find((f) => f.name === name));
+    const f = await uma.json('/app/upload/finish', { company_id: FX.k1, upload_id: r.upload_id });
+    assert.notEqual(f.state, 'RECEIVED');
+    assert.equal(listed(await uma.get(inbox(FX.k1)), name), undefined);
+    return f.text;
+  };
+  assert.match(await finish('Synthetic grown.pdf', pdf('g'), pdf('g and a good deal more')), /what arrived is not the file that was chosen/);
+  assert.match(await finish('Synthetic astray.pdf', pdf('astray'), pdf('astray'), (f) => { f.parents = ['root']; }), /did not arrive at its place and was not accepted/);
+  const log = plain(await cpa.get(`/app/c/${FX.k1}/log`));
+  for (const n of ['Synthetic grown.pdf', 'Synthetic astray.pdf']) assert.ok(log.includes(`Upload not accepted: ${n}`), n);
+});
+
+test('an original without a copy that is gone gets its place back only from the same file', async () => {
+  await upload(uma, FX.k1, pdf('only here'), 'Synthetic only here.pdf');
+  const link = listed(await uma.get(inbox(FX.k1)), 'Synthetic only here.pdf');
+  const drive = google.drive('store');
+  drive.delete([...drive.values()].find((f) => f.name === 'Synthetic only here.pdf').id);
+  await uma.get(link, 409);
+  const away = (page) => plain(page.match(/<tr><td><a [^>]*>Synthetic only here\.pdf<\/a>.*?<\/tr>/s)[0]).includes('Original not available');
+  assert.ok(away(await uma.get(inbox(FX.k1))));
+  await upload(uma, FX.k1, pdf('another'), 'Synthetic replacement.pdf');
+  await uma.get(link, 409);
+  await upload(uma, FX.k1, pdf('only here'), 'Synthetic found.pdf');
+  const page = await uma.get(inbox(FX.k1));
+  assert.ok(!away(page) && !listed(page, 'Synthetic found.pdf') && listed(page, 'Synthetic replacement.pdf'));
+  assert.equal(sha(new Uint8Array(await (await uma.raw(link)).arrayBuffer())), sha(pdf('only here')));
+});
+
+test('a full account goes on reading, and more storage lets the file in', async () => {
+  const limit = (mb) => admin.post('/app/admin/limit', { user_id: String(FX.ada_id), storage_mb: String(mb) });
+  const bytes = new Uint8Array(2 * 1048576).fill(65);
+  bytes.set(pdf('two megabytes'));
+  await limit(1);
+  const n = google.log.length;
+  assert.match((await uma.json('/app/upload/begin', announce(FX.k1, bytes, 'Synthetic heavy.pdf'))).text, /storage of this account is full/);
+  assert.equal(google.log.length, n);
+  assert.equal((await uma.raw(listed(await uma.get(inbox(FX.k1)), 'Synthetic receipt.pdf'))).status, 200);
+  await limit(500);
+  await upload(uma, FX.k1, bytes, 'Synthetic heavy.pdf');
+  assert.ok(listed(await uma.get(inbox(FX.k1)), 'Synthetic heavy.pdf'));
+});
+
+test('every file lies below the folder of its company, and no request to Google touches a permission', () => {
+  const drive = google.drive('store');
+  const top = (name) => {
+    let f = [...drive.values()].find((x) => x.name === name);
+    assert.ok(f, name);
+    for (let up = drive.get(f.parents[0]); up?.parents?.[0] !== 'root'; up = drive.get(up.parents[0])) { assert.ok(up, name); f = up; }
+    return f.id;
+  };
+  const [one, two] = [['Synthetic receipt.pdf', 'Synthetic bank paper.pdf', 'Synthetic heavy.pdf'], ['Synthetic second.pdf', 'Synthetic twice elsewhere.pdf']].map((l) => new Set(l.map(top)));
+  assert.deepEqual([one.size, two.size], [1, 1]);
+  assert.notEqual([...one][0], [...two][0]);
+  assert.ok(google.log.length > 50 && !google.log.some((x) => /permission/i.test(x.url)));
 });
 
 test('the sign-in leads straight to the page that was asked for and to no foreign address', async () => {

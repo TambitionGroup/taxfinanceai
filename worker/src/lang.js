@@ -73,7 +73,9 @@ const RAW = new Set(['script', 'style', 'code', 'pre']);
 // Step 6 (OD-168): the pages of a company whose files lie in the platform's Drive. The person has no Google Drive there, so the texts of the
 // program name the storage of the platform and the page Inbox instead. Data of the company are not touched (translate="no").
 const INSTEAD = { 'Put them into the Inbox folder of this company in Google Drive. Then press the button to read the Inbox again.': 'Upload them on the page Inbox.', 'Put them into the Inbox folder of this company in Google Drive.': 'Upload them on the page Inbox.', 'Put it into the Inbox folder of this company in Google Drive.': 'Upload it on the page Inbox.',
-  'open it in Google Drive': 'open it', 'in Google Drive': 'in a window of its own', 'Open the original in Google Drive': 'Open the original', 'Open the Processed copy in Google Drive': 'Open the Processed copy' };
+  'open it in Google Drive': 'open it', 'in Google Drive': 'in a window of its own', 'Open the original in Google Drive': 'Open the original', 'Open the Processed copy in Google Drive': 'Open the Processed copy', 'Google Drive folder': 'Storage folder',
+  'No automation agent is bound to this company, so nothing can be written to Google Drive.': 'The storage of this company is not ready, so nothing can be written to it at present.',
+  'The folders of the company in Google Drive are not known yet. Run the Inbox once.': 'The storage of this company is not ready, so nothing can be written to it at present.' };
 export const storeLabels = () => Object.values(INSTEAD);
 const STORAGE = { en: [/Google Drive/g, "the platform's storage"], zh: [/ ?Google Drive ?/g, '平台存储'], zht: [/ ?Google Drive ?/g, '平台儲存空間'] };
 const swapped = (text, lang) => text.replace(...STORAGE[lang]);

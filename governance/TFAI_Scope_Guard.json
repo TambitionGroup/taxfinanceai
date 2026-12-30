@@ -3867,11 +3867,12 @@
   },
   "area_view.js": {
    "imports": [
+    "./calendar_view.js: days",
     "./files_view.js: driveFile, openLink",
     "./inbox_view.js: folderLink",
     "./invoice_view.js: data, get, hidden, minor, select, text, field",
     "./look.js: icon, poll, unknown, when, words",
-    "./notice_view.js: noticesHtml",
+    "./notice_view.js: dueHtml, noticesHtml",
     "./upload_view.js: UPLOAD_CSP, uploadHtml",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearFields"
@@ -3889,7 +3890,7 @@
    ],
    "names": {
     "export": 10,
-    "import": 8
+    "import": 9
    },
    "outbound": [],
    "path_reads": []
@@ -3940,7 +3941,7 @@
     "`/leave\">Download everything or leave</a></p></section>`"
    ],
    "names": {
-    "export": 7,
+    "export": 8,
     "import": 4
    },
    "outbound": [],

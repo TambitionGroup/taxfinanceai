@@ -17,7 +17,7 @@ from .test_rights import me
 from .test_worker import run_node
 
 NODE_TESTS = 13
-PART_TESTS = 8
+PART_TESTS = 16
 
 
 @pytest.fixture(scope="module")

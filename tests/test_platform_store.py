@@ -14,7 +14,7 @@ from .test_rights import me
 from .test_worker import run_node
 
 ROOT = Path(__file__).resolve().parent.parent
-NODE_TESTS = 10
+NODE_TESTS = 16
 
 
 @pytest.fixture(scope="module")

@@ -16,7 +16,7 @@ const DONE = { key: 'Your key is saved. It is encrypted and is never shown again
   allowance: 'The monthly amount of the account is saved.', price: 'The price is saved.', bill: 'The amount of the bill is saved.', settle: 'The call is settled.' };
 export const aiLabels = () => [CODES, STEP, DONE].flatMap((x) => Object.values(x));
 export const aiRefusal = (r) => CODES[r?.code] ?? unknown(r?.code);
-export const usd = (millionths) => `US$ ${new Intl.NumberFormat('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(millionths ?? 0) / 1e6)}`;
+export const usd = (millionths) => `<span translate="no">US$ ${new Intl.NumberFormat('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(millionths ?? 0) / 1e6)}</span>`;
 const fromCents = (c) => usd(Number(c ?? 0) * 10000);
 const plain = (c) => (Number(c ?? 0) / 100).toFixed(2).replace(/\.00$/, '');
 // "25" or "25.50" -> 2500 or 2550; null: not an amount

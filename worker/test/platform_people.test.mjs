@@ -4,7 +4,7 @@
 // tests/test_platform_people.py; Google is fake_google.mjs. Synthetic names, addresses and files only.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FX, ORIGIN, admin, connected, cpa, ctx, enter, env, formOf, google, inbox, jar, lately, listed, pdf, person, plain, settled, uma, unescape, unzipped, upload, uri, user, work, worker } from './platform_tools.mjs';
+import { FX, ORIGIN, admin, connected, cpa, ctx, enter, env, formOf, google, inbox, jar, lately, listed, pdf, person, plain, settled, sha, uma, unescape, unzipped, upload, uri, user, work, worker } from './platform_tools.mjs';
 
 const at = (company, page) => `/app/c/${company}/${page}`;
 const NOWHERE = /does not exist, or it belongs to another company/;
@@ -70,8 +70,24 @@ test('missing statements are asked for once a day, and the user sees each of the
 
 test('the CPA describes a company document, and the user reads it with its original', async () => {
   await upload(cpa, FX.k1, pdf('articles'), 'Synthetic articles.pdf', { kind: 'CORPORATION' });
-  const t = await cpa.get(at(FX.k1, 'settings'));
-  assert.ok(t.includes('id="documents"') && plain(t).includes('Synthetic articles.pdf'));
+  let t = await cpa.get(at(FX.k1, 'settings'));
+  assert.ok(t.includes('id="documents"') && plain(t).includes('Synthetic articles.pdf') && !t.includes('/app/documents/set'));
+  const row = (await cpa.get(inbox(FX.k1))).match(/<tr><td><a [^>]*>Synthetic articles\.pdf<\/a>.*?<\/tr>/s)[0];
+  const hidden = Object.fromEntries([...row.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"/g)].map((m) => [m[1], unescape(m[2])]));
+  await cpa.post('/app/inbox/decide', { ...hidden, company_id: FX.k1, decision: 'ACCEPT' });
+  await cpa.post('/app/intake/request', { company_id: FX.k1 });
+  await work();
+  const f = formOf(await cpa.get(at(FX.k1, 'settings')), '/app/documents/set');
+  const entry = { ...f, kind: 'ARTICLES', title: 'Synthetic articles of the company', day: '2020-02-03' };
+  await uma.post('/app/documents/set', entry, 409);
+  await uri.post('/app/documents/set', entry, 404);
+  assert.match(plain(await cpa.post('/app/documents/set', { ...entry, valid_to: '2019-01-01' }, 409)), /Not done:/);
+  assert.match(plain(await cpa.post('/app/documents/set', entry)), /The document is described\./);
+  t = await uma.get(at(FX.k1, 'settings'));
+  const panel = t.slice(t.indexOf('id="documents"'));
+  assert.ok(plain(panel).includes('Synthetic articles of the company') && plain(panel).includes('2020-02-03') && !t.includes('/app/documents/set'));
+  const res = await uma.raw(listed(panel, 'Synthetic articles of the company'));
+  assert.deepEqual([res.status, sha(new Uint8Array(await res.arrayBuffer()))], [200, sha(pdf('articles'))]);
   for (const u of [cpa, uma]) for (const p of ['banking', 'cra', 'slips', 'reports', 'people', 'messages', 'leave']) assert.ok((await u.get(at(FX.k1, p))).includes('<main'), p);
 });
 
@@ -83,11 +99,16 @@ test('the administrator opens no company of a CPA without a permission, and with
   await uma.post('/app/people/allow', { company_id: FX.k1, hours: '1', reason: 'Synthetic reason' }, 409);
   assert.match(plain(await cpa.post('/app/people/allow', { company_id: FX.k1, hours: '1', reason: 'Synthetic reason' })), /can read this company until the time shown/);
   assert.ok((await admin.get('/app/admin')).includes(FX.k1));
-  await admin.get(at(FX.k1, 'banking'));
+  for (const p of ['banking', 'cra', 'reports']) {
+    const page = await admin.get(at(FX.k1, p));
+    assert.ok(!/<button(?![^>]*disabled)[^>]*>[^<]*(<svg.*?<\/svg>)?(Accept|Release|Approve)/s.test(page), p);
+  }
   await admin.post('/app/messages/add', { company_id: FX.k1, body: 'Synthetic text of the administrator' }, 409);
   await admin.get(at(FX.k2, 'banking'), 404);
   const t = await cpa.get(at(FX.k1, 'people'));
   assert.ok(plain(t).includes('Synthetic reason') && plain(t).includes('Open for reading until') && !plain(t).includes('Nothing was opened.'));
+  const views = plain(t.slice(t.indexOf('Synthetic reason')));
+  assert.ok(['Banking', 'CRA', 'Company reports'].every((p) => views.includes(` ${p} `)) && !/area_|_list/.test(views), views.slice(0, 900));  // each page that was opened stands there
   await cpa.post('/app/people/close', formOf(t, '/app/people/close'));
   assert.match(plain(await admin.get(at(FX.k1, 'banking'), 404)), NOWHERE);
 });
@@ -163,6 +184,13 @@ test('a user changes to another CPA: the first one is told, cannot prevent it, a
   await ben.post('/app/people/accept', offer, 409);
   await cpa.get(at(FX.k1, 'people'));
 
+  // one original is lost: the person who takes the company over sees it by name before they accept
+  await upload(uma, FX.k1, pdf('lost'), 'Synthetic lost.pdf');
+  const [kept, lost] = await cpa.get(inbox(FX.k1)).then((p) => ['Synthetic articles.pdf', 'Synthetic lost.pdf'].map((n) => listed(p, n)));
+  google.drive('store').delete([...google.drive('store').values()].find((x) => x.name === 'Synthetic lost.pdf').id);
+  assert.match(plain(await cpa.get(lost, 409)), /The original is not available at present/);
+  assert.equal((await cpa.raw(kept)).status, 200);
+
   // a CPA who is not on the platform: the administrator decides, and the offer comes by itself with the admission
   assert.match(plain(await uma.post('/app/people/change', { company_id: FX.k1, gmail: 'dot.rights@gmail.com', name: 'Dot Example' })), /The request is saved/);
   assert.match(plain(await uma.get(at(FX.k1, 'people'))), /does not work on the platform yet/);
@@ -170,8 +198,16 @@ test('a user changes to another CPA: the first one is told, cannot prevent it, a
   assert.ok(t.includes('id="wanted"') && plain(t).includes('dot.rights@gmail.com'));
   await admin.post('/app/admin/admit', { gmail: 'dot.rights@gmail.com', name: 'Dot Example' });
   const dot = await person('google-rights-dot', 'dot.rights@gmail.com');
-  assert.match(plain(await dot.post('/app/people/accept', formOf(await dot.get('/app/clients'), '/app/people/accept'))), /You hold the company now\./);
+  await dot.get(kept, 404);
+  t = await dot.get('/app/clients');
+  assert.match(plain(t), /The original of these files is not available at present\..*Synthetic lost\.pdf/);
+  assert.ok(!plain(t).includes('Synthetic articles'));
+  const objects = google.drive('store').size;
+  assert.match(plain(await dot.post('/app/people/accept', formOf(t, '/app/people/accept'))), /You hold the company now\./);
   assert.match(plain(await cpa.get(at(FX.k1, 'people'), 404)), NOWHERE);
+  assert.match(plain(await cpa.get(kept, 404)), NOWHERE);  // an old link gives the first CPA nothing
+  const same = await dot.raw(kept);
+  assert.deepEqual([same.status, sha(new Uint8Array(await same.arrayBuffer())), google.drive('store').size], [200, sha(pdf('articles')), objects]);
   t = plain(await dot.get(at(FX.k1, 'messages')));
   assert.ok(t.includes('Synthetic answer: none are missing.'));
   assert.ok(plain(await uma.get(at(FX.k1, 'people'))).includes('Dot Example'));
@@ -223,7 +259,7 @@ test('a person registers alone, keeps a company of their own, and sees no other'
   for (const u of [admin, cpa, uma]) assert.match(plain(await u.get(at(id, 'inbox'), 404)), NOWHERE);
   await self.get(at(FX.k1, 'inbox'), 404);
   // the reading by the platform's AI begins at nothing until the administrator allows an amount
-  assert.match(plain(await self.get('/app/ai-use')), /US\$ 0\.00/);
+  assert.match(plain(await self.get('/app/ai-use')), /The AI of the platform is switched off\./);
   // the number of the day is used up, and the account signs in from now on
   const next = await enter('synthetic-self-2', 'self.two@gmail.com');
   assert.ok(next.status === 403 || next.held['__Host-tfai_r']);

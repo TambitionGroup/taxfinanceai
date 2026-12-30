@@ -107,6 +107,8 @@ def test_one_company_has_the_state_of_the_set_and_the_others_are_unchanged(cw):
 def test_a_company_whose_rows_are_gone_comes_back_with_the_access_of_the_set(cw):
     src, c = cw["src"], cw["CRC"].cid
     now = {n: whole(cw, cw[n].cid) for n in ("CRA", "CRB")}
+    people = {r[0] for r in src.sql("SELECT u.email FROM tfai_membership m JOIN auth_user u ON u.id = m.user_id WHERE m.company_id = %s AND m.revoked_at IS NULL", [c])}
+    assert people
     src.sql("""DO $x$ DECLARE r record; BEGIN
         PERFORM set_config('session_replication_role', 'replica', true);
         FOR r IN SELECT k.relname FROM pg_class k JOIN pg_attribute a ON a.attrelid = k.oid AND a.attname = 'company_id' AND NOT a.attisdropped
@@ -117,7 +119,7 @@ def test_a_company_whose_rows_are_gone_comes_back_with_the_access_of_the_set(cw)
     res = run(cw, "CRC", "--unsaved", "--confirm", c)
     assert res.returncode == 0, res.stdout + res.stderr
     got = out_json(res)
-    assert got["was"] == "DELETED" and len(got["people_with_access"]) == 1
+    assert got["was"] == "DELETED" and set(got["people_with_access"]) == people
     assert state(cw, c) == cw["then"]["CRC"]
     assert {n: whole(cw, cw[n].cid) for n in now} == now
     src.register(cw["CRC"].owner, c, b"Synthetic note after the return\n", "CRC-back.txt")

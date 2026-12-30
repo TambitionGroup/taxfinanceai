@@ -29,7 +29,7 @@ const use = (name, input, more) => { uses += 1; return stream([{ type: 'tool_use
 const fault = (status, type) => new Response(JSON.stringify({ type: 'error', error: { type, message: 'synthetic' } }), { status, headers: { 'content-type': 'application/json' } });
 service.answer = async (url, init) => {
   const body = JSON.parse(init.body);
-  heard.push({ path: url.pathname, key: new Headers(init.headers).get('x-api-key'), body });
+  heard.push({ path: url.pathname, key: (new Headers(init.headers).get('authorization') ?? '').replace(/^Bearer /, ''), body });
   if (url.pathname === '/v1/messages/count_tokens') return Response.json({ input_tokens: 5000 });
   return await act(body) ?? say('Nothing to do.');
 };

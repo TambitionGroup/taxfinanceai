@@ -231,7 +231,7 @@ async function companyHome(a, c, n, csrf, { on, ask, foot, client, ai, look }) {
   // the year chosen at the top of the page; "All" shows the papers of the two newest. A row with a name of its own shows data; the others show a word of the page
   const years = (a.all || !o.year ? o.years : [o.year]).map((y) => ({ ...y, rows: y.rows.map((r) => ({ name: r.name ?? YEAR_NAMES[r.kind] ?? words(r.kind), data: !!r.name,
     months: r.slots.map((s) => ({ month: s.end.slice(0, 7), state: s.state })) })) }));
-  const d = { client, unread: c.unread ?? 0, st, n, docs: o.documents, years, year: a.year, all: a.all, accounts: o.accounts, intake, night_backup: o.night_backup, proposals: ps.proposals ?? [],
+  const d = { client, store: c.store ?? '', unread: c.unread ?? 0, st, n, docs: o.documents, years, year: a.year, all: a.all, accounts: o.accounts, intake, night_backup: o.night_backup, proposals: ps.proposals ?? [],
     // the remittances to the CRA are among the deadlines already
     deadlines: o.deadlines ?? [], notices: o.notices ?? [], letters: o.letters ?? 0, invoices: (o.invoices ?? []).filter((x) => a.all || x.period_end === a.year?.end), payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
   const list = matters(d);

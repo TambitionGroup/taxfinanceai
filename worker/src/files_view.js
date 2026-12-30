@@ -93,6 +93,7 @@ function inboxRow(ctx, f) {
   const state = `<span class="state ${CLASS[f.state] ?? 'rejected'}">${STATE[f.state] ?? words(f.state)}</span>`
     + (f.changed && f.state === 'WAITING' ? '<br><small>Changed since the last review</small>' : '') + (f.reason && f.state !== 'WAITING' ? `<br>${data(f.reason)}` : '')
     + (f.recheck_at ? `<br><small>New review requested ${e(when(f.recheck_at))}</small>${f.recheck_note ? ` ${data(f.recheck_note)}` : ''}` : '')
+    + (f.away ? '<br><span class="state rejected">Original not available</span>' : '') + (f.by ? `<br><small>Uploaded on ${e(when(f.sent_at))} by</small> ${data(f.by)}` : '')
     + (f.mail ? `<br><small>From an e-mail of ${e(when(f.mail.at))}</small> ${data(f.mail.sender)}` : '')
     + (f.processed ? `<br><small>Processed as</small> ${data(f.copy_name ?? '')}` : '')
     + (f.drive_folder !== undefined && !/^pf_/.test(f.file_id) ? `<br><small>Corrected by a person; in Google Drive it lies in</small> ${data(f.drive_folder || 'Inbox')}` : '') + (f.findings?.length ? `<ul class="findings">${f.findings.map(findingHtml).join('')}</ul>` : '');

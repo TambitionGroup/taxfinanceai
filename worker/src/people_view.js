@@ -19,7 +19,13 @@ const HOURS = { 1: '1 hour', 24: '1 day', 168: '7 days' };
 const DONE = { add: 'The CPA is added. They sign in with this Google account.', user: 'The user is added. They sign in with this Google account.', end: 'The access is ended. All records stay.', offer: 'The company is offered. It changes hands when the other person accepts.',
   accept: 'You hold the company now.', withdraw: 'The offer is ended.', allow: 'The administrator of the platform can read this company until the time shown.', close: 'The permission is ended.', mark: 'The mark is saved.',
   change: 'The request is saved. The company changes hands when the new CPA accepts.', stay: 'The request is ended. Your CPA stays the same.' };
-export const peopleLabels = () => [CODES, ROLE, HOURS, DONE].flatMap((x) => Object.values(x));
+// The page a permitted reading showed, from what it asked the database (page_reads.js); the first that fits names it
+const PAGE = { proposal_list: 'Home', workpaper_list: 'CPA area', area_banking: 'Banking', cra_notice_list: 'CRA', log_list: 'Status', settings_get: 'Settings', processed_list: 'Processed', ledger_papers: 'Ledger and comparison', payroll_status: 'Payroll',
+  cost_list: 'Office and vehicle', invoice_list: 'Invoices', year_import_list: 'Import the year', line_confirm_list: 'Bookkeeping', invoice_documents: 'Invoices', gst_list: 'GST/HST', calendar_list: 'Calendar', register_list: 'Registers', message_list: 'Messages',
+  person_list: 'People', output_list: 'Company reports', workpaper_get: 'CPA area', figure_trace: 'Origin of a figure', fx_rate_list: 'Exchange rates', task_list: 'AI tasks', inbox_list: 'Inbox', area_files: 'Tax slips received', worklist: 'Confirmation' };
+const OTHER = 'Decisions, or a single document';
+export const pageOf = (tools) => PAGE[Object.keys(PAGE).find((k) => tools.includes(k))] ?? OTHER;
+export const peopleLabels = () => [CODES, ROLE, HOURS, DONE, PAGE, { OTHER }].flatMap((x) => Object.values(x));
 export const peopleRefusal = (r) => CODES[r?.code] ?? unknown(r?.code);
 const mail = (name, label, hint, value = '') => text(name, label, { max: 254, hint, value }).replace('type="text"', 'type="email"');
 const post = (csrf, cid, action, body, label, ic, quiet = false) => `<form method="post" action="/app/people/${action}">${hidden('csrf', csrf)}${cid ? hidden('company_id', cid) : ''}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${label}</button></p></form>`;
@@ -58,7 +64,7 @@ function platformHtml(r, access, ctx) {
   if (r.kind !== 'CPA' || !r.you_hold || !ctx.platform) return '';
   const given = (access?.given ?? []).filter((a) => a.company_id === ctx.cid);
   const open = given.find((a) => a.open);
-  const seen = (a) => (a.views.length ? `<ul>${a.views.map((w) => `<li>${e(when(w.at))} · ${data(w.by)} · ${data(w.what.join(', '))}</li>`).join('')}</ul>` : '<p>Nothing was opened.</p>');
+  const seen = (a) => (a.views.length ? `<ul>${a.views.map((w) => `<li>${e(when(w.at))} · ${data(w.by)} · <span>${pageOf(w.what)}</span></li>`).join('')}</ul>` : '<p>Nothing was opened.</p>');
   return `<section class="panel" id="platform"><h2>Permission for the platform to read</h2><p>The administrator of the platform cannot open this company. If you need help, you can let them read it for a limited time. They change nothing, and every page they open is listed here.</p>`
     + (open ? `<p class="notice warn"><span>Open for reading until</span> ${e(when(open.ends_at))}. <span>Reason:</span> ${data(open.reason)}</p>${post(ctx.csrf, ctx.cid, 'close', hidden('access_id', open.access_id), 'End the permission now', 'no')}`
       : post(ctx.csrf, ctx.cid, 'allow', `<div class="fields">${select('hours', 'How long', Object.entries(HOURS).map(([v, t]) => option([v, t]).replace('<option', `<option${v === '24' ? ' selected' : ''}`)).join(''))}${text('reason', 'Reason', { max: 400, hint: 'It stands in the log' })}</div>`, 'Give the permission', 'yes', true))
@@ -92,6 +98,7 @@ export function peopleHtml(r, ctx) {
 export function offersHtml(r, csrf) {
   const list = (r?.offers ?? []).filter((o) => o.to_you);
   return list.map((o) => `<section class="panel" id="offers"><h2>A company is offered to you</h2><p><strong translate="no">${e(o.legal_name)}</strong> · <span>offered by</span> ${data(o.from)} · ${e(when(o.offered_at))}</p>${(o.years ?? []).length ? `<p><span>Fiscal years:</span> ${data(o.years.join(', '))}</p>` : ''}`
+    + `${(o.away ?? []).length ? `<div class="notice warn"><p>The original of these files is not available at present. Their records and figures are complete, and they come over like this:</p><ul>${o.away.map((x) => `<li>${data(x)}</li>`).join('')}</ul></div>` : ''}`
     + `<p class="hint">When you accept, you hold the company: you decide who has access, and only you can delete it.</p><div class="row">${post(csrf, '', 'accept', hidden('offer_id', o.offer_id), 'Accept', 'yes')}${post(csrf, '', 'decline', hidden('offer_id', o.offer_id), 'Decline', 'no', true)}</div></section>`).join('');
 }
 

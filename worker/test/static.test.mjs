@@ -99,7 +99,7 @@ test('WP-09a BDR §2: only the backup module names the backup login secret, and 
   const route = app.indexOf("path.startsWith('/agent/v1/')");
   const strip = app.indexOf('const env = withoutBackupSecret(workerEnv);');
   assert.ok(route > 0 && strip > route, 'agent route first, then the stripped environment');
-  assert.equal(app.match(/workerEnv/g).length, 26, 'the former address (step 6), the AI that the server calls (step 6), workerEnv is used only by the origin, the agent route, the strip, the rates of the Bank of Canada, the waker, the public half of the key of the notifications, the sealer (WP-14: one key, encrypt only), the sync and the daily run (WP-11), the storage of the platform (step 6: for the pages, for sealing a permission, for the timer)');
+  assert.equal(app.match(/workerEnv/g).length, 29, 'a run of the storage that stopped at its limit goes on with the second timer (step 6), the former address (step 6), the AI that the server calls (step 6), workerEnv is used only by the origin, the agent route, the strip, the rates of the Bank of Canada, the waker, the public half of the key of the notifications, the sealer (WP-14: one key, encrypt only), the sync and the daily run (WP-11), the storage of the platform (step 6: for the pages, for sealing a permission, for the timer)');
   assert.equal(app.match(/calendar\(workerEnv\)/g).length, 2);
   assert.equal(app.match(/seal: sealer\(workerEnv\)/g).length, 1);
   // WP-02 (FU-2 step 1): the handlers receive the waker, a function; the backup login stays inside it, where it reaches

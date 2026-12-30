@@ -202,3 +202,19 @@ test('every label and every refusal of the page AI tasks has its Chinese', () =>
     assert.ok(zh && !/[a-z]{3}/.test(zh), `${taskRefusal(r)} -> ${zh}`);
   }
 });
+
+// Each view module names its words with a function that ends in "Labels"; a new module is found here by itself
+test('every label of every view module has its Chinese', async () => {
+  const t = makeTranslator(ZH);
+  const left = [];
+  let n = 0;
+  for (const f of readdirSync(new URL('../src/', import.meta.url)).filter((x) => /^(lang|look|.*_view)\.js$/.test(x))) {
+    for (const [name, labels] of Object.entries(await import(`../src/${f}`)).filter(([k]) => k.endsWith('Labels'))) {
+      const all = labels().filter((x) => typeof x === 'string');
+      n += all.length;
+      left.push(...all.filter((x) => t(x) === null).map((x) => `${f} ${name}: ${x}`));
+    }
+  }
+  assert.ok(n > 500, `${n} labels`);
+  assert.deepEqual(left, []);
+});

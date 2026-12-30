@@ -55,7 +55,7 @@ BEGIN
   IF current_user::text <> pg_get_userbyid((SELECT relowner FROM pg_class WHERE oid = 'public.tfai_company'::regclass)) THEN
     RAISE EXCEPTION 'E-RECOVER-TARGET: the restore runs as the owner of the release tables (tfai_migrator), not %', current_user;
   END IF;
-  PERFORM set_config('lock_timeout', '30s', true);
+  SET LOCAL lock_timeout = '30s';
   BEGIN
     PERFORM pg_advisory_xact_lock(public.tfai_backup_lock_key());
     FOR r IN SELECT relname::text AS t FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' ORDER BY relname::text COLLATE "C" LOOP
