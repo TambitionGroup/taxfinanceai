@@ -15,6 +15,7 @@ import { recQuery } from './rec_view.js';
 import { registerQuery } from './register_view.js';
 import { checkQuery } from './check_view.js';
 import { tasksReads } from './task_view.js';
+import { tradeReads } from './trade_view.js';
 
 const R = (name, tool, input = {}, year = '', ref = null) => ({ name, tool, input, ...(year ? { year } : {}), ...(ref ? { ref } : {}) });
 // what waits for the user in one company, for the menu of every page
@@ -63,6 +64,7 @@ const OF = {
   book: (url) => { const b = bookkeepingRead(url); return [R('book', 'line_confirm_list', b.input, b.year), ...(b.year ? [R('docs', 'invoice_documents', {}, 'FY')] : [])]; },
   review: (url) => [R('review', 'invoice_documents', reviewQuery(url), 'FY')],
   match: (url) => [R('match', 'invoice_press', matchQuery(url), 'FY'), INTAKE],
+  records: (url) => tradeReads(url).map((x) => R(...x)),
   gst: () => [R('gst', 'gst_list', { details: true }, 'FY')],
   calendar: () => [R('calendar', 'calendar_list', { details: true, all: true })],
   registers: (url) => [R('registers', 'register_list', registerQuery(url).input, 'FY')],

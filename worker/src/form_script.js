@@ -1,0 +1,138 @@
+// The script of the forms of step 7 (R-250, R-251; field rules F-468 to F-495). Each field is checked while it is typed with the same rule
+// and the same words as the database uses (tfai_trade_value); the database decides again when the form arrives. A form keeps what was typed when
+// the connection is gone or a check fails. A logo is made smaller here, because the server takes 0.5 MB only. No company data.
+import { SCRIPT_HEAD } from './look.js';
+
+export const SAYS = { email: 'This is not an e-mail address. Example: name@company.ca', phone: 'A phone number has 7 to 15 digits.', scheme: 'The address begins with https://', url: 'This is not a web address. Example: www.company.ca, with https:// in front',
+  need: 'Enter a name.', decimals: 'The price has at most 4 decimals.', price: 'Enter a price from 0.00 to 999,999,999.99.', noprice: 'Enter a price. 0.00 is possible.', gst: 'This is not a GST/HST number. Example: 123456782RT0001',
+  hex: 'A colour has six characters from 0 to 9 and A to F. Example: 1F4E79', colour: 'This colour is too light to read on white paper.', days: 'Enter at most six numbers of days from -60 to 180, with commas between them.', postal: 'The postal code has the form A1A 1A1.',
+  rate: 'Enter a rate from 0 to 100 percent with at most 4 decimals.', short: 'Enter the short name that stands on the invoice.',
+  type: 'Choose a picture as PNG or JPG.', small: 'The picture could not be made smaller here. Choose a picture of at most 0.5 MB.', big: 'At most 5 MB are accepted for one picture.', csv: 'At most 2 MB are accepted for one file.' };
+export const OFFLINE = 'There is no connection at present. What you typed stays here; press the button again when the connection is back.';
+
+// One value against one rule: '' when it is right or empty, else what is wrong. Self-contained: the page runs the same code.
+export function checkField(spec, value, S, country = '') {
+  const [k, a, b] = String(spec).split(':');
+  const t = String(value ?? '').trim().replace(/\s+/g, ' ');
+  if (k === 'NEED') return t ? '' : S[a];
+  if (!t) return '';
+  switch (k) {
+    case 'EMAIL': return t.length <= 254 && /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/i.test(t) ? '' : S.email;
+    case 'PHONE': {
+      const m = t.match(/^\+?([0-9 ().\-/]+?)( ?(ext\.?|x|#) ?[0-9]{1,6})?$/i);
+      const n = m ? m[1].replace(/[^0-9]/g, '').length : 0;
+      return n >= 7 && n <= 15 ? '' : S.phone;
+    }
+    case 'URL': return !/^https?:\/\//i.test(t) ? S.scheme : /^https?:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}(:[0-9]{1,5})?([/?#][^\s<>"]*)?$/i.test(t) ? '' : S.url;
+    case 'INT': return /^[0-9]{1,4}$/.test(t) && Number(t) >= Number(a) && Number(t) <= Number(b) ? '' : `Enter ${a} to ${b} days.`;
+    case 'PRICE': {
+      const m = t.replace(/^(CA|US)?\$ ?/, '');
+      const p = /^[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?$/.test(m) ? m.replaceAll(',', '') : m;
+      return /^[0-9]+\.[0-9]{5,}$/.test(p) ? S.decimals : /^[0-9]{1,9}(\.[0-9]{0,4})?$/.test(p) ? '' : S.price;
+    }
+    case 'GSTNO': return /^[0-9]{9}RT[0-9]{4}$/i.test(t.replace(/[ .-]/g, '')) ? '' : S.gst;
+    case 'COLOUR': {
+      const c = t.replace('#', '');
+      if (!/^[0-9a-f]{6}$/i.test(c)) return S.hex;
+      const [r, g, u] = [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * u + 0.05) >= 4.5 ? '' : S.colour;
+    }
+    case 'DAYS': {
+      const xs = t.split(/[,;\s]+/).filter(Boolean);
+      return xs.length <= 6 && xs.every((x) => /^-?[0-9]{1,3}$/.test(x) && Number(x) >= -60 && Number(x) <= 180) ? '' : S.days;
+    }
+    case 'POSTAL': return country !== 'CA' || /^[ABCEGHJKLMNPRSTVXY][0-9][A-Z][0-9][A-Z][0-9]$/i.test(t.replace(/[ -]/g, '')) ? '' : S.postal;
+    case 'RATE': return /^[0-9]{1,3}(\.[0-9]{1,4})?$/.test(t.replace('%', '').trim()) && Number(t.replace('%', '')) <= 100 ? '' : S.rate;
+    default: return '';
+  }
+}
+
+function bindForms(doc, win, check, S) {
+  const say = (el, text) => {
+    const box = el.closest('.field');
+    if (!box) return;
+    let msg = box.querySelector('.msg');
+    if (!msg && text) { msg = doc.createElement('span'); msg.className = 'msg'; msg.id = `m-${el.name}`; box.append(msg); el.setAttribute('aria-describedby', msg.id); }
+    if (msg && msg.textContent !== text) msg.textContent = text;
+    box.classList.toggle('bad', Boolean(text));
+    if (text) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+  };
+  const wrong = (el) => {
+    const land = el.dataset.with ? el.form.elements[el.dataset.with]?.value : '';
+    for (const spec of el.dataset.check.split(' ')) { const t = check(spec, el.value, S, land); if (t) return t; }
+    return '';
+  };
+  for (const form of doc.querySelectorAll('form[data-form]')) {
+    let typed = false;
+    const fields = () => [...form.querySelectorAll('[data-check]')].filter((x) => !x.disabled);
+    // while a field is typed only a mark that stands there already is taken away; what is wrong is said when the person leaves the field
+    form.addEventListener('input', (ev) => {
+      typed = true;
+      const el = ev.target;
+      if (el.dataset?.check && el.closest('.field')?.classList.contains('bad') && !wrong(el)) say(el, '');
+    });
+    form.addEventListener('change', (ev) => {
+      const el = ev.target;
+      if (el.dataset?.check) say(el, wrong(el));
+      for (const x of fields()) if (x.dataset.with === el.name) say(x, wrong(x));
+    });
+    form.addEventListener('submit', (ev) => {
+      if (ev.submitter?.formNoValidate) { typed = false; return; }
+      let first = null;
+      for (const x of fields()) { const t = wrong(x); say(x, t); if (t && !first) first = x; }
+      if (first) { ev.preventDefault(); first.closest('details')?.setAttribute('open', ''); first.focus(); return; }
+      const note = form.querySelector('[data-offline]');
+      if (win.navigator.onLine === false) { ev.preventDefault(); if (note) { note.hidden = false; note.scrollIntoView({ block: 'nearest' }); } return; }
+      if (note) note.hidden = true;
+      typed = false;
+    });
+    win.addEventListener('beforeunload', (ev) => { if (typed) ev.preventDefault(); });
+  }
+  // a picture of up to 5 MB becomes one of at most 1,200 by 600 pixels before it is sent
+  const smaller = async (file) => {
+    const bitmap = await win.createImageBitmap(file);
+    const k = Math.min(1, 1200 / bitmap.width, 600 / bitmap.height);
+    const canvas = doc.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * k));
+    canvas.height = Math.max(1, Math.round(bitmap.height * k));
+    const pen = canvas.getContext('2d');
+    const blob = (type) => new Promise((go) => { canvas.toBlob(go, type, 0.9); });
+    pen.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    let out = await blob('image/png');
+    if (out && out.size > 524288) {  // a photograph: white behind it, then JPG
+      pen.globalCompositeOperation = 'destination-over';
+      pen.fillStyle = '#ffffff';
+      pen.fillRect(0, 0, canvas.width, canvas.height);
+      out = await blob('image/jpeg');
+    }
+    return out && out.size <= 524288 ? out : null;
+  };
+  for (const input of doc.querySelectorAll('input[type="file"][data-picture], input[type="file"][data-csv]')) {
+    const button = input.form.querySelector('button');
+    input.addEventListener('change', async () => {
+      const file = input.files[0];
+      say(input, '');
+      if (!file) return;
+      if (input.dataset.csv !== undefined) { if (file.size > 2097152) { say(input, S.csv); input.value = ''; } return; }
+      const no = (text) => { say(input, text); input.value = ''; };
+      if (!/^image\/(png|jpeg)$/.test(file.type)) return no(S.type);
+      if (file.size > 5242880) return no(S.big);
+      button.disabled = true;
+      try {
+        const size = file.size <= 524288 ? await win.createImageBitmap(file) : null;
+        if (!size || size.width > 1200 || size.height > 600) {
+          const out = await smaller(file);
+          if (!out) return no(S.small);
+          const list = new win.DataTransfer();
+          list.items.add(new win.File([out], out.type === 'image/png' ? 'logo.png' : 'logo.jpg', { type: out.type }));
+          input.files = list.files;
+        }
+      } catch {
+        no(S.type);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+}
+export const formScript = () => `${SCRIPT_HEAD}(${bindForms.toString()})(document, window, ${checkField.toString()}, ${JSON.stringify(SAYS)});\n`;

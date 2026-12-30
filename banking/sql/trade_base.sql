@@ -78,8 +78,73 @@ CREATE TABLE public.tfai_outlook_look (
   code text CHECK (code ~ '^E-[A-Z0-9-]{1,60}$')
 );
 
+-- Customers, suppliers, products, sales taxes, and the look and texts of the papers for customers: one record with its versions. The latest version counts; a change
+-- is a new version, so a paper that was issued keeps what it was made from. DELETED only for a record that nothing uses. A record of the kind LOOK stands once in a company.
+CREATE TABLE public.tfai_trade_record (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  kind text NOT NULL CHECK (kind IN ('CUSTOMER', 'SUPPLIER', 'PRODUCT', 'TAX', 'LOOK')),
+  no int NOT NULL CHECK (no >= 1),
+  created_by_id bigint NOT NULL REFERENCES public.auth_user (id),
+  created_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, id),
+  UNIQUE (company_id, kind, no)
+);
+CREATE UNIQUE INDEX tfai_trade_record_look ON public.tfai_trade_record (company_id) WHERE kind = 'LOOK';
+CREATE TABLE public.tfai_trade_version (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  record_id uuid NOT NULL,
+  version_no int NOT NULL CHECK (version_no >= 1),
+  state text NOT NULL CHECK (state IN ('ACTIVE', 'ARCHIVED', 'DELETED')),
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+  name_key text NOT NULL,
+  content jsonb NOT NULL CHECK (jsonb_typeof(content) = 'object'),
+  origin text NOT NULL CHECK (origin IN ('PERSON', 'AI', 'FILE', 'INVOICES')),
+  reason text CHECK (length(reason) BETWEEN 3 AND 400),
+  set_by_id bigint NOT NULL REFERENCES public.auth_user (id),
+  set_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, record_id, version_no),
+  FOREIGN KEY (company_id, record_id) REFERENCES public.tfai_trade_record (company_id, id)
+);
+CREATE INDEX tfai_trade_version_name ON public.tfai_trade_version (company_id, name_key);
+-- A list as CSV, between the upload and the moment a person takes its good lines. The text goes with the taking, or when another file replaces it; the lines that were left stay, to be corrected.
+CREATE TABLE public.tfai_trade_file (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  kind text NOT NULL CHECK (kind IN ('CUSTOMER', 'SUPPLIER', 'PRODUCT')),
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+  sha256 text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+  body text CHECK (octet_length(body) <= 2097152),
+  added_by_id bigint NOT NULL REFERENCES public.auth_user (id),
+  added_at timestamptz NOT NULL,
+  map jsonb,
+  taken int CHECK (taken BETWEEN 0 AND 1000),
+  "left" jsonb CHECK (jsonb_typeof("left") = 'array'),
+  taken_by_id bigint REFERENCES public.auth_user (id),
+  taken_at timestamptz,
+  PRIMARY KEY (company_id, id),
+  CHECK ((taken_at IS NULL) = (taken IS NULL) AND (taken_at IS NULL) = ("left" IS NULL) AND (taken_at IS NULL) = (taken_by_id IS NULL)),
+  CHECK (taken_at IS NULL OR body IS NULL)
+);
+-- The logo of the papers. The page makes the picture small before it is sent; only the present one keeps its bytes, because an issued paper holds its own.
+CREATE TABLE public.tfai_trade_logo (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  version_no int NOT NULL CHECK (version_no >= 1),
+  type text CHECK (type IN ('image/png', 'image/jpeg')),
+  width int CHECK (width BETWEEN 50 AND 4000),
+  height int CHECK (height BETWEEN 50 AND 4000),
+  sha256 text CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+  bytes bytea CHECK (octet_length(bytes) BETWEEN 60 AND 524288),
+  set_by_id bigint NOT NULL REFERENCES public.auth_user (id),
+  set_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, version_no),
+  CHECK (num_nulls(type, width, height, sha256) IN (0, 4)),
+  CHECK (bytes IS NULL OR sha256 IS NOT NULL)
+);
+
 DO $rls$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_mail_connection', 'tfai_outlook_look'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_mail_connection', 'tfai_outlook_look', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file',
+                              'tfai_trade_logo'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO tfai_svc USING (true) WITH CHECK (true)', t || '_svc_all', t);
@@ -92,3 +157,20 @@ DO $rls$ DECLARE t text; BEGIN
 END $rls$;
 GRANT UPDATE (sealed, key_mark, renewed_at, ended_at, end_code) ON public.tfai_mail_connection TO tfai_svc;
 GRANT UPDATE (looked_at, code) ON public.tfai_outlook_look TO tfai_svc;
+GRANT UPDATE (body, map, taken, "left", taken_by_id, taken_at) ON public.tfai_trade_file TO tfai_svc;
+GRANT UPDATE (bytes) ON public.tfai_trade_logo TO tfai_svc;
+-- what was written stays: a row of these tables is neither changed nor removed, whoever writes; the reset of a company clears them with the rest
+SET LOCAL ROLE tfai_svc;
+GRANT EXECUTE ON FUNCTION public.tfai_book_no_change() TO tfai_migrator;
+RESET ROLE;
+DO $trg$ DECLARE t text; BEGIN
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version'] LOOP
+    EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.tfai_book_no_change()', t || '_keep_row', t);
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo'] LOOP
+    EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON public.%I FOR EACH ROW WHEN (NOT public.tfai_reset_clearing(OLD.company_id)) EXECUTE FUNCTION public.tfai_book_no_change()', t || '_no_delete', t);
+  END LOOP;
+END $trg$;
+SET LOCAL ROLE tfai_svc;
+REVOKE EXECUTE ON FUNCTION public.tfai_book_no_change() FROM tfai_migrator;
+RESET ROLE;

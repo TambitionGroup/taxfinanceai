@@ -1,0 +1,124 @@
+// Writes one page to be opened in a real browser (tests/test_step7_browser.py): the pages of step 7 in windows of 1,440, 1,100, 390 and 360 pixels and in the three
+// languages, and forms with their script, on which a person's steps are played: a wrong value, its correction, Save with a fault, Save without a connection, a large
+// logo. What was seen stands in the element "result". Synthetic values only.
+import { formsScript, localize } from '../src/lang.js';
+import { frame, lookAsset } from '../src/look.js';
+import { formScript } from '../src/form_script.js';
+import { tradeHtml } from '../src/trade_view.js';
+import { CID, FILE, VALUES, formAnswer, id, listAnswer, recordOf } from './trade_world.mjs';
+
+const LONG = 'Synthetic Company With A Very Long Name That Goes On For Quite A While Incorporated';
+const records = (k) => Array.from({ length: 9 }, (_, i) => recordOf(k, { id: id(i + 1), no: i + 1, name: i === 2 ? LONG : `${VALUES[k].name} ${i + 1}` }));
+const trade = (kind, k, open, over = {}) => (lang) => tradeHtml({ trade: listAnswer(k, records(k)), ...(open === undefined ? {} : { record: formAnswer(k, open || undefined, over) }) }, 'c', CID, { kind, ...(open ? { id: open.id } : open === null ? { fresh: true } : {}) }, { lang }).body;
+const PAGES = {
+  'customers list': trade('customers', 'CUSTOMER'), 'customer open': trade('customers', 'CUSTOMER', recordOf('CUSTOMER', { name: LONG })), 'customer new': trade('customers', 'CUSTOMER', null), 'supplier open': trade('suppliers', 'SUPPLIER', recordOf('SUPPLIER')),
+  'product open': trade('products', 'PRODUCT', recordOf('PRODUCT')), 'taxes list': trade('taxes', 'TAX'), 'tax open': trade('taxes', 'TAX', recordOf('TAX')),
+  look: (lang) => tradeHtml({ trade: formAnswer('LOOK', recordOf('LOOK')) }, 'c', CID, { kind: 'look' }, { lang }).body,
+  'csv file': (lang) => tradeHtml({ trade: { ok: true, kind: 'CUSTOMER', view: 'FILE', may: true, file: FILE } }, 'c', CID, { kind: 'customers', file: FILE.id }, { lang }).body,
+};
+const css = await lookAsset('/app/assets/look.css').text();
+function whole(name, lang, width, live) {
+  const page = localize(frame('Synthetic page', PAGES[name](lang), { csrf: 'c', lang, view: 'invoices', part: 'INCOME', here: '/app/', look: '1', company: { id: CID, name: 'CO-A Synthetic', code: 'COA' } }), lang)
+    .replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${css}${width < 700 ? 'html{scrollbar-width:none}' : ''}</style>`)
+    .replace(/<script[^>]*src="([^"]*)"[^>]*><\/script>/g, (_, src) => (!live ? '' : src.endsWith('/form.js') ? `<script type="module">${formScript()}</script>` : /\/zht?\.js$/.test(src) ? `<script type="module">${formsScript(lang)}</script>` : ''))
+    .replaceAll('/app/assets/icon-192.png', 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==');
+  return { name, lang, width, live, page };
+}
+const windows = [];
+for (const name of Object.keys(PAGES)) for (const lang of ['en', 'zh', 'zht']) for (const width of [1440, 1100, 390, 360]) if (lang !== 'zht' || width === 390) windows.push(whole(name, lang, width, false));
+windows.push(whole('customer new', 'en', 1100, true), whole('customer new', 'zh', 1100, true), whole('product open', 'en', 390, true), whole('look', 'en', 1100, true));
+const attr = (t) => t.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+
+// what one window shows without any step of a person
+function measure(f) {
+  const doc = f.contentDocument;
+  const root = doc.documentElement;
+  const shown = (x) => x.checkVisibility();  // false also for what stands in a part that is shut
+  const sideways = root.scrollWidth - root.clientWidth;
+  const over = sideways > 0 ? [...doc.body.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > root.clientWidth + 1).slice(0, 8).map((x) => `${x.tagName}.${x.className?.baseVal ?? x.className} ${Math.round(x.getBoundingClientRect().right)}`) : [];
+  const size = (x) => parseFloat(f.contentWindow.getComputedStyle(x).fontSize);
+  const small = [...doc.querySelectorAll('.record .field :is(input,select,textarea)')].filter((x) => shown(x) && size(x) < 16).map((x) => x.name);
+  const list = doc.querySelector('.split>.list');
+  const record = doc.querySelector('.split>.record');
+  const save = [...doc.querySelectorAll('.record .save button')].find(shown);
+  const at = save?.getBoundingClientRect();
+  const bar = [...doc.querySelectorAll('.tabs')].find(shown)?.getBoundingClientRect();
+  // two fields that lie over one another
+  const boxes = [...doc.querySelectorAll('.record .field')].filter(shown).map((x) => [x.querySelector('label,b')?.textContent, x.getBoundingClientRect()]);
+  const twice = boxes.flatMap(([a, r], i) => boxes.slice(i + 1).filter(([, s]) => r.left < s.right - 1 && s.left < r.right - 1 && r.top < s.bottom - 1 && s.top < r.bottom - 1).map(([b]) => `${a} / ${b}`));
+  return { name: f.dataset.name, lang: f.dataset.lang, width: Number(f.width), sideways, over, small, twice, beside: list && record ? { list: shown(list), left: list.getBoundingClientRect().right <= record.getBoundingClientRect().left } : null,
+    save: at ? { top: at.top, bottom: at.bottom, wide: at.width, bar: bar?.top ?? null } : null };
+}
+// the steps of a person in the forms with their script
+async function play(frames) {
+  // the browser runs on a clock of its own that leaps over idle time; pictures are read beside it, so the page keeps busy until they are there
+  const soon = () => new Promise((go) => { let x = 0; for (let i = 0; i < 3e6; i += 1) x += Math.sqrt(i); setTimeout(() => go(x), 10); });
+  const wait = async (p) => { let r; p.then((v) => { r = { v }; }, (no) => { r = { no }; }); for (let i = 0; i < 400 && !r; i += 1) await soon(); if (!r || r.no) throw r?.no ?? new Error('too slow'); return r.v; };
+  const out = {};
+  const tools = (f) => {
+    const [win, doc] = [f.contentWindow, f.contentDocument];
+    const el = (n) => doc.getElementById(`t-${n}`);
+    const form = doc.querySelector('form[data-form]');
+    const sent = [];
+    win.addEventListener('submit', (ev) => { sent.push(!ev.defaultPrevented); ev.preventDefault(); });  // the last to hear of it: the page never leaves
+    return { win, doc, el, form, sent, msg: (n) => el(n).closest('.field').querySelector('.msg')?.textContent ?? '', bad: (n) => el(n).closest('.field').classList.contains('bad') && el(n).getAttribute('aria-invalid') === 'true',
+      put: (n, v, ...events) => { el(n).value = v; for (const k of events) el(n).dispatchEvent(new win.Event(k, { bubbles: true })); }, press: () => { form.requestSubmit(form.querySelector('.save button')); return sent.at(-1); } };
+  };
+  const [c, z, p, l] = frames.map(tools);
+  c.put('email', 'name@', 'input'); out.while_typing = c.msg('email');
+  c.put('email', 'name@', 'change'); out.after = [c.msg('email'), c.bad('email')];
+  c.put('email', 'name@company.ca', 'input'); out.corrected = [c.msg('email'), c.el('email').closest('.field').classList.contains('bad')];
+  c.put('bill_postal', 'M5V', 'change'); out.postal = c.msg('bill_postal');
+  c.put('bill_country', 'US', 'change'); out.postal_us = c.msg('bill_postal');
+  out.no_name = [c.press(), c.msg('name'), c.doc.activeElement.name];
+  c.put('name', 'Synthetic Birch', 'input');
+  c.put('contacts_2_phone', '12', 'input');
+  const shut = c.el('contacts_2_phone').closest('details');
+  shut.open = false;
+  out.shut = [c.press(), shut.open, c.doc.activeElement.name];
+  c.put('contacts_2_phone', '416 555 0100', 'input');
+  Object.defineProperty(c.win.navigator, 'onLine', { value: false, configurable: true });
+  out.offline = [c.press(), c.doc.querySelector('[data-offline]').hidden, c.el('name').value];
+  Object.defineProperty(c.win.navigator, 'onLine', { value: true, configurable: true });
+  out.right = [c.press(), c.doc.querySelector('[data-offline]').hidden];
+  z.put('email', 'name@', 'change'); await soon(); out.chinese = z.msg('email');
+  p.put('price', '1.23456', 'change'); out.price = p.msg('price');
+  p.put('price', '', 'change'); out.no_price = [p.msg('price'), p.press()];
+  p.put('price', '1,250.50', 'input', 'change'); out.price_right = [p.msg('price'), p.press()];
+  l.put('colour', '#ffff00', 'input', 'change'); out.colour = l.msg('colour');
+  // a picture of 3,000 by 1,500 pixels that is no plain area, so that it is larger than 0.5 MB
+  const logo = l.doc.getElementById('logo');
+  const say = () => logo.closest('.field').querySelector('.msg')?.textContent ?? '';
+  const choose = async (file) => {
+    const list = new l.win.DataTransfer();
+    list.items.add(file);
+    logo.files = list.files;
+    logo.dispatchEvent(new l.win.Event('change', { bubbles: true }));
+    for (let i = 0; i < 400; i += 1) { await soon(); if (!logo.form.querySelector('button').disabled) break; }
+    const now = logo.files[0];
+    if (!now) return { says: say() };
+    const size = await wait(l.win.createImageBitmap(now));
+    return { says: say(), type: now.type, bytes: now.size, width: size.width, height: size.height };
+  };
+  const canvas = l.doc.createElement('canvas');
+  canvas.width = 3000; canvas.height = 1500;
+  const pen = canvas.getContext('2d');
+  for (let i = 0; i < 9000; i += 1) { pen.fillStyle = `rgb(${(i * 73) % 256},${(i * 151) % 256},${(i * 211) % 256})`; pen.fillRect((i * 37) % 3000, (i * 91) % 1500, 60, 40); }
+  const large = await wait(new Promise((go) => { canvas.toBlob(go, 'image/png'); }));
+  out.large = { before: large.size, ...(await choose(new l.win.File([large], 'large.png', { type: 'image/png' }))) };
+  canvas.width = 300; canvas.height = 100;
+  const small = await wait(new Promise((go) => { canvas.toBlob(go, 'image/png'); }));
+  out.small = { before: small.size, ...(await choose(new l.win.File([small], 'small.png', { type: 'image/png' }))) };
+  out.no_picture = await choose(new l.win.File(['synthetic'], 'x.gif', { type: 'image/gif' }));
+  out.broken = await choose(new l.win.File(['synthetic'], 'x.png', { type: 'image/png' }));
+  return out;
+}
+process.stdout.write(`<!doctype html><meta charset="utf-8"><pre id="result"></pre>${windows.map((w) => `<iframe width="${w.width}" height="900" data-name="${w.name}" data-lang="${w.lang}"${w.live ? ' data-live' : ''} srcdoc="${attr(w.page)}"></iframe>`).join('')}`
+  + `<script>const measure = ${measure.toString()}; const play = ${play.toString()};
+addEventListener('load', async () => {
+  const all = [...document.querySelectorAll('iframe')];
+  const out = { windows: all.map(measure) };
+  document.getElementById('result').textContent = JSON.stringify(out);
+  try { out.steps = await play(all.filter((f) => f.dataset.live !== undefined)); } catch (x) { out.failed = String(x?.stack ?? x); }
+  document.getElementById('result').textContent = JSON.stringify(out);
+});</script>`);

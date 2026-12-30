@@ -4,6 +4,7 @@ first_run.sql corrects what the comparison with a filed year showed. trade_base.
 press_run.sql is the list "Match invoices" with its one confirmation, and the names of the copies. mail_run.sql reads the
 owner's own Outlook mailbox in two ways, through the server and through the owner's Claude, and connects it.
 The package MAIL_INTAKE_V1 says how the owner's Claude does it; like those of 0044 it is held by its sha256.
+trade_run.sql holds customers, suppliers, products, sales taxes, the look of the invoices and the lists as CSV.
 """
 import hashlib
 import json
@@ -36,5 +37,5 @@ def add_package(apps, schema_editor):
 class Migration(migrations.Migration):
     dependencies = [("banking", "0067_platform_store")]
 
-    operations = [migrations.RunSQL(sql=[text("first_run.sql"), text("trade_base.sql"), text("press_run.sql"), text("mail_run.sql"), text("trade_out.sql")], reverse_sql=[text("trade_reverse.sql")]),
+    operations = [migrations.RunSQL(sql=[text("first_run.sql"), text("trade_base.sql"), text("press_run.sql"), text("mail_run.sql"), text("trade_run.sql"), text("trade_out.sql")], reverse_sql=[text("trade_reverse.sql")]),
                   migrations.RunPython(add_package, migrations.RunPython.noop)]

@@ -72,6 +72,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "reading_choose",  # OD-184 which of two readings of a paper is right, web channel only
     "invoice_press", "invoice_press_confirm", "invoice_collect", "copy_rename",  # TFAI-DEC-NEXT-007 match invoices with one press
     "mail_connection_get", "mail_connection_set", "mail_connection_end", "mail_check", "mail_take", "mail_saved",  # TFAI-DEC-NEXT-007 invoices from the owner's mailbox
+    "trade_list", "trade_set", "trade_take", "trade_file_add", "trade_file_take", "trade_logo", "trade_logo_set",  # TFAI-DEC-NEXT-007 customers, suppliers, products, sales taxes, look
     "dependency_status",  # WP-03 FU-15 dependency state and impact list
     "exception_threshold_set", "exception_disposition", "statement_balance_confirm",  # WP-03 FU-21 exceptions
     "figure_trace",  # WP-03 FU-32 the trace of a workpaper figure and its chain to the source

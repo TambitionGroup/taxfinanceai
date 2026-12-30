@@ -1,7 +1,9 @@
 // What a person may do in the web application (Owner order of 2026-12-25; TFAI-NVR-002: OD-120, OD-164, OD-167). Every page is the
 // same for all; what the person cannot do is grey. This only draws the page: the database refuses every such step as well.
 const ALLOWED = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area', '/app/lines/answer', '/app/upload/begin',
-  '/app/messages/add', '/app/leave/begin', '/app/leave/confirm', '/app/people/change', '/app/people/stay']);
+  '/app/messages/add', '/app/leave/begin', '/app/leave/confirm', '/app/people/change', '/app/people/stay',
+  // step 7 (section 16 of the design): a user of a CPA keeps customers, products and the look of the papers, not suppliers and taxes
+  ...['customers', 'products'].flatMap((k) => ['save', 'archive', 'restore', 'delete', 'take', 'file', 'filetake'].map((x) => `/app/records/${k}/${x}`)), ...['save', 'logo', 'logoremove'].map((x) => `/app/records/look/${x}`)]);
 export const clientMay = (path) => ALLOWED.has(path);
 // what only the person who holds the company does
 const HOLDER = new Set(['/app/reset/request', '/app/reset/preview', '/app/reset/confirm', '/app/reset/cancel', '/app/intake/bind', '/app/intake/setup', '/app/inbox/folder',

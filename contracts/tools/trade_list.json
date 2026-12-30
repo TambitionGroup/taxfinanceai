@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:trade_list",
+ "title": "trade_list",
+ "description": "Customers, suppliers, products, sales taxes and the look of the invoices (kind CUSTOMER, SUPPLIER, PRODUCT, TAX or LOOK): a list of 50 with search (q), state ACTIVE or ARCHIVED and offset; with id one record with its versions and the choices of its form; view FORM the choices for a new record; view FOUND the names on accepted invoices that have no record yet. day: the day whose tax rates are shown.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "q": {
+   "type": "string"
+  },
+  "id": {
+   "type": "string"
+  },
+  "day": {
+   "type": "string"
+  },
+  "map": {
+   "type": "object"
+  },
+  "kind": {
+   "type": "string"
+  },
+  "view": {
+   "type": "string"
+  },
+  "state": {
+   "type": "string"
+  },
+  "offset": {
+   "type": "integer"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

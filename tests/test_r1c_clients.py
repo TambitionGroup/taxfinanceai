@@ -130,10 +130,11 @@ def test_the_client_sees_the_own_company_only(cw, client):
 
 
 def test_every_tool_is_closed_to_the_client_unless_it_is_opened_by_name(cw, client):
-    """The list itself: a new tool is closed until somebody opens it, and what a client changes is four things, and its own device."""
+    """The list itself: a new tool is closed until somebody opens it. A client changes a few things of the own company, the customers and products of its invoices among them."""
     a, inst = cw["cos"]["A"], cw["inst"]
     use_of = dict(inst.sql("SELECT name, client_use FROM tfai_tool"))
-    assert sorted(n for n, u in use_of.items() if u == "WRITE") == sorted(["device_set", "inbox_recheck", "line_answer", "office_area_set", "todo_answer", "upload_begin", "upload_finish", "document_open", "message_add", "message_seen", "leave_begin", "leave_confirm", "cpa_change", "cpa_change_end"])
+    assert sorted(n for n, u in use_of.items() if u == "WRITE") == sorted(["device_set", "inbox_recheck", "line_answer", "office_area_set", "todo_answer", "upload_begin", "upload_finish", "document_open", "message_add", "message_seen", "leave_begin", "leave_confirm", "cpa_change", "cpa_change_end",
+                                                                         "trade_set", "trade_take", "trade_file_add", "trade_file_take", "trade_logo_set"])
     assert not {"company_create", "client_list", "client_set", "decision_confirm", "requirement_list", "task_list", "reset_preview", "year_check", "year_files", "settings_submit", "office_area_decide", "year_lock_set"} & {n for n, u in use_of.items() if u != "NO"}
     wrong = []
     for name in sorted(n for n, u in use_of.items() if u == "NO"):

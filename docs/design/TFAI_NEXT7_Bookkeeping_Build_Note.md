@@ -15,7 +15,7 @@
 |---|---|---|
 | 7.0 | Corrections before anything new | In the code |
 | 7.0a | One press that matches the invoices of the Inbox; purchases without an invoice; Outlook | In the code; the booking in own books joins with block 7.4 |
-| 7.1 | Customers, suppliers, products, sales tax | Not begun |
+| 7.1 | Customers, suppliers, products, sales tax, look and texts, lists as CSV | In the code (section 8); what a tax comes to on an invoice joins with block 7.2 |
 | 7.2 | Quotes, invoices, recurring invoices, credit notes | Not begun |
 | 7.3 | Payments, deposits, statements to customers, write-off | Not begun |
 | 7.4 | Bills, bank lines, posting | Not begun |
@@ -24,7 +24,7 @@
 | 7.7 | Internal reports, dividend plan | Not begun |
 | 7.8 | List of the new standard, look, one invented year | Not begun |
 
-All blocks share one migration. `trade_out.sql` closes it, and `trade_reverse.sql` takes everything back.
+All blocks share one migration. `trade_out.sql` closes it, and `trade_reverse.sql` takes everything back. Sections 2 and 3 describe the blocks 7.0 and 7.0a, the sections from 8 on the blocks after them.
 
 ## 2. Corrections before anything new (block 7.0)
 
@@ -125,6 +125,10 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 12.27, 12.28 | The entry is stored and counts once; an account without a fitting code is refused | An account without a code in the T2 draft | `test_t2_draft`: the CPA corrects the books; `cpa_papers.test.mjs` |
 | 12.29 | "Ledger" is open and names the stopped report | Shown as done | `test_year_import`; `settings_papers.test.mjs` |
 | 15.17 | The new codes from the open year on | A code chosen by a person, or a closed year, is changed | `test_ledger_book`: a new code of the ready chart |
+| 16.13 | Three messages beside the three fields; what was typed stays | One general message, or a lost entry | `test_trade_records`: every field; a form with three faults; `trade.test.mjs`, `step7_browser.mjs` |
+| 16.14 | "Open it, or add a second one"; a customer with an invoice offers only Archive | An invoice without a customer | `test_trade_records`: the same name is a question; `trade.test.mjs` |
+| 16.15 | 47 of 50 are taken, three lines come back with their reasons, a name that begins with "=" is text | A formula reaches a later export as a formula | `test_trade_records`: fifty customers from a file; `trade.test.mjs` |
+| 16.16 to 16.18 | The rate of the day, the tax on top, the day of the registration, the price of a product | The rate of today is used for every day | The rates by day and the registration: `test_trade_records`. The amounts on an invoice: block 7.2 |
 | 16.48 | The groups cover every file of the year; only what the program found is marked | A file is missing in the sum; a question is marked | `test_match_invoices`: fifteen files; a wrong call; `match.test.mjs` |
 | 16.49 | One line pays three invoices, two lines pay one | A bank line is used twice | `test_match_invoices`: one line pays three invoices; `match.test.mjs` |
 | 16.50 | The marked rows have number, file name and confirmed bank lines | The row without a mark changes | `test_match_invoices`: twelve of thirteen; `match.test.mjs` |
@@ -144,7 +148,7 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 
 ## 5. Rollback
 
-0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
+0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`, no record of a customer, supplier, product, sales tax or look, no list as CSV and no logo. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
 
 ## 6. What the go-live needs (only with the Owner's separate consent)
 
@@ -161,3 +165,21 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 4. Match invoices: with books in Wave the entries to make are written only after one run of the invoice check of that year; before it they come with the next run. An employee who paid is treated like a shareholder in that list.
 5. Outlook: more than 2,000 messages in one folder are not looked through; a link to a file in a cloud store is counted as not taken; the same paper sent in two different messages is found by the check for second copies, not by the mail list.
 6. `MAIL_INTAKE_V1` also stands in the list of packages of a company of a CPA. Its first step is refused there.
+
+## 8. Customers, suppliers, products, sales tax, look and texts (block 7.1)
+
+**One record with its versions.** Customers, suppliers, products, own sales taxes and the look of the papers are records of one table with one table of versions (`trade_base.sql`). A change is a new version with its person and its day; nothing is overwritten. The private design named a table for each kind. One pair of tables needs one check, one history, one list and one page for all of them.
+
+**One check.** `tfai_trade_fields()` names every field with its rule and the headings that a file may use for it. `tfai_trade_check` applies them. A form, a line of a CSV file and an AI assistant pass the same check, and every fault stands beside its field with the reason. The page checks the same rules while a person types (`form_script.js`); a test compares its texts with those of the database.
+
+**Names.** A name that exists already is a question, not a fault: open that record, or add a second one. The answer "Add a second one" counts for the name that was asked about. Names on accepted invoices that have no record yet are offered as a list; a person takes them. A record under whose name an accepted invoice stands is archived, never deleted.
+
+**Sales tax.** The rates of the GST/HST come from the table that the review of invoices uses, by day and province, with the page of the CRA and the day it was read. An own tax has its rates with their first days, and can count on top of the first tax. GST and HST may be charged from the day of the registration in the settings. While nobody has said whether the company is registered, they may not be charged, and the page says why.
+
+**Lists as CSV.** A file with up to 1,000 lines is read in the database. The page shows which column was understood as which field; a person can change that. Nothing is recorded before a person takes the good lines. The doubtful ones stay with their reasons and come back as a file, in which no cell begins like a formula. The text of the file is erased when its lines are taken or another file replaces it. A file with a social insurance number is refused with the line.
+
+**Logo.** PNG or JPG, told by its bytes. The page makes the picture smaller before it is sent, so a picture of up to 5 MB can be chosen; at most 0.5 MB are stored, because the logo stands on every paper and in every backup. Only the present logo keeps its picture. A paper that was issued holds its own (block 7.2).
+
+**Who may do what.** The user of a CPA keeps customers and products and chooses the look. Suppliers and own taxes belong to the owner or the CPA. An AI assistant may record customers, suppliers and products for them. Taxes, look, logo, files, names from invoices, archiving and deleting are for a person in the web app.
+
+**Differences from the private design,** each inside its rules: one pair of tables instead of one for each kind; the GST/HST number of a supplier is checked for its form only, like the number of the company in the settings; the answer about a T4A slip stays in the register of payees, where the slips look for it, and moves along when the name changes; a text of a mail that equals the text of the program is not stored, so a better text of a later version arrives.

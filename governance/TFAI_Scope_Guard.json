@@ -1283,6 +1283,32 @@
   "mail_saved": {
    "effect": "RECORD",
    "note": "TFAI-DEC-NEXT-007 (R-287): records which files of one message were saved into the Inbox folder, so that the message counts once"
+  },
+  "trade_list": {
+   "effect": "READ"
+  },
+  "trade_logo": {
+   "effect": "READ"
+  },
+  "trade_set": {
+   "effect": "RECORD",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-250, R-251): one customer, supplier or product, or an own sales tax and the look of the papers; the last two only by a person in the web app; every change is a new version"
+  },
+  "trade_take": {
+   "effect": "RECORD",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-250): records for names that stand on accepted invoices"
+  },
+  "trade_file_add": {
+   "effect": "RECORD",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-250): reads a CSV list and shows what would be taken; nothing is taken yet"
+  },
+  "trade_file_take": {
+   "effect": "RECORD",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-250): takes the good lines of a CSV list; the text of the file is erased, the lines left stay with their reasons"
+  },
+  "trade_logo_set": {
+   "effect": "RECORD",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-250): the logo of the company's papers, a PNG or JPEG picture checked by its own bytes; a person only"
   }
  },
  "worker_routes": {
@@ -1888,6 +1914,26 @@
   "/app/outlook/disconnect": {
    "effect": "CONFIGURE",
    "note": "TFAI-DEC-NEXT-007 (R-287): mail_connection_end"
+  },
+  "/app/assets/form.js": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): static browser script of the forms of step 7: the checks while typing, the words when a connection breaks, further rows of a form, and a large logo made smaller in the browser (no company data)"
+  },
+  "/app/c/{}/records": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): pages Customers, Suppliers, Products and services, Sales taxes, Look and texts (trade_list)"
+  },
+  "/app/c/{}/logo": {
+   "effect": "EXPORT_TO_USER",
+   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): the logo of the company's papers (trade_logo)"
+  },
+  "/app/c/{}/records/{}": {
+   "effect": "EXPORT_TO_USER",
+   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): the lines of a CSV list that were left, with their reasons, as a CSV file (trade_list)"
+  },
+  "/app/records/{}/{}": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): save, archive, take back, delete, take names from accepted invoices, read and take a CSV list, set or remove the logo (trade_set, trade_take, trade_file_add, trade_file_take, trade_logo_set); a person's press, the database checks every right"
   }
  },
  "harness_routes": {
@@ -2911,8 +2957,7 @@
     "`/confirm\">`",
     "`/confirm/`",
     "`/confirm/`",
-    "`/costs\">Answer it on the page Office and vehicle</a></p>`",
-    "`/invoices?side=`"
+    "`/costs\">Answer it on the page Office and vehicle</a></p>`"
    ],
    "names": {
     "export": 24,
@@ -3108,12 +3153,13 @@
     "./match_view.js: matchQuery",
     "./rec_view.js: recQuery",
     "./register_view.js: registerQuery",
-    "./task_view.js: tasksReads"
+    "./task_view.js: tasksReads",
+    "./trade_view.js: tradeReads"
    ],
    "literals": [],
    "names": {
     "export": 3,
-    "import": 11,
+    "import": 12,
     "searchParams": 4
    },
    "outbound": [],
@@ -3398,9 +3444,12 @@
     "'/app/upload/begin'",
     "/<form\\b[^>]*>[^]*?<\\/form>/",
     "/<script type=\"module\" src=\"\\/app\\/assets\\/(?:settings|reset|confirm|attest)\\.js\"><\\/script>/",
+    "`/`",
     "`/app/cpa/`",
     "`/app/match/`",
-    "`/app/people/`"
+    "`/app/people/`",
+    "`/app/records/`",
+    "`/app/records/look/`"
    ],
    "names": {
     "export": 5
@@ -3626,6 +3675,7 @@
     "./device_view.js: deviceAsset, deviceHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./files_view.js: backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage, renamePost",
+    "./form_script.js: formScript",
     "./google.js: googleIdentity, googleRedirect",
     "./gst_view.js: gstHtml, gstPost",
     "./home_view.js: AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi",
@@ -3661,6 +3711,7 @@
     "./signup_view.js: SIGNUP_CODES, signupHtml, signupInput, signupRefusal, termsHtml",
     "./task_view.js: tasksHtml, tasksPost, tasksRead",
     "./todo_view.js: answeredHtml, titleHtml, todoPost, todosHtml",
+    "./trade_view.js: partsHtml, tradeFile, tradeHtml, tradePart, tradePost, tradeQuery, tradeTitle",
     "./upload_view.js: UPLOAD_CSP, storeNotice, uploadPost, uploadScript",
     "./util.js: escapeHtml, randomToken, sha256Hex, storedFiles, UUID_RE",
     "./years.js: YEAR_NAME, keepYear, keptYears, yearOfUrl"
@@ -3711,7 +3762,7 @@
     "email": 4,
     "export": 7,
     "fetchImpl": 3,
-    "import": 55,
+    "import": 57,
     "pathname": 2,
     "searchParams": 10,
     "trace": 2
@@ -3722,6 +3773,7 @@
     "'base-uri 'none'' ; function viewOf ( path ) { if",
     ") && ( viewOf ( path ) || path",
     ") ) : show ( path , { text",
+    ") ) return show ( path ) ; const",
     ") ) return show ( path ) ; try",
     ") : await show ( path ) ; for",
     ") ; const wanted = path + url .",
@@ -3734,6 +3786,7 @@
     "const own = deviceAsset ( path , langOf (",
     "const show = async ( path , note =",
     "const v = viewOf ( path ) ; if",
+    "f ) : show ( path ) ; }",
     "f ) ; here = path ; return html",
     "r ) return show ( path ) ; return",
     "r ) return show ( path ) ; return",
@@ -3781,7 +3834,12 @@
   },
   "zh.js": {
    "imports": [],
-   "literals": [],
+   "literals": [
+    "'The address begins with https://'",
+    "'This is not a web address. Example: www.company.ca, with https:// in front'",
+    "'网址应以 https:// 开头。'",
+    "'这不是有效的网址。示例：https:// 加 www.company.ca'"
+   ],
    "names": {
     "export": 2
    },
@@ -4216,7 +4274,12 @@
   },
   "zht.js": {
    "imports": [],
-   "literals": [],
+   "literals": [
+    "'網址應以 https:// 開頭。'",
+    "'网址应以 https:// 开头。'",
+    "'这不是有效的网址。示例：https:// 加 www.company.ca'",
+    "'這不是有效的網址。示例：https:// 加 www.company.ca'"
+   ],
    "names": {
     "export": 2
    },
@@ -4315,6 +4378,58 @@
     "export": 9,
     "import": 4,
     "searchParams": 3
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "form_script.js": {
+   "imports": [
+    "./look.js: SCRIPT_HEAD"
+   ],
+   "literals": [
+    "'The address begins with https://'",
+    "'This is not a web address. Example: www.company.ca, with https:// in front'",
+    "/^https?:\\/\\//",
+    "/^https?:\\/\\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?\\.[a-z]{2,}(:[0-9]{1,5})?([/?#][^\\s<>\"]*)?$/",
+    "/^image\\/(png|jpeg)$/"
+   ],
+   "names": {
+    "addEventListener": 5,
+    "email": 2,
+    "export": 4,
+    "import": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "trade_view.js": {
+   "imports": [
+    "./invoice_view.js: data, get, hidden",
+    "./look.js: icon, unknown, when, words",
+    "./role_view.js: greyFields",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "node:buffer: Buffer"
+   ],
+   "literals": [
+    "'https://'",
+    "`/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/invoices?side=`",
+    "`/logo?v=`",
+    "`/records\" class=\"columns\">`",
+    "`/records\" role=\"search\" class=\"look-for\">`",
+    "`/records/`",
+    "`/records?`",
+    "`/records?kind=`",
+    "`/records`",
+    "`/settings`"
+   ],
+   "names": {
+    "email": 2,
+    "export": 12,
+    "import": 5,
+    "searchParams": 2
    },
    "outbound": [],
    "path_reads": []

@@ -1,9 +1,13 @@
--- Reverse of first_run.sql, trade_base.sql, press_run.sql, mail_run.sql and trade_out.sql. What a person entered, booked or confirmed in the tables of this step is history: with one row of it the migration is not reversed.
+-- Reverse of first_run.sql, trade_base.sql, press_run.sql, mail_run.sql, trade_run.sql and trade_out.sql. What a person entered, booked or confirmed in the tables of this step is history: with one row of it the migration is not reversed.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.tfai_invoice_press)
      OR EXISTS (SELECT 1 FROM public.tfai_line_no_invoice)
+     OR EXISTS (SELECT 1 FROM public.tfai_trade_file)
+     OR EXISTS (SELECT 1 FROM public.tfai_trade_logo)
+     OR EXISTS (SELECT 1 FROM public.tfai_trade_record)
+     OR EXISTS (SELECT 1 FROM public.tfai_trade_version)
      OR EXISTS (SELECT 1 FROM public.tfai_second_reading q WHERE q.basis = 'TWO_READINGS')
      OR EXISTS (SELECT 1 FROM public.tfai_mail_message WHERE box = 'OUTLOOK')
      OR EXISTS (SELECT 1 FROM public.tfai_invoice_answer WHERE question = 'PAYMENT')
@@ -13,7 +17,7 @@ BEGIN
 END
 $guard$;
 RESET ROLE;
-DELETE FROM public.tfai_tool WHERE name = ANY ('{copy_rename,invoice_collect,invoice_press,invoice_press_confirm,mail_check,mail_connection_end,mail_connection_get,mail_connection_set,mail_saved,mail_take,reading_choose}');
+DELETE FROM public.tfai_tool WHERE name = ANY ('{copy_rename,invoice_collect,invoice_press,invoice_press_confirm,mail_check,mail_connection_end,mail_connection_get,mail_connection_set,mail_saved,mail_take,reading_choose,trade_file_add,trade_file_take,trade_list,trade_logo,trade_logo_set,trade_set,trade_take}');
 UPDATE public.tfai_tool SET description = 'Show the work of the AI for a fiscal year in its order: check the Inbox, read and compare statements, read and review invoices, read timesheets, ledger reports and other papers, explain what is left. Each step has its open documents and the earlier steps it waits for (waits_for): do a step only when that list is empty.' WHERE name = 'ai_steps';
 UPDATE public.tfai_tool SET description = 'Record one adjustment of a CPA report from the confirmed reading of the report (record_id), named by its locator (the prefix of its values: <locator>.date, <locator>.line.N.account_code, .debit, .credit, or for a tax-only one <locator>.amount and .description). BOOK: a ledger correction request with the adjustment''s lines, IDENTIFIED until the next ledger export shows it exactly (VERIFIED_IN_LEDGER). TAX_ONLY: a line of the tax workpaper workpaper_id (a book-tax difference), never booked. action WITHDRAW (adjustment_id, reason, evidence): the CPA withdrew the adjustment or it does not apply; its live correction request is cancelled. action DECLARE_NONE (period_id or period_date, reason, evidence): the period has no CPA adjustment. Every action is the user''s decision, confirmed in the web app (over MCP it awaits that confirmation). The user makes ledger entries; TaxFinanceAI does not. reason_code: one of WRONG_ACCOUNT, WRONG_AMOUNT, WRONG_DATE, WRONG_TEXT, RECORDED_TWICE, LATE_DOCUMENT, WRONG_DOCUMENT, CPA_ENTRY, CRA_NOTICE, OTHER; a year whose return is recorded with the CRA needs a reason, and the answer lists the lines of the return that differ from today''s figures (filed). action ENTER: an entry typed in by hand, with kind, entry_date, reference (what it rests on, for example a notice of the CRA) and description; BOOK with lines (account, debit or credit), TAX_ONLY with amount; evidence_source_id names the document.' WHERE name = 'cpa_adjustment_record';
 UPDATE public.tfai_tool SET description = 'The decisions reserved to the user that an AI host proposed (default PENDING; or CONFIRMED, DECLINED, ALL), newest first: the tool, the input, the subject they are bound to, the dry-run preview and, for a pending one, whether its subject is unchanged. The user confirms or declines them in the web app, view Decisions.' WHERE name = 'decision_list';
@@ -94,6 +98,7 @@ $a$],
   v_lock timestamptz;
 $a$, $a$  v_open jsonb;
 $a$],
+    ['public.tfai_call_entry_app(jsonb,text,text)', $a$'mail_connection_set', 'mail_connection_end', 'trade_list', 'trade_set', 'trade_take', 'trade_file_add', 'trade_file_take', 'trade_logo_set', 'trade_logo')$a$, $a$'mail_connection_set', 'mail_connection_end')$a$],
     ['public.tfai_call_entry_app(jsonb,text,text)', $a$'invoice_press_confirm', 'copy_rename', 'mail_connection_get', 'mail_connection_set', 'mail_connection_end')$a$, $a$'invoice_press_confirm', 'copy_rename')$a$],
     ['public.tfai_call_entry_app(jsonb,text,text)', $a$'work_overview', 'letter_list', 'reading_choose', 'invoice_collect', 'invoice_press_confirm', 'copy_rename')$a$, $a$'work_overview', 'letter_list', 'reading_choose')$a$],
     ['public.tfai_call_entry_app(jsonb,text,text)', $a$'work_overview', 'letter_list', 'reading_choose') THEN$a$, $a$'work_overview', 'letter_list') THEN$a$],
@@ -255,6 +260,11 @@ $a$],
 $a$, $a$  IF v_pick IS NULL OR p ? 'after' THEN
 $a$],
     ['public.tfai_ledger_change_create(uuid,bigint,text,uuid,text,date,text,jsonb,text)', $a$  v_bad text[] := CASE WHEN p_origin = 'CPA_ADJUSTMENT' THEN public.tfai_cpa_refused(p_company, p_lines) ELSE public.tfai_coa_refused(p_company, p_lines) END;$a$, $a$  v_bad text[] := public.tfai_coa_refused(p_company, p_lines);$a$],
+    ['public.tfai_log_rule(text,jsonb)', $a$      ('TRADE_RECORD_SET', 'EVENT', false, CASE d ->> 'kind' WHEN 'CUSTOMER' THEN 'Customer' WHEN 'SUPPLIER' THEN 'Supplier' WHEN 'PRODUCT' THEN 'Product' WHEN 'TAX' THEN 'Sales tax' ELSE 'Look and texts' END || CASE WHEN d ->> 'kind' = 'LOOK' THEN '' ELSE ' ' || coalesce(d ->> 'no', '') END
+        || CASE d ->> 'action' WHEN 'ADD' THEN ' added' WHEN 'ARCHIVE' THEN ' archived' WHEN 'RESTORE' THEN ' taken back into use' WHEN 'DELETE' THEN ' deleted' ELSE ' changed' END || CASE WHEN d ->> 'origin' = 'AI' THEN ' by the AI assistant' ELSE '' END || '.'),
+      ('TRADE_RECORDS_TAKEN', 'EVENT', false, CASE d ->> 'kind' WHEN 'CUSTOMER' THEN 'Customers' WHEN 'SUPPLIER' THEN 'Suppliers' ELSE 'Products' END || ': ' || coalesce(d ->> 'taken', '0') || ' taken ' || CASE d ->> 'origin' WHEN 'FILE' THEN 'from a CSV file' ELSE 'from invoices' END || CASE WHEN coalesce(d ->> 'left', '0') <> '0' THEN ', ' || (d ->> 'left') || ' left' ELSE '' END || '.'),
+      ('TRADE_LOGO_SET', 'EVENT', false, CASE d ->> 'action' WHEN 'REMOVE' THEN 'The logo for invoices was removed.' ELSE 'A logo for invoices was chosen.' END),
+      ('PRESS_CONFIRMED', 'EVENT', true,$a$, $a$      ('PRESS_CONFIRMED', 'EVENT', true,$a$],
     ['public.tfai_log_rule(text,jsonb)', $a$      ('MAILBOX_CONNECTED', 'EVENT', false, 'Outlook was connected, for reading only.'),
       ('MAILBOX_ENDED', 'EVENT', false, 'The connection to Outlook ended.'),
       ('MAIL_TAKEN', 'EVENT', false, 'An e-mail from Outlook was saved in the Inbox by the AI assistant of the owner: ' || coalesce(d ->> 'files', '0') || ' file(s)' || CASE WHEN coalesce(d ->> 'skipped', '0') <> '0' THEN ', ' || (d ->> 'skipped') || ' attachment(s) not accepted' ELSE '' END || '.'),
@@ -458,10 +468,12 @@ RESET ROLE;
 SET LOCAL ROLE tfai_svc;
 DROP FUNCTION public.tfai_agent_outlook(uuid,jsonb),
   public.tfai_chart_code_at(uuid,uuid,timestamp with time zone,text),
+  public.tfai_colour_contrast(text),
   public.tfai_copy_amount(uuid,uuid),
   public.tfai_copy_kept(uuid),
   public.tfai_copy_rename_do(uuid,bigint,jsonb),
   public.tfai_copy_rename_rows(uuid),
+  public.tfai_countries(),
   public.tfai_cpa_account(uuid,text),
   public.tfai_cpa_balance(uuid),
   public.tfai_cpa_refused(uuid,jsonb),
@@ -502,12 +514,14 @@ DROP FUNCTION public.tfai_agent_outlook(uuid,jsonb),
   public.tfai_outlook_connection(uuid),
   public.tfai_outlook_folder(uuid),
   public.tfai_outlook_found(uuid,jsonb,timestamp with time zone),
+  public.tfai_picture_size(bytea),
   public.tfai_press_answer(uuid,bigint,text,uuid,text,text,text,jsonb,text),
   public.tfai_press_doc(jsonb,text),
   public.tfai_press_line(jsonb),
   public.tfai_press_lines(uuid,text,date,date),
   public.tfai_press_persons(uuid),
   public.tfai_press_side(uuid,text,public.tfai_fiscal_period),
+  public.tfai_provinces(),
   public.tfai_reading_agrees(text,text,text,text),
   public.tfai_reading_choose_do(uuid,bigint,jsonb),
   public.tfai_reading_differs(text,text,text,text),
@@ -515,6 +529,7 @@ DROP FUNCTION public.tfai_agent_outlook(uuid,jsonb),
   public.tfai_reading_waits(uuid,public.tfai_fiscal_period,text[]),
   public.tfai_reading_words(text,text,text),
   public.tfai_report_no_invoice(uuid,public.tfai_fiscal_period),
+  public.tfai_sale_taxes(uuid,date),
   public.tfai_second_due(uuid,uuid,text,text),
   public.tfai_second_kind(text),
   public.tfai_second_paper(text),
@@ -532,7 +547,42 @@ DROP FUNCTION public.tfai_agent_outlook(uuid,jsonb),
   public.tfai_tool_mail_connection_set(jsonb),
   public.tfai_tool_mail_saved(jsonb),
   public.tfai_tool_mail_take(jsonb),
-  public.tfai_tool_reading_choose(jsonb);
+  public.tfai_tool_reading_choose(jsonb),
+  public.tfai_tool_trade_file_add(jsonb),
+  public.tfai_tool_trade_file_take(jsonb),
+  public.tfai_tool_trade_list(jsonb),
+  public.tfai_tool_trade_logo(jsonb),
+  public.tfai_tool_trade_logo_set(jsonb),
+  public.tfai_tool_trade_set(jsonb),
+  public.tfai_tool_trade_take(jsonb),
+  public.tfai_trade_check(uuid,text,uuid,jsonb,jsonb),
+  public.tfai_trade_csv(text),
+  public.tfai_trade_fault(text,text,text),
+  public.tfai_trade_fields(),
+  public.tfai_trade_file_add_do(uuid,bigint,jsonb),
+  public.tfai_trade_file_json(uuid,public.tfai_trade_file,jsonb,integer),
+  public.tfai_trade_file_left(public.tfai_trade_file),
+  public.tfai_trade_file_map(text,integer,jsonb),
+  public.tfai_trade_file_take_do(uuid,bigint,jsonb),
+  public.tfai_trade_found(uuid,text),
+  public.tfai_trade_from_text(uuid,text,text),
+  public.tfai_trade_json(uuid,record),
+  public.tfai_trade_kind(jsonb,text[]),
+  public.tfai_trade_lines(uuid,text,text,jsonb),
+  public.tfai_trade_list_do(uuid,bigint,jsonb),
+  public.tfai_trade_logo_do(uuid,bigint,jsonb),
+  public.tfai_trade_logo_now(uuid),
+  public.tfai_trade_logo_set_do(uuid,bigint,jsonb),
+  public.tfai_trade_mail(),
+  public.tfai_trade_map(text,text[]),
+  public.tfai_trade_may(uuid,bigint,text),
+  public.tfai_trade_now(uuid,text),
+  public.tfai_trade_set_do(uuid,bigint,jsonb),
+  public.tfai_trade_t4a(uuid,text),
+  public.tfai_trade_take_do(uuid,bigint,jsonb),
+  public.tfai_trade_use(uuid,uuid),
+  public.tfai_trade_value(uuid,text,text,text,jsonb),
+  public.tfai_trade_write(uuid,bigint,text,uuid,text,jsonb,text,text);
 RESET ROLE;
 DELETE FROM public.tfai_skill_template WHERE key = 'MAIL_INTAKE_V1';
 ALTER TABLE public.tfai_second_reading DROP CONSTRAINT tfai_second_reading_basis_check, DROP CONSTRAINT tfai_second_reading_check;
@@ -542,8 +592,8 @@ ALTER TABLE public.tfai_invoice_answer ADD CONSTRAINT tfai_invoice_answer_questi
 ALTER TABLE public.tfai_mail_message DROP CONSTRAINT tfai_mail_message_key_check;
 ALTER TABLE public.tfai_mail_message DROP COLUMN box, DROP COLUMN way, DROP COLUMN remote_id;
 ALTER TABLE public.tfai_intake_request DROP COLUMN take_years, DROP COLUMN take_by_id, DROP COLUMN take_reason;
-DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_outlook_look,tfai_mail_connection,tfai_line_no_invoice,tfai_invoice_press}');
-DROP TABLE public.tfai_outlook_look, public.tfai_mail_connection, public.tfai_line_no_invoice, public.tfai_invoice_press;
+DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_trade_version,tfai_trade_record,tfai_trade_logo,tfai_trade_file,tfai_outlook_look,tfai_mail_connection,tfai_line_no_invoice,tfai_invoice_press}');
+DROP TABLE public.tfai_trade_version, public.tfai_trade_record, public.tfai_trade_logo, public.tfai_trade_file, public.tfai_outlook_look, public.tfai_mail_connection, public.tfai_line_no_invoice, public.tfai_invoice_press;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 81;
 UPDATE public.tfai_instance SET schema_head = 81;

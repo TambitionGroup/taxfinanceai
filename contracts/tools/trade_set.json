@@ -1,0 +1,53 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:trade_set",
+ "title": "trade_set",
+ "description": "Record or change a customer, supplier or product: kind and values {field: value}; to change one also id and version_no; an empty value removes a field. E-FIELDS names every field with a fault. E-NAME-EXISTS: ask the user whether it is the same one; only when they want two, call again with second true. Sales taxes, the look of the invoices, archiving and deleting are for a person in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "id": {
+   "type": "string"
+  },
+  "kind": {
+   "type": "string"
+  },
+  "action": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "second": {
+   "type": "boolean"
+  },
+  "values": {
+   "type": "object"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

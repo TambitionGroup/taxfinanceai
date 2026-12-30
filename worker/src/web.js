@@ -46,6 +46,8 @@ import { gstHtml, gstPost } from './gst_view.js';
 import { ratesHtml, ratesPost } from './rates_view.js';
 import { reviewHtml, reviewPost, reviewQuery } from './invoice_review_view.js';
 import { matchHtml, matchPanel, matchPost, matchQuery } from './match_view.js';
+import { formScript } from './form_script.js';
+import { partsHtml, tradeFile, tradeHtml, tradePart, tradePost, tradeQuery, tradeTitle } from './trade_view.js';
 import { importHtml, importPost } from './import_view.js';
 import { noticePost, noticesHtml } from './notice_view.js';
 import { bookkeepingHtml, bookkeepingQuery, linesPost } from './bookkeeping_view.js';
@@ -126,6 +128,7 @@ function viewOf(path) {
     rates: path.match(/^\/app\/c\/([^/]+)\/rates$/),
     review: path.match(/^\/app\/c\/([^/]+)\/review$/),
     match: path.match(/^\/app\/c\/([^/]+)\/match$/),
+    records: path.match(/^\/app\/c\/([^/]+)\/records$/),
     wave: path.match(/^\/app\/c\/([^/]+)\/import$/),
     book: path.match(/^\/app\/c\/([^/]+)\/bookkeeping$/),
     calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
@@ -146,7 +149,7 @@ function viewOf(path) {
   return name && UUID_RE.test(cid) && (id === undefined || UUID_RE.test(id)) ? { name, cid, id } : null;
 }
 // the entry of the menu that a page belongs to, and the pages whose list holds all years or can show only one
-const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', match: 'invoices', book: 'bookkeeping', leave: 'people' };
+const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', match: 'invoices', records: 'invoices', book: 'bookkeeping', leave: 'people' };
 const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar', 'banking', 'cra', 'slips', 'reports']);
 const ONE_YEAR = new Set(['ledger', 'book', 'wave', 'payroll', 'invoices', 'review', 'match', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
 
@@ -381,6 +384,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
 
+  if (request.method === 'GET' && path === '/app/assets/form.js') {
+    // step 7 (R-250; F-468 to F-478): the checks of the forms for customers, suppliers, products and taxes, while they are typed (no company data)
+    return new Response(formScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  }
+
   if (request.method === 'GET' && (path === '/app/assets/home.js' || path === '/app/assets/zh.js' || path === '/app/assets/zht.js')) {
     // OD-110: the Home page's copy button, and the Chinese texts of the form messages (no company data)
     return new Response(path === '/app/assets/home.js' ? homeScript() : formsScript(path === '/app/assets/zht.js' ? 'zht' : 'zh'), { status: 200, headers: {
@@ -603,7 +612,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const news = kindFilesHtml(got('intake'), got('files'), csrf, cid, { back: 'invoices', title: 'New invoices in the Inbox', none: 'No new invoice.', keep: { side }, years: a.years,
         says: 'Only an accepted invoice is copied to the folder Processed under its standard name and counts in the reports.' });
       ctx.part = side;
-      return viewed(side === 'EXPENSE' ? 'Purchases' : 'Sales and payments', { ...r, body: matchPanel(csrf, cid, side, y, a.years) + marksHtml(got('documents'), marksQuery(url), cid, side, ctx.client) + news + checkHtml('invoices', got('check'), csrf, cid, { y, owner }) + r.body });
+      return viewed(side === 'EXPENSE' ? 'Purchases' : 'Sales and payments', { ...r, body: partsHtml(cid, side, 'invoices') + matchPanel(csrf, cid, side, y, a.years) + marksHtml(got('documents'), marksQuery(url), cid, side, ctx.client) + news + checkHtml('invoices', got('check'), csrf, cid, { y, owner }) + r.body });
+    }
+    if (name === 'records') {  // next version, step 7 (R-250, R-251): customers, suppliers, products, sales taxes, look and texts
+      const q = tradeQuery(url);
+      ctx.part = tradePart(q.kind);
+      return viewed(tradeTitle(q.kind), tradeHtml({ trade: got('trade'), record: got('record') }, csrf, cid, q, { lang, typed: note.typed }));
     }
     if (name === 'match') {  // next version, step 7 (OD-200 to OD-206): the press for the invoices of the Inbox and their list
       const q = matchQuery(url);
@@ -658,6 +672,16 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return none(x?.code === 'E-STORE-ENDED' ? x.code : 'E-STORE-BUSY');
     }
     return f ? fileAnswer(f) : none('E-FILE-MISSING');
+  }
+  // Step 7 (R-250, F-494): the logo of the company, and the lines of a CSV file that were left, with their reasons
+  const logo = path.match(/^\/app\/c\/([^/]+)\/logo$/);
+  const left = path.match(/^\/app\/c\/([^/]+)\/records\/([^/]+)$/);
+  if (request.method === 'GET' && (logo || left)) {
+    const [, company_id, name] = logo ?? left;
+    const id = name?.replace(/\.csv$/, '');
+    if (!UUID_RE.test(company_id) || (left && !UUID_RE.test(id))) return show(path);
+    const f = await tradeFile(url, company_id, id, call);
+    return ['E-WEB-SESSION', 'E-BINDING-MISMATCH'].includes(f.code) ? signIn() : f.bytes ? fileAnswer(f) : show(path);
   }
   // Step 6 (R-231): one part of everything a company has here. The download is one that this account began itself; the archive is made while it is read
   const taken = path.match(/^\/app\/c\/([^/]+)\/leave\/([^/]+)\/([0-9]{1,4})$/);
@@ -1057,6 +1081,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const r = await matchPost(press[1], form, cid, { call });
       if (r?.woke) wakeAfter(r.woke.tool, r.woke.r);
       if (r) return show(at('match'), { text: r.text, more: r.more, typed: r.typed, refusal: { left: r.left }, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // next version, step 7 (R-250, R-251): one form of the records of Sales and payments and of Purchases
+    const record = path.match(/^\/app\/records\/([a-z]+)\/([a-z]+)$/);
+    if (record) {
+      const r = await tradePost(record[1], record[2], form, cid, { call });
+      if (r) return show(at('records'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
     }
     // WP-17: one form of the page Office and vehicle; each is one K3 tool of the web channel, which decides
     const cost = path.match(/^\/app\/costs\/([a-z]+)$/);

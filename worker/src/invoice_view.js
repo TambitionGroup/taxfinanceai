@@ -177,9 +177,8 @@ export function invoicesHtml(st, csrf, cid, side, y) {
   const ctx = { id, side, cur, originals: st.originals ?? {}, docs: new Map((r.documents ?? []).map((d) => [d.id, d])), accounts: st.accounts ?? [],
     form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/invoices/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('side', side)}${yearFields(y)}`
       + `${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
-  const nav = `<p class="row">${Object.entries(SIDE).map(([k, t]) => `<a class="button${k === side ? '' : ' quiet'}" href="/app/c/${id}/invoices?side=${k}"${k === side ? ' aria-current="true"' : ''}>${e(t)}</a>`).join('')}</p>`;
   const state = { NOTHING_YET: 'No confirmed invoice of this year yet.', NOT_RUN: 'There are confirmed invoices that were not checked yet. Check the invoices above.', STALE: 'Something changed since the last check. Check the invoices again above.', CURRENT: 'The result below is up to date.' }[r.state];
-  const top = `${nav}<section class="panel"><h2>Details of the check</h2><p>${e(state ?? '')}${r.run_at ? ` <span>Last check: ${e(when(r.run_at))}.</span>` : ''}</p>`
+  const top = `<section class="panel"><h2>Details of the check</h2><p>${e(state ?? '')}${r.run_at ? ` <span>Last check: ${e(when(r.run_at))}.</span>` : ''}</p>`
     + `${r.counts?.unconfirmed ? `<p><a href="/app/c/${id}/confirm">${e(r.counts.unconfirmed)} readings wait for your confirmation first</a></p>` : ''}</section>`;
   if (!r.run_id) return { status: 200, body: top };
   const income = side === 'INCOME';
