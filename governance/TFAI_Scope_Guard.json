@@ -2540,7 +2540,7 @@
     "./invoice_view.js: data, get, hidden",
     "./look.js: icon, poll, when, words",
     "./reason_view.js: changedLines, filedHtml, filedYears, reasonAsk, reasonOf, reasonRefusal, reasonSelect, refusedHtml",
-    "./upload_view.js: UPLOAD_CSP, storeNotice, uploadHtml",
+    "./upload_view.js: UPLOAD_CSP, lostHtml, storeNotice, uploadHtml",
     "./util.js: UUID_RE, escapeHtml, e, fileUrl"
    ],
    "literals": [
@@ -3781,7 +3781,7 @@
     "./drive.js: DRIVE_ORIGIN",
     "./inbox_view.js: KIND_TEXT",
     "./lang.js: textIn",
-    "./look.js: SCRIPT_HEAD, icon, unknown",
+    "./look.js: SCRIPT_HEAD, icon, unknown, when",
     "./util.js: escapeHtml, e"
    ],
    "literals": [
@@ -3793,7 +3793,7 @@
    ],
    "names": {
     "addEventListener": 2,
-    "export": 10,
+    "export": 11,
     "fetch": 2,
     "import": 5
    },

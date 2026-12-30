@@ -8,7 +8,7 @@ import { icon, poll, when, words } from './look.js';
 import { data, get, hidden } from './invoice_view.js';
 import { changedLines, filedHtml, filedYears, reasonAsk, reasonOf, reasonRefusal, reasonSelect, refusedHtml } from './reason_view.js';
 import { KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml } from './inbox_view.js';
-import { UPLOAD_CSP, storeNotice, uploadHtml } from './upload_view.js';
+import { UPLOAD_CSP, lostHtml, storeNotice, uploadHtml } from './upload_view.js';
 
 const STATE = { WAITING: 'Waiting for review', ACCEPTED: 'Accepted', REJECTED: 'Rejected', CORRECTION: 'Correction requested', REMOVED: 'Taken out' };
 const CLASS = { WAITING: 'waiting', ACCEPTED: 'accepted' };
@@ -152,7 +152,7 @@ export function inboxPage(s, r, csrf, cid, q, { client = false, y, all = true, y
     : `<p>${n.WAITING + n.ACCEPTED + n.REJECTED + n.CORRECTION + (n.REMOVED ?? 0) ? 'No file fits this selection.' : 'The Inbox has not been read yet, or it is empty.'}</p>`;
   // step 6: where the files lie in the platform's Drive they come in here; nobody sets up folders or a mailbox, and no address of a folder exists
   const first = store === 'READY' ? uploadHtml(csrf, cid, { years, y: all ? undefined : y }) : store ? (store === 'ENDED' ? '' : storeNotice(store)) : client ? '' : setupHtml(s, csrf, cid);
-  return { status: 200, ...(store === 'READY' ? { headers: { 'content-security-policy': UPLOAD_CSP } } : {}), body: `${first}${top}${process}${store ? '' : mailHtml(r.mail)}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${systemHtml(r.system)}${inboxProgress(s, csrf, cid, !!store)}`
+  return { status: 200, ...(store === 'READY' ? { headers: { 'content-security-policy': UPLOAD_CSP } } : {}), body: `${first}${lostHtml(r.uploads)}${top}${process}${store ? '' : mailHtml(r.mail)}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${systemHtml(r.system)}${inboxProgress(s, csrf, cid, !!store)}`
     + `<p><a class="button quiet" href="/app/c/${id}/processed">${icon('file')}Go to Processed</a></p>` };
 }
 

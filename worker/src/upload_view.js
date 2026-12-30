@@ -4,7 +4,7 @@
 // Google reports them). The browser sends the bytes straight to Google with an address that takes exactly this one file, or, when
 // the administrator chose so, through the server, which keeps nothing.
 import { escapeHtml as e } from './util.js';
-import { SCRIPT_HEAD, icon, unknown } from './look.js';
+import { SCRIPT_HEAD, icon, unknown, when } from './look.js';
 import { textIn } from './lang.js';
 import { KIND_TEXT } from './inbox_view.js';
 import { DRIVE_ORIGIN } from './drive.js';
@@ -20,15 +20,15 @@ const CODES = {
   'E-UPLOAD-DIFFERENT': 'what arrived is not the file that was chosen. Please choose the file again', 'E-YEAR-LOCKED': 'the fiscal year is closed and takes no further file', 'E-STORE-ENDED': 'the storage of the platform is not available. The administrator has been notified; please try again later',
   'E-STORE-KEY': 'the storage of the platform is not available. The administrator has been notified; please try again later', 'E-STORE-BUSY': 'the storage does not answer at present. Please try again in a few minutes', 'E-STORE-DRIVE': 'the storage did not accept the file. Please try again in a few minutes',
   'E-STORE-REFUSED': 'the storage did not accept the file. Please contact the administrator', 'E-STORE-OWN-DRIVE': 'the files of this company lie in the Google Drive of its owner; put the file into the Inbox folder there', 'E-FILE-MISSING': 'the file is not available at present. The administrator has been notified',
-  'E-STORE-NOT-THERE': 'the file did not arrive. Please choose it again', 'E-INPUT': 'choose the fiscal year and the kind of the files', 'E-WEB-SESSION': 'you are signed out. Sign in again and choose the file once more',
+  'E-STORE-NOT-THERE': 'the file did not arrive. Please choose it again', 'E-STORE-PLACE': 'the file did not arrive at its place and was not accepted. Please choose it again', 'E-STORE-TRASHED': 'the file did not arrive. Please choose it again', 'E-STORE-META': 'the file did not arrive completely. Please choose it again', 'E-INPUT': 'choose the fiscal year and the kind of the files', 'E-WEB-SESSION': 'you are signed out. Sign in again and choose the file once more',
 };
-export const uploadLabels = () => [...Object.values(UPLOAD_KINDS), ...Object.values(CODES), ...Object.values(SAY), ...Object.values(STORE), uploadRefusal({ code: 'E-UPLOAD-SIZE', number: 34, max: 20 }), uploadRefusal({ code: 'E-UPLOAD-STORAGE', use: 490, max: 500, number: 12 }), uploadRefusal({ code: 'E-UPLOAD-DUPLICATE', name: 'a.pdf' })];
+export const uploadLabels = () => [...Object.values(UPLOAD_KINDS), ...Object.values(CODES), ...Object.values(SAY), ...Object.values(STORE), uploadRefusal({ code: 'E-UPLOAD-SIZE', number: 34, max: 20 }), uploadRefusal({ code: 'E-UPLOAD-STORAGE', use: 490, max: 500, number: 12 }), ...['OTHER', ''].map((use) => uploadRefusal({ code: 'E-UPLOAD-DUPLICATE', name: 'a.pdf', use, next: '2026-01-31' })), ...lostLabels()];
 // one refusal as a sentence, with the numbers that belong to it
 export function uploadRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
   if (code === 'E-UPLOAD-SIZE') return `the file has ${r.number} MB; at most ${r.max ?? UPLOAD_MB} MB are accepted`;
   if (code === 'E-UPLOAD-STORAGE') return `the storage of this account is full: ${r.use} MB of ${r.max} MB are used and this file needs ${r.number} MB. Ask the administrator for more`;
-  if (code === 'E-UPLOAD-DUPLICATE') return `the same file is there already under the name ${r.name}`;
+  if (code === 'E-UPLOAD-DUPLICATE') return UPLOAD_KINDS[r.use] && r.next ? `the same file is there already under the name ${r.name}, kind ${UPLOAD_KINDS[r.use]}, received on ${r.next}` : 'the same file is there already';
   return CODES[code] ?? unknown(code);
 }
 
@@ -52,6 +52,14 @@ export function uploadHtml(csrf, cid, { years = [], y, kind = '' } = {}) {
     + `<p class="row"><button data-start disabled>${icon('send')}Upload</button> <a class="button quiet" href="/app/c/${e(cid)}/inbox" data-again hidden>${icon('refresh')}Show the files</a></p><p class="msg" role="alert" data-note></p><ul class="uploads" aria-live="polite"></ul>`
     + `${Object.entries(SAY).map(([k, t]) => `<span data-say="${k}" hidden>${t}</span>`).join('')}</form><noscript><p class="notice warn">Files can be uploaded only when the browser allows scripts for this site.</p></noscript>`
     + '<script type="module" src="/app/assets/upload.js"></script></section>';
+}
+
+// what was announced and never arrived: it counts nowhere until it is sent again
+const LOST = ['Not complete', 'These files did not arrive completely and do not count. Choose the same file again above; what is missing is sent.'];
+const lostLabels = () => LOST;
+export function lostHtml(list) {
+  return list?.length ? `<section class="panel" id="lost"><h2>${LOST[0]}</h2><p>${LOST[1]}</p><table class="wide"><tr><th>File</th><th>Fiscal year</th><th>Kind</th><th>Started</th><th>By</th></tr>${
+    list.map((u) => `<tr><td translate="no">${e(u.name)}</td><td translate="no">${e(u.year)}</td><td>${UPLOAD_KINDS[u.kind] ?? ''}</td><td>${e(when(u.at))}</td><td translate="no">${e(u.by ?? '')}</td></tr>`).join('')}</table></section>` : '';
 }
 
 function uploadPage(document, window) {

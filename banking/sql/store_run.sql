@@ -213,6 +213,17 @@ CREATE FUNCTION public.tfai_upload_type(p_name text) RETURNS text LANGUAGE sql I
     WHEN 'xlsx' THEN 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' WHEN 'xls' THEN 'application/vnd.ms-excel'
     WHEN 'docx' THEN 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' WHEN 'doc' THEN 'application/msword' END
 $fn$;
+-- the file of this company with the same content: its name, its kind and the day it came; nothing is ever said about another company
+CREATE FUNCTION public.tfai_upload_same(p_company uuid, p_sha text) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT jsonb_strip_nulls(jsonb_build_object('name', f.name, 'use', (SELECT u.kind FROM public.tfai_upload u WHERE u.company_id = f.company_id AND u.file_id = f.id ORDER BY u.created_at LIMIT 1), 'next', to_char(f.made_at AT TIME ZONE 'America/Toronto', 'YYYY-MM-DD')))
+    FROM public.tfai_store_file f WHERE f.company_id = p_company AND f.role = 'INBOX' AND f.state = 'READY' AND f.sha256 = p_sha AND f.missing_at IS NULL ORDER BY f.made_at, f.id LIMIT 1
+$fn$;
+-- what was announced in the last seven days and did not arrive; the same file chosen again goes on where it stopped
+CREATE FUNCTION public.tfai_uploads_open(p_company uuid) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT coalesce(jsonb_agg(jsonb_build_object('name', q.name, 'year', q.year, 'kind', q.kind, 'at', q.created_at, 'by', public.tfai_person_name(q.user_id)) ORDER BY q.created_at, q.id), '[]'::jsonb)
+    FROM (SELECT DISTINCT ON (u.sha256, u.year, u.kind) u.* FROM public.tfai_upload u WHERE u.company_id = p_company AND u.state IN ('OPEN', 'EXPIRED') AND u.created_at > public.tfai_clock() - interval '7 days'
+             AND NOT EXISTS (SELECT 1 FROM public.tfai_store_file f WHERE f.company_id = u.company_id AND f.state = 'READY' AND f.sha256 = u.sha256) ORDER BY u.sha256, u.year, u.kind, u.created_at DESC) q
+$fn$;
 CREATE FUNCTION public.tfai_upload_begin_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   v_kind text := coalesce(p ->> 'kind', '');
@@ -227,7 +238,7 @@ DECLARE
   v_holder integer;
   v_used bigint;
   v_max bigint;
-  v_same text;
+  v_same jsonb;
   v_file text;
   u public.tfai_upload;
 BEGIN
@@ -258,8 +269,8 @@ BEGIN
   -- the same file again: what is open goes on, what is there is named
   SELECT * INTO u FROM public.tfai_upload x WHERE x.company_id = p_company AND x.user_id = p_user AND x.sha256 = v_sha AND x.size_bytes = v_size AND x.name = v_name AND x.year = v_year AND x.kind = v_kind AND x.state = 'OPEN' ORDER BY x.created_at DESC LIMIT 1;
   IF u.id IS NOT NULL THEN RETURN jsonb_build_object('upload_id', u.id, 'state', 'OPEN', 'name', u.name, 'way', (public.tfai_platform_settings()).upload_way); END IF;
-  SELECT f.name INTO v_same FROM public.tfai_store_file f WHERE f.company_id = p_company AND f.role = 'INBOX' AND f.state = 'READY' AND f.sha256 = v_sha AND f.missing_at IS NULL ORDER BY f.made_at, f.id LIMIT 1;
-  IF v_same IS NOT NULL THEN PERFORM public.tfai_refuse('E-UPLOAD-DUPLICATE', jsonb_build_object('field', 'file', 'name', v_same)); END IF;
+  v_same := public.tfai_upload_same(p_company, v_sha);
+  IF v_same IS NOT NULL THEN PERFORM public.tfai_refuse('E-UPLOAD-DUPLICATE', '{"field": "file"}'::jsonb || v_same); END IF;
   v_used := public.tfai_storage_used(v_holder);
   v_max := public.tfai_storage_limit_mb(v_holder)::bigint * 1048576;
   IF v_used + v_size > v_max THEN
@@ -565,17 +576,23 @@ DECLARE
   v_code text;
   v_folder text;
   v_old text;
+  v_same jsonb;
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('tfai-upload:' || u.company_id, 0));
   SELECT * INTO f FROM public.tfai_store_file s WHERE s.company_id = u.company_id AND s.id = u.file_id FOR UPDATE;
   v_code := public.tfai_store_meta_fault(f, m);
   IF v_code = 'E-STORE-NOT-THERE' THEN RETURN jsonb_build_object('state', 'OPEN'); END IF;  -- not finished yet: it can still go on
   IF v_code IS NULL AND ((m ->> 'size')::bigint <> u.size_bytes OR m ->> 'sha256' <> u.sha256) THEN v_code := 'E-UPLOAD-DIFFERENT'; END IF;
+  IF v_code IS NULL THEN  -- the same file was sent twice at the same time: the first one counts, nothing is stored twice
+    v_same := public.tfai_upload_same(u.company_id, u.sha256);
+    IF v_same IS NOT NULL THEN v_code := 'E-UPLOAD-DUPLICATE'; END IF;
+  END IF;
   IF v_code IS NOT NULL THEN
     UPDATE public.tfai_upload SET state = 'REFUSED', code = v_code, closed_at = v_now WHERE company_id = u.company_id AND id = u.id;
     UPDATE public.tfai_store_file SET state = 'REFUSED', code = v_code WHERE company_id = f.company_id AND id = f.id;
     INSERT INTO public.tfai_store_trash (drive_id, asked_at) VALUES (f.drive_id, v_now) ON CONFLICT DO NOTHING;
     PERFORM public.tfai_audit(u.company_id, u.user_id, 'FILE_UPLOAD_REFUSED', 'file:' || f.id, jsonb_build_object('name', left(f.name, 120), 'code', v_code));
-    RETURN jsonb_build_object('state', 'REFUSED', 'code', v_code, 'name', f.name);
+    RETURN jsonb_build_object('state', 'REFUSED', 'code', v_code, 'name', f.name) || coalesce(v_same, '{}'::jsonb);
   END IF;
   -- the same content as an original that is missing: it takes its place, and the figures have their paper again
   SELECT s.id INTO v_old FROM public.tfai_store_file s WHERE s.company_id = u.company_id AND s.role = 'INBOX' AND s.state = 'READY' AND s.missing_at IS NOT NULL AND s.sha256 = u.sha256 AND s.size_bytes = u.size_bytes ORDER BY s.made_at, s.id LIMIT 1;

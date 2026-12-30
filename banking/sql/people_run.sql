@@ -487,8 +487,6 @@ BEGIN
   END LOOP;
 END
 $fn$;
-RESET ROLE;
-REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 
 -- step 3 let the administrator read a company of a CPA with an open permission; a page of the web app now finds that company too. It is not in the
 -- administrator's own list, and every read of the page is listed for the CPA as before.
@@ -502,3 +500,5 @@ BEGIN
             FROM public.tfai_company c WHERE c.id = v_id);
 END
 $fn$;
+RESET ROLE;
+REVOKE CREATE ON SCHEMA public FROM tfai_svc;
