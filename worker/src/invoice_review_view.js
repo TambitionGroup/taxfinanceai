@@ -59,7 +59,7 @@ const LINE = /^line\.\d{1,4}\.(amount|description)$/;
 const pattern = (k) => (AMOUNT.test(k) ? '-?[0-9]{1,12}([.][0-9]{1,4})?' : /_date$/.test(k) ? '[0-9]{4}-[0-9]{2}-[0-9]{2}' : k === 'currency' ? '[A-Za-z]{3}' : k === 'supplier_gst_hst_number' ? '[0-9]{9}RT[0-9]{4}' : '');
 const HINT = (k) => (/_date$/.test(k) ? 'Year, month and day, for example 2026-03-01' : k === 'supplier_gst_hst_number' ? 'Nine digits, RT and four digits' : '');
 
-const findingText = (f) => ASKED[f.code] ?? FINDING[f.code] ?? PROBLEM[f.code] ?? words(f.code);
+export const findingText = (f) => ASKED[f.code] ?? FINDING[f.code] ?? PROBLEM[f.code] ?? words(f.code);
 // what the checks and the AI say about the fields of one invoice: by field, and what belongs to none
 function remarks(d, refusal, cid) {
   const by = new Map();

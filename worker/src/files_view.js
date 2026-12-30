@@ -9,6 +9,8 @@ import { data, get, hidden } from './invoice_view.js';
 import { changedLines, filedHtml, filedYears, reasonAsk, reasonOf, reasonRefusal, reasonSelect, refusedHtml } from './reason_view.js';
 import { KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml } from './inbox_view.js';
 import { UPLOAD_CSP, lostHtml, storeNotice, uploadHtml } from './upload_view.js';
+import { outlookPanel } from './outlook_view.js';
+import { greyFields } from './role_view.js';
 
 const STATE = { WAITING: 'Waiting for review', ACCEPTED: 'Accepted', REJECTED: 'Rejected', CORRECTION: 'Correction requested', REMOVED: 'Taken out' };
 const CLASS = { WAITING: 'waiting', ACCEPTED: 'accepted' };
@@ -39,6 +41,8 @@ export function filesQuery(url) {
   const [folder, state] = ['folder', 'state'].map((k) => url.searchParams.get(k) ?? '');
   return { ...(FOLDER.test(folder) ? { folder } : {}), ...(Object.hasOwn(STATE, state) ? { state } : {}) };
 }
+// the page Processed: the files, or the earlier files whose name lacks the amount, each with its old and its new name (OD-202)
+export const processedQuery = (url) => (url.searchParams.get('view') === 'rename' ? { view: 'RENAME' } : filesQuery(url));
 const query = (q) => { const s = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString(); return s ? `?${s}` : ''; };
 const pill = (href, label, on) => (on ? `<strong class="pill">${label}</strong>` : `<a class="button quiet" href="${href}">${label}</a>`);
 const count = (n) => `<span>${e(n)} ${Number(n) === 1 ? 'file' : 'files'}</span>`;
@@ -104,7 +108,7 @@ function inboxRow(ctx, f) {
   return `<tr><td>${driveFile(f.file_id, f.name)}</td><td>${state}</td><td class="acts">${acts}</td></tr>`;
 }
 
-// the invoices that arrive by e-mail: the label to put on them in Gmail, the last look, and what is missing in the Inbox
+// the invoices that arrive by e-mail: the label to put on them in Gmail, the folder in Outlook, the last look, and what is missing in the Inbox
 const MAIL = {
   'E-MAIL-LABEL': 'This label does not exist in the mailbox yet. The CPA creates it in Gmail and puts it on the invoices of this company.',
   'E-MAIL-ACCOUNT': 'The mailbox was not read: the automation agent runs in another Google account than the one the CPA signs in with.',
@@ -114,10 +118,10 @@ const MAIL = {
 };
 function mailHtml(m) {
   if (!m?.label) return '';
-  const lost = (x) => (x.asked ? 'This e-mail carries the labels of two companies. Leave only the label of the company it belongs to; it is read again with the next look.' : x.saved ? `${Number(x.skipped) === 1 ? '1 attachment was not saved.' : `${e(x.skipped)} attachments were not saved.`} The type or the size is not accepted.` : 'The e-mail could not be read. Save its invoice in the Inbox by hand.');
-  return `<section class="panel"><h2>Invoices from e-mail</h2><dl class="tally"><dt>Label in Gmail</dt><dd translate="no">${e(m.label)}</dd><dt>Last read</dt><dd>${m.looked_at ? e(when(m.looked_at)) : 'Not read yet'}</dd><dt>E-mails saved</dt><dd>${e(m.saved)}</dd></dl>`
-    + `${m.code ? `<p${m.code === 'E-MAIL-LABEL' ? '' : ' class="notice warn"'}>${MAIL[m.code] ?? MAIL['E-MAIL-BOX']}</p>` : ''}<p>The attachments of the e-mails with this label in the mailbox of the CPA are saved in the Inbox as expense invoices. The mailbox is only read, never changed.</p>`
-    + `${m.open.length ? `<h3>Not completely saved</h3><table><tr><th>From</th><th>Subject</th><th>Received</th><th>What is missing</th></tr>${m.open.map((x) => `<tr><td>${data(x.sender ?? '')}</td><td>${data(x.subject ?? '')}</td><td>${e(when(x.received_at ?? x.found_at))}</td><td>${lost(x)}</td></tr>`).join('')}</table>` : ''}</section>`;
+  const lost = (x) => (x.begun ? 'The AI assistant began with this e-mail and did not finish. The next look at Outlook takes it, or start it there once more.' : x.asked ? 'This e-mail carries the labels of two companies. Leave only the label of the company it belongs to; it is read again with the next look.' : x.saved ? `${Number(x.skipped) === 1 ? '1 attachment was not saved.' : `${e(x.skipped)} attachments were not saved.`} The type or the size is not accepted.` : 'The e-mail could not be read. Save its invoice in the Inbox by hand.');
+  return `<section class="panel" id="mail"><h2>Invoices from e-mail</h2><p>The attachments of these e-mails are saved in the Inbox as expense invoices; an invoice that stands in the text of the e-mail is saved as a PDF. The mailbox is only read, never changed.</p>${m.outlook?.folder ? '<h3>Gmail</h3>' : ''}<dl class="tally"><dt>Label in Gmail</dt><dd translate="no">${e(m.label)}</dd><dt>Last read</dt><dd>${m.looked_at ? e(when(m.looked_at)) : 'Not read yet'}</dd><dt>E-mails saved</dt><dd>${e(m.saved)}</dd></dl>`
+    + `${m.code ? `<p${m.code === 'E-MAIL-LABEL' ? '' : ' class="notice warn"'}>${MAIL[m.code] ?? MAIL['E-MAIL-BOX']}</p>` : ''}${outlookPanel(m)}`
+    + `${m.open.length ? `<h3>Not completely saved</h3><table><tr><th>From</th><th>Subject</th><th>Received</th><th>What is missing</th></tr>${m.open.map((x) => `<tr><td>${data(x.sender ?? '')}${x.box === 'OUTLOOK' ? '<br><small>Outlook</small>' : ''}</td><td>${data(x.subject ?? '')}</td><td>${e(when(x.received_at ?? x.found_at))}</td><td>${lost(x)}</td></tr>`).join('')}</table>` : ''}</section>`;
 }
 
 // s: intake_status, r: inbox_list, q: what the address asks for; y, all: the year of the switch; years: all fiscal years
@@ -162,13 +166,36 @@ const SHARE_FAILED = 'The folder could not be shared with the client yet. The au
 export function processedPage(r, csrf, cid, q, { y, all = true, own = true } = {}) {
   if (!r.ok) return { status: 409, body: `<p>${e(filesRefusal(r))}</p>` };
   const at = (x) => e(`/app/c/${cid}/processed${query(x)}`);
+  if (r.view === 'RENAME') return { status: 200, body: renameHtml(r, csrf, cid, at) };
   const head = `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('back', 'processed')}`;
   const top = `<section class="panel"><h2>Files of record</h2><p>Every report and every tax figure is based on these copies. Each has a standard name; the original stays in the Inbox.</p>${SHARE[r.share?.state] ? `<p>${r.share.code && r.share.state === 'ADDING' ? SHARE_FAILED : SHARE[r.share.state]}</p>` : ''}`
     + `<p>${r.to_copy ? `${e(r.to_copy)} accepted ${Number(r.to_copy) === 1 ? 'file waits' : 'files wait'} to be processed.` : 'Every accepted file is processed.'}</p><div class="row">${r.to_copy ? `<form method="post" action="/app/intake/request">${head}<button>${icon('play')}Process the accepted files</button></form>` : ''}`
-    + `${own ? folderLink(r.folder_id, 'Open the folder Processed in Google Drive') : ''}<a class="button quiet" href="${at(q)}">${icon('refresh')}Refresh</a></div></section>`;
+    + `${own ? folderLink(r.folder_id, 'Open the folder Processed in Google Drive') : ''}${r.to_rename ? `<a class="button quiet" href="${at({ view: 'rename' })}">${icon('edit')}Rename earlier files</a>` : ''}<a class="button quiet" href="${at(q)}">${icon('refresh')}Refresh</a></div></section>`;
   return { status: 200, body: `${top}${y && !all ? `<p><a href="${at({ year: 'all' })}">Show the files of all years</a></p>` : ''}${q.folder ? `<p class="row"><strong class="pill" translate="no">${e(q.folder)}</strong><a href="${at({ ...q, folder: '' })}">Show all folders</a></p>` : ''}${recordsHtml(r, q, at)}` };
 }
 // the files of record under their year and folder: the copies of the accepted files and what the system wrote there itself
+// the earlier invoices: old name and new name first, then one press; a file that holds several invoices keeps its name
+function renameHtml(r, csrf, cid, at) {
+  const names = r.files.map((f) => `<tr><td>${driveFile(f.copy_file_id, f.name)}</td><td translate="no">${e(f.new_name)}</td></tr>`).join('');
+  const form = `<form method="post" action="/app/processed/rename">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('sources', r.files.map((f) => f.source_id).join(','))}<div class="save"><button>${icon('edit')}Rename these files</button></div></form>`;
+  return `<p class="row"><a class="button quiet" href="${at({})}">${icon('back')}Back to the list</a></p><h2>Rename earlier files</h2><p>An invoice gets its number and its amount as file name. The content of the file and its record stay as they are.</p>`
+    + (names ? `<table class="wide"><tr><th>Name now</th><th>New name</th></tr>${names}</table>${r.can_rename ? form : greyFields(form)}` : '<p>Every invoice has its number and its amount in its name.</p>')
+    + (r.kept.length ? `<h3>These files keep their names</h3><p>Each holds several invoices.</p><table class="wide"><tr><th>File</th><th>Numbers</th></tr>${r.kept.map((f) => `<tr><td>${driveFile(f.copy_file_id, f.name)}</td><td translate="no">${e(f.numbers.join(', '))}</td></tr>`).join('')}</table>` : '');
+}
+// the press: the names go to K3 in calls of at most 200 files
+export async function renamePost(form, cid, { call }) {
+  const ids = get(form, 'sources').split(',').filter((x) => UUID_RE.test(x));
+  const at = `/app/c/${cid}/processed`;
+  if (!ids.length) return { view: at, ok: false, text: 'Not done: no file waits for a new name.' };
+  let files = 0;
+  for (let i = 0; i < ids.length; i += 200) {
+    const r = await call('copy_rename', { company_id: cid, source_ids: ids.slice(i, i + 200) });
+    if (!r.ok) return { view: `${at}?view=rename`, ok: false, text: `Not done: ${filesRefusal(r)}.` };
+    files += Number(r.files ?? 0);
+  }
+  return { view: at, ok: true, text: files === 1 ? '1 file gets its new name.' : `${files} files get their new names.` };
+}
+
 function recordsHtml(r, q, at) {
   const row = (f) => `<tr><td>${f.number ? `<strong translate="no">${e(f.number)}</strong><br>` : ''}${driveFile(f.copy_file_id, f.name)}</td><td>${f.made ? 'Made by TaxFinanceAI' : openLink(f.inbox_file_id, 'Open the original')}${f.original_changed ? '<br><small>The original changed after it was processed</small>' : ''}</td>`
     + `<td>${f.accepted_at ? e(when(f.accepted_at)) : ''}${f.note ? `<br>${data(f.note)}` : ''}</td><td>${f.made ? COPY.VERIFIED : COPY[f.state] ?? e(words(f.state))}<br><small>${e(when(f.at))}</small></td></tr>`;
@@ -193,7 +220,7 @@ const BACK = ['invoices', 'payroll'];
 export const backView = (form) => query({ side: /^(EXPENSE|INCOME)$/.test(get(form, 'k_side')) ? get(form, 'k_side') : '' }) + (BACK.includes(get(form, 'back')) ? '#files' : '');
 const seenOf = (form) => get(form, 'seen').split(',').map((x) => x.split(' ')).map(([file_id, revision]) => ({ file_id, revision }));
 // the files that a batch left, each with what speaks against it
-const waitingHtml = (list) => (list?.length ? `<section class="panel"><h2>These files wait for you</h2><table><tr><th>File</th><th>Reason</th></tr>${list.map((f) => `<tr><td>${driveFile(f.file_id, f.name)}</td><td><ul class="findings">${f.findings.map(findingHtml).join('')}</ul></td></tr>`).join('')}</table></section>` : '');
+export const waitingHtml = (list) => (list?.length ? `<section class="panel"><h2>These files wait for you</h2><table><tr><th>File</th><th>Reason</th></tr>${list.map((f) => `<tr><td>${driveFile(f.file_id, f.name)}</td><td><ul class="findings">${f.findings.map(findingHtml).join('')}</ul></td></tr>`).join('')}</table></section>` : '');
 // a change that moves figures of a reviewed or filed year: the lines first, then the same form with the confirmation
 const figuresHtml = (r, form, w) => `<section class="panel"><h2>These figures change</h2><p>The year was reviewed or its return is filed. With this change the lines read as follows:</p>${changedLines(r.items ?? [])}<form method="post" action="/app/inbox/change">${['csrf', 'company_id', 'back', 'q_year', 'q_folder', 'q_state', 'k_side'].filter((k) => get(form, k)).map((k) => hidden(k, get(form, k))).join('')}`
   + `${Object.entries({ file_id: w.file_id, revision: w.revision, action: w.action, to_year: w.year ?? '', to_kind: w.kind ?? '', reason: w.reason ?? '', reason_code: w.reason_code ?? '', confirm: 'yes' }).map(([k, v]) => hidden(k, v)).join('')}<button>${icon('yes')}Change it with these figures</button></form></section>`;

@@ -6,6 +6,9 @@
  "x-read-only": true,
  "type": "object",
  "properties": {
+  "view": {
+   "type": "string"
+  },
   "year": {
    "type": "string"
   },

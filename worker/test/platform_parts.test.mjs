@@ -115,7 +115,7 @@ const CPA = { company: { id: '00000000-0000-4000-8000-0000000000aa' }, client: f
 
 test('the search leads straight to the area in English and in both Chinese scripts', () => {
   const p = page(CPA);
-  for (const [word, first] of [['bank', 'banking'], ['导入', 'wave'], ['匯入', 'wave'], ['import the', 'wave'], ['purch', 'purchases'], ['稅務局', 'cra'], ['税务局', 'cra'], ['noa', 'cra'], ['  PAYROLL ', 'payroll'], ['工资单', 'payslips']]) assert.equal(p.type(word)?.[0], first, word);
+  for (const [word, first] of [['bank', 'banking'], ['导入', 'wave'], ['匯入', 'wave'], ['import the', 'wave'], ['purch', 'purchases'], ['稅務局', 'cra'], ['税务局', 'cra'], ['noa', 'cra'], ['  PAYROLL ', 'payroll'], ['工资单', 'payslips'], ['匹配', 'match'], ['no invoice', 'noinvoice'], ['hotmail', 'mail'], ['改名', 'rename']]) assert.equal(p.type(word)?.[0], first, word);
   assert.ok(p.type('发票').length >= 2 && p.type('发票').includes('sales') && p.type('发票').includes('purchases'));
   assert.ok(p.type('a').length <= 9);
   assert.deepEqual([p.type('zzqqx'), p.none.hidden], [[], false]);

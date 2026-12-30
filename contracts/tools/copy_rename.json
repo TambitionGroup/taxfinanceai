@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:copy_rename",
+ "title": "copy_rename",
+ "description": "Give the copies of accepted invoices in Processed the name of today (number, sign of the currency, amount), by a person in the web app only: source_ids from processed_list view RENAME, which shows the old and the new names. The originals in the Inbox keep their names.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "source_ids": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

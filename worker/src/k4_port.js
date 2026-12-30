@@ -196,7 +196,7 @@ function inBinary_(bytes) {
 }
   // agent/k4/desk.js
 var TFAI_DK = {
-  VERSION: 'k4-desk-7',
+  VERSION: 'k4-desk-8',
   TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
   ROUNDS: 60,
   MIN_MS: 120000,             // a round is not started with less time left: a ZIP of 100 files or 40 MB is one round
@@ -212,6 +212,7 @@ var TFAI_DK = {
   MAIL_PAGES: 10,             // pages of 500 messages read of a label
   INITIALS: ['Prepared by: ____________  Date: ____________', 'Reviewed by: ____________  Date: ____________'],
   NARROW: 5,                  // a paper with at most so many columns is printed upright
+  MAIL_CLOSED: ['E-MAIL-SIGNIN', 'E-MAIL-KEY', 'E-MAIL-SECRET', 'E-MAIL-WIDE'],  // Outlook gives nothing until the Owner has done something
   MAIL_SMALL: 30000,          // a picture inside the text below this size is a logo or a signature
   // cell styles of the workbook (dkStyles_)
   S: { TEXT: 0, HEAD: 1, MONEY: 2, DATE: 3, INT: 4, SUM_MONEY: 5, SUM_INT: 6, TITLE: 7, DECIMAL: 8, SUM_DATE: 9, WRAP: 10, WRAP_HEAD: 11 },

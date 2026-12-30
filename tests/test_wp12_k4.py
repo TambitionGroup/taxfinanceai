@@ -25,7 +25,7 @@ from .test_worker import _uri, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 K4 = ROOT / "agent" / "k4" / "desk.js"
-NODE_TESTS = 31  # with the CSV and ZIP files of WP-16, the steps for a client (TFAI-DEC-R1C-001), the name and the place of a copy and the messages of two companies (NEXT step 4) and the folders that follow the name of a year (TFAI-DEC-NEXT-002)
+NODE_TESTS = 33  # with the CSV and ZIP files of WP-16, the steps for a client (TFAI-DEC-R1C-001), the name and the place of a copy and the messages of two companies (NEXT step 4) and the folders that follow the name of a year (TFAI-DEC-NEXT-002) and the mailbox in Outlook (NEXT step 7)
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
 
@@ -115,7 +115,9 @@ def test_k4_desk_deletes_nothing_and_writes_only_where_k3_ordered():
     assert src.count("MailApp.sendEmail(") == 1 and "E-MAIL-SENDER" in fns["dkMail_"] and "GmailApp" not in src
     # the mailbox is read only: four reading calls of the Gmail service and nothing else of it, in the account K3 names, by the label K3 names
     assert sorted(re.findall(r"Gmail\.([A-Za-z.]+)\(", src)) == ["Users.Labels.list", "Users.Messages.Attachments.get", "Users.Messages.get", "Users.Messages.list"]
-    assert "E-MAIL-ACCOUNT" in fns["mbList_"] and "labelIds: [label.id]" in fns["mbList_"] and "on.indexOf(box.label) < 0" in fns["mbOne_"]
+    assert "E-MAIL-ACCOUNT" in fns["mbList_"] and "labelIds: [label.id]" in fns["mbList_"] and "on.indexOf(box.label) < 0" in fns["mbMessage_"]
+    # Outlook (step 7): the server reads it; the script asks through the same signed call and holds no address of Microsoft and no permission
+    assert "graph.microsoft" not in src and "microsoftonline" not in src and "sealed" not in src and set(re.findall(r"ask\('([A-Z]+)'", fns["mbOutlook_"])) == {"LOOK", "OPEN", "PART"}
     for other in ("backup.js", "intake.js"):
         assert "Gmail" not in (K4.parent / other).read_text(encoding="utf-8")
     # folders, documents and files are created only in the folder of the order; one move, from the recorded folder to the archive,

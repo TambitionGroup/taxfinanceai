@@ -2102,7 +2102,8 @@ function inList_(folderId, props, folders) {
 
 // ------------------------------------------------------------------------------------------ signed calls (FU-1)
 // As backup.js k3_, with the company header of a company-scope tool (X-TFAI-Company = the body's company_id).
-function inCall_(ctx, method, body, company) {
+// raw: the answer may be a file (an attachment from Outlook, desk.js); then its bytes are returned
+function inCall_(ctx, method, body, company, raw) {
   var bytes = utf8_(JSON.stringify(body));
   var ts = String(Math.floor(Date.now() / 1000));
   var nonce = Utilities.getUuid().replace(/-/g, '').toLowerCase();
@@ -2120,6 +2121,11 @@ function inCall_(ctx, method, body, company) {
     throw err_('E-K4-K2-RESPONSE', method + ' not answered');  // the run fails; the next run resumes (FU-2)
   }
   var status = resp.getResponseCode();
+  if (raw && status === 200) {
+    var heads = resp.getHeaders() || {};
+    var type = Object.keys(heads).filter(function (h) { return h.toLowerCase() === 'content-type'; }).map(function (h) { return String(heads[h]); })[0] || '';
+    if (/^application\/octet-stream\b/i.test(type)) return resp.getContent();
+  }
   var res;
   try {
     res = JSON.parse(resp.getContentText());

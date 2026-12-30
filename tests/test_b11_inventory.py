@@ -70,6 +70,8 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "extraction_submit", "extraction_confirm", "extraction_get",  # WP-03 FU-3 host-path extraction (INT-015)
     "extraction_verify",  # OD-109 the second reading of a bank or card statement
     "reading_choose",  # OD-184 which of two readings of a paper is right, web channel only
+    "invoice_press", "invoice_press_confirm", "invoice_collect", "copy_rename",  # TFAI-DEC-NEXT-007 match invoices with one press
+    "mail_connection_get", "mail_connection_set", "mail_connection_end", "mail_check", "mail_take", "mail_saved",  # TFAI-DEC-NEXT-007 invoices from the owner's mailbox
     "dependency_status",  # WP-03 FU-15 dependency state and impact list
     "exception_threshold_set", "exception_disposition", "statement_balance_confirm",  # WP-03 FU-21 exceptions
     "figure_trace",  # WP-03 FU-32 the trace of a workpaper figure and its chain to the source

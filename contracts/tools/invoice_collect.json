@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:invoice_collect",
+ "title": "invoice_collect",
+ "description": "The press Match invoices, by a person in the web app only: the new files in the invoice folders of a fiscal year are taken in, except those that something speaks against (waiting), and the Inbox is looked through for new ones. Nothing is booked.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  },
+  "reason_code": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -17,7 +17,7 @@ from .test_wp05_chain import csv_import
 from .test_wp05_match import world
 from .test_wp05_supplier import doc, val
 
-SKILLS = ("DOCUMENT_INTAKE_V1", "PAYROLL_RUN_V1", "RECONCILE_MONTH_V1", "STATEMENT_INTAKE_V1", "YEAR_END_CPA_V1")
+SKILLS = ("DOCUMENT_INTAKE_V1", "MAIL_INTAKE_V1", "PAYROLL_RUN_V1", "RECONCILE_MONTH_V1", "STATEMENT_INTAKE_V1", "YEAR_END_CPA_V1")
 NOTES = {"done": ["Read the first bill"], "pending": ["Second bill"], "assumptions": [], "unconfirmed": ["The date of bill 2"], "open_issues": [], "evidence": ["Page 1 line 10"]}
 
 
@@ -135,7 +135,7 @@ def test_the_packages_of_the_release_are_tested_and_active_once(hw):
                           "WHERE v.company_id = %s ORDER BY 1", [hw["A"].cid])
     assert [r[:4] for r in rows] == [(k, "ACTIVE", True, True) for k in SKILLS] and all(r[4] >= 8 for r in rows)
     again = web(hw, "skill_release_activate")
-    assert {s["result"] for s in again["skills"]} == {"KEPT"} and len(again["skills"]) == 5
+    assert {s["result"] for s in again["skills"]} == {"KEPT"} and len(again["skills"]) == len(SKILLS)
     listed = hw["claude"]("skill_template_list")["templates"]
     pack = {t["key"]: t for t in listed if t["key"] in SKILLS}
     assert set(pack) == set(SKILLS)

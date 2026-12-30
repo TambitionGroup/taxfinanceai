@@ -147,18 +147,18 @@ def test_the_number_carries_the_year_in_which_the_fiscal_year_begins_and_is_neve
     b = bought(w, "Granite Legal LLP", "50.00", "2026-03-01", number="G-1", gst=None)[0]
     c = bought(w, "Harbour Hardware", "30.00", "2026-06-01", number="H-1", gst=None)[0]
     assert [press(w, x)["number"] for x in (b, c)] == ["T-Y25-0002", "T-Y26-0001"]
-    # in US dollars: the currency is in the number, and the copy in the Processed folder gets it as its name
+    # in US dollars: the currency is in the number, and the copy in the Processed folder gets number and amount as its name (TFAI-DEC-NEXT-007)
     inst.bank_rates(("USD", "2025-08-05", "1.4000"))
     d = bought(w, "Cloudline Inc", "100.00", "2025-08-05", number="CL-9", gst=None, currency="USD")[0]
     was = page(w, source_id=d)["invoice"]["name"]
     assert press(w, d)["number"] == "T-Y25-0003-USD"
-    assert inst.sql("SELECT name, named_at FROM tfai_copy_name WHERE source_id = %s", [d]) == [("T-Y25-0003-USD.pdf", None)]
-    assert page(w, source_id=d)["invoice"]["name"] == was != "T-Y25-0003-USD.pdf"  # the name it came with stays
+    assert inst.sql("SELECT name, named_at FROM tfai_copy_name WHERE source_id = %s", [d]) == [("T-Y25-0003-USD_U100.00.pdf", None)]
+    assert page(w, source_id=d)["invoice"]["name"] == was != "T-Y25-0003-USD_U100.00.pdf"  # the name it came with stays
     jobs = []
     while (j := inst.sql("SELECT tfai_client_job_next(ARRAY[%s]::uuid[])", [w["bk"].cid])[0][0]) is not None:  # as the Drive agent fetches them
         jobs.append((j["kind"], j["name"]))
         assert inst.sql("SELECT tfai_client_job_ack(NULL, %s::jsonb)", [json.dumps({"kind": "NAME", "id": j["id"]})])[0][0]["state"] == "DONE"
-    assert jobs == [("NAME", f"T-{x}.pdf") for x in ("Y25-0001", "Y25-0002", "Y26-0001", "Y25-0003-USD")]
+    assert jobs == [("NAME", f"T-{x}.pdf") for x in ("Y25-0001_$113.00", "Y25-0002_$50.00", "Y26-0001_$30.00", "Y25-0003-USD_U100.00")]
     # moved into the next year by a corrected date: a reason is asked for, the old number stays as void and is not given again
     assert pressed_no(w, b, values={"issue_date": "2026-07-01"})["code"] == "E-REASON-MISSING"
     r = press(w, b, values={"issue_date": "2026-07-01"}, reason="The date was read from the due date")

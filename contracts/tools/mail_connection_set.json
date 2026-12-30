@@ -1,0 +1,23 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:mail_connection_set",
+ "title": "mail_connection_set",
+ "description": "The server records the encrypted permission to read the Outlook mailbox of the owner, after the sign-in at Microsoft. In the web app only.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "sealed": {
+   "type": "string"
+  },
+  "account": {
+   "type": "string"
+  },
+  "key_mark": {
+   "type": "string"
+  },
+  "account_sha256": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": false
+}

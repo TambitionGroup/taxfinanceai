@@ -22,7 +22,7 @@ from .test_wp03_exceptions import STATEMENT, ok, pdf, reading, val
 from .test_wp09a_backup import binding_of
 from .test_worker import _uri, run_node
 
-NODE_TESTS = 11
+NODE_TESTS = 12
 REGION = {"x": 0.55, "y": 0.62, "w": 0.3, "h": 0.04}
 
 

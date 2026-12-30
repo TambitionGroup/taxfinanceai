@@ -1,14 +1,19 @@
--- Reverse of first_run.sql and trade_out.sql. What a person entered, booked or confirmed in the tables of this step is history: with one row of it the migration is not reversed.
+-- Reverse of first_run.sql, trade_base.sql, press_run.sql, mail_run.sql and trade_out.sql. What a person entered, booked or confirmed in the tables of this step is history: with one row of it the migration is not reversed.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.tfai_second_reading q WHERE q.basis = 'TWO_READINGS') THEN
+  IF EXISTS (SELECT 1 FROM public.tfai_invoice_press)
+     OR EXISTS (SELECT 1 FROM public.tfai_line_no_invoice)
+     OR EXISTS (SELECT 1 FROM public.tfai_second_reading q WHERE q.basis = 'TWO_READINGS')
+     OR EXISTS (SELECT 1 FROM public.tfai_mail_message WHERE box = 'OUTLOOK')
+     OR EXISTS (SELECT 1 FROM public.tfai_invoice_answer WHERE question = 'PAYMENT')
+     OR EXISTS (SELECT 1 FROM public.tfai_skill_version WHERE template_key = 'MAIL_INTAKE_V1') THEN
     RAISE EXCEPTION 'E-TRADE-HISTORY: a customer, a product, a document, a payment, an entry or a choice of this step is recorded; the migration of the bookkeeping is not reversed';
   END IF;
 END
 $guard$;
 RESET ROLE;
-DELETE FROM public.tfai_tool WHERE name = ANY ('{reading_choose}');
+DELETE FROM public.tfai_tool WHERE name = ANY ('{copy_rename,invoice_collect,invoice_press,invoice_press_confirm,mail_check,mail_connection_end,mail_connection_get,mail_connection_set,mail_saved,mail_take,reading_choose}');
 UPDATE public.tfai_tool SET description = 'Show the work of the AI for a fiscal year in its order: check the Inbox, read and compare statements, read and review invoices, read timesheets, ledger reports and other papers, explain what is left. Each step has its open documents and the earlier steps it waits for (waits_for): do a step only when that list is empty.' WHERE name = 'ai_steps';
 UPDATE public.tfai_tool SET description = 'Record one adjustment of a CPA report from the confirmed reading of the report (record_id), named by its locator (the prefix of its values: <locator>.date, <locator>.line.N.account_code, .debit, .credit, or for a tax-only one <locator>.amount and .description). BOOK: a ledger correction request with the adjustment''s lines, IDENTIFIED until the next ledger export shows it exactly (VERIFIED_IN_LEDGER). TAX_ONLY: a line of the tax workpaper workpaper_id (a book-tax difference), never booked. action WITHDRAW (adjustment_id, reason, evidence): the CPA withdrew the adjustment or it does not apply; its live correction request is cancelled. action DECLARE_NONE (period_id or period_date, reason, evidence): the period has no CPA adjustment. Every action is the user''s decision, confirmed in the web app (over MCP it awaits that confirmation). The user makes ledger entries; TaxFinanceAI does not. reason_code: one of WRONG_ACCOUNT, WRONG_AMOUNT, WRONG_DATE, WRONG_TEXT, RECORDED_TWICE, LATE_DOCUMENT, WRONG_DOCUMENT, CPA_ENTRY, CRA_NOTICE, OTHER; a year whose return is recorded with the CRA needs a reason, and the answer lists the lines of the return that differ from today''s figures (filed). action ENTER: an entry typed in by hand, with kind, entry_date, reference (what it rests on, for example a notice of the CRA) and description; BOOK with lines (account, debit or credit), TAX_ONLY with amount; evidence_source_id names the document.' WHERE name = 'cpa_adjustment_record';
 UPDATE public.tfai_tool SET description = 'The decisions reserved to the user that an AI host proposed (default PENDING; or CONFIRMED, DECLINED, ALL), newest first: the tool, the input, the subject they are bound to, the dry-run preview and, for a pending one, whether its subject is unchanged. The user confirms or declines them in the web app, view Decisions.' WHERE name = 'decision_list';
@@ -16,6 +21,7 @@ UPDATE public.tfai_tool SET params = '{record_id,copy_file_id,kind,account_last4
 UPDATE public.tfai_tool SET description = 'The exchange rates used in a fiscal year, or between two days (from, to): currency, day, rate, source and the time it was retrieved, with the marks old (more than seven days older) and provisional (the Bank of Canada has not published the day yet); the own rates with reason and person; the amounts that a new rate changed; when the last download worked. Dates as YYYY-MM-DD.' WHERE name = 'fx_rate_list';
 UPDATE public.tfai_tool SET params = '{side,fiscal_year,period_end,view,source_id,after,filter}', description = 'The invoices of one fiscal year, or all of them, with the state of the review: waiting, accepted, rejected, to be replaced or not an invoice, and the number each one got. view REVIEW gives the invoices to review with one of them in full: the one of source_id, else the first that waits; after names the one before it, filter QUESTION leaves only those with a question, filter CLEAR lists those without any.' WHERE name = 'invoice_documents';
 UPDATE public.tfai_tool SET params = '{source_id,mark,note,side,values,account,cost,document_kind,reason,reason_code,next_number,invoices}', description = 'The decision of a person on one invoice, in the web app only: ACCEPTED (it counts and gets its number; values holds the fields that were corrected), REPLACE (a corrected one is requested), REJECTED or NOT_INVOICE with document_kind. A change after a decision needs a reason. invoices ([{source_id, record_id}], up to 50, instead of source_id) accepts the marked ones of the list without a question.' WHERE name = 'invoice_mark';
+UPDATE public.tfai_tool SET params = '{year,folder}' WHERE name = 'processed_list';
 UPDATE public.tfai_tool SET description = 'One proposal with problems.' WHERE name = 'proposal_get';
 UPDATE public.tfai_tool SET description = 'Proposals, optionally by status.' WHERE name = 'proposal_list';
 UPDATE public.tfai_tool SET description = 'The T2 draft of a fiscal year beside the filed return, line by line: EQUAL, ROUNDING (one dollar at most), DIFFERENT with the recorded reason and its paper, NOT_CALCULATED, NOT_FILED; ready is true when no line is without a reason and none is an error of the system. Also the notice of assessment beside the filed return, and what the reconciliation found on that year. Amounts are in cents; filed amounts are never changed.' WHERE name = 'tax_compare';
@@ -31,6 +37,44 @@ DECLARE
   f text;
   d text;
   pairs text[] := ARRAY[
+    ['public.tfai_agent_intake_progress(uuid,jsonb)', $a$  IF cardinality(v_taken) > 0 THEN
+    PERFORM public.tfai_audit(v_cid, r.take_by_id, 'INBOX_ACCEPTED', 'inbox:' || cardinality(v_taken), jsonb_strip_nulls(jsonb_build_object('files', cardinality(v_taken), 'names', array_to_string(v_taken[1:5], ', ') || CASE WHEN cardinality(v_taken) > 5 THEN ' ...' ELSE '' END, 'reason', r.take_reason)));
+  END IF;
+  PERFORM public.tfai_intake_count(r.id);
+$a$, $a$  PERFORM public.tfai_intake_count(r.id);
+$a$],
+    ['public.tfai_agent_intake_progress(uuid,jsonb)', $a$v_folder);  -- the place a person corrected
+    END IF;
+    IF v_held AND r.take_years IS NOT NULL THEN  -- a person pressed "Match invoices": a new invoice is taken in with the same look
+      v_took := public.tfai_inbox_take(r, v_file);
+      v_held := v_took IS NULL;
+      IF v_took IS NOT NULL THEN v_taken := v_taken || left(v_took, 80); END IF;
+    END IF;
+$a$, $a$v_folder);  -- the place a person corrected
+    END IF;
+$a$],
+    ['public.tfai_agent_intake_progress(uuid,jsonb)', $a$  v_final text;
+  v_took text;
+  v_taken text[] := '{}';
+$a$, $a$  v_final text;
+$a$],
+    ['public.tfai_agent_mail(uuid,jsonb)', $a$      IF m.box = 'GMAIL' THEN PERFORM public.tfai_mail_box_put(v_cid, v_code);
+      ELSE
+        UPDATE public.tfai_outlook_look SET code = v_code WHERE company_id = v_cid;
+        IF v_code IN ('E-MAIL-FOLDER', 'E-MAIL-SECRET', 'E-MAIL-WIDE') THEN PERFORM public.tfai_log_put(v_cid, 'FAULT', v_code, 'SYSTEM', false, 'The invoices in Outlook were not read or not saved.', 'mail:outlook', NULL, NULL); END IF;
+      END IF;
+$a$, $a$      PERFORM public.tfai_mail_box_put(v_cid, v_code);
+$a$],
+    ['public.tfai_agent_mail(uuid,jsonb)', $a$    ELSIF v_code = 'E-MAIL-FOLDER' OR (m.box = 'OUTLOOK' AND v_code IN ('E-MAIL-SIGNIN', 'E-MAIL-KEY', 'E-MAIL-SECRET', 'E-MAIL-WIDE')) THEN$a$, $a$    ELSIF v_code = 'E-MAIL-FOLDER' THEN$a$],
+    ['public.tfai_agent_mail(uuid,jsonb)', $a$    IF m.state = 'SAVED' OR (m.way = 'CLAUDE' AND v_code IS NOT NULL) THEN RETURN$a$, $a$    IF m.state = 'SAVED' THEN RETURN$a$],
+    ['public.tfai_agent_mail(uuid,jsonb)', $a$(SELECT count(*) FROM public.tfai_mail_message t WHERE t.company_id = v_cid AND t.box = 'GMAIL' AND t.state = 'NEW'$a$, $a$(SELECT count(*) FROM public.tfai_mail_message t WHERE t.company_id = v_cid AND t.state = 'NEW'$a$],
+    ['public.tfai_agent_mail(uuid,jsonb)', $a$WHERE t.company_id = v_cid AND t.box = 'GMAIL' AND NOT public.tfai_client_inbox_held(v_cid) AND t.state = 'NEW'$a$, $a$WHERE t.company_id = v_cid AND NOT public.tfai_client_inbox_held(v_cid) AND t.state = 'NEW'$a$],
+    ['public.tfai_agent_mail(uuid,jsonb)', $a$'folders', public.tfai_mail_folders(v_cid),
+      'outlook', public.tfai_outlook_folder(v_cid) IS NOT NULL AND NOT public.tfai_client_inbox_held(v_cid) AND (public.tfai_outlook_connection(v_cid)).id IS NOT NULL,$a$, $a$'folders', public.tfai_mail_folders(v_cid),$a$],
+    ['public.tfai_agent_mail(uuid,jsonb)', $a$  IF b ->> 'box' = 'OUTLOOK' AND v_step <> 'DONE' THEN RETURN public.tfai_agent_outlook(v_cid, b); END IF;
+  IF v_step = 'START' THEN
+$a$, $a$  IF v_step = 'START' THEN
+$a$],
     ['public.tfai_ai_steps_do(uuid,bigint,jsonb)', $a$    UNION ALL SELECT 6, 'COMPARE', x.id::text, x.name FROM x WHERE x.kind IN ('CRA_REPORT', 'CORPORATION', 'CPA_REPORT', 'TAX_SLIP') AND public.tfai_second_due(p_company, x.record_id, x.read_kind, x.method)
     -- a report that a check stopped is no finished work, although the AI can do nothing about it: a newer file or a corrected one ends it
     UNION ALL SELECT DISTINCT 5, 'STOPPED', w.source_id::text, s.original_filename FROM public.tfai_wave_report w JOIN public.tfai_source_record s ON s.company_id = p_company AND s.id = w.source_id
@@ -50,11 +94,14 @@ $a$],
   v_lock timestamptz;
 $a$, $a$  v_open jsonb;
 $a$],
+    ['public.tfai_call_entry_app(jsonb,text,text)', $a$'invoice_press_confirm', 'copy_rename', 'mail_connection_get', 'mail_connection_set', 'mail_connection_end')$a$, $a$'invoice_press_confirm', 'copy_rename')$a$],
+    ['public.tfai_call_entry_app(jsonb,text,text)', $a$'work_overview', 'letter_list', 'reading_choose', 'invoice_collect', 'invoice_press_confirm', 'copy_rename')$a$, $a$'work_overview', 'letter_list', 'reading_choose')$a$],
     ['public.tfai_call_entry_app(jsonb,text,text)', $a$'work_overview', 'letter_list', 'reading_choose') THEN$a$, $a$'work_overview', 'letter_list') THEN$a$],
     ['public.tfai_chart_standard()', $a$'車輛費用', 'EXPENSE', '9281', NULL, true)$a$, $a$'車輛費用', 'EXPENSE', NULL, NULL, false)$a$],
     ['public.tfai_chart_standard()', $a$'匯兌差額', 'INCOME', '8231', NULL, true)$a$, $a$'匯兌差額', 'INCOME', NULL, NULL, false)$a$],
     ['public.tfai_chart_standard()', $a$'預收款', 'LIABILITY', '2770', NULL, true)$a$, $a$'預收款', 'LIABILITY', '2960', NULL, false)$a$],
     ['public.tfai_chart_standard()', $a$'已宣布未支付的股息', 'LIABILITY', '2962', NULL, true)$a$, $a$'已宣布未支付的股息', 'LIABILITY', NULL, NULL, false)$a$],
+    ['public.tfai_copy_name_ask(uuid,uuid,text)', $a$THEN p_number || coalesce(public.tfai_copy_amount(p_company, s.id), '') || coalesce(substring($a$, $a$THEN p_number || coalesce(substring($a$],
     ['public.tfai_cpa_adjustment_enter_do(uuid,bigint,jsonb)', $a$  FOR v_name, v_code IN SELECT z.key, z.value FROM jsonb_each_text(v_new) z ORDER BY 1 LOOP
     INSERT INTO public.tfai_coa_gifi (company_id, account_code, version_no, gifi_code, reason, report_id, set_by_id, set_at) VALUES (p_company, v_name, 1, v_code, left('New account of the adjusting entry ' || v_ref, 500), v_tb, p_user, public.tfai_clock());
     PERFORM public.tfai_audit(p_company, p_user, 'COA_GIFI_SET', 'coa_account:' || v_name, jsonb_build_object('version_no', 1, 'gifi_code', v_code, 'previous', NULL, 'report_id', v_tb));
@@ -121,10 +168,28 @@ $a$],
     END IF;$a$, $a$    IF w.kind IS NULL THEN RETURN '{"ok": true, "state": "NOTHING"}'; END IF;$a$],
     ['public.tfai_fx_step(jsonb,text,jsonb)', $a$q.finished_at > v_now - interval '170 minutes' AND NOT public.tfai_fx_own_fault(q.reason) THEN RETURN$a$, $a$q.finished_at > v_now - interval '170 minutes' THEN RETURN$a$],
     ['public.tfai_gst_checks(uuid,date,date,jsonb)', $a$'BAD_ARITHMETIC', 'SMALL_DIFFERENCE', $a$, $a$'BAD_ARITHMETIC', $a$],
+    ['public.tfai_intake_args_ok(text,text)', $a$ARRAY['company_id', 'request_id', 'step', 'ids', 'code', 'message', 'box', 'messages', 'id', 'part'] END;$a$, $a$ARRAY['company_id', 'request_id', 'step', 'ids', 'code', 'message'] END;$a$],
+    ['public.tfai_invoice_answer_do(uuid,bigint,jsonb)', $a$WHEN q IN ('LEDGER', 'BANK_LINE', 'COST', 'KIND', 'STATUS', 'USE', 'PAYMENT') THEN$a$, $a$WHEN q IN ('LEDGER', 'BANK_LINE', 'COST', 'KIND', 'STATUS', 'USE') THEN$a$],
+    ['public.tfai_invoice_answer_do(uuid,bigint,jsonb)', $a$WHEN 'FINDING' THEN v_ans IN ('ACCEPT', 'REOPEN') WHEN 'PAYMENT' THEN v_ans IN ('CASH', 'OPEN') ELSE false END;$a$, $a$WHEN 'FINDING' THEN v_ans IN ('ACCEPT', 'REOPEN') ELSE false END;$a$],
     ['public.tfai_invoice_code_text(text)', $a$    ('COST_DOCUMENT_GAP', 'A bill seems to be missing'),
     ('SMALL_DIFFERENCE', 'The parts and the total differ by a small amount'), ('WRONG_YEAR', 'In the folder of another fiscal year'), ('OTHER_READING', 'Another reading of the same file'),
 $a$, $a$    ('COST_DOCUMENT_GAP', 'A bill seems to be missing'),
 $a$],
+    ['public.tfai_invoice_compute(uuid,text,public.tfai_fiscal_period,jsonb)', $a$'members', 'entry', 'owner_pays', 'cash']$a$, $a$'members', 'entry', 'owner_pays']$a$],
+    ['public.tfai_invoice_compute(uuid,text,public.tfai_fiscal_period,jsonb)', $a$AND q ->> 'question' = 'NO_INVOICE' AND q ->> 'answer' = 'YES') OR y.x ->> 'key' = ANY (v_said) AS said$a$, $a$AND q ->> 'question' = 'NO_INVOICE' AND q ->> 'answer' = 'YES') AS said$a$],
+    ['public.tfai_invoice_compute(uuid,text,public.tfai_fiscal_period,jsonb)', $a$  lm := j -> 'match';
+  v_said := public.tfai_invoice_said(p_company, p_side, v_units, lm, v_lines);  -- purchases that a person recorded without an invoice
+$a$, $a$  lm := j -> 'match';
+$a$],
+    ['public.tfai_invoice_compute(uuid,text,public.tfai_fiscal_period,jsonb)', $a$  pm := public.tfai_invoice_match_all($a$, $a$  pm := public.tfai_invoice_match_bank($a$],
+    ['public.tfai_invoice_compute(uuid,text,public.tfai_fiscal_period,jsonb)', $a$  v_codes jsonb;
+  v_said text[];
+$a$, $a$  v_codes jsonb;
+$a$],
+    ['public.tfai_invoice_correct_do(uuid,bigint,jsonb)', $a$  IF NOT p ? 'in_list' THEN PERFORM public.tfai_invoice_store(p_company, p_user, v_side, per); END IF;
+$a$, $a$  PERFORM public.tfai_invoice_store(p_company, p_user, v_side, per);
+$a$],
+    ['public.tfai_invoice_correct_do(uuid,bigint,jsonb)', $a$  r := CASE WHEN p ? 'in_list' THEN public.tfai_invoice_latest(p_company, v_side, per.id) ELSE public.tfai_invoice_store(p_company, p_user, v_side, per) END;  -- the figures of now, not those of an older run; a list makes them once$a$, $a$  r := public.tfai_invoice_store(p_company, p_user, v_side, per);  -- the figures of now, not those of an older run$a$],
     ['public.tfai_invoice_decide_do(uuid,bigint,jsonb)', $a$      IF v_ask @> '[{"code": "SMALL_DIFFERENCE"}]' THEN  -- the printed total counts: the document stops no proposal any more
         FOR k IN SELECT e.id FROM public.tfai_exception e WHERE e.company_id = p_company AND e.status = 'OPEN' AND e.code = 'DOCUMENT_TOTAL_MISMATCH' AND e.subject_type = 'SOURCE' AND e.subject_id = v_source LOOP
           PERFORM public.tfai_exc_resolve_system(p_company, k.id, p_user, v_reason, 'Accepted in the review of the invoice: the printed total counts');
@@ -137,6 +202,15 @@ $a$],
       -- the reason of a list was given for one finding: what else came up is looked at by itself
       IF p ? 'finding' AND EXISTS (SELECT 1 FROM jsonb_array_elements(v_ask) z WHERE z ->> 'code' IS DISTINCT FROM p ->> 'finding') THEN PERFORM public.tfai_refuse('E-INVOICE-REASON', jsonb_build_object('field', 'reason', 'items', v_ask)); END IF;
 $a$, $a$    IF v_ask IS NOT NULL THEN
+$a$],
+    ['public.tfai_invoice_documents(uuid,text,date,date)', $a$AND coalesce(d.payer_marking, '') <> 'COMPANY')
+      || CASE v_ans #>> '{PAYMENT:,answer}' WHEN 'CASH' THEN '{"cash": true}'::jsonb WHEN 'PERSON' THEN jsonb_build_object('person', v_ans #> '{PAYMENT:,value}') ELSE '{}'::jsonb END;$a$, $a$AND coalesce(d.payer_marking, '') <> 'COMPANY');$a$],
+    ['public.tfai_invoice_documents(uuid,text,date,date)', $a$OR (coalesce(d.payer_marking = 'OWNER', false) AND NOT coalesce(d.class_basis = 'CONFIRMATION' AND d.payer = 'COMPANY', false)), 'paid_mark'$a$, $a$OR coalesce(d.payer_marking = 'OWNER', false), 'paid_mark'$a$],
+    ['public.tfai_invoice_documents(uuid,text,date,date)', $a$i.source_sha256, '', '', ''
+$a$, $a$i.source_sha256, '', ''
+$a$],
+    ['public.tfai_invoice_documents(uuid,text,date,date)', $a$s.source_sha256, c.class, c.payer, c.basis AS class_basis
+$a$, $a$s.source_sha256, c.class, c.payer
 $a$],
     ['public.tfai_invoice_documents(uuid,text,date,date)', $a$'IN_ALLOWANCE', 'OFFICE_SHARE_MISSING', 'SMALL_DIFFERENCE') AND NOT x ? 'accepted')$a$, $a$'IN_ALLOWANCE', 'OFFICE_SHARE_MISSING') AND NOT x ? 'accepted')$a$],
     ['public.tfai_invoice_documents(uuid,text,date,date)', $a$    v_off := greatest(abs(v_sub + coalesce(v_tax, 0) + v_other + v_tip - d.total_minor), CASE WHEN jsonb_array_length(d.lines) > 0 AND NOT v_included THEN
@@ -156,18 +230,81 @@ $a$, $a$  v_included boolean;
 $a$],
     ['public.tfai_invoice_documents_do(uuid,bigint,jsonb)', $a$ARRAY['side', 'view', 'source_id', 'after', 'filter', 'finding']$a$, $a$ARRAY['side', 'view', 'source_id', 'after', 'filter']$a$],
     ['public.tfai_invoice_finding_weight(text)', $a$'COST_AS_INCOME', 'SMALL_DIFFERENCE') THEN 'REASON'$a$, $a$'COST_AS_INCOME') THEN 'REASON'$a$],
+    ['public.tfai_invoice_match_bank(text,jsonb,jsonb,jsonb)', $a$(p_side = 'INCOME' AND d.open = 1 AND public.tfai_party_in(d.party, l.descr, true)) OR (l.amt = (v_rest ->> d.id::text)::bigint AND public.tfai_party_in(d.party, l.descr)))$a$, $a$(p_side = 'INCOME' AND d.open = 1 AND public.tfai_party_in(d.party, l.descr, true)))$a$],
+    ['public.tfai_invoice_match_bank(text,jsonb,jsonb,jsonb)', $a$WHERE NOT dup AND NOT owner_paid AND total > 0 AND (NOT m ? id::text OR v_rest ? id::text))$a$, $a$WHERE NOT dup AND NOT owner_paid AND total > 0 AND NOT m ? id::text)$a$],
+    ['public.tfai_invoice_match_bank(text,jsonb,jsonb,jsonb)', $a$                  WHERE NOT l.id = ANY (used) AND NOT EXISTS (SELECT 1 FROM jsonb_to_recordset(p_ans) a (subject text, question text, target text, answer text) WHERE a.subject = 'DOC:' || r.id AND a.question = 'BANK_LINE' AND a.target = l.id::text AND a.answer = 'REJECT')
+                    AND l.cur = r.cur AND l.amt > 0 AND l.amt < r.total$a$, $a$                  WHERE NOT l.id = ANY (used) AND l.cur = r.cur AND l.amt > 0 AND l.amt < r.total$a$],
+    ['public.tfai_invoice_match_bank(text,jsonb,jsonb,jsonb)', $a$AND public.tfai_party_in(d.party, r.descr, true)
+                    AND NOT EXISTS (SELECT 1 FROM jsonb_to_recordset(p_ans) a (subject text, question text, target text, answer text) WHERE a.subject = 'DOC:' || d.id AND a.question = 'BANK_LINE' AND a.target = r.id::text AND a.answer = 'REJECT'))  -- a credit note$a$, $a$AND public.tfai_party_in(d.party, r.descr, true))  -- a credit note$a$],
+    ['public.tfai_invoice_match_bank(text,jsonb,jsonb,jsonb)', $a$  -- one accepted line for several invoices whose totals make it up; a sum that does not fit stays with each of them as it was accepted
+  FOR r IN SELECT l.id, array_agg(d.id ORDER BY d.id) AS docs FROM jsonb_to_recordset(p_lines) l (id uuid, cur text, amt bigint) JOIN jsonb_to_recordset(p_docs) d (id uuid, cur text, total bigint) ON m #> ARRAY[d.id::text, 'lines'] = jsonb_build_array(l.id)
+            GROUP BY l.id, l.amt, l.cur HAVING count(*) > 1 AND bool_and(d.cur = l.cur) AND sum(d.total) = l.amt LOOP
+    SELECT m || jsonb_object_agg(k, jsonb_build_object('how', 'TOGETHER', 'sure', true, 'lines', jsonb_build_array(r.id), 'part', true)) INTO m FROM unnest(r.docs) k;
+  END LOOP;
+  -- what is still open of an invoice that was paid in part: a later line can bring it
+  SELECT coalesce(jsonb_object_agg(q.id, q.total - q.paid), '{}'::jsonb) INTO v_rest FROM (
+    SELECT d.id, d.total, sum(l.amt) AS paid, bool_and(l.cur = d.cur) AS same FROM jsonb_to_recordset(p_docs) d (id uuid, cur text, total bigint, dup boolean, owner_paid boolean) JOIN jsonb_to_recordset(p_lines) l (id uuid, cur text, amt bigint) ON m #> ARRAY[d.id::text, 'lines'] ? l.id::text
+     WHERE m #> ARRAY[d.id::text, 'part'] IS NULL AND d.total > 0 AND NOT d.dup AND NOT d.owner_paid GROUP BY d.id, d.total) q WHERE q.same AND q.paid < q.total;
+  -- 2. and 3. one line of the same amount$a$, $a$  -- 2. and 3. one line of the same amount$a$],
+    ['public.tfai_invoice_match_bank(text,jsonb,jsonb,jsonb)', $a$  v_sum numeric;
+  v_rest jsonb;
+$a$, $a$  v_sum numeric;
+$a$],
     ['public.tfai_invoice_review_page(uuid,bigint,text,public.tfai_fiscal_period,jsonb)', $a$  IF p ->> 'filter' = 'FINDING' THEN RETURN public.tfai_invoice_finding_page(p_company, v_rows, p ->> 'finding'); END IF;
   IF v_pick IS NULL OR p ? 'after' THEN
 $a$, $a$  IF v_pick IS NULL OR p ? 'after' THEN
 $a$],
     ['public.tfai_ledger_change_create(uuid,bigint,text,uuid,text,date,text,jsonb,text)', $a$  v_bad text[] := CASE WHEN p_origin = 'CPA_ADJUSTMENT' THEN public.tfai_cpa_refused(p_company, p_lines) ELSE public.tfai_coa_refused(p_company, p_lines) END;$a$, $a$  v_bad text[] := public.tfai_coa_refused(p_company, p_lines);$a$],
+    ['public.tfai_log_rule(text,jsonb)', $a$      ('MAILBOX_CONNECTED', 'EVENT', false, 'Outlook was connected, for reading only.'),
+      ('MAILBOX_ENDED', 'EVENT', false, 'The connection to Outlook ended.'),
+      ('MAIL_TAKEN', 'EVENT', false, 'An e-mail from Outlook was saved in the Inbox by the AI assistant of the owner: ' || coalesce(d ->> 'files', '0') || ' file(s)' || CASE WHEN coalesce(d ->> 'skipped', '0') <> '0' THEN ', ' || (d ->> 'skipped') || ' attachment(s) not accepted' ELSE '' END || '.'),
+      ('PRESS_CONFIRMED', 'EVENT', true,$a$, $a$      ('PRESS_CONFIRMED', 'EVENT', true,$a$],
+    ['public.tfai_log_rule(text,jsonb)', $a$      ('READING_CHOSEN', 'EVENT', true, 'A person chose between two readings of a document.'),
+      ('PRESS_CONFIRMED', 'EVENT', true, 'Match invoices: ' || coalesce(d ->> 'invoices', '0') || ' invoices, ' || coalesce(d ->> 'payments', '0') || ' payments of earlier bills and ' || coalesce(d ->> 'no_invoice', '0') || ' purchases without an invoice were confirmed.'),
+      ('COPIES_RENAMED', 'EVENT', true, 'New names for ' || coalesce(d ->> 'files', '0') || ' files in Processed.'),
+$a$, $a$      ('READING_CHOSEN', 'EVENT', true, 'A person chose between two readings of a document.'),
+$a$],
     ['public.tfai_log_rule(text,jsonb)', $a$      ('READING_CHOSEN', 'EVENT', true, 'A person chose between two readings of a document.'),
       ('DENY_RESET', 'EVENT', false, $a$, $a$      ('DENY_RESET', 'EVENT', false, $a$],
+    ['public.tfai_mail_args_ok(jsonb)', $a$!~ '^[A-Za-z0-9_-]{1,200}$') END END, false) END$a$, $a$!~ '^[A-Za-z0-9_-]{1,200}$') END END, false)$a$],
+    ['public.tfai_mail_args_ok(jsonb)', $a$  SELECT CASE WHEN b ? 'box' THEN public.tfai_outlook_args_ok(b) WHEN b ?| '{messages,id,part}' THEN false ELSE coalesce(CASE b ->> 'step'$a$, $a$  SELECT coalesce(CASE b ->> 'step'$a$],
+    ['public.tfai_mail_json(uuid)', $a$AND (m.state = 'FAILED' OR m.skipped > 0 OR (m.way = 'CLAUDE' AND m.state = 'NEW' AND m.tried_at < public.tfai_clock() - interval '1 hour') OR$a$, $a$AND (m.state = 'FAILED' OR m.skipped > 0 OR$a$],
+    ['public.tfai_mail_json(uuid)', $a$'asked', nullif(q.state = 'ASKED', false), 'box', nullif(q.box, 'GMAIL'), 'begun', nullif(q.way = 'CLAUDE' AND q.state = 'NEW', false),$a$, $a$'asked', nullif(q.state = 'ASKED', false),$a$],
+    ['public.tfai_mail_json(uuid)', $a$WHERE m.company_id = p_company AND m.box = 'GMAIL' AND m.state = 'SAVED'),$a$, $a$WHERE m.company_id = p_company AND m.state = 'SAVED'),$a$],
+    ['public.tfai_mail_json(uuid)', $a$jsonb_strip_nulls(jsonb_build_object('outlook', (SELECT jsonb_build_object('folder', o.folder, 'connected', (public.tfai_outlook_connection(p_company)).id IS NOT NULL, 'looked_at', l.looked_at, 'code', l.code,
+      'saved', (SELECT count(*) FROM public.tfai_mail_message m WHERE m.company_id = p_company AND m.box = 'OUTLOOK' AND m.state = 'SAVED'))
+      FROM (SELECT public.tfai_outlook_folder(p_company) AS folder) o LEFT JOIN public.tfai_outlook_look l ON l.company_id = p_company WHERE o.folder IS NOT NULL AND public.tfai_mailbox_may(public.tfai_holder(p_company))),
+    'label', public.tfai_mail_label(p_company),$a$, $a$jsonb_strip_nulls(jsonb_build_object('label', public.tfai_mail_label(p_company),$a$],
+    ['public.tfai_paper_missing(uuid)', $a$     AND NOT public.tfai_line_no_paper(r.description) AND NOT EXISTS (SELECT 1 FROM public.tfai_lines_no_invoice(p_company) z WHERE z.line_id = r.line_id)
+$a$, $a$     AND r.description !~* '(\m(bank|account|service|monthly|plan|overdraft|transaction|transfer|wire|nsf|annual|card)\M.{0,20}\m(charges?|fees?)\M|\minterest\M|payroll|\mwages?\M|salar|\mcpp\M|\mei\M|\mwsib\M|receiver general|\mcra\M|\mgst\M|\mhst\M|income tax|penalt)'
+$a$],
+    ['public.tfai_paper_missing(uuid)', $a$  v_met := public.tfai_invoice_match_all($a$, $a$  v_met := public.tfai_invoice_match_bank($a$],
+    ['public.tfai_processed_list_do(uuid,bigint,jsonb)', $a$    'to_rename', (SELECT count(*) FROM public.tfai_copy_rename_rows(p_company) q),
+    'folder_id', (SELECT d.folder_id$a$, $a$    'folder_id', (SELECT d.folder_id$a$],
+    ['public.tfai_processed_list_do(uuid,bigint,jsonb)', $a$BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
+  IF p ->> 'view' = 'RENAME' THEN  -- the old and the new names, before anybody presses
+    RETURN (SELECT jsonb_build_object('view', 'RENAME', 'count', count(*), 'can_rename', public.tfai_line_confirm_right(p_company, p_user),
+      'files', coalesce(jsonb_agg(jsonb_build_object('source_id', q.source_id, 'copy_file_id', q.copy_file_id, 'number', q.number, 'name', q.name, 'new_name', q.new_name) ORDER BY q.number), '[]'::jsonb),
+      'kept', public.tfai_copy_kept(p_company))
+      FROM public.tfai_copy_rename_rows(p_company) q);
+  END IF;
+$a$, $a$BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
+$a$],
     ['public.tfai_rec_compute(uuid,public.tfai_fiscal_period,boolean,jsonb,jsonb)', $a$  -- an investment statement that was read once, or in two ways, leaves its account open and stops nothing else
   v_gaps := v_gaps || (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('code', 'INVESTMENT_NOT_CONFIRMED', 'source_id', w.source_id, 'name', coalesce('*' || w.last4, w.name))) ORDER BY w.name, w.source_id), '[]'::jsonb) FROM public.tfai_reading_waits(p_company, per, '{INVESTMENT_STATEMENT}') w);
   IF NOT v_over THEN v_gaps := $a$, $a$  IF NOT v_over THEN v_gaps := $a$],
     ['public.tfai_rec_facts(uuid,public.tfai_fiscal_period)', $a$ FROM public.tfai_rec_link(p_company) k))::text || coalesce((SELECT string_agg(w.source_id::text, ';' ORDER BY w.source_id) FROM public.tfai_reading_waits(p_company, per, '{INVESTMENT_STATEMENT}') w), ''), 'UTF8')), 'hex')$a$, $a$ FROM public.tfai_rec_link(p_company) k))::text, 'UTF8')), 'hex')$a$],
     ['public.tfai_rec_open(uuid,public.tfai_fiscal_period)', $a$'INVOICE', 'BILL', 'RECEIPT', 'OTHER', 'ASSESSMENT_NOTICE', 'TAX_RETURN', 'CPA_FINAL_STATEMENTS', 'INVESTMENT_STATEMENT')$a$, $a$'INVOICE', 'BILL', 'RECEIPT', 'OTHER')$a$],
+    ['public.tfai_report_missing_documents(uuid,integer,public.tfai_fiscal_period)', $a$'rule', 'Open = expected - received - not applicable')) || (v_none -> 'trace'));$a$, $a$'rule', 'Open = expected - received - not applicable')));$a$],
+    ['public.tfai_report_missing_documents(uuid,integer,public.tfai_fiscal_period)', $a$'rows', v_all)) || (v_none -> 'sheets'),
+$a$, $a$'rows', v_all)),
+$a$],
+    ['public.tfai_report_missing_documents(uuid,integer,public.tfai_fiscal_period)', $a$  v_sum jsonb;
+  v_none jsonb := public.tfai_report_no_invoice(p_company, per);
+$a$, $a$  v_sum jsonb;
+$a$],
     ['public.tfai_second_reading_check(uuid,uuid)', $a$  IF public.tfai_second_paper(r.kind) THEN  -- a paper continues no account: two readings that agree are enough
     RETURN jsonb_build_object('basis', 'TWO_READINGS', 'reasons', to_jsonb(v_reasons || CASE WHEN jsonb_array_length(r.validation -> 'failed') > 0 THEN ARRAY['CHECK_FAILED'] ELSE '{}'::text[] END));
   END IF;
@@ -196,7 +333,8 @@ $a$],
     ['public.tfai_tool_proposal_list(jsonb)', $a$  SELECT CASE WHEN public.tfai_held_here() THEN jsonb_build_object('held', true, 'proposals', coalesce(jsonb_agg(jsonb_build_object('proposal_id', x.id, 'kind', x.kind, 'status', x.status, 'created_at', x.created_at) ORDER BY x.created_at DESC), '[]'))
          ELSE jsonb_build_object('proposals', coalesce(jsonb_agg(public.tfai_proposal_json(x.id) ORDER BY x.created_at DESC), '[]')) END
     FROM (SELECT id, kind, status, created_at FROM$a$, $a$  SELECT jsonb_build_object('proposals', coalesce(jsonb_agg(public.tfai_proposal_json(x.id) ORDER BY x.created_at DESC), '[]'))
-    FROM (SELECT id, created_at FROM$a$]];
+    FROM (SELECT id, created_at FROM$a$],
+    ['public.tfai_year_lock_row()', $a$WHEN 'tfai_line_class', 'tfai_line_fx', 'tfai_line_no_invoice' THEN$a$, $a$WHEN 'tfai_line_class', 'tfai_line_fx' THEN$a$]];
 BEGIN
   FOREACH x SLICE 1 IN ARRAY pairs || ARRAY[['', '', '']] LOOP
     IF x[1] IS DISTINCT FROM f THEN
@@ -313,7 +451,17 @@ BEGIN
   RETURN jsonb_build_object('outcome', CASE WHEN cardinality(v_done) > 0 THEN 'RECORDED' ELSE 'UNCHANGED' END, 'accepted', cardinality(v_done), 'numbers', v_numbers, 'left', v_left);
 END
 $function$;
-DROP FUNCTION public.tfai_chart_code_at(uuid,uuid,timestamp with time zone,text),
+RESET ROLE;
+SET LOCAL ROLE tfai_bk_owner;
+DROP FUNCTION tfai_bk.mail_step(jsonb,text,jsonb);
+RESET ROLE;
+SET LOCAL ROLE tfai_svc;
+DROP FUNCTION public.tfai_agent_outlook(uuid,jsonb),
+  public.tfai_chart_code_at(uuid,uuid,timestamp with time zone,text),
+  public.tfai_copy_amount(uuid,uuid),
+  public.tfai_copy_kept(uuid),
+  public.tfai_copy_rename_do(uuid,bigint,jsonb),
+  public.tfai_copy_rename_rows(uuid),
   public.tfai_cpa_account(uuid,text),
   public.tfai_cpa_balance(uuid),
   public.tfai_cpa_refused(uuid,jsonb),
@@ -323,16 +471,50 @@ DROP FUNCTION public.tfai_chart_code_at(uuid,uuid,timestamp with time zone,text)
   public.tfai_fx_silent_notice(),
   public.tfai_held_decisions(uuid,jsonb),
   public.tfai_held_here(),
+  public.tfai_inbox_take(public.tfai_intake_request,text),
+  public.tfai_invoice_collect_do(uuid,bigint,jsonb),
   public.tfai_invoice_finding_field(text),
   public.tfai_invoice_finding_listed(text),
   public.tfai_invoice_finding_page(uuid,jsonb,text),
   public.tfai_invoice_list_check(uuid,uuid,uuid,text,text),
+  public.tfai_invoice_match_all(text,jsonb,jsonb,jsonb),
+  public.tfai_invoice_press_confirm_do(uuid,bigint,jsonb),
+  public.tfai_invoice_press_do(uuid,bigint,jsonb),
+  public.tfai_invoice_said(uuid,text,jsonb,jsonb,jsonb),
+  public.tfai_line_no_paper(text),
+  public.tfai_lines_no_invoice(uuid),
+  public.tfai_mail_check_do(uuid,bigint,jsonb),
+  public.tfai_mail_connection_end_do(bigint,jsonb),
+  public.tfai_mail_connection_get_do(bigint,jsonb),
+  public.tfai_mail_connection_set_do(bigint,jsonb),
+  public.tfai_mail_head_ok(jsonb),
+  public.tfai_mail_heads(jsonb,integer),
+  public.tfai_mail_key(text,timestamp with time zone,text,integer),
+  public.tfai_mail_path(uuid,date),
+  public.tfai_mail_saved_do(uuid,bigint,jsonb),
+  public.tfai_mail_step(jsonb,text,jsonb),
+  public.tfai_mail_take_do(uuid,bigint,jsonb),
+  public.tfai_mail_way_only(uuid,bigint),
+  public.tfai_mailbox_companies(bigint),
+  public.tfai_mailbox_may(bigint),
+  public.tfai_mailbox_only(bigint),
+  public.tfai_outlook_args_ok(jsonb),
+  public.tfai_outlook_connection(uuid),
+  public.tfai_outlook_folder(uuid),
+  public.tfai_outlook_found(uuid,jsonb,timestamp with time zone),
+  public.tfai_press_answer(uuid,bigint,text,uuid,text,text,text,jsonb,text),
+  public.tfai_press_doc(jsonb,text),
+  public.tfai_press_line(jsonb),
+  public.tfai_press_lines(uuid,text,date,date),
+  public.tfai_press_persons(uuid),
+  public.tfai_press_side(uuid,text,public.tfai_fiscal_period),
   public.tfai_reading_agrees(text,text,text,text),
   public.tfai_reading_choose_do(uuid,bigint,jsonb),
   public.tfai_reading_differs(text,text,text,text),
   public.tfai_reading_figure(text),
   public.tfai_reading_waits(uuid,public.tfai_fiscal_period,text[]),
   public.tfai_reading_words(text,text,text),
+  public.tfai_report_no_invoice(uuid,public.tfai_fiscal_period),
   public.tfai_second_due(uuid,uuid,text,text),
   public.tfai_second_kind(text),
   public.tfai_second_paper(text),
@@ -340,10 +522,28 @@ DROP FUNCTION public.tfai_chart_code_at(uuid,uuid,timestamp with time zone,text)
   public.tfai_tax_marked(jsonb,jsonb),
   public.tfai_tax_touch(text,text),
   public.tfai_tax_waits(uuid,public.tfai_fiscal_period),
+  public.tfai_tool_copy_rename(jsonb),
+  public.tfai_tool_invoice_collect(jsonb),
+  public.tfai_tool_invoice_press(jsonb),
+  public.tfai_tool_invoice_press_confirm(jsonb),
+  public.tfai_tool_mail_check(jsonb),
+  public.tfai_tool_mail_connection_end(jsonb),
+  public.tfai_tool_mail_connection_get(jsonb),
+  public.tfai_tool_mail_connection_set(jsonb),
+  public.tfai_tool_mail_saved(jsonb),
+  public.tfai_tool_mail_take(jsonb),
   public.tfai_tool_reading_choose(jsonb);
 RESET ROLE;
+DELETE FROM public.tfai_skill_template WHERE key = 'MAIL_INTAKE_V1';
 ALTER TABLE public.tfai_second_reading DROP CONSTRAINT tfai_second_reading_basis_check, DROP CONSTRAINT tfai_second_reading_check;
 ALTER TABLE public.tfai_second_reading ADD CONSTRAINT tfai_second_reading_basis_check CHECK ((basis = ANY (ARRAY['PREVIOUS_STATEMENT'::text, 'SETTINGS_OPENING_BALANCE'::text, 'NEXT_STATEMENT'::text]))), ADD CONSTRAINT tfai_second_reading_check CHECK (((accepted_at IS NULL) OR ((differences = '[]'::jsonb) AND (cardinality(reasons) = 0) AND (account_id IS NOT NULL) AND (basis IS NOT NULL) AND (checked_at IS NOT NULL))));
+ALTER TABLE public.tfai_invoice_answer DROP CONSTRAINT tfai_invoice_answer_question_check;
+ALTER TABLE public.tfai_invoice_answer ADD CONSTRAINT tfai_invoice_answer_question_check CHECK ((question = ANY (ARRAY['LEDGER'::text, 'BANK_LINE'::text, 'COST'::text, 'KIND'::text, 'REGISTRY'::text, 'NO_INVOICE'::text, 'STATUS'::text, 'FINDING'::text, 'INSTRUCTION'::text, 'USE'::text, 'TRIP'::text])));
+ALTER TABLE public.tfai_mail_message DROP CONSTRAINT tfai_mail_message_key_check;
+ALTER TABLE public.tfai_mail_message DROP COLUMN box, DROP COLUMN way, DROP COLUMN remote_id;
+ALTER TABLE public.tfai_intake_request DROP COLUMN take_years, DROP COLUMN take_by_id, DROP COLUMN take_reason;
+DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_outlook_look,tfai_mail_connection,tfai_line_no_invoice,tfai_invoice_press}');
+DROP TABLE public.tfai_outlook_look, public.tfai_mail_connection, public.tfai_line_no_invoice, public.tfai_invoice_press;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 ALTER TABLE public.tfai_instance ALTER COLUMN schema_head SET DEFAULT 81;
 UPDATE public.tfai_instance SET schema_head = 81;

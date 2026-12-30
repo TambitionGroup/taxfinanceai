@@ -6,9 +6,10 @@
 //   ref: a parameter taken from an earlier answer; without that value the read is left out
 import { invoiceQuery } from './invoice_view.js';
 import { reviewQuery } from './invoice_review_view.js';
+import { matchQuery } from './match_view.js';
 import { importQuery } from './import_view.js';
 import { bookkeepingRead } from './bookkeeping_view.js';
-import { filesQuery } from './files_view.js';
+import { filesQuery, processedQuery } from './files_view.js';
 import { ledgerQuery } from './ledger_view.js';
 import { recQuery } from './rec_view.js';
 import { registerQuery } from './register_view.js';
@@ -43,10 +44,10 @@ const OF = {
   device: () => [],
   admin: () => [R('platform', 'platform_settings'), R('cpas', 'cpa_list'), R('access', 'platform_access_list')],
   proposal: (url, id) => [R('proposal', 'proposal_get', { proposal_id: id })],
-  settings: () => [R('settings', 'settings_get'), R('fill', 'settings_fill'), R('skills', 'skill_list'), R('templates', 'workpaper_template_list'), R('documents', 'area_files', { area: 'COMPANY' }), INTAKE],
+  settings: () => [R('settings', 'settings_get'), R('mail', 'mail_connection_get'), R('fill', 'settings_fill'), R('skills', 'skill_list'), R('templates', 'workpaper_template_list'), R('documents', 'area_files', { area: 'COMPANY' }), INTAKE],
   reset: () => [R('reset', 'reset_status')],
   inbox: (url) => [INTAKE, R('files', 'inbox_list', filesQuery(url), 'FOLDER')],
-  processed: (url) => [R('files', 'processed_list', filesQuery(url), 'FOLDER')],
+  processed: (url) => [R('files', 'processed_list', processedQuery(url), 'FOLDER')],
   ledger: (url) => { const q = ledgerQuery(url); return [R('papers', 'ledger_papers', q, 'FY'), ...(q.content ? [R('rec', 'reconcile_list', recQuery(url), 'FY')] : [])]; },
   confirm: exceptions,
   exceptions,
@@ -61,6 +62,7 @@ const OF = {
   wave: (url) => [R('wave', 'year_import_list', importQuery(url), 'FY')],
   book: (url) => { const b = bookkeepingRead(url); return [R('book', 'line_confirm_list', b.input, b.year), ...(b.year ? [R('docs', 'invoice_documents', {}, 'FY')] : [])]; },
   review: (url) => [R('review', 'invoice_documents', reviewQuery(url), 'FY')],
+  match: (url) => [R('match', 'invoice_press', matchQuery(url), 'FY'), INTAKE],
   gst: () => [R('gst', 'gst_list', { details: true }, 'FY')],
   calendar: () => [R('calendar', 'calendar_list', { details: true, all: true })],
   registers: (url) => [R('registers', 'register_list', registerQuery(url).input, 'FY')],

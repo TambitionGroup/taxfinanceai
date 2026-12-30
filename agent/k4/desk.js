@@ -33,6 +33,8 @@
  *            label K3 names for the company (@Corp/Invoice/<code>). Their attachments, or the message as a PDF when it has none,
  *            are saved as new files in the folder for expense invoices of that Inbox. There they wait for the CPA like every
  *            other file. A message is saved once; the mailbox itself is never changed.
+ *            Outlook (step 7, OD-206): the same for the mail folder that K3 names for the company (Invoice <code>). The server
+ *            reads it with the permission that the Owner gave at Microsoft; this script asks the server and holds no permission.
  *
  * The module calculates nothing but the control totals and decides nothing. It changes only what it made: a line is
  * added to its own documents, a file is moved only when it is the one K3 has on record and its content is unchanged, a folder
@@ -41,7 +43,7 @@
  */
 
 var TFAI_DK = {
-  VERSION: 'k4-desk-7',
+  VERSION: 'k4-desk-8',
   TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
   ROUNDS: 60,
   MIN_MS: 120000,             // a round is not started with less time left: a ZIP of 100 files or 40 MB is one round
@@ -57,6 +59,7 @@ var TFAI_DK = {
   MAIL_PAGES: 10,             // pages of 500 messages read of a label
   INITIALS: ['Prepared by: ____________  Date: ____________', 'Reviewed by: ____________  Date: ____________'],
   NARROW: 5,                  // a paper with at most so many columns is printed upright
+  MAIL_CLOSED: ['E-MAIL-SIGNIN', 'E-MAIL-KEY', 'E-MAIL-SECRET', 'E-MAIL-WIDE'],  // Outlook gives nothing until the Owner has done something
   MAIL_SMALL: 30000,          // a picture inside the text below this size is a logo or a signature
   // cell styles of the workbook (dkStyles_)
   S: { TEXT: 0, HEAD: 1, MONEY: 2, DATE: 3, INT: 4, SUM_MONEY: 5, SUM_INT: 6, TITLE: 7, DECIMAL: 8, SUM_DATE: 9, WRAP: 10, WRAP_HEAD: 11 },
@@ -383,41 +386,97 @@ function dkMail_(j) {
 
 // ------------------------------------------------------------------------------------------ the mailbox (OD-024, AD-04)
 // The invoices of one company that arrived by e-mail. Returns { files, codes, more }; more: messages wait for the next run.
-// A fault of the mailbox is told to K3 and never keeps the Inbox from being read.
+// Gmail and Outlook are read one after the other. A fault of one is told to K3 and keeps neither the other nor the Inbox from being read.
 function mbStep_(ctx, job) {
   var out = { files: 0, codes: [], more: false };
-  var ask = function (step, more) {
+  var call = function (step, more, raw) {
     var b = { company_id: job.cid, request_id: job.req.request_id, step: step };
     Object.keys(more || {}).forEach(function (k) { b[k] = more[k]; });
-    return inCall_(ctx, 'agent_mail', b, job.cid);
+    return inCall_(ctx, 'agent_mail', b, job.cid, raw);
   };
-  var a = ask('START');
-  if (!a.label) return out;
-  var box;
+  var a = call('START');
+  (a.label ? [mbGmail_(a)] : []).concat(a.outlook ? [mbOutlook_(call)] : []).forEach(function (box) {
+    if (!out.more) mbBox_(ctx, job, a, box, call, out);
+  });
+  return out;
+}
+
+// One mailbox: list() names its messages, open() reads one and bytes() one of its files; words: how K3 is asked about it
+function mbBox_(ctx, job, a, box, call, out) {
+  var ask = function (step, more) { return call(step, Object.assign({}, box.words, more)); };
+  var found = function (list, code) {
+    var b = {};
+    b[box.key] = list;
+    if (code) b.code = code;
+    return ask('FOUND', b).open;
+  };
+  var list;
   try {
-    box = mbList_(a);
+    list = box.list();
   } catch (e) {
-    var code = /^E-MAIL-[A-Z-]{1,40}$/.test(e.code || '') ? e.code : 'E-MAIL-BOX';
-    ask('FOUND', { ids: [], code: code });
+    var code = mbCode_(e, 'E-MAIL-BOX');
+    found([], code);
     if (code !== 'E-MAIL-LABEL') out.codes.push(code);
-    return out;
+    return;
   }
   var open = 0;
-  for (var i = 0; i === 0 || i < box.ids.length; i += 500) open = ask('FOUND', { ids: box.ids.slice(i, i + 500) }).open;
+  for (var i = 0; i === 0 || i < list.length; i += box.chunk) open = found(list.slice(i, i + box.chunk));
   while (open) {
     if (inLeft_(ctx) < TFAI_DK.MIN_MS) {
       out.more = true;
-      return out;
+      return;
     }
     var ids = ask('NEXT').messages;
-    if (!ids.length) return out;
-    ids.forEach(function (id) {
-      var m = mbOne_(job, a, box, id);
+    if (!ids.length) return;
+    for (var n = 0; n < ids.length; n++) {
+      var m = mbOne_(job, a, box, ids[n]);
       if (!m.code) out.files += m.files.length; else if (m.code !== 'E-MAIL-TWO' && m.code !== 'E-MAIL-OWN') out.codes.push(m.code);
       ask('DONE', { message: m });
-    });
+      if (TFAI_DK.MAIL_CLOSED.indexOf(m.code) >= 0) return;  // the mailbox is closed, the message is not at fault
+    }
   }
-  return out;
+}
+
+function mbCode_(e, other) {
+  return /^E-MAIL-[A-Z-]{1,40}$/.test(e.code || '') ? e.code : other;
+}
+
+// The mailbox of the Owner in Gmail, read by this script itself
+function mbGmail_(a) {
+  var box = { words: {}, key: 'ids', chunk: 500 };
+  box.list = function () {
+    var l = mbList_(a);
+    box.label = l.label;
+    box.others = l.others;
+    box.me = l.me;
+    return l.ids;
+  };
+  box.open = function (id, out) { return mbMessage_(box, id, out); };
+  box.bytes = function (id, p) {
+    return mbBytes_(p.body.attachmentId ? Gmail.Users.Messages.Attachments.get('me', id, p.body.attachmentId).data : p.body.data);
+  };
+  return box;
+}
+
+// The mailbox of the Owner in Outlook (step 7, OD-206). The server reads it with the permission the Owner gave there; this script gets the messages of the
+// one folder K3 names for the company, never the permission. A message has the same form as one of Gmail
+function mbOutlook_(call) {
+  var words = { box: 'OUTLOOK' };
+  var ask = function (step, more, raw) { return call(step, Object.assign({}, words, more), raw); };
+  return {
+    words: words, key: 'messages', chunk: 200,
+    list: function () { return ask('LOOK').messages; },
+    open: function (id, out) {
+      var r = ask('OPEN', { id: id });
+      out.received_at = new Date(r.message.received_at).toISOString();
+      out.sender = r.message.sender.slice(0, 500);
+      out.subject = r.message.subject.slice(0, 500);
+      out.skipped = r.skipped;  // links to files in a cloud store: their files are not in the message
+      if (r.message.own) throw err_('E-MAIL-OWN', 'written by this account');
+      return r.parts;
+    },
+    bytes: function (id, p) { return ask('PART', { id: id, part: p.body.attachmentId }, true); },
+  };
 }
 
 // the messages with the label of the company, in the account the Owner signs in with; spam and trash are not listed
@@ -444,30 +503,35 @@ function mbList_(a) {
            others: labels.filter(function (l) { return others.indexOf(String(l.name).toLowerCase()) >= 0; }).map(function (l) { return l.id; }) };
 }
 
+// one message of Gmail: who sent it and when, and its parts
+function mbMessage_(box, id, out) {
+  var m = Gmail.Users.Messages.get('me', id, { format: 'full' });
+  var on = m.labelIds || [];
+  // the label is asked of the message itself once more: a message without it is not opened further
+  if (on.indexOf(box.label) < 0 || on.indexOf('TRASH') >= 0 || on.indexOf('SPAM') >= 0) throw err_('E-MAIL-MOVED', 'the label is gone');
+  var head = function (name) {
+    return String(((m.payload.headers || []).filter(function (h) { return h.name.toLowerCase() === name; })[0] || {}).value || '').replace(/[\u0000-\u001f\u007f]+/g, ' ');
+  };
+  out.received_at = new Date(Number(m.internalDate)).toISOString();
+  out.sender = head('from').slice(0, 500);
+  out.subject = head('subject').slice(0, 500);
+  out.skipped = 0;
+  if (box.others.some(function (l) { return on.indexOf(l) >= 0; })) throw err_('E-MAIL-TWO', 'the labels of two companies');
+  // an answer that this account wrote to someone else; one it sent to itself is read
+  if (on.indexOf('SENT') >= 0 && (head('to') + ' ' + head('cc')).toLowerCase().indexOf(box.me) < 0) throw err_('E-MAIL-OWN', 'written by this account');
+  var parts = { files: [], html: [], text: [] };
+  mbParts_(m.payload, parts);
+  return parts;
+}
+
 // one message: what of it was saved, or why nothing was
 function mbOne_(job, a, box, id) {
   var out = { id: id };
   try {
-    var m = Gmail.Users.Messages.get('me', id, { format: 'full' });
-    var on = m.labelIds || [];
-    // the label is asked of the message itself once more: a message without it is not opened further
-    if (on.indexOf(box.label) < 0 || on.indexOf('TRASH') >= 0 || on.indexOf('SPAM') >= 0) throw err_('E-MAIL-MOVED', 'the label is gone');
-    var head = function (name) {
-      return String(((m.payload.headers || []).filter(function (h) { return h.name.toLowerCase() === name; })[0] || {}).value || '').replace(/[\u0000-\u001f\u007f]+/g, ' ');
-    };
-    var at = new Date(Number(m.internalDate));
-    out.received_at = at.toISOString();
-    out.sender = head('from').slice(0, 500);
-    out.subject = head('subject').slice(0, 500);
-    out.skipped = 0;
-    if (box.others.some(function (l) { return on.indexOf(l) >= 0; })) throw err_('E-MAIL-TWO', 'the labels of two companies');
-    // an answer that this account wrote to someone else; one it sent to itself is read
-    if (on.indexOf('SENT') >= 0 && (head('to') + ' ' + head('cc')).toLowerCase().indexOf(box.me) < 0) throw err_('E-MAIL-OWN', 'written by this account');
-    var day = Utilities.formatDate(at, 'America/Toronto', 'yyyy-MM-dd');
+    var parts = box.open(id, out);
+    var day = Utilities.formatDate(new Date(out.received_at), 'America/Toronto', 'yyyy-MM-dd');
     var who = (/^\s*"?([^"<]*?)"?\s*</.exec(out.sender) || [])[1] || out.sender.replace(/^.*@|>.*$/g, '');
     var first = day + ' ' + mbName_(who, 40);
-    var parts = { files: [], html: [], text: [] };
-    mbParts_(m.payload, parts);
     var save = [];
     var inline = 0;
     parts.files.forEach(function (p) {
@@ -479,9 +543,7 @@ function mbOne_(job, a, box, id) {
         return;
       }
       if (mbInText_(p, mime)) inline += 1;
-      save.push({ name: first + ' - ' + name, mime: mime, bytes: function () {
-        return mbBytes_(p.body.attachmentId ? Gmail.Users.Messages.Attachments.get('me', id, p.body.attachmentId).data : p.body.data);
-      } });
+      save.push({ name: first + ' - ' + name, mime: mime, bytes: function () { return box.bytes(id, p); } });
     });
     // an invoice in the text itself: the message is printed, rebuilt first as every HTML of an e-mail; pictures inside the text are no attachment
     if (save.length === inline) {
@@ -510,7 +572,7 @@ function mbOne_(job, a, box, id) {
     return out;
   } catch (e) {
     delete out.files;
-    out.code = /^E-MAIL-[A-Z-]{1,40}$/.test(e.code || '') ? e.code : 'E-MAIL-READ';
+    out.code = mbCode_(e, 'E-MAIL-READ');
     return out;
   }
 }

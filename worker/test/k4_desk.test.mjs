@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { sealText } from '../src/seal.js';
 import { sealer } from '../src/sin.js';
 import { ContentService, FakeClock, FakeDocs, FakeDrive, FakeGmail, K2Bridge, Utilities, loadScript, lockService, printed, properties,
   readZip, scriptApp, urlFetchApp } from './k4_stubs.mjs';
@@ -19,7 +20,7 @@ const FILES = ['backup.js', 'intake.js', 'desk.js'].map((f) => fileURLToPath(new
 const DIGEST = createHash('sha256').update(readFileSync(FILES[1])).digest('hex');
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 
-const bridge = new K2Bridge({ backup_dsn: FX.backup_dsn, binding: FX.binding, origin: ORIGIN, sin_key: 'ab'.repeat(32) });
+const bridge = new K2Bridge({ backup_dsn: FX.backup_dsn, binding: FX.binding, origin: ORIGIN, sin_key: 'ab'.repeat(32), store_key: 'cd'.repeat(32) });
 after(() => bridge.close());
 const db = new pg.Pool({ connectionString: FX.super_dsn, max: 1 });
 after(() => db.end());
@@ -646,8 +647,75 @@ test('a message with the labels of two companies is read for neither and waits f
   assert.ok(named().some((n) => n.endsWith('two.pdf')) && !named().some((n) => n.endsWith('o1.pdf')) && !(await box()).open.some((x) => x.asked));
 });
 
+// ------------------------------------------------------------------------------------------ the mailbox in Outlook (step 7, OD-206; 16.64)
+const MAILBOX = 'e'.repeat(64);
+const outlook = async () => (await box()).outlook;
+const connect = async (refresh) => web('mail_connection_set', { ...await sealText({ STORE_KEY: 'cd'.repeat(32) }, `outlook:${MAILBOX}`, JSON.stringify({ refresh, address: 'synthetic.owner@outlook.example' })),
+  account_sha256: MAILBOX, account: 'sy…@outlook.example' });
+const letter = (id, day, from, subject, more) => ({ id, folder: 'f-a', at: `${day}T15:00:00Z`, from, subject, ...more });
+const PAPER = (name) => ({ text: 'See attached', files: [{ id: `part-${name}`, name: `${name}.pdf`, data: `%PDF-1.7 synthetic ${name}` }] });
+let folderA;
+
+test('Outlook: nothing is asked before the owner connected it; without the folder nothing is wrong; then its invoices lie in the Inbox beside those of Gmail', async () => {
+  folderA = `Invoice ${await code('a')}`;
+  assert.deepEqual([(await outlook()).folder, (await outlook()).connected], [folderA, false]);
+  await read();
+  assert.deepEqual(bridge.graph({ folders: [{ id: 'f-x', name: `${folderA}9` }] }), []);
+  await connect('refresh-1');
+  let r = await read();
+  assert.deepEqual([r.codes, r.state, (await outlook()).connected, (await outlook()).code], [[], 'DONE', true, 'E-MAIL-LABEL']);
+  bridge.graph({ folders: [{ id: 'f-x', name: `${folderA}9` }, { id: 'f-a', name: folderA, parent: 'inbox' }], messages: [
+    letter('u1', '2026-05-25', 'Acme Tools <billing@tools.example>', 'Invoice 88', PAPER('Invoice 88')),
+    letter('u2', '2026-05-26', 'Shop <receipts@shop.example>', 'Your receipt 7', { html: '<p>Total 56.50</p><script>x()</script><img src="https://track.example/o.png">' }),
+    letter('u3', '2026-05-27', 'synthetic.owner@outlook.example', 'My question', { to: ['Shop <receipts@shop.example>'], ...PAPER('Question') }),
+    { ...letter('u4', '2026-05-28', 'x@y.example', 'Of another company', PAPER('Other')), folder: 'f-x' }] });
+  r = await read();
+  assert.deepEqual([r.mail, r.codes, r.state], [2, [], 'DONE']);
+  const got = invoices().filter((n) => /^2026-05-2[5-8] (Acme Tools|Shop|synthetic|y\.example)/.test(n));
+  assert.deepEqual(got, ['2026-05-25 Acme Tools - Invoice 88.pdf', '2026-05-26 Shop - Your receipt 7.pdf']);
+  assert.equal(drive.read(drive.path('TaxFinanceAI', 'CO-A Synthetic', '20-Inbox', '2025', '30-Expense-Invoice'), got[0]).toString(), '%PDF-1.7 synthetic Invoice 88', 'the bytes of the attachment');
+  assert.ok(printed.at(-1).includes('Total 56.50') && !/<script|track\.example/.test(printed.at(-1)));
+  const o = await outlook();
+  assert.deepEqual([o.saved, o.code], [2, undefined]);
+  assert.deepEqual((await q("SELECT state FROM tfai_mail_message WHERE box = 'OUTLOOK' ORDER BY received_at")).map((x) => x.state), ['SAVED', 'SAVED', 'OWN']);
+  // the mailbox was only read, the agent never saw the permission, and a second look opens nothing again
+  const asked = bridge.graph();
+  assert.ok(asked.length && asked.every((x) => x.startsWith('GET /') || x === 'POST /common/oauth2/v2.0/token') && !asked.some((x) => x.includes('u4') || x.includes('f-x')), asked.join());
+  assert.ok(!calls.some((c) => /refresh-1|access-refresh|"sealed"/.test(c.body ?? '')));
+  assert.equal((await read()).mail, 0);
+  assert.ok(!bridge.graph().some((x) => x.startsWith('GET /messages')));
+});
+
+test('Outlook: a lost answer makes no second file; a mailbox that asks for a new sign-in is said once, keeps the messages, and goes on after connecting again', async () => {
+  bridge.graph({ messages: [letter('u5', '2026-05-29', 'Acme Tools <billing@tools.example>', 'Invoice 89', PAPER('Invoice 89'))] });
+  hooks.fault = (tool, at) => { if (tool === 'agent_mail' && at === 'before' && JSON.parse(calls.at(-1).body).step === 'DONE') { hooks.fault = null; throw new Error('connection reset (simulated)'); } };
+  await web('intake_request', { entry: 'PROCESS_INBOX' });
+  assert.throws(() => run(), /agent_mail not answered/);
+  await laterMail();
+  run();
+  assert.equal(invoices().filter((n) => n.includes('Invoice 89')).length, 1);
+  // Microsoft takes the permission back between two looks
+  bridge.graph({ refresh: 'refresh-7', messages: [letter('u6', '2026-05-30', 'Acme Tools <billing@tools.example>', 'Invoice 90', PAPER('Invoice 90'))] });
+  let r = await read();
+  assert.deepEqual([r.codes, r.state, (await outlook()).connected, (await outlook()).code], [['E-MAIL-SIGNIN'], 'DONE', false, 'E-MAIL-SIGNIN']);
+  bridge.graph();
+  r = await read();
+  assert.deepEqual([r.codes, bridge.graph()], [[], []], 'not asked again before the owner connects');
+  assert.deepEqual(await q("SELECT code, state FROM tfai_event_log WHERE source_ref = 'mail:outlook' AND company_id = $1", [FX.a.cid]), [{ code: 'E-MAIL-SIGNIN', state: 'OPEN' }]);
+  await connect('refresh-7');
+  r = await read();
+  assert.deepEqual([r.mail, r.codes, invoices().filter((n) => n.includes('Invoice 90')).length], [1, [], 1]);
+  assert.deepEqual(await q("SELECT DISTINCT state FROM tfai_event_log WHERE source_ref = 'mail:outlook' AND company_id = $1", [FX.a.cid]), [{ state: 'CLOSED' }]);
+  // disconnected: the permission is erased and nothing more is asked
+  await web('mail_connection_end', {});
+  bridge.graph({ messages: [letter('u7', '2026-05-31', 'Acme Tools <billing@tools.example>', 'Invoice 91', PAPER('Invoice 91'))] });
+  assert.equal((await read()).mail, 0);
+  assert.deepEqual(bridge.graph(), []);
+  assert.deepEqual(await q('SELECT count(*)::int AS n FROM tfai_mail_connection WHERE ended_at IS NULL OR (end_code = $1 AND sealed <> repeat($2, 40))', ['E-MAIL-DISCONNECTED', '0']), [{ n: 0 }]);
+});
+
 test('nothing was trashed or removed, and no file name or line reached the script log', () => {
   assert.deepEqual(drive.trashLog.filter((t) => t.trashed && !/^TFAI|^[0-9a-f-]{36}$/.test(t.name)), []);
-  assert.ok(logs.length && !logs.some((l) => /Missing documents|Synthetic|the lease|acme|Invoice 17/.test(l)));
+  assert.ok(logs.length && !logs.some((l) => /Missing documents|Synthetic|the lease|acme|Invoice 17|Invoice 8|Invoice 9|outlook\.example/.test(l)));
   writeFileSync(FX.out, JSON.stringify({ lines: logDoc().length, moves: drive.moves.length }));
 });

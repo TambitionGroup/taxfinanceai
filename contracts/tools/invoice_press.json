@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:invoice_press",
+ "title": "invoice_press",
+ "description": "Match invoices: every invoice of a fiscal year (fiscal_year or period_end) that nobody decided on, beside its payment on the bank and card statements, in groups: PAYMENT, OPEN (no payment found), QUESTION, READ (not read or reviewed yet) and LINE (on a statement, no invoice). side EXPENSE or INCOME, else both; group with offset gives the next 50 rows of one group. view NO_INVOICE lists the purchases recorded without an invoice; view CHOOSE with key gives the lines for an invoice, or the papers for a line. It changes nothing: only a person confirms the list, in the web app.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "key": {
+   "type": "string"
+  },
+  "side": {
+   "type": "string"
+  },
+  "view": {
+   "type": "string"
+  },
+  "group": {
+   "type": "string"
+  },
+  "offset": {
+   "type": "integer"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

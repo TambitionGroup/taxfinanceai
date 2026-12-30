@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:invoice_press_confirm",
+ "title": "invoice_press_confirm",
+ "description": "Confirm rows of Match invoices, by a person in the web app only: rows (1 to 50) of {key, record_id, account, payment BANK, OPEN, CASH or PERSON, lines, person, reason, seen}; a LINE row records a purchase without an invoice, with undo true it takes that back with a reason. An invoice gets its number and file name, its bank lines are confirmed; what cannot be confirmed comes back in left with its reason.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "rows": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

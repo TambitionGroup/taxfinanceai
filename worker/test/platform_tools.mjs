@@ -7,6 +7,7 @@ import pg from 'pg';
 import { createWorker } from '../src/app.js';
 import { FakeKV, guardNetwork } from './fakes.mjs';
 import { FakeGoogle } from './fake_google.mjs';
+import { FakeGraph, MS } from './graph_fake.mjs';
 
 export const FX = JSON.parse(process.env.TFAI_PLATFORM_FIXTURE ?? '{}');
 export const ORIGIN = 'https://tfai.test';
@@ -18,11 +19,16 @@ const jobs = new pg.Pool({ connectionString: FX.backup, max: 2 });
 after(() => Promise.all([app.end(), jobs.end()]));
 const B = FX.binding ?? {};
 export const google = new FakeGoogle(CLIENT);
+export const graph = new FakeGraph();  // the mailbox of the owner at Microsoft (step 7)
 let clock = Date.now();
 export const pass = (ms) => { clock += ms; };
 // the AI service, when a test has one: (body, request) -> Response
 export const service = { answer: null };
-const reach = (u, init) => (new URL(String(u)).origin === 'https://api.anthropic.com' && service.answer ? service.answer(new URL(String(u)), init) : google.fetch(u, init));
+const reach = (u, init) => {
+  const to = new URL(String(u));
+  if (graph.is(to)) return graph.fetch(u, init);
+  return to.origin === 'https://api.anthropic.com' && service.answer ? service.answer(to, init) : google.fetch(u, init);
+};
 // what the database refused or could not do stands beside a finding: the pages say it in general words only
 const trouble = [];
 const asked = (pool) => () => async (t, p) => {
@@ -38,7 +44,7 @@ const asked = (pool) => () => async (t, p) => {
 export const lately = () => ` [${trouble.slice(-6).join(' | ')}]`;
 export const worker = createWorker({ query: asked(app), backupQuery: asked(jobs),
   fetch: reach, wait: async () => {}, now: () => clock });
-export const env = { OAUTH_KV: new FakeKV(), PUBLIC_ORIGIN: ORIGIN, GOOGLE_CLIENT_ID: CLIENT, GOOGLE_CLIENT_SECRET: 'google-secret', STORE_KEY: 'ab'.repeat(32), AI_KEY: 'synthetic-platform-key',
+export const env = { OAUTH_KV: new FakeKV(), PUBLIC_ORIGIN: ORIGIN, GOOGLE_CLIENT_ID: CLIENT, GOOGLE_CLIENT_SECRET: 'google-secret', STORE_KEY: 'ab'.repeat(32), AI_KEY: 'synthetic-platform-key', ...MS,
   INSTANCE_UID: B.instance_uid, CONTRACT_DIGEST: B.contract_digest, SCHEMA_HEAD_MIN: String(B.schema_head), SCHEMA_HEAD_MAX: String(B.schema_head),
   DEPLOY_EPOCH: String(B.deploy_epoch), DATA_CLASS: B.data_class };
 const later = [];

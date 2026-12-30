@@ -11,7 +11,9 @@
 # page "App and notifications" says that notifications are not set up), STORE_KEY (step 6, OD-168: 64 hexadecimal digits, the key of the permission of
 # the platform's Drive and of the encrypted copies of its files; read by worker/src/seal.js only, never in the database; keep a copy with the offline
 # backup key, without it the copies cannot be read), AI_KEY (step 6, OD-171: the key of the platform at the AI service; read by worker/src/system_ai.js
-# only; without it only accounts with a key of their own are served). H-2 §1, §12: no object store (R2 removed, no card: D-01). The Worker reaches one Google Drive, the platform's
+# only; without it only accounts with a key of their own are served), MS_CLIENT_ID, MS_CLIENT_SECRET and MS_SECRET_ENDS (step 7, OD-206: the free
+# registration of this installation at Microsoft for reading the owner's own Outlook mailbox, its secret, and the last day of that secret as YYYY-MM-DD; read by
+# worker/src/outlook.js only; without them no Outlook mailbox can be connected). H-2 §1, §12: no object store (R2 removed, no card: D-01). The Worker reaches one Google Drive, the platform's
 # own, and there only files that it made (scope drive.file); it reaches no Drive of an owner.
 name = "taxfinanceai"
 main = "src/index.js"

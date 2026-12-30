@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-FD-NEXT-007 |
-| Requirement | TFAI-NVR-002 revision 0.15 (OD-174, OD-175, OD-184 to OD-206); the requirements R-… and the criteria (numbers such as 9.36) are those of the private design, revision 11 of 2026-12-30. This note gives their content in its own words |
+| Requirement | TFAI-NVR-002 revision 0.16 (OD-174, OD-175, OD-184 to OD-207); the requirements R-… and the criteria (numbers such as 9.36) are those of the private design, revision 11 of 2026-12-30. This note gives their content in its own words |
 | Authority | [TFAI-DEC-NEXT-007](../../governance/decisions/TFAI-DEC-NEXT-007.md) (Owner orders of 2026-12-30). Invented data only; merge, go-live, production data and every new cost each need a separate Owner authorization |
 | Branch | stacked on `feat/next-step6-platform` at `8839a2d` (pull request #108) |
 | Schema | banking 0068, schema head 82 |
@@ -14,7 +14,7 @@
 | Block | Content | State |
 |---|---|---|
 | 7.0 | Corrections before anything new | In the code |
-| 7.0a | One press that matches the invoices of the Inbox; purchases without an invoice; Outlook | Not begun |
+| 7.0a | One press that matches the invoices of the Inbox; purchases without an invoice; Outlook | In the code; the booking in own books joins with block 7.4 |
 | 7.1 | Customers, suppliers, products, sales tax | Not begun |
 | 7.2 | Quotes, invoices, recurring invoices, credit notes | Not begun |
 | 7.3 | Payments, deposits, statements to customers, write-off | Not begun |
@@ -52,7 +52,62 @@ The comparison of a filed return with the program found no error of calculation.
 |---|---|---|
 | All of block 7.0 | `first_run.sql` | `decision_view.js`, `review_view.js`, `invoice_review_view.js`, `invoice_view.js`, `cpa_view.js`, `cpa_year_view.js`, `cpa_papers_view.js`, `rates.js`, `rates_view.js`, `home_view.js` |
 
-## 3. Acceptance criteria
+## 3. Match invoices, purchases without an invoice, mail (block 7.0a)
+
+### 3.1 One press, one list, one confirmation
+
+The button **Match invoices** stands on the pages of the expense and the income invoices, for the fiscal year that is open. A press takes the new files of the invoice folders in and shows one list; a person confirms the list once.
+
+| Group | What stands there | Marked by the program |
+|---|---|---|
+| Payment found | The number of the invoice or the name stands on the bank line, and the amount is the same. One line may pay several invoices, and several lines one invoice | Yes, when an account is known |
+| No payment found | "Not paid yet", unless the person chooses cash, a person or a bank line | Yes, when an account is known |
+| Question | A check speaks against the invoice, or only the amount fits, or several lines fit | Never |
+| On the statement, no invoice | A cost that was paid by bank or card and has no paper | Never |
+| Waiting to be read | Files that nobody has read or checked yet | – |
+
+- **Nothing is stored before the confirmation.** The list is calculated at each look. `tfai_invoice_press` keeps each confirmed list: person, time, rows with their bank lines, and the counts.
+- **Each row is checked again when it is confirmed.** What the page showed goes back with the row. A row that changed, was already confirmed or lacks something stays on the list and is named with its reason; the others go. Up to 50 rows go in one call, and what one bank line pays stays together.
+- **Who confirms.** The owner or the CPA. An AI connection may look and is refused at the confirmation; a user of a CPA sees the list grey.
+- **Only what nobody decided on.** A confirmed or rejected invoice does not come back. One thing does: an invoice that was confirmed as not paid and whose payment stands on a later statement. Then only the payment is confirmed.
+- **Files of the Inbox.** The copy in Processed is made when a file has been checked, as before (OD-202). The press of the person is also the decision on the file: a new invoice file that nothing speaks against is taken in with it. A file with a finding, such as a second copy, still waits for its own decision on the page Inbox.
+- **A company with its books in Wave.** Everything is the same except the booking. An invoice that the last report of Wave lacks goes to the list of entries to make there. Nothing is sent to Wave.
+
+### 3.2 A purchase without an invoice
+
+A row of the group "On the statement, no invoice" can be confirmed as such, with its account. It then counts as a paid purchase with the whole amount as cost and without GST/HST, stands in one list with its sum for the CPA, and its paper is no longer asked for. The mark belongs to the bank line (`tfai_line_no_invoice`) and has versions. When the paper arrives later, the press finds the same line, or the person chooses the paper for the line; the mark ends, and the cost counts once, with its tax. The mark can also be taken back.
+
+### 3.3 The name of the copy
+
+Number, underscore, sign, amount: `T-Y25-0001_$113.00.pdf`. `$` is CAD, `Y` is CNY, `U` is USD; any other currency has its three letters; a credit note has a minus after the sign. A corrected total changes the name; a rejected invoice gives the copy its former name back and its number is void. The original in the Inbox keeps its name. An archive, a message or another file that holds several invoices keeps its name, and the page shows the numbers beside it. The files of earlier versions keep their names until a person presses **Rename earlier files** on the page Processed, which shows the old and the new names first.
+
+### 3.4 Invoices from the mailbox
+
+Only the owner of the installation, only for own companies, only by reading. Gmail works as before, with its label for each company.
+
+**Outlook, way 1: the server.** The owner connects the mailbox once in the settings. The mark is a mail folder named `Invoice <company code>`. When the Inbox is read, the agent in Google asks the Worker for the new messages of that folder and saves each attached file, or the text of the message as a PDF, in the folder for expense invoices. The agent never gets the permission or the address of the mailbox.
+
+**Outlook, way 2: started in Claude.** The task package `MAIL_INTAKE_V1` tells Claude how to search and read the same folder through the owner's own connector, and to ask TaxFinanceAI for each message whether it is new (`mail_check`, `mail_take`, `mail_saved`). It may not send, move, mark or delete a message.
+
+Both ways share one list. A message is known by its sender, the second it was received and its subject, so it counts once, whichever way saw it first.
+
+| Rule | Where |
+|---|---|
+| Sign-in with authorization code, PKCE, state and nonce; the token of the sign-in is checked | `outlook.js` |
+| Asked for: `Mail.Read` and `offline_access`. An access that could change or send mail is refused, at the sign-in and at each renewal; nothing is read with it (`E-MAIL-WIDE`) | `outlook.js` |
+| Six reading calls of Microsoft Graph are known; no other address is asked, also when a list names one | `outlook.js` |
+| Any method but GET is refused at that host | `egress.js` |
+| The permission is stored encrypted, stands in no answer, log or backup, and is overwritten when the connection ends | `seal.js`, `mail_run.sql` |
+| The page shows the mailbox only in part | `outlook_view.js` |
+
+The registration at Microsoft is shared with two other programs for now (OD-207). Its limits, the trial of the real connection and the way to a registration of its own stand in the runbook, section 3.3; the risk is RK-01 in TFAI-NVR-002, section 7. The values of the registration stand nowhere in this repository.
+
+| Part | SQL | Worker, agent, package |
+|---|---|---|
+| Match invoices, no invoice, file names | `trade_base.sql`, `press_run.sql` | `match_view.js`, `files_view.js` |
+| Mail | `trade_base.sql`, `mail_run.sql` | `outlook.js`, `outlook_view.js`, `egress.js`, `seal.js`; `agent/k4/desk.js`, `agent/k4/intake.js`; `skills/packages/MAIL_INTAKE_V1` |
+
+## 4. Acceptance criteria
 
 Builder tests, written from the criteria. Names beginning with `test_` are in `tests/`, the others in `worker/test/`.
 
@@ -70,13 +125,39 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 12.27, 12.28 | The entry is stored and counts once; an account without a fitting code is refused | An account without a code in the T2 draft | `test_t2_draft`: the CPA corrects the books; `cpa_papers.test.mjs` |
 | 12.29 | "Ledger" is open and names the stopped report | Shown as done | `test_year_import`; `settings_papers.test.mjs` |
 | 15.17 | The new codes from the open year on | A code chosen by a person, or a closed year, is changed | `test_ledger_book`: a new code of the ready chart |
+| 16.48 | The groups cover every file of the year; only what the program found is marked | A file is missing in the sum; a question is marked | `test_match_invoices`: fifteen files; a wrong call; `match.test.mjs` |
+| 16.49 | One line pays three invoices, two lines pay one | A bank line is used twice | `test_match_invoices`: one line pays three invoices; `match.test.mjs` |
+| 16.50 | The marked rows have number, file name and confirmed bank lines | The row without a mark changes | `test_match_invoices`: twelve of thirteen; `match.test.mjs` |
+| 16.51 | The next press holds what is left and what is new | A decided paper comes back; a number or a name changes | `test_match_invoices`: the next press; the press takes in new invoice files; `match.test.mjs` |
+| 16.52 | One acceptance and one number; the second device hears it | Two numbers | `test_match_invoices`: two devices |
+| 16.53, 16.54 | The five forms of the name; a correction and a rejection change it | The original gets another name | `test_match_invoices`: the name is number, sign and amount |
+| 16.55, 16.57 | Own books: an open bill, an open invoice, and what is owed to a person | A payment is made up | Block 7.4. `test_match_invoices`: cash and a person holds the part without own books |
+| 16.56 | A later payment comes without a second number | The cost counts twice | `test_match_invoices`: the payment of an earlier bill; the entry in own books with block 7.4 |
+| 16.58 | What Wave lacks stands on the list of entries to make there | An entry in own books; anything is sent to Wave | `test_match_invoices`: what Wave lacks; `match.test.mjs` |
+| 16.59 | The AI is refused, the user sees it grey and is refused, the CPA confirms | An AI or a user confirms | `test_match_invoices`: an AI only looks; a user of a CPA; `match.test.mjs` |
+| 16.60 | Old and new names first, then the press | A name changes without it | `test_match_invoices`: the copies of an earlier version; `match.test.mjs` |
+| 16.61 | A paid purchase without GST/HST in the list of the CPA; its paper is not asked for | Tax without a paper; a transfer or a fee is offered | `test_match_invoices`: a purchase without an invoice; the next line of the same shop; `match.test.mjs` |
+| 16.62, 16.65 | The paper that comes later joins the purchase, with its tax | A second purchase; the cost counts twice | `test_match_invoices`: the receipt that arrives later; a paper with another party name; `match.test.mjs` |
+| 16.63 | Gmail: two files, each once; the message without the label is not opened | The mailbox changes | `k4_desk.test.mjs`: only the messages with the label; a message is saved once |
+| 16.64 | Outlook: two files, each once, in both ways; after Disconnect nothing is asked | The third message is opened; the permission is seen; another user connects | `test_outlook`; `outlook.test.mjs`, `platform_mail.test.mjs`, `k4_desk.test.mjs`. The real connection: NOT_EXECUTED |
+| 16.66 | A permission that is too wide is refused at the sign-in and at the renewal; only known reading calls are made | Something is read with it; another method or address | `outlook.test.mjs`, `egress.test.mjs` |
 
-## 4. Rollback
+## 5. Rollback
 
-0068 goes back while nothing of its own kind is stored. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
+0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
 
-## 5. Known limits
+## 6. What the go-live needs (only with the Owner's separate consent)
+
+1. The three secrets of the registration at Microsoft and the redirect URI there (runbook, section 3.3). The Owner enters and checks both. Without them everything else works, and **Connect Outlook** stays grey.
+2. The current `agent/k4/desk.js` (version `k4-desk-8`) and `agent/k4/intake.js` in the Apps Script project.
+3. The task package `MAIL_INTAKE_V1` is switched on for each own company on the page of the AI tasks.
+4. The trial of the real connection (runbook, section 3.3, step 5). Until it has passed, Outlook does not count as working.
+
+## 7. Known limits
 
 1. A statement of an investment account whose balance moves with the market fails the check of its totals and waits for a person. Block 7.4 reads such statements by their own rule.
 2. An entry of the CPA in a year with own books still needs an imported chart. Block 7.5 uses the accounts of the own books.
 3. A vehicle of class 10.1 that was sold is a question that the CPA answers outside the program.
+4. Match invoices: with books in Wave the entries to make are written only after one run of the invoice check of that year; before it they come with the next run. An employee who paid is treated like a shareholder in that list.
+5. Outlook: more than 2,000 messages in one folder are not looked through; a link to a file in a cloud store is counted as not taken; the same paper sent in two different messages is found by the check for second copies, not by the mail list.
+6. `MAIL_INTAKE_V1` also stands in the list of packages of a company of a CPA. Its first step is refused there.

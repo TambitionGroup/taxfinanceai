@@ -24,10 +24,11 @@ import { offerPost, offersHtml, peopleHtml, peoplePost } from './people_view.js'
 import { overviewHtml } from './overview_view.js';
 import { outlineHtml, outlineTitle } from './outline_view.js';
 import { SIGNUP_CODES, signupHtml, signupInput, signupRefusal, termsHtml } from './signup_view.js';
-import { backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage } from './files_view.js';
+import { backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage, renamePost } from './files_view.js';
 import { answeredHtml, titleHtml, todoPost, todosHtml } from './todo_view.js';
 import { checkHtml, checkPost } from './check_view.js';
 import { ledgerHtml, ledgerPost } from './ledger_view.js';
+import { outlookBegin, outlookCard, outlookCompany, outlookCsp, outlookEnd, outlookFinish } from './outlook_view.js';
 import { recQuery } from './rec_view.js';
 import { clientsHtml, clientsPost } from './client_view.js';
 import { adminHtml, adminPost, driveBegin, driveFinish, driveReturn } from './admin_view.js';
@@ -44,6 +45,7 @@ import { costsHtml, costsPost } from './costs_view.js';
 import { gstHtml, gstPost } from './gst_view.js';
 import { ratesHtml, ratesPost } from './rates_view.js';
 import { reviewHtml, reviewPost, reviewQuery } from './invoice_review_view.js';
+import { matchHtml, matchPanel, matchPost, matchQuery } from './match_view.js';
 import { importHtml, importPost } from './import_view.js';
 import { noticePost, noticesHtml } from './notice_view.js';
 import { bookkeepingHtml, bookkeepingQuery, linesPost } from './bookkeeping_view.js';
@@ -123,6 +125,7 @@ function viewOf(path) {
     gst: path.match(/^\/app\/c\/([^/]+)\/gst$/),
     rates: path.match(/^\/app\/c\/([^/]+)\/rates$/),
     review: path.match(/^\/app\/c\/([^/]+)\/review$/),
+    match: path.match(/^\/app\/c\/([^/]+)\/match$/),
     wave: path.match(/^\/app\/c\/([^/]+)\/import$/),
     book: path.match(/^\/app\/c\/([^/]+)\/bookkeeping$/),
     calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
@@ -143,9 +146,9 @@ function viewOf(path) {
   return name && UUID_RE.test(cid) && (id === undefined || UUID_RE.test(id)) ? { name, cid, id } : null;
 }
 // the entry of the menu that a page belongs to, and the pages whose list holds all years or can show only one
-const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', book: 'bookkeeping', leave: 'people' };
+const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', match: 'invoices', book: 'bookkeeping', leave: 'people' };
 const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar', 'banking', 'cra', 'slips', 'reports']);
-const ONE_YEAR = new Set(['ledger', 'book', 'wave', 'payroll', 'invoices', 'review', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
+const ONE_YEAR = new Set(['ledger', 'book', 'wave', 'payroll', 'invoices', 'review', 'match', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
 
 // The forms of a page carry the year it shows, so that the page that follows a step shows the same one
 const withYear = (body, y) => (y ? body.replace(/<input type="hidden" name="csrf" value="[^\x22]*">/g, (x) => `${x}<input type="hidden" name="page_year" value="${escapeHtml(y)}">`) : body);
@@ -280,7 +283,7 @@ export async function handleWeb(request, deps) {
     return page('Monthly limit reached', `<p>${signinRefusal('E-CLIENT-LIMIT')}</p>${SUPPORT}`, 403, {}, { look: cookieOf(request, LOOK_COOKIE), lang: pageLang(request), here: '/app/' });
   }
 }
-async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync, notifyKey, store, permit, sealKey, aiReady }) {
+async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync, notifyKey, store, permit, sealKey, aiReady, outlook }) {
   let ctx = {};  // the signed-in user's page frame: the menu, the company shown and what waits in it
   const look = cookieOf(request, LOOK_COOKIE);
   const lang = pageLang(request);
@@ -537,7 +540,9 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (!owner && (name === 'reset' || name === 'tasks')) return cpaOnly(name);
     if (name === 'settings') {
       const r = await settingsPage(a.call, cid, csrf, note.entry, co.code, { client: ctx.client, url });
-      return viewed('Settings', { ...r, body: r.body + documentsPanel(got('documents'), area()) });
+      const card = ctx.rights.holder ? outlookCard(got('mail'), outlook, { csrf, cid }) : '';  // step 7 (OD-206): the owner's own mailbox
+      const body = r.body + card + documentsPanel(got('documents'), area());
+      return viewed('Settings', { ...r, body, ...(card ? { headers: { 'content-security-policy': outlookCsp(body.includes(' data-upload ') ? UPLOAD_CSP : HEADERS['content-security-policy']) } } : {}) });
     }
     // step 6: the areas that the Owner asked for on 2026-12-28 (R-226 to R-230), the people of a company, messages and leaving
     if (name === 'banking') return viewed('Banking', bankingHtml(got('banking'), area()));
@@ -598,7 +603,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const news = kindFilesHtml(got('intake'), got('files'), csrf, cid, { back: 'invoices', title: 'New invoices in the Inbox', none: 'No new invoice.', keep: { side }, years: a.years,
         says: 'Only an accepted invoice is copied to the folder Processed under its standard name and counts in the reports.' });
       ctx.part = side;
-      return viewed(side === 'EXPENSE' ? 'Purchases' : 'Sales and payments', { ...r, body: marksHtml(got('documents'), marksQuery(url), cid, side, ctx.client) + news + checkHtml('invoices', got('check'), csrf, cid, { y, owner }) + r.body });
+      return viewed(side === 'EXPENSE' ? 'Purchases' : 'Sales and payments', { ...r, body: matchPanel(csrf, cid, side, y, a.years) + marksHtml(got('documents'), marksQuery(url), cid, side, ctx.client) + news + checkHtml('invoices', got('check'), csrf, cid, { y, owner }) + r.body });
+    }
+    if (name === 'match') {  // next version, step 7 (OD-200 to OD-206): the press for the invoices of the Inbox and their list
+      const q = matchQuery(url);
+      ctx.part = q.side ?? 'EXPENSE';
+      return viewed('Match invoices', matchHtml(got('match'), csrf, cid, q, { y, years: a.years, client: ctx.client, store: !!co.store, company: co.legal_name, intake: got('intake'), typed: note.typed, left: note.refusal?.left }));
     }
     if (name === 'costs') {  // WP-17 (FU-51 to FU-54)
       const r = costsHtml(got('costs'), csrf, cid, { areas: got('areas')?.areas ?? [], client: ctx.client, y, years: a.years, original: url.searchParams.get('original') ?? '' });
@@ -673,6 +683,16 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (r?.ok) store?.soon();
     cookies.push(clearLogin);
     const res = r ? await show('/app/admin', { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }) : await show('/app/drive/callback');
+    for (const x of cookies) res.headers.append('set-cookie', x);
+    return res;
+  }
+  // Step 7 (OD-206): Microsoft comes back with the permission to read the owner's own Outlook mailbox
+  if (request.method === 'GET' && path === '/app/outlook/callback') {
+    const again = driveReturn(url);
+    if (again) return lead(again);
+    const r = await outlookFinish(url, cookieOf(request, LOGIN_COOKIE), { call, db, way: outlook });
+    cookies.push(clearLogin);
+    const res = r ? await show(`/app/c/${outlookCompany(url)}/settings`, { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }) : await show(path);
     for (const x of cookies) res.headers.append('set-cookie', x);
     return res;
   }
@@ -763,6 +783,15 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (!UUID_RE.test(cid)) return html('Refused', '<p>Malformed request.</p>', 400);
     const at = (view) => `/app/c/${cid}/${view}`;
     const land = (view, r) => show(at(view), { text: r.text, more: r.more, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, new URL(at(view), origin)));
+    if (path === '/app/outlook/connect') {  // step 7: the owner goes to the sign-in at Microsoft with their own mailbox
+      const r = await outlookBegin(cid, { call, db, way: outlook });
+      if (!r) return show(path);
+      return r.url ? to(r.url, { 'set-cookie': `${LOGIN_COOKIE}=${r.browser}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600` }) : refused(at('settings'), r.text);
+    }
+    if (path === '/app/outlook/disconnect') {
+      const r = await outlookEnd({ call });
+      return r ? show(at('settings'), { text: r.text }) : show(path);
+    }
     // step 6 (R-212, R-222): the three steps of the box that takes files; the page's script reads the answer
     const up = path.match(/^\/app\/upload\/([a-z]+)$/);
     if (up && store) {
@@ -1016,6 +1045,18 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (bill) {
       const r = await invoicePost(bill[1], form, cid, { call });
       if (r) return show(at('invoices'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // next version, step 7 (OD-202): the earlier invoices get their number and amount as file name
+    if (path === '/app/processed/rename') {
+      const r = await renamePost(form, cid, { call });
+      return show(at('processed'), { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // next version, step 7: one form of the page Match invoices
+    const press = path.match(/^\/app\/match\/([a-z]+)$/);
+    if (press) {
+      const r = await matchPost(press[1], form, cid, { call });
+      if (r?.woke) wakeAfter(r.woke.tool, r.woke.r);
+      if (r) return show(at('match'), { text: r.text, more: r.more, typed: r.typed, refusal: { left: r.left }, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
     }
     // WP-17: one form of the page Office and vehicle; each is one K3 tool of the web channel, which decides
     const cost = path.match(/^\/app\/costs\/([a-z]+)$/);

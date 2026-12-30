@@ -706,6 +706,9 @@ export class K2Bridge {
     return out;
   }
 
+  // the mailbox at Microsoft (graph_fake.mjs), when the bridge was made with a store_key: its state from now on; returns what was asked of it before
+  graph(state = {}) { return JSON.parse(this.request({ graph: state }).text); }
+
   async close() {
     await this.thread.terminate();
   }
@@ -736,7 +739,8 @@ export function urlFetchApp(bridge, hooks = {}) {
       hooks.fault?.(tool, 'after');
       return {
         getResponseCode: () => res.status,
-        getContentText: () => res.text,
+        getContent: () => signed(Buffer.from(res.b64 ?? Buffer.from(res.text, 'utf8').toString('base64'), 'base64')),
+        getContentText: () => res.text ?? Buffer.from(res.b64, 'base64').toString('latin1'),
         getHeaders: () => res.headers,
       };
     },

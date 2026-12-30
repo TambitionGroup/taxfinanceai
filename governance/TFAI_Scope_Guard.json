@@ -43,7 +43,9 @@
   "*.push.apple.com": "Owner order of 2026-12-25 (TFAI-DEC-R1C-001): the push service of a browser maker: the Worker sends it an encrypted notification for a device whose user turned notifications on; the message holds one fixed sentence, no company data (Safari and web apps on iPhone, iPad and Mac)",
   "www.bankofcanada.ca": "Bank of Canada Valet API (TFAI-NVR-002 OD-160): the Worker reads the published daily exchange rates, GET without credentials; the request names currencies and days only, never a company or an amount",
   "api.anthropic.com": "The AI service that the server calls for companies whose files are in the platform's Drive (TFAI-DEC-NEXT-006, OD-171): documents of that company and the tool answers it needs; the key is a Worker secret or the person's own encrypted key; nothing is sent while it is switched off",
-  "mail.google.com": "A plain link that opens the CPA's own mailbox with a letter already written (TFAI-DEC-NEXT-006, OD-177), opened by the CPA's browser; the Worker never contacts it"
+  "mail.google.com": "A plain link that opens the CPA's own mailbox with a letter already written (TFAI-DEC-NEXT-006, OD-177), opened by the CPA's browser; the Worker never contacts it",
+  "login.microsoftonline.com": "Microsoft identity platform (TFAI-DEC-NEXT-007, OD-206): the sign-in of the owner for their own Outlook mailbox and the renewal of its permission; client identifier and secret are Worker secrets",
+  "graph.microsoft.com": "Microsoft Graph (TFAI-DEC-NEXT-007, OD-206, OD-207): the Worker reads messages and attachments of one mail folder for each own company, GET only and only six reading calls; nothing is sent, changed or deleted"
  },
  "forbidden_host_patterns": [
   "(^|\\.)gc\\.ca$",
@@ -1244,6 +1246,43 @@
   "reading_choose": {
    "effect": "DECISION",
    "note": "R-242 (OD-184): the owner or the CPA settles, in the web app only, the values that two readings of one paper read differently, one of the two figures each; a new record takes the place of the first reading; nothing is posted, paid or filed"
+  },
+  "invoice_press": {
+   "effect": "READ"
+  },
+  "invoice_press_confirm": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-007 (R-282): a person confirms, in the web app only, the invoices, payments and purchases without an invoice that stand on one list; each row is looked at again by the server; an accepted invoice gets its number, a line of a statement counts; nothing is paid, posted outside or filed"
+  },
+  "invoice_collect": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-007 (R-281): the press Match invoices takes in the new invoice files of one fiscal year that nothing speaks against and asks the agent to look at the Inbox; web app only"
+  },
+  "copy_rename": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-007 (R-283): the copies of accepted invoices in the Processed folder get number and amount as their name; the originals are never changed; web app only"
+  },
+  "mail_connection_get": {
+   "effect": "READ"
+  },
+  "mail_connection_set": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-007 (R-287): keeps the encrypted read-only permission for the owner's own Outlook mailbox after the sign-in at Microsoft; only the owner of the installation, web app only"
+  },
+  "mail_connection_end": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-007 (R-287): ends the connection to the owner's Outlook mailbox; the stored permission is overwritten"
+  },
+  "mail_check": {
+   "effect": "READ"
+  },
+  "mail_take": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-007 (R-287): says which messages of the owner's mailbox are new and where their attachments go in the Inbox folder; called by the owner's own Claude; no message is changed"
+  },
+  "mail_saved": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-007 (R-287): records which files of one message were saved into the Inbox folder, so that the message counts once"
   }
  },
  "worker_routes": {
@@ -1255,7 +1294,11 @@
   },
   "/agent/v1/*": {
    "effect": "ADMINISTER",
-   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the eight signed tools of the backup agent K4 on the tfai_backup login (six backup tools; increment D3: agent_daily_log_next and agent_daily_log_ack, the reset log's Daily Log entries, FU-33 (b) step 7); writes only backup staging and history and the Daily Log entries' appended time in K3; WP-02 intake module (FU-1, FU-2): the signed intake tools of the automation agent (agent_roots, agent_run_requests, agent_intake_progress, agent_source_register, agent_native_export_record, agent_native_source_register, agent_report_exception; WP-03 E, FU-3: agent_parse_source, agent_derived_register, agent_container_close; OD-080: agent_setup) through tfai_bk.agent_intake on the same login; they register source files, their masked text, derived sources, containers, intake progress and receipts in K3 only"
+   "note": "WP-09a backup module (TFAI-BDR-S3-001 §4, FSD FU-1): the eight signed tools of the backup agent K4 on the tfai_backup login (six backup tools; increment D3: agent_daily_log_next and agent_daily_log_ack, the reset log's Daily Log entries, FU-33 (b) step 7); writes only backup staging and history and the Daily Log entries' appended time in K3; WP-02 intake module (FU-1, FU-2): the signed intake tools of the automation agent (agent_roots, agent_run_requests, agent_intake_progress, agent_source_register, agent_native_export_record, agent_native_source_register, agent_report_exception; WP-03 E, FU-3: agent_parse_source, agent_derived_register, agent_container_close; OD-080: agent_setup) through tfai_bk.agent_intake on the same login; they register source files, their masked text, derived sources, containers, intake progress and receipts in K3 only; TFAI-DEC-NEXT-007 (R-287): agent_mail with the box OUTLOOK reads, through the Worker, the messages of the one mail folder of each own company at Microsoft Graph (GET only, six reading calls) and hands the attachments to the agent, which saves them into the Inbox folder",
+   "hosts": [
+    "graph.microsoft.com",
+    "login.microsoftonline.com"
+   ]
   },
   "/app": {
    "effect": "READ",
@@ -1812,6 +1855,39 @@
   "/app/extraction/choose": {
    "effect": "DECISION",
    "note": "reading_choose (R-242, OD-184): one of two figures for each value that two readings of a paper read differently; the database refuses it on any other channel"
+  },
+  "/app/c/{}/match": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-007 (R-281, R-285): page Match invoices: the invoices of a fiscal year beside their lines on the statements, and the purchases without an invoice (invoice_press)"
+  },
+  "/app/match/{}": {
+   "effect": "DECISION",
+   "hosts": [
+    "script.google.com"
+   ],
+   "note": "TFAI-DEC-NEXT-007 (R-281, R-282, R-285, R-286): start (invoice_collect, with the signed wake-up of the agent), confirm, join and undo (invoice_press_confirm); a person's press, the database refuses it on any other channel"
+  },
+  "/app/processed/rename": {
+   "effect": "RECORD",
+   "note": "TFAI-DEC-NEXT-007 (R-283): copy_rename for the names that the page showed"
+  },
+  "/app/outlook/connect": {
+   "effect": "AUTHENTICATION",
+   "hosts": [
+    "login.microsoftonline.com"
+   ],
+   "note": "TFAI-DEC-NEXT-007 (R-287): sends the owner to the sign-in at Microsoft with PKCE, state and nonce; asks for the permission to read mail only"
+  },
+  "/app/outlook/callback": {
+   "effect": "AUTHENTICATION",
+   "hosts": [
+    "login.microsoftonline.com"
+   ],
+   "note": "TFAI-DEC-NEXT-007 (R-287): exchanges the code, refuses a permission that could change or send mail, and stores the encrypted permission (mail_connection_set)"
+  },
+  "/app/outlook/disconnect": {
+   "effect": "CONFIGURE",
+   "note": "TFAI-DEC-NEXT-007 (R-287): mail_connection_end"
   }
  },
  "harness_routes": {
@@ -2075,7 +2151,7 @@
   }
  },
  "egress": {
-  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data). Owner order of 2026-12-25 (TFAI-DEC-R1C-001) adds the push services of the browser makers for notifications: three origins, and worker_suffixes (EGRESS_SUFFIXES) for the two makers whose server names change; only an address on this list is stored or contacted. Next version, step 4 (TFAI-NVR-002 OD-160) adds https://www.bankofcanada.ca: published daily exchange rates, read only; currencies and days are the only content of the request. Next version, step 6 (TFAI-DEC-NEXT-006, OD-168) adds https://www.googleapis.com: the platform's own Google Drive, with a permission that reaches only files this program made (worker/src/drive.js, worker/src/store.js); without a connected Drive nothing is sent. OD-171 adds https://api.anthropic.com: the AI service that the server calls (worker/src/system_ai.js, only through the official SDK with the guarded fetch); without a key and a switch nothing is sent.",
+  "note": "Runtime egress allowlists (WP00-REV-002). worker_origins: worker/src/egress.js EGRESS_ORIGINS; the Worker also admits the origins of its own database (env.DATABASE_URL: the host and the api. host the Neon HTTP driver derives from it) and refuses every other origin with E-EGRESS-REFUSED. The Operator command line (manage.py, tfai_site/egress.py EGRESS_HOSTS) admits the hosts declared for the Operator commands and, for its own databases, only the name lookups psycopg makes before libpq connects (database_lookups: Django's TFAI_DB_HOST and TFAI_DB_PORT and the connection strings in DATABASE_URL_VARIABLES, split as psycopg 3.3.9 splits host, hostaddr and port lists with PGHOST, PGHOSTADDR and PGPORT; a lookup is admitted for its host and database port only and the addresses it returns stay closed to Python connections; correction of 2026-12-18 after the first QA run on Neon stopped with E-EGRESS-REFUSED, narrowed by R1A-REV-001 and R1A-REV-002). Both runtime allowlists refuse the forbidden_host_patterns themselves (worker/src/egress.js and tfai_site/egress.py FORBIDDEN_HOST_PATTERNS, equal to the registry list): a Worker DATABASE_URL that names a forbidden host admits no origin, and an Operator database target that names one, or names a libpq service, stops manage.py before any command runs (refused_databases). Every other host is refused. WP-02 (FU-2 step 1) adds https://script.google.com: the signed wake-up POST to the automation agent's registered Apps Script web app (worker/src/intake.js checks the URL form, follows no redirect and sends no file data). Owner order of 2026-12-25 (TFAI-DEC-R1C-001) adds the push services of the browser makers for notifications: three origins, and worker_suffixes (EGRESS_SUFFIXES) for the two makers whose server names change; only an address on this list is stored or contacted. Next version, step 4 (TFAI-NVR-002 OD-160) adds https://www.bankofcanada.ca: published daily exchange rates, read only; currencies and days are the only content of the request. Next version, step 6 (TFAI-DEC-NEXT-006, OD-168) adds https://www.googleapis.com: the platform's own Google Drive, with a permission that reaches only files this program made (worker/src/drive.js, worker/src/store.js); without a connected Drive nothing is sent. OD-171 adds https://api.anthropic.com: the AI service that the server calls (worker/src/system_ai.js, only through the official SDK with the guarded fetch); without a key and a switch nothing is sent. Next version, step 7 (TFAI-DEC-NEXT-007, OD-206, OD-207) adds https://login.microsoftonline.com and https://graph.microsoft.com: the owner's own Outlook mailbox, read only (worker/src/outlook.js); the guarded fetch refuses every method but GET at graph.microsoft.com (READ_ONLY_ORIGINS); without the three secrets of the registration nothing is sent.",
   "worker_origins": [
    "https://oauth2.googleapis.com",
    "https://script.google.com",
@@ -2085,7 +2161,9 @@
    "https://updates.push.services.mozilla.com",
    "https://www.bankofcanada.ca",
    "https://www.googleapis.com",
-   "https://api.anthropic.com"
+   "https://api.anthropic.com",
+   "https://login.microsoftonline.com",
+   "https://graph.microsoft.com"
   ],
   "worker_suffixes": [
    ".notify.windows.com",
@@ -2103,6 +2181,7 @@
     "./lang.js: localize",
     "./look.js: frame, icon",
     "./mcp.js: handleMcp",
+    "./outlook.js: outlookConsent, outlookEnds, outlookGrant, outlookMail, outlookReady",
     "./push.js: PUSH_SECRET, pushKey, sendPush",
     "./rates.js: fetchRates",
     "./seal.js: sealText",
@@ -2128,11 +2207,11 @@
     "email": 1,
     "export": 4,
     "fetch": 7,
-    "fetchImpl": 9,
+    "fetchImpl": 11,
     "guardedFetch": 2,
-    "import": 18,
+    "import": 19,
     "pathname": 5,
-    "query": 11,
+    "query": 14,
     "redirect": 6,
     "scheduled": 1,
     "searchParams": 2,
@@ -2205,6 +2284,7 @@
     "./db.js: bindingOf",
     "./egress.js: admitDatabase",
     "./intake.js: INTAKE_STATEMENT, INTAKE_TOOLS",
+    "./outlook.js: OUTLOOK_SECRETS",
     "./push.js: PUSH_SECRET",
     "./reminder.js: reminder",
     "./seal.js: STORE_SECRET",
@@ -2219,7 +2299,7 @@
    "names": {
     "admitDatabase": 2,
     "export": 8,
-    "import": 9,
+    "import": 10,
     "neon": 2,
     "pathname": 1,
     "query": 5
@@ -2499,7 +2579,10 @@
     "'https://api.anthropic.com'",
     "'https://api.todoist.com'",
     "'https://fcm.googleapis.com'",
+    "'https://graph.microsoft.com'",
+    "'https://graph.microsoft.com'",
     "'https://jmt17.google.com'",
+    "'https://login.microsoftonline.com'",
     "'https://oauth2.googleapis.com'",
     "'https://script.google.com'",
     "'https://updates.push.services.mozilla.com'",
@@ -2511,7 +2594,7 @@
    "names": {
     "admitDatabase": 1,
     "egressFetch": 1,
-    "export": 11,
+    "export": 12,
     "fetch": 6,
     "globalThis": 1,
     "guardedFetch": 3,
@@ -2548,7 +2631,9 @@
     "./inbox_view.js: KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml",
     "./invoice_view.js: data, get, hidden",
     "./look.js: icon, poll, when, words",
+    "./outlook_view.js: outlookPanel",
     "./reason_view.js: changedLines, filedHtml, filedYears, reasonAsk, reasonOf, reasonRefusal, reasonSelect, refusedHtml",
+    "./role_view.js: greyFields",
     "./upload_view.js: UPLOAD_CSP, lostHtml, storeNotice, uploadHtml",
     "./util.js: UUID_RE, escapeHtml, e, fileUrl"
    ],
@@ -2567,19 +2652,21 @@
     "`/app/c/`",
     "`/app/c/`",
     "`/app/c/`",
+    "`/app/c/`",
     "`/import\">`",
     "`/inbox`",
     "`/inbox`",
     "`/inbox`",
     "`/processed\">`",
+    "`/processed`",
     "`/processed`"
    ],
    "names": {
-    "export": 12,
-    "import": 6,
+    "export": 15,
+    "import": 8,
     "process": 2,
     "query": 7,
-    "searchParams": 2
+    "searchParams": 3
    },
    "outbound": [],
    "path_reads": []
@@ -2807,7 +2894,7 @@
     "`/review`"
    ],
    "names": {
-    "export": 8,
+    "export": 9,
     "import": 9,
     "searchParams": 4
    },
@@ -3013,11 +3100,12 @@
    "imports": [
     "./bookkeeping_view.js: bookkeepingRead",
     "./check_view.js: checkQuery",
-    "./files_view.js: filesQuery",
+    "./files_view.js: filesQuery, processedQuery",
     "./import_view.js: importQuery",
     "./invoice_review_view.js: reviewQuery",
     "./invoice_view.js: invoiceQuery",
     "./ledger_view.js: ledgerQuery",
+    "./match_view.js: matchQuery",
     "./rec_view.js: recQuery",
     "./register_view.js: registerQuery",
     "./task_view.js: tasksReads"
@@ -3025,7 +3113,7 @@
    "literals": [],
    "names": {
     "export": 3,
-    "import": 10,
+    "import": 11,
     "searchParams": 4
    },
    "outbound": [],
@@ -3295,6 +3383,7 @@
     "'/app/papers/lock'",
     "'/app/people/change'",
     "'/app/people/stay'",
+    "'/app/processed/rename'",
     "'/app/registers/report'",
     "'/app/reports/release'",
     "'/app/reset/cancel'",
@@ -3310,6 +3399,7 @@
     "/<form\\b[^>]*>[^]*?<\\/form>/",
     "/<script type=\"module\" src=\"\\/app\\/assets\\/(?:settings|reset|confirm|attest)\\.js\"><\\/script>/",
     "`/app/cpa/`",
+    "`/app/match/`",
     "`/app/people/`"
    ],
    "names": {
@@ -3535,7 +3625,7 @@
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml, together",
     "./device_view.js: deviceAsset, deviceHtml",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
-    "./files_view.js: backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage",
+    "./files_view.js: backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage, renamePost",
     "./google.js: googleIdentity, googleRedirect",
     "./gst_view.js: gstHtml, gstPost",
     "./home_view.js: AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi",
@@ -3550,9 +3640,11 @@
     "./log_view.js: logHtml",
     "./look.js: LOOKS, frame, icon, lookAsset, lookOf, onward, pageScript, money, notice, supportLink, unknown, when, words",
     "./mark_view.js: marksHtml, marksQuery",
+    "./match_view.js: matchHtml, matchPanel, matchPost, matchQuery",
     "./message_view.js: messagePost, messagesHtml",
     "./notice_view.js: noticePost, noticesHtml",
     "./outline_view.js: outlineHtml, outlineTitle",
+    "./outlook_view.js: outlookBegin, outlookCard, outlookCompany, outlookCsp, outlookEnd, outlookFinish",
     "./overview_view.js: overviewHtml",
     "./page_reads.js: pageAnswer, pageRequest, waitingOf",
     "./papers_view.js: lockPost, papersHtml, papersPost",
@@ -3610,14 +3702,16 @@
     "`/app/?company=`",
     "`/app/?company=`",
     "`/app/c/`",
+    "`/app/c/`",
     "`/app/p/`",
-    "`/reset\">Reset, archive or delete</a></li>`"
+    "`/reset\">Reset, archive or delete</a></li>`",
+    "`/settings`"
    ],
    "names": {
     "email": 4,
     "export": 7,
     "fetchImpl": 3,
-    "import": 53,
+    "import": 55,
     "pathname": 2,
     "searchParams": 10,
     "trace": 2
@@ -3629,6 +3723,7 @@
     ") && ( viewOf ( path ) || path",
     ") ) : show ( path , { text",
     ") ) return show ( path ) ; try",
+    ") : await show ( path ) ; for",
     ") ; const wanted = path + url .",
     ". test ( u . pathname ) && !",
     "409 ) => show ( path , { text",
@@ -3641,9 +3736,11 @@
     "const v = viewOf ( path ) ; if",
     "f ) ; here = path ; return html",
     "r ) return show ( path ) ; return",
+    "r ) return show ( path ) ; return",
     "store ) return show ( path ) ; const",
     "withCookies ( await show ( path , { }",
     "{ text , next : path . match (",
+    "} ) : show ( path ) ; }",
     "} ) : show ( path ) ; }",
     "} ) : show ( path ) ; }"
    ]
@@ -4125,6 +4222,102 @@
    },
    "outbound": [],
    "path_reads": []
+  },
+  "match_view.js": {
+   "imports": [
+    "./files_view.js: driveFile, waitingHtml",
+    "./home_view.js: handover",
+    "./inbox_view.js: OPEN, RUNS",
+    "./invoice_review_view.js: findingText",
+    "./invoice_view.js: data, get, hidden, invoiceRefusal",
+    "./look.js: icon, poll, when, words",
+    "./reason_view.js: filedHtml, filedYears, reasonAsk, reasonOf, reasonRefusal, refusedHtml",
+    "./role_view.js: greyFields",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearFields, yearOf"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/inbox`",
+    "`/inbox`",
+    "`/ledger\">Go to the ledger page</a></p>`",
+    "`/match`",
+    "`/match`",
+    "`/match`",
+    "`/review?filter=finding`",
+    "`/review?id=`"
+   ],
+   "names": {
+    "export": 6,
+    "import": 10,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "outlook.js": {
+   "imports": [
+    "./seal.js: hasStoreKey, openText, sealText, storeKeyMark",
+    "./util.js: b64url, fromB64url, randomToken, sha256Hex",
+    "node:buffer: Buffer"
+   ],
+   "literals": [
+    "'/app/outlook/callback'",
+    "'https://graph.microsoft.com'",
+    "'https://graph.microsoft.com/Mail.Read'",
+    "'https://login.microsoftonline.com'",
+    "/^(https:\\/\\/outlook\\.office|mail|ews|imap|pop|smtp)/",
+    "`/$value`",
+    "`/(?:childFolders|messages))?|messages`",
+    "`/\\\\$value)?)?)$`",
+    "`/`",
+    "`/`",
+    "`/attachments/`",
+    "`/attachments?$select=id,name,contentType,size,isInline`",
+    "`/common/oauth2/v2.0/authorize`",
+    "`/common/oauth2/v2.0/token`",
+    "`/mailFolders/`",
+    "`/mailFolders/inbox/childFolders`",
+    "`/mailFolders`",
+    "`/messages/`",
+    "`/messages/`",
+    "`/messages?$select=id,receivedDateTime,subject,from,sender,isDraft&$orderby=`",
+    "`/v1.0/me`",
+    "`/v2.0`"
+   ],
+   "names": {
+    "email": 1,
+    "export": 12,
+    "fetchImpl": 7,
+    "import": 3,
+    "pathname": 1,
+    "query": 2,
+    "redirect": 2
+   },
+   "outbound": [
+    "fetchImpl(TOKEN)",
+    "fetchImpl(url)"
+   ],
+   "path_reads": [
+    ". test ( to . pathname ) ) throw"
+   ]
+  },
+  "outlook_view.js": {
+   "imports": [
+    "./invoice_view.js: hidden",
+    "./look.js: icon, unknown, when",
+    "./outlook.js: MS_LOGIN",
+    "./util.js: UUID_RE, escapeHtml, e, randomToken, sha256Hex"
+   ],
+   "literals": [],
+   "names": {
+    "export": 9,
+    "import": 4,
+    "searchParams": 3
+   },
+   "outbound": [],
+   "path_reads": []
   }
  },
  "agent_surface": {
@@ -4229,6 +4422,7 @@
     "/^[A-Za-z0-9+\\/]*={0,2}$/",
     "/^[a-z0-9.+-]+\\/[a-z0-9.+-]+$/",
     "/^\\//",
+    "/^application\\/octet-stream\\b/",
     "/^https:\\/\\/[A-Za-z0-9.-]+(:[0-9]+)?$/",
     "/^https:\\/\\/script\\.google\\.com\\/(a\\/[A-Za-z0-9.-]{1,100}\\/)?macros\\/s\\/[A-Za-z0-9_-]{10,200}\\/exec$/",
     "/^xl\\/(externalLinks|queryTables)\\/|^xl\\/connections\\.xml$/",

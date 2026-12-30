@@ -15,8 +15,8 @@ test('fetch is used only for the Google token endpoint', () => {
   }
   // WP00-REV-002: the platform fetch is called only by the egress allowlist; the Google exchange and the WP-02 wake-up
   // of the agent's Apps Script web app (intake.js, FU-2 step 1) Todoist (todoist.js, WP-11), the push services (push.js) the rates of the Bank of Canada (rates.js) and the Drive of the platform
-  // (drive.js, store.js; step 6) get the guarded fetch. system_ai.js gives it to the SDK of the AI service and calls no fetch itself
-  assert.deepEqual(uses.sort(), ['drive.js:35', 'drive.js:63', 'egress.js:87', 'google.js:25', 'intake.js:61', 'push.js:64', 'rates.js:20', 'store.js:48', 'todoist.js:32'].sort(), uses.join(', '));
+  // (drive.js, store.js; step 6) and the owner's Outlook mailbox (outlook.js; step 7) get the guarded fetch. system_ai.js gives it to the SDK of the AI service and calls no fetch itself
+  assert.deepEqual(uses.sort(), ['drive.js:35', 'drive.js:63', 'egress.js:91', 'google.js:25', 'intake.js:61', 'outlook.js:47', 'outlook.js:152', 'push.js:64', 'rates.js:20', 'store.js:48', 'todoist.js:32'].sort(), uses.join(', '));
 });
 test('WP00-REV-002: only egress.js refers to the global fetch; the entry point and the database driver are guarded', () => {
   for (const f of readdirSync(dir)) {
@@ -31,7 +31,7 @@ test('WP00-REV-002: only egress.js refers to the global fetch; the entry point a
 });
 test('wrangler.toml holds no secret values', () => {
   const t = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-  for (const k of ['DATABASE_URL', 'BACKUP_DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL', 'SIN_KEY', 'TODOIST_TOKEN', 'PUSH_KEY', 'STORE_KEY', 'AI_KEY']) {
+  for (const k of ['DATABASE_URL', 'BACKUP_DATABASE_URL', 'GOOGLE_CLIENT_SECRET', 'DAILY_LOG_URL', 'SIN_KEY', 'TODOIST_TOKEN', 'PUSH_KEY', 'STORE_KEY', 'AI_KEY', 'MS_CLIENT_ID', 'MS_CLIENT_SECRET', 'MS_SECRET_ENDS']) {
     assert.doesNotMatch(t, new RegExp(`^\\s*${k}\\s*=`, 'm'), k);
   }
 });
@@ -83,6 +83,17 @@ test('step 6: the key of the AI service is taken from every handler and read in 
   assert.deepEqual(of(/from '@anthropic-ai\/sdk'/), ['system_ai.js']);
   assert.match(src('system_ai.js'), /fetch: fetchImpl/);
   for (const f of readdirSync(dir)) assert.doesNotMatch(src(f), /\bclaude-(opus|sonnet|haiku|fable)/, `${f}: a model is a setting of the administrator`);
+});
+test('step 7 (OD-206): the registration at Microsoft is named and read in outlook.js alone and taken from every handler; the mailbox can only be read', () => {
+  const src = (f) => readFileSync(new URL(f, dir), 'utf8').replace(/(^|\s)\/\/ .*$/gm, '$1');
+  const of = (re) => readdirSync(dir).filter((f) => re.test(src(f)));
+  assert.deepEqual(of(/\bMS_(CLIENT|SECRET)_/), ['outlook.js']);
+  assert.deepEqual(of(/OUTLOOK_SECRETS/), ['backup.js', 'outlook.js']);  // backup.js takes them from the environment of the pages and tools
+  assert.deepEqual(of(/login\.microsoftonline\.com|graph\.microsoft\.com/), ['egress.js', 'outlook.js']);
+  assert.deepEqual(of(/Mail\.Read/), ['outlook.js']);
+  assert.match(src('outlook.js'), /const SCOPES = `openid email offline_access \$\{OUTLOOK_SCOPE\}`;/);
+  assert.doesNotMatch(src('outlook.js'), /Mail\.(ReadWrite|Send)|method: '(PATCH|PUT|DELETE)'|\/(send|move|copy|reply|forward)\b/i);
+  assert.equal(src('outlook.js').match(/method: 'POST'/g).length, 1);  // the sign-in alone; the mailbox is only asked
 });
 test('WP-09a BDR §2: only the backup module names the backup login secret, and only app.js routes to it', () => {
   const named = [];

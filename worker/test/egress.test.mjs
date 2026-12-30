@@ -22,10 +22,11 @@ const recorder = () => {
 };
 const refused = (origin) => (e) => e.code === 'E-EGRESS-REFUSED' && e.origin === origin;
 
-test('the allowlist is the Google token origin, the Apps Script web apps and the Drive of the platform (step 6); the database origin is admitted from the configuration', () => {
+test('the allowlist is the Google token origin, the Apps Script web apps, the Drive of the platform (step 6) and the mailbox of the owner at Microsoft (step 7); the database origin is admitted from the configuration', () => {
   // WP-02 (FU-2 step 1): the wake-up of the automation agent's own web app (worker/src/intake.js checks the path)
   assert.deepEqual([...EGRESS_ORIGINS], ['https://oauth2.googleapis.com', 'https://script.google.com', 'https://api.todoist.com',
-    'https://fcm.googleapis.com', 'https://jmt17.google.com', 'https://updates.push.services.mozilla.com', 'https://www.bankofcanada.ca', 'https://www.googleapis.com', 'https://api.anthropic.com']);
+    'https://fcm.googleapis.com', 'https://jmt17.google.com', 'https://updates.push.services.mozilla.com', 'https://www.bankofcanada.ca', 'https://www.googleapis.com', 'https://api.anthropic.com',
+    'https://login.microsoftonline.com', 'https://graph.microsoft.com']);
   assert.deepEqual([...EGRESS_SUFFIXES], ['.notify.windows.com', '.push.apple.com']);
   assert.ok(Object.isFrozen(EGRESS_ORIGINS));
   assert.deepEqual(originsOfDatabase('postgresql://synthetic:pw@ep-synthetic-0001.region.example.test/tfai?sslmode=require'),
@@ -59,6 +60,19 @@ test('a payment endpoint, literal or dynamically assembled, is refused before th
   assert.deepEqual(r.seen, []);
   assert.equal((await f(GOOGLE_TOKEN, { method: 'POST' })).status, 400);
   assert.deepEqual(r.seen, [GOOGLE_TOKEN]);
+});
+
+test('OD-207: the mailbox at Microsoft is only read; every other method is refused before the inner fetch runs', async () => {
+  const r = recorder();
+  const f = guardedFetch(r.f);
+  const graph = 'https://graph.microsoft.com/v1.0/me/messages/m1';
+  for (const method of ['POST', 'PATCH', 'PUT', 'DELETE', 'post']) await assert.rejects(f(graph, { method }), refused('https://graph.microsoft.com'), method);
+  await assert.rejects(f(new Request(graph, { method: 'DELETE' })), refused('https://graph.microsoft.com'));
+  assert.deepEqual(r.seen, []);
+  await f(graph);
+  await f(graph, { method: 'GET' });
+  await f('https://login.microsoftonline.com/common/oauth2/v2.0/token', { method: 'POST' });
+  assert.deepEqual(r.seen, [graph, graph, 'https://login.microsoftonline.com/common/oauth2/v2.0/token']);
 });
 
 test('the database origin passes only once admitted, and only for this installation', async () => {
