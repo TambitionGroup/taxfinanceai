@@ -113,9 +113,15 @@ def test_the_companies_stand_in_the_order_of_the_next_year_end(ow):
 def test_a_user_gets_a_result_only_in_the_version_that_was_released(ow):
     inst = ow["inst"]
     sign_in(ow, "uma")
-    for tool in ("tax_worksheets", "tax_compare", "paper_list"):
-        r = did(by(ow, "uma", tool, "K1", fiscal_year=2026))
+    # GST/HST and the reconciliation too, by whatever way they are asked for; her own invoices and pays are compared for her as before
+    for tool, more in (("tax_worksheets", {}), ("tax_compare", {}), ("paper_list", {}), ("gst_list", {}), ("gst_list", {"details": True}), ("reconcile_list", {}), ("reconcile_list", {"interim": True}),
+                       ("check_list", {}), ("check_list", {"what": "CRA"}), ("check_list", {"what": "LEDGER"})):
+        r = did(by(ow, "uma", tool, "K1", fiscal_year=2026, **more))
         assert r["held"] is True and "amount" not in json.dumps(r) and "_minor" not in json.dumps(r), (tool, r)
+        assert not {"periods", "account", "instalments", "problems", "items", "groups", "run", "check", "checks"} & set(r), (tool, r)
+        assert tool == "tax_compare" or "held" not in by(ow, "ada", tool, "K1", fiscal_year=2026, **more), tool
+    for what in ("INVOICES", "PAYROLL"):
+        assert "held" not in did(by(ow, "uma", "check_list", "K1", fiscal_year=2026, what=what))
 
     def order():
         did(ai(ow, "ada", "output_request", "K1", report="MISSING_DOCUMENTS", fiscal_year=2026))
@@ -135,3 +141,10 @@ def test_a_user_gets_a_result_only_in_the_version_that_was_released(ow):
     assert shown() == {first: True, second: True}
     for v in (first, second):
         assert by(ow, "uma", "result_release", "K1", output_ids=[v])["code"] == "E-AUTH-ROLE"
+
+
+# 4.42
+def test_an_adjusting_entry_of_the_cpa_does_not_stand_in_the_day_of_the_ledger_for_the_user(ow):
+    text = ow["inst"].sql("SELECT pg_get_functiondef('public.tfai_ledger_paper_list_do(uuid, bigint, jsonb)'::regprocedure)")[0][0]
+    assert text.count("b.origin <> 'CPA' OR NOT public.tfai_held(p_company, p_user)") == 1
+    assert did(by(ow, "uma", "ledger_papers", "K1", fiscal_year=2026, day="2026-05-20"))["entries"] == []

@@ -9,7 +9,7 @@ from operations.bk_local_agent import Agent, LocalDrive
 from .b19_world import Books, Inst
 from .conftest import synth_email
 from .test_wp09a_backup import Key, binding_of, bk_login, out_json, register_agent
-from .test_wp09a_recover import recover_cli, refused
+from .test_wp09a_recover import LINE_ENDS, recover_cli, refused
 
 BACK_TO_REVIEW = {"tfai_proposal", "tfai_confirmation", "tfai_validity_event"}  # an approval of the set is not one of today
 
@@ -48,6 +48,7 @@ def cw(tmp_path_factory, bootstrapped):
     approved = books["CRA"].approved()
     for n, b in books.items():
         src.register(b.owner, b.cid, f"Synthetic note of {n}\n".encode(), f"{n}-note.txt")
+        src.ok(b.owner, "requirement_add", company_id=b.cid, words=LINE_ENDS, understanding="Synthetic understanding", effect="AT_ONCE")
     key = Key(tmp / "gnupg")
     src.manage("tfai_bk", "key-register", "--public-key", str(key.public))
     root = tmp / "drive"
@@ -93,6 +94,7 @@ def test_one_company_has_the_state_of_the_set_and_the_others_are_unchanged(cw):
     got = state(cw, a)
     assert {t: v for t, v in got.items() if t not in BACK_TO_REVIEW} == {t: v for t, v in cw["then"]["CRA"].items() if t not in BACK_TO_REVIEW}
     assert {n: whole(cw, cw[n].cid) for n in now} == now and outline(cw) == form
+    assert src.sql("SELECT words FROM tfai_requirement WHERE company_id = %s", [a]) == [(LINE_ENDS,)]
     # the later document is gone, the log of the time after the set is not, and the restore itself stands there
     assert not src.sql("SELECT 1 FROM tfai_source_record WHERE company_id = %s AND original_filename = 'CRA-later.txt'", [a])
     assert src.sql("SELECT count(*) FROM tfai_audit_event WHERE company_id = %s", [a])[0][0] > logged

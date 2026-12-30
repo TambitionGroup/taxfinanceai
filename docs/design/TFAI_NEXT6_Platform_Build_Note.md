@@ -61,6 +61,8 @@ Three rules stand behind all of it. The Drive of the platform is reached by the 
 
 Trial balance, letters, papers and tax form drafts of the CPA are named on the page of the user, but figures and files are left out of the answer until the CPA releases them. A release holds for one version. A later version waits for its own release, and the earlier one stays downloadable. Every tax form says "Draft, not filed".
 
+The figures of the GST/HST page and the reconciliation report follow the same rule since the Owner's decision of 2026-12-30: a user of a CPA gets the state of the year and the way to the released reports, no figure, also not through the checks that compare with the CRA and the ledger, and no adjusting entry of the CPA in the day view of the ledger. The dates of the calendar, the own invoices and pays with their checks, and the imported reports of the ledger stay readable. In an own company nothing changes.
+
 ## 5. AI of the platform
 
 **Off by default.** Nothing is sent before the administrator has set a model with its price, a monthly amount for the platform, the switch, and an amount for the account. Models and prices are entered by the administrator; the program holds none.
@@ -93,7 +95,7 @@ Also: "Import the year" has an entry in the menu; the search leads to an area by
 
 ## 7. Restore
 
-After a full restore every file of the platform is compared before the company is released, and a missing one is brought back from its copy. `tfai_recover restore-company` brings one company back to the state of a backup set. It runs first as a rehearsal, reports what no set holds, and leaves the rows of all other companies unchanged.
+After a full restore every file of the platform is compared before the company is released, and a missing one is brought back from its copy. `tfai_recover restore-company` brings one company back to the state of a backup set. It runs first as a rehearsal, reports what no set holds, and leaves the rows of all other companies unchanged. Only a line feed ends a row of a set, so a stored text with other line ends (U+2028, U+2029, U+0085) is restored as it is.
 
 ## 8. Changes of the design
 
@@ -118,7 +120,7 @@ Builder tests, written from the criteria. Google Drive and the AI service are im
 | 4.16, 4.44 | Only the administrator gets the page; it shows numbers of records and no content | A name or number in another answer | Store: only the administrator finds the page |
 | 4.39, 4.40 | Closed: nothing stored. Open: terms, limit per day, allowance 0 | An account without terms | People: an unknown Google account is turned away; a person registers alone |
 | 4.41 | The person has a company with the functions of an owner, without Drive and mailbox, and sees no other | A row of somebody else | People: a person registers alone; the functions themselves: tests of steps 3 to 5 |
-| 4.42, 4.43 | An unreleased draft has no figure in the answer; a release holds for its version | The changed paper before its release | People: a report is written into the storage; `test_platform_areas`: a user gets a result only in the version that was released |
+| 4.42, 4.43 | An unreleased draft has no figure in the answer, GST/HST and the reconciliation included; a release holds for its version | The changed paper before its release | People: a report is written into the storage; `test_platform_areas`: a user gets a result only in the version that was released, an adjusting entry of the CPA does not stand in the day of the ledger; parts: the user of a CPA finds no figure |
 | 20.1 | The form of a CPA asks for the AI amount with 0 in it, the form of a user for hours | A user without hours, an AI amount for a user | People: a user changes to another CPA; parts: the cost of the AI |
 
 ### Files
@@ -170,7 +172,7 @@ Builder tests, written from the criteria. Google Drive and the AI service are im
 
 | No. | Expected | Must not happen | Evidence |
 |---|---|---|---|
-| 21.2 | Rows and separation agree; closed until checked | A sign-in before the checks | `test_wp09a_*`, `test_platform_restore` |
+| 21.2 | Rows and separation agree; closed until checked | A sign-in before the checks; a text with unusual line ends that stops the restore | `test_wp09a_*`, `test_platform_restore` |
 | 21.8 | One company has the state of the set, the others are unchanged row by row | Another company changes | `test_platform_company_restore` |
 
 **Not executed, a person is needed:** 19.2 with a real mailbox; 20.8 (limits at the providers); 21.6 (upload tests with the own set-up, also on phones); the look of a PDF made through Google Docs. **Not in this step:** 7.21 and 20.17 for a CPA edition.

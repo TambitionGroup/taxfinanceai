@@ -2611,7 +2611,9 @@
     "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
+    "`/calendar\">`",
     "`/invoices?side=EXPENSE#problems\">Answer them on the page Invoices</a></p></details>`",
+    "`/reports\">`",
     "`/settings\">Look at the settings</a></p></section>`"
    ],
    "names": {
@@ -3154,7 +3156,8 @@
     "`/ledger?day=`",
     "`/ledger?interim=1#reconcile`",
     "`/ledger?run=`",
-    "`/ledger`"
+    "`/ledger`",
+    "`/reports\">`"
    ],
    "names": {
     "export": 7,

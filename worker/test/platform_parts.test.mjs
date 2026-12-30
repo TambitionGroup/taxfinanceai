@@ -7,13 +7,16 @@ import { bankingHtml, craHtml, documentsPanel, earlierHtml, reportsHtml, slipsHt
 import { csvBytes, entryName, zipParts, zipStream } from '../src/archive.js';
 import { documentPart } from '../src/document_part.js';
 import { clientsHtml } from '../src/client_view.js';
+import { gstHtml } from '../src/gst_view.js';
 import { leaveHtml } from '../src/leave_view.js';
 import { letterText, lettersToHtml, mailLinks } from '../src/letter_view.js';
 import { localize } from '../src/lang.js';
+import { ledgerHtml } from '../src/ledger_view.js';
 import { officeText } from '../src/office_text.js';
 import { overviewHtml } from '../src/overview_view.js';
 import { pageOf } from '../src/people_view.js';
 import { SEARCH_WORDS, bindSearch, placesOf, searchHtml } from '../src/search_view.js';
+import { untranslated } from './chinese.mjs';
 
 const bytes = (t) => new TextEncoder().encode(t);
 async function* each(list) { for (const [name, t] of list) yield { name, bytes: typeof t === 'string' ? bytes(t) : t }; }
@@ -247,4 +250,14 @@ test('leaving says what goes along, and a permitted reading names the page that 
   assert.ok(leaveHtml({ ok: true, may: false }, { csrf: 't', cid: 'x' }).body.includes(said));
   assert.deepEqual([['area_banking', 'intake_status'], ['cra_notice_list', 'area_files'], ['area_files', 'intake_status'], ['output_list'], ['settings_get', 'proposal_list', 'cra_notice_list'], ['settings_get', 'log_list'], ['something_else']].map(pageOf),
     ['Banking', 'CRA', 'Tax slips received', 'Company reports', 'Home', 'Status', 'Decisions, or a single document']);
+});
+
+test('the user of a CPA finds no figure of GST/HST and of the reconciliation before the release, but the way to what is released (4.42)', () => {
+  // the server sends no figure; should one come all the same, no page shows it
+  const held = { ok: true, held: true, fiscal_year: 2026, year_name: '2026', period_from: '2026-01-01', period_end: '2026-12-31', stage: 'OPEN', state: 'READY', open: [], periods: [{ net_tax: 98765 }], items: [{ amount: 98765 }], run: { latest: true } };
+  const cid = '00000000-0000-4000-8000-000000000001', y = { name: '2026', year: 2026, start: '2026-01-01', end: '2026-12-31' };
+  const gst = gstHtml(held, 't', cid), ledger = ledgerHtml({ ok: true, reports: [], not_imported: [] }, held, 't', cid, { y, client: true });
+  assert.ok(gst.status === 200 && gst.body.includes('You see the figures as soon as the CPA releases them.') && ledger.status === 200 && ledger.body.includes('You see the report as soon as the CPA releases it.'));
+  for (const { body } of [gst, ledger]) assert.ok(body.includes(`href="/app/c/${cid}/reports"`) && !body.includes('<form') && !/98765|987\.65/.test(body), body);
+  assert.deepEqual([gst, ledger].flatMap((x) => untranslated(x.body)), []);
 });

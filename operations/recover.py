@@ -373,11 +373,16 @@ def summary(s):
             "rows": sum(t["rows"] for t in m["tables"].values())}
 
 
+def _lines(f):
+    """The rows of a decrypted part. Only a line feed ends a row: a stored text may hold U+2028, U+2029 or U+0085, which str.splitlines() also takes as an end."""
+    return [x for x in f.read_bytes().decode("utf-8").split("\n") if x]
+
+
 def company_ids(plain):
     """The company ids in the decrypted tfai_company rows."""
     ids = set()
     for f in plain.get("tfai_company", []):
-        for line in f.read_text(encoding="utf-8").splitlines():
+        for line in _lines(f):
             ids.add(str(json.loads(line)["id"]))
     return ids
 
@@ -456,7 +461,7 @@ def restore(folder, set_ref, key_file, passphrase_file=None, companies=(), stora
                 prepared = cur.fetchone()[0]
                 for tbl in sorted(plain):
                     for f in plain[tbl]:
-                        rows = "[" + ",".join(f.read_text(encoding="utf-8").splitlines()) + "]"
+                        rows = "[" + ",".join(_lines(f)) + "]"
                         cur.execute("SELECT tfai_bk.restore_load(%s, %s::jsonb)", [tbl, rows])
                 cur.execute("SELECT tfai_bk.restore_finish(%s::jsonb, %s::uuid[])", [json.dumps(m), companies])
                 result = cur.fetchone()[0]
@@ -528,7 +533,7 @@ def restore_company(folder, set_ref, key_file, passphrase_file, company, confirm
                 for tbl in sorted(plain):
                     col = "id" if tbl == "tfai_company" else "company_id"
                     for f in plain[tbl]:
-                        part = [x for x in f.read_text(encoding="utf-8").splitlines() if cid in x and json.loads(x).get(col) == cid]
+                        part = [x for x in _lines(f) if cid in x and json.loads(x).get(col) == cid]
                         if part:
                             added += one("SELECT tfai_bk.company_restore_load(%s, %s, %s::jsonb)", [cid, tbl, "[" + ",".join(part) + "]"])
                             rows[tbl] = rows.get(tbl, 0) + len(part)
@@ -545,7 +550,7 @@ def restore_company(folder, set_ref, key_file, passphrase_file, company, confirm
 # ---------------------------------------------------------------------------------------------- the readable copy
 def _rows(files):
     for f in files:
-        for line in f.read_text(encoding="utf-8").splitlines():
+        for line in _lines(f):
             yield json.loads(line)
 
 

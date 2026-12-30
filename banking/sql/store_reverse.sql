@@ -289,19 +289,31 @@ $a$AND a.state = 'WAITING' WHERE mine.role <> 'CLIENT'
     UNION ALL
     SELECT max(n.made_at) FROM public.tfai_ai_notice n WHERE n.closed_at IS NULL AND CASE n.kind WHEN 'ASKED' THEN public.tfai_is_administrator(p_user) ELSE n.user_id = p_user OR public.tfai_is_administrator(p_user) END) x (at)$a$,
 $a$AND a.state = 'WAITING' WHERE mine.role <> 'CLIENT') x (at)$a$],
-    ['public.tfai_reconcile_list_do(uuid, bigint, jsonb)',
-$a$WHERE a.kind = 'BOOK' AND NOT public.tfai_held(p_company, p_user) AND public.tfai_cpa_adjustment_state_of(a) NOT IN$a$,
-$a$WHERE a.kind = 'BOOK' AND public.tfai_cpa_adjustment_state_of(a) NOT IN$a$],
+    ['public.tfai_ledger_paper_list_do(uuid, bigint, jsonb)',
+$a$public.tfai_iso_date(p ->> 'day')) b WHERE b.origin <> 'CPA' OR NOT public.tfai_held(p_company, p_user) ORDER BY 1 LIMIT 500) z));$a$,
+$a$public.tfai_iso_date(p ->> 'day')) b ORDER BY 1 LIMIT 500) z));$a$],
+    ['public.tfai_tool_check_list(jsonb)',
+$a$public.tfai_require('IMPORT_SOURCES');
+  IF coalesce(p ->> 'what', '') NOT IN ('INVOICES', 'PAYROLL') AND public.tfai_held(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()) THEN RETURN public.tfai_held_year(public.tfai_ctx_company_id(), p); END IF;$a$,
+$a$public.tfai_require('IMPORT_SOURCES');$a$],
     ['public.tfai_tool_figure_trace(jsonb)',
 $a$  IF public.tfai_held(v_cid, public.tfai_ctx_user_id()) THEN RETURN public.tfai_held_year(v_cid, '{}'::jsonb); END IF;  -- the working papers of the CPA
   RETURN public.tfai_figure_trace_do(v_cid, p);$a$,
 $a$  RETURN public.tfai_figure_trace_do(v_cid, p);$a$],
+    ['public.tfai_tool_gst_list(jsonb)',
+$a$public.tfai_require('IMPORT_SOURCES');
+  IF public.tfai_held(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()) THEN RETURN public.tfai_held_year(public.tfai_ctx_company_id(), p); END IF;$a$,
+$a$public.tfai_require('IMPORT_SOURCES');$a$],
     ['public.tfai_tool_paper_list(jsonb)',
 $a$  IF public.tfai_held(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()) THEN
     RETURN public.tfai_held_papers(public.tfai_ctx_company_id(), p, public.tfai_paper_list_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p));  -- by name, with what was released
   END IF;
   RETURN public.tfai_paper_list_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);$a$,
 $a$  RETURN public.tfai_paper_list_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p);$a$],
+    ['public.tfai_tool_reconcile_list(jsonb)',
+$a$public.tfai_require('IMPORT_SOURCES');
+  IF public.tfai_held(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()) THEN RETURN public.tfai_held_year(public.tfai_ctx_company_id(), p); END IF;$a$,
+$a$public.tfai_require('IMPORT_SOURCES');$a$],
     ['public.tfai_tool_right(text, uuid, bigint)',
 $a$THEN 'E-NOT-FOUND' END$a$,
 $a$THEN 'E-ADMIN-ONLY' END$a$],

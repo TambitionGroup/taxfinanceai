@@ -3005,4 +3005,6 @@ export const ZH = {
   'AI allowance per month (US$)': '每月 AI 限额（美元）',
   '0 means none. You can change it at any time': '0 表示不可使用，可随时更改',
   'The CPA is admitted, but the AI allowance was not saved. Enter it in the table of the accounts.': 'CPA 已加入，但 AI 限额没有保存。请在账户表中填写。',
+  'Your CPA prepares the GST/HST returns here. You see the figures as soon as the CPA releases them.': '您的 CPA 在这里编制 GST/HST 申报表。CPA 发布后，您就能看到数字。',
+  'Your CPA reconciles the books of this year. You see the report as soon as the CPA releases it.': '您的 CPA 正在核对这一年的账目。CPA 发布后，您就能看到对账报告。',
 };

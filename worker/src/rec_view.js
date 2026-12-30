@@ -140,6 +140,8 @@ function accountsHtml(ctx, r) {
 export function recHtml(r, csrf, cid, { y, client = false, asked = {} } = {}) {
   if (!r?.ok) return r && r.code !== 'E-OUTPUT-YEAR' ? `<section class="panel check" id="reconcile"><h2>Reconciliation</h2><p>${e(recRefusal(r))}</p></section>` : '';
   const at = `/app/c/${e(cid)}`;
+  // OD-173: kept from the user of a CPA until the CPA releases a version of it
+  if (r.held) return `<section class="panel outline" id="reconcile"><h2>Reconciliation</h2><p class="notice">Your CPA reconciles the books of this year. You see the report as soon as the CPA releases it.</p><p><a class="button quiet" href="${at}/reports">${icon('file')}Company reports</a></p></section>`;
   const closed = r.stage === 'CLOSED';
   const run = r.run;
   const ctx = { at, y, client, closed, latest: !!run?.latest && !r.interim, currency: r.currency ?? 'CAD', head: `${hidden('csrf', csrf)}${hidden('company_id', cid)}` };

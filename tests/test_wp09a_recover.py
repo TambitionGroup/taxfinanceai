@@ -24,6 +24,8 @@ from .conftest import synth_email
 from .test_b19_release import quarantine, release
 from .test_wp09a_backup import Key, binding_of, bk_login, out_json, register_agent
 
+LINE_ENDS = "Synthetic words\u2028copied from\u2029a page\u0085with other line ends"  # they stand in a row of the set as they are, and none of them ends the row
+
 
 def target_url(inst):
     return (f"postgresql://tfai_migrator:{quote(os.environ['TFAI_OPERATOR_DB_PASSWORD'], safe='')}@"
@@ -92,6 +94,8 @@ def rw(tmp_path_factory, bootstrapped):
     books["RSB"].p = books["RSB"].posted()  # a restore obligation (POSTED_PENDING_VERIFICATION)
     c = books["RSC"]  # a source in custody, checked by the restore sweep of step 17
     src.register(c.owner, c.cid, b"Synthetic custody note of RSC\n", "rsc-note.txt")
+    # a text with line ends that end no row of a part (Unicode U+2028, U+2029 and U+0085)
+    src.ok(books["RSA"].owner, "requirement_add", company_id=books["RSA"].cid, words=LINE_ENDS, understanding="Synthetic understanding", effect="AT_ONCE")
     key = Key(tmp / "gnupg")
     src.manage("tfai_bk", "key-register", "--public-key", str(key.public))
     code = register_agent(src, "k4-recover")
@@ -321,6 +325,7 @@ def test_verify_company_restores_into_a_fresh_target_and_reproduces_the_company_
     assert rec["company_digests"] == {a.cid: want, b.cid: rw["digests"]["RSB"]}
     assert rec["restore"]["rows_loaded"] == sum(t["rows"] for t in m["tables"].values())
     assert rec["restore"]["companies_quarantined"] == 3 and rec["restore"]["restore_obligations"] == 2
+    assert t1.sql("SELECT words FROM tfai_requirement") == [(LINE_ENDS,)]
     # the target as the read-back saw it (BDR §9, §10)
     assert attempts(t1) == [("RESTORED", sid)]
     inst = t1.sql("SELECT mode, backup_id::text, deploy_epoch, instance_uid::text FROM tfai_instance")[0]
