@@ -135,9 +135,9 @@ def test_fifteen_files_stand_in_four_groups_and_thirteen_are_ticked(fifteen):
     w = fifteen
     r = lst(w)
     assert r["counts"] == {"files": 15, "payment": 10, "open": 3, "question": 1, "read": 1, "booked": 0, "lines": 0}
-    assert [(g["code"], g["count"], len(g["rows"]), g["more"]) for g in r["groups"]] == [("PAYMENT", 10, 10, False), ("OPEN", 3, 3, False), ("QUESTION", 1, 1, False), ("READ", 1, 1, False), ("LINE", 0, 0, False)]
+    assert [(g["code"], g["count"], len(g["rows"]), g["more"]) for g in r["groups"]] == [("MATCHED", 10, 10, False), ("OPEN", 3, 3, False), ("QUESTION", 1, 1, False), ("READ", 1, 1, False), ("LINE", 0, 0, False)]
     assert (r["books"], r["locked"], r["can_confirm"], r["no_invoice"], r["persons"]) == ("WAVE", False, True, {"count": 0, "sums": []}, [{"key": "OWNER", "name": "The owner"}])
-    found = rows(r, "PAYMENT")
+    found = rows(r, "MATCHED")
     assert {k: (x["total"], x["payment"], x["how"], [y["amount"] for y in x["lines"]], x["tick"]) for k, x in found.items()} == {k: (v, "BANK", "NAME", [v], True) for k, v in FOUND}
     assert len({x["lines"][0]["id"] for x in found.values()}) == 10  # no line stands for two of them
     assert {k: (x["total"], x["payment"], x["tick"], x["asks"]) for k, x in rows(r, "OPEN").items()} == {k: (v, "OPEN", True, []) for k, v in OPEN}
@@ -148,14 +148,14 @@ def test_fifteen_files_stand_in_four_groups_and_thirteen_are_ticked(fifteen):
     # the list only shows: nothing has a number, no line counts, nothing is booked
     assert numbers(w) == [] and lines_that_count(w) == (0, 11)
     # one group alone, from its second row on
-    only = lst(w, group="PAYMENT", offset=8)["groups"]
-    assert [(g["code"], g["count"], [x["party"] for x in g["rows"]], g["more"]) for g in only] == [("PAYMENT", 10, ["Iris Cleaning", "Juniper Signs"], False)]
+    only = lst(w, group="MATCHED", offset=8)["groups"]
+    assert [(g["code"], g["count"], [x["party"] for x in g["rows"]], g["more"]) for g in only] == [("MATCHED", 10, ["Iris Cleaning", "Juniper Signs"], False)]
 
 
 # R-281 (16.48), F-516, F-517: what is typed wrong is refused as a whole, with its field
 def test_a_wrong_call_changes_nothing_and_names_its_field(fifteen):
     w = fifteen
-    x = pick(rows(lst(w), "PAYMENT")["Acorn Tools"])
+    x = pick(rows(lst(w), "MATCHED")["Acorn Tools"])
     for bad, field in (({"rows": []}, "rows"), ({"rows": [x] * 51}, "rows"), ({"rows": [x, x]}, "rows"), ({"rows": [{**x, "amount": "41.10"}]}, "rows"), ({"rows": [{**x, "key": "SRC:1"}]}, "rows"),
                        ({"rows": [{**x, "payment": "CHEQUE"}]}, "payment"), ({"rows": [{k: v for k, v in x.items() if k != "payment"}]}, "payment"), ({"rows": [{**x, "lines": ["1.1.1"]}]}, "lines"),
                        ({"rows": [{**x, "lines": x["lines"] * 2}]}, "lines"), ({"rows": [{**x, "seen": "none"}]}, "rows")):
@@ -282,7 +282,7 @@ def test_the_payment_of_an_earlier_bill_comes_without_a_second_number(mw):
     bank(w, SPRING, [("2026-01-10", "QUARRY STONE Q-77", "-90.40")], opening=closing)
     r = lst(w)
     assert (r["counts"]["booked"], r["counts"]["files"], r["counts"]["lines"]) == (1, 0, 0)
-    d = rows(r, "PAYMENT")["Quarry Stone"]
+    d = rows(r, "MATCHED")["Quarry Stone"]
     assert (d["key"][:4], d["booked"], d["given"], d["payment"], d["tick"], d["lines"][0]["confirmed"]) == ("DOC:", True, "T-Y25-0001", "BANK", True, False)
     r = confirm(w, pick(d))
     assert (r["counts"], r["numbers"]) == ({"invoices": 0, "payments": 1, "no_invoice": 0, "undone": 0, "lines": 1}, [])
@@ -295,7 +295,7 @@ def test_an_income_invoice_finds_the_money_that_came_in(mw):
     w = mw
     sold(w, "Acme Industrial", "113.00", "2025-08-01", "3001", tax="13.00", subtotal="100.00")
     bank(w, HALF, [("2025-08-20", "ACME INDUSTRIAL 3001", "113.00")])
-    x = rows(lst(w), "PAYMENT")["Acme Industrial"]
+    x = rows(lst(w), "MATCHED")["Acme Industrial"]
     assert (x["side"], x["number"], x["account"], x["account_by"], x["payment"], x["tick"]) == ("INCOME", "3001", "4000", "ONLY", "BANK", True)
     r = confirm(w, pick(x))
     assert [(y["number"], y["name"]) for y in r["numbers"]] == [("Tam-Y25-0001", "Tam-Y25-0001_$113.00.pdf")]
@@ -436,7 +436,7 @@ def test_the_next_line_of_the_same_shop_brings_its_account(none):
 def test_the_receipt_that_arrives_later_replaces_the_mark_and_the_cost_counts_once(none):
     w = none
     paper(w, "Toolshed Supply", "56.50", "2025-07-14", "TS-1", subtotal="50.00", tax="6.50")
-    x = rows(lst(w), "PAYMENT")["Toolshed Supply"]
+    x = rows(lst(w), "MATCHED")["Toolshed Supply"]
     assert (x["how"], x["lines"][0]["text"], x["lines"][0]["marked"], x["tick"]) == ("NAME", "TOOLSHED 22", True, True)
     r = confirm(w, pick(x))
     assert (r["counts"], [y["name"] for y in r["numbers"]]) == ({"invoices": 1, "payments": 0, "no_invoice": 0, "undone": 0, "lines": 1}, ["T-Y25-0001_$56.50.pdf"])

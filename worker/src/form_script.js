@@ -3,7 +3,7 @@
 // the connection is gone or a check fails. A logo is made smaller here, because the server takes 0.5 MB only. No company data.
 import { SCRIPT_HEAD } from './look.js';
 
-export const SAYS = { email: 'This is not an e-mail address. Example: name@company.ca', phone: 'A phone number has 7 to 15 digits.', scheme: 'The address begins with https://', url: 'This is not a web address. Example: www.company.ca, with https:// in front',
+export const SAYS = { email: 'This is not an e-mail address. It has the form name@domain.', phone: 'A phone number has 7 to 15 digits.', scheme: 'The address begins with https://', url: 'This is not a web address. Example: www.company.ca, with https:// in front',
   need: 'Enter a name.', decimals: 'The price has at most 4 decimals.', price: 'Enter a price from 0.00 to 999,999,999.99.', noprice: 'Enter a price. 0.00 is possible.', gst: 'This is not a GST/HST number. Example: 123456782RT0001',
   hex: 'A colour has six characters from 0 to 9 and A to F. Example: 1F4E79', colour: 'This colour is too light to read on white paper.', days: 'Enter at most six numbers of days from -60 to 180, with commas between them.', postal: 'The postal code has the form A1A 1A1.',
   rate: 'Enter a rate from 0 to 100 percent with at most 4 decimals.', short: 'Enter the short name that stands on the invoice.',

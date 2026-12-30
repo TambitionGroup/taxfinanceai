@@ -1,4 +1,4 @@
-// The answers of trade_list for a synthetic company, as banking/sql/trade_run.sql gives them: for worker/test/trade.test.mjs and for the pages that a real
+// The answers of catalog_list for a synthetic company, as banking/sql/trade_run.sql gives them: for worker/test/trade.test.mjs and for the pages that a real
 // browser opens (worker/test/step7_browser.mjs). Synthetic values only.
 export const CID = '11111111-1111-4111-8111-111111111111';
 export const id = (n) => `33333333-3333-4333-8333-${String(n).padStart(12, '0')}`;
@@ -27,5 +27,5 @@ export const formAnswer = (kind, record, over = {}) => head(kind, 'FORM', { choi
 export const listAnswer = (kind, rows, over = {}) => head(kind, 'LIST', { state: 'ACTIVE', offset: 0, count: rows.length, active: rows.length, archived: 0, found: ['CUSTOMER', 'SUPPLIER'].includes(kind) ? 0 : undefined, rows,
   ...(kind === 'TAX' ? { registration: { registered: true, since: '2025-03-01', number: null }, source: { url: 'https://www.example.org/rates', read_on: '2026-12-30' }, ready: TAXES.filter((x) => x.origin === 'CRA') } : {}), ...over });
 export const FILE = { id: id(9), kind: 'CUSTOMER', name: 'synthetic list.csv', added_at: '2026-01-05T15:00:00Z', map: { name: [1], email: [3], contact: [2, 4] }, columns: ['Name', 'First name', 'E-mail', 'Last name', 'Colour'], fields: ['name', 'contact', 'email', 'phone'], lines: 5, good: 3,
-  doubtful: [{ line: 3, name: 'Synthetic Three', faults: [{ field: 'email', rule: 'F-469', says: 'This is not an e-mail address. Example: name@company.ca' }] }, { line: 5, faults: [{ field: 'name', rule: 'F-468', says: 'Enter a name.' }] }],
+  doubtful: [{ line: 3, name: 'Synthetic Three', faults: [{ field: 'email', rule: 'F-469', says: 'This is not an e-mail address. It has the form name@domain.' }] }, { line: 5, faults: [{ field: 'name', rule: 'F-468', says: 'Enter a name.' }] }],
   sample: [{ line: 2, values: { name: '=Synthetic Two', email: 'two@synthetic.example', currency: 'CAD' } }, { line: 4, values: { name: 'Synthetic Four', currency: 'CAD' } }] };

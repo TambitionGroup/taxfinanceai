@@ -61,7 +61,7 @@ def test_the_button_save_stays_in_view_and_above_the_bar_of_a_phone(seen):
 def test_a_form_says_what_is_wrong_beside_the_field_and_keeps_what_was_typed(seen):
     s = seen.get("steps")
     assert s, seen.get("failed")
-    email = "This is not an e-mail address. Example: name@company.ca"
+    email = "This is not an e-mail address. It has the form name@domain."
     assert s["while_typing"] == "" and s["after"] == [email, True] and s["corrected"] == ["", False]
     assert (s["postal"], s["postal_us"]) == ("The postal code has the form A1A 1A1.", "")
     assert s["no_name"] == [False, "Enter a name.", "name"]

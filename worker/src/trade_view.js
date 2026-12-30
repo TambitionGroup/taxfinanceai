@@ -64,10 +64,10 @@ const address = (q) => `?${new URLSearchParams(Object.entries({ kind: q.kind, id
 export function tradeReads(url) {
   const q = tradeQuery(url);
   const kind = KINDS[q.kind];
-  if (q.file) return [['trade', 'trade_list', { kind, view: 'FILE', id: q.file, ...(q.map ? { map: q.map } : {}), ...(q.from ? { offset: q.from } : {}) }]];
-  if (q.found) return [['trade', 'trade_list', { kind, view: 'FOUND' }]];
-  return [['trade', 'trade_list', { kind, ...(q.archived ? { state: 'ARCHIVED' } : {}), ...(q.q ? { q: q.q } : {}), ...(q.from ? { offset: q.from } : {}) }],
-    ...(q.id ? [['record', 'trade_list', { kind, id: q.id }]] : q.fresh ? [['record', 'trade_list', { kind, view: 'FORM' }]] : [])];
+  if (q.file) return [['trade', 'catalog_list', { kind, view: 'FILE', id: q.file, ...(q.map ? { map: q.map } : {}), ...(q.from ? { offset: q.from } : {}) }]];
+  if (q.found) return [['trade', 'catalog_list', { kind, view: 'FOUND' }]];
+  return [['trade', 'catalog_list', { kind, ...(q.archived ? { state: 'ARCHIVED' } : {}), ...(q.q ? { q: q.q } : {}), ...(q.from ? { offset: q.from } : {}) }],
+    ...(q.id ? [['record', 'catalog_list', { kind, id: q.id }]] : q.fresh ? [['record', 'catalog_list', { kind, view: 'FORM' }]] : [])];
 }
 
 // ------------------------------------------------------------------------------------------------------ parts of the page
@@ -298,7 +298,7 @@ function fileHtml(ctx, r) {
   const from = q.from ?? 0;
   const at = (n) => `${ctx.base}/records?${new URLSearchParams([['kind', q.kind], ['file', f.id], ...[...of].map(([c, k]) => [`c${c}`, k]), ...(n ? [['from', n]] : [])])}`;
   const more = bad > 100 ? `<p class="row"><span>${from + 1} to ${from + f.doubtful.length} of ${bad}</span>${from ? link(at(Math.max(from - 100, 0)), 'Rows before', 'back') : ''}${from + f.doubtful.length < bad ? link(at(from + 100), 'Next rows', 'link') : ''}</p>` : '';
-  return `${back}<p class="notice${bad ? ' warn' : ' ok'}">${f.lines === 1 ? 'The file has 1 line' : `The file has ${e(f.lines)} lines`}, <span>${f.good === 1 ? '1 is ready' : `${e(f.good)} are ready`}</span>, <span>${bad === 1 ? '1 has a question' : `${bad} have a question`}</span></p>${cols}${bad ? `<h3>Lines with a question</h3><p>They are not taken. After the others are taken you can download them with the reasons.</p>${linesHtml(f.doubtful)}${more}` : ''}${sample}${r.may ? take : greyFields(take)}`;
+  return `${back}<p class="notice${bad ? ' warn' : ' ok'}"><span>${f.lines === 1 ? 'The file has 1 line' : `The file has ${e(f.lines)} lines`}</span>, <span>${f.good === 1 ? '1 is ready' : `${e(f.good)} are ready`}</span>, <span>${bad === 1 ? '1 has a question' : `${bad} have a question`}</span></p>${cols}${bad ? `<h3>Lines with a question</h3><p>They are not taken. After the others are taken you can download them with the reasons.</p>${linesHtml(f.doubtful)}${more}` : ''}${sample}${r.may ? take : greyFields(take)}`;
 }
 function logoHtml(ctx, r) {
   const logo = r.logo;
@@ -326,10 +326,10 @@ export function tradeHtml({ trade: r, record }, csrf, cid, q, { lang = 'en', typ
 // What a browser fetches on its own: the logo (no id), or the lines of a CSV file that were left, each with its reasons
 export async function tradeFile(url, company_id, id, call) {
   if (!id) {
-    const r = await call('trade_logo', { company_id });
+    const r = await call('catalog_logo', { company_id });
     return r.ok ? { media_type: r.type, name: r.type === 'image/png' ? 'logo.png' : 'logo.jpg', bytes: new Uint8Array(Buffer.from(r.data, 'base64')) } : r;
   }
-  const r = await call('trade_list', { company_id, kind: KINDS[tradeQuery(url).kind], view: 'LEFT', id });
+  const r = await call('catalog_list', { company_id, kind: KINDS[tradeQuery(url).kind], view: 'LEFT', id });
   return r.ok ? { media_type: 'text/csv', name: `left-${r.name.replace(/\.[A-Za-z0-9]{1,5}$/, '')}.csv`, bytes: new TextEncoder().encode(`\ufeff${r.csv}`) } : r;
 }
 
@@ -377,21 +377,21 @@ export async function tradePost(kind, action, form, cid, { call }) {
   const at = (q = {}) => address({ kind, ...q });
   const which = { ...(UUID_RE.test(id) ? { id } : {}), ...(/^[0-9]{1,9}$/.test(get(form, 'version_no')) ? { version_no: Number(get(form, 'version_no')) } : {}) };
   if (action === 'save') {
-    const mail = kind === 'look' ? (await call('trade_list', base)).mail ?? {} : {};
-    const r = await call('trade_set', { ...base, ...which, values: tradeValues(kind, form, mail), ...(get(form, 'second') && get(form, 'second') === get(form, 'name') ? { second: true } : {}) });
+    const mail = kind === 'look' ? (await call('catalog_list', base)).mail ?? {} : {};
+    const r = await call('catalog_set', { ...base, ...which, values: tradeValues(kind, form, mail), ...(get(form, 'second') && get(form, 'second') === get(form, 'name') ? { second: true } : {}) });
     if (r.ok) return { ok: true, text: r.outcome === 'UNCHANGED' ? 'Nothing was changed.' : SAID[kind], view: kind === 'look' ? at() : at({ id: r.record.id }) };
     const view = kind === 'look' ? at() : which.id ? at({ id: which.id }) : at({ fresh: true });
     const typed = { values: kept(form), faults: r.code === 'E-FIELDS' ? r.faults ?? [] : [], stale: r.code === 'E-STATE-TRANSITION', ...(r.code === 'E-NAME-EXISTS' ? { exists: { id: r.id, name: r.name, state: r.state } } : {}) };
     return no(r, view, { typed });
   }
   if (['archive', 'restore', 'delete'].includes(action) && kind !== 'look') {
-    const r = await call('trade_set', { ...base, ...which, action: action.toUpperCase() });
+    const r = await call('catalog_set', { ...base, ...which, action: action.toUpperCase() });
     if (!r.ok) return { ...no(r, which.id && r.code !== 'E-NOT-FOUND' ? at({ id: which.id }) : at()), ...(r.faults?.length ? { text: r.faults[0].says } : {}) };
     return { ok: true, text: { archive: 'It is archived. It keeps its history and is no longer offered in a new form.', restore: 'It is in use again.', delete: 'It is deleted.' }[action], view: action === 'restore' ? at({ id: which.id }) : at() };
   }
   if (action === 'take' && ['customers', 'suppliers'].includes(kind)) {
     const keys = form.getAll('keys').map(String).filter(Boolean).slice(0, 200);
-    const r = keys.length ? await call('trade_take', { ...base, keys }) : { code: 'NOTHING' };
+    const r = keys.length ? await call('catalog_take', { ...base, keys }) : { code: 'NOTHING' };
     return r.ok ? { ok: true, text: r.taken === 1 ? '1 name was taken.' : `${r.taken} names were taken.`, view: at() } : no(r, at({ found: true }));
   }
   if (action === 'file' && ['customers', 'suppliers', 'products'].includes(kind)) {
@@ -400,14 +400,14 @@ export async function tradePost(kind, action, form, cid, { call }) {
     if (f.size > 2097152) return no({ code: 'E-CSV-SIZE' }, at());
     const text = csvText(new Uint8Array(await f.arrayBuffer()));
     if (text === null) return no({ code: 'UTF8' }, at());
-    const r = await call('trade_file_add', { ...base, name: String(f.name || 'list.csv').slice(0, 200), text });
+    const r = await call('catalog_csv_add', { ...base, name: String(f.name || 'list.csv').slice(0, 200), text });
     return r.ok ? { ok: true, text: '', view: at({ file: r.file.id }) } : no(r, at());
   }
   if (action === 'filetake' && ['customers', 'suppliers', 'products'].includes(kind)) {
     const file = get(form, 'file_id');
     let map = null;
     try { map = JSON.parse(get(form, 'map')); } catch { /* K3 finds the columns itself */ }
-    const r = await call('trade_file_take', { company_id: cid, file_id: file, ...(map && typeof map === 'object' && !Array.isArray(map) ? { map } : {}) });
+    const r = await call('catalog_csv_take', { company_id: cid, file_id: file, ...(map && typeof map === 'object' && !Array.isArray(map) ? { map } : {}) });
     return r.ok ? { ok: true, text: '', view: at({ file }) } : no(r, UUID_RE.test(file) ? at({ file }) : at());
   }
   if (kind === 'look' && ['logo', 'logoremove'].includes(action)) {
@@ -415,7 +415,7 @@ export async function tradePost(kind, action, form, cid, { call }) {
     if (action === 'logo' && !f) return no({ code: 'FILE' }, at());
     const big = f && f.size > 524288;
     const r = big ? { code: 'E-FIELDS', faults: [{ field: 'logo', says: 'The picture could not be made smaller here. Choose a picture of at most 0.5 MB.' }] }
-      : await call('trade_logo_set', { company_id: cid, ...(f ? { data: Buffer.from(await f.arrayBuffer()).toString('base64') } : { remove: true }) });
+      : await call('catalog_logo_set', { company_id: cid, ...(f ? { data: Buffer.from(await f.arrayBuffer()).toString('base64') } : { remove: true }) });
     if (r.ok) return { ok: true, text: f ? 'The logo is saved.' : 'The logo is removed.', view: at() };
     return no(r, at(), { typed: { values: null, faults: r.faults ?? [] } });
   }

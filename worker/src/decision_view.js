@@ -88,6 +88,7 @@ const TOOL_NAMES = {
   gst_method_set: { category: 'Goods or services' },
   adjustment_place_set: { adjustment_id: 'CPA entry', report_id: 'Ledger report' },
   inbox_decide: { reason: 'Note' },
+  invoice_mark: { finding: 'Question of the review' },
   invoice_answer: { code: 'Question code', period_end: 'Year to' },
   invoice_settings_set: { kinds: 'Account kinds', names: 'Other names of the company' },
   letter_text_set: { code: 'Letter' },

@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "urn:taxfinanceai:tool:trade_logo",
- "title": "trade_logo",
+ "$id": "urn:taxfinanceai:tool:catalog_logo",
+ "title": "catalog_logo",
  "description": "The logo that stands on quotes and invoices, as a picture.",
  "x-read-only": true,
  "type": "object",

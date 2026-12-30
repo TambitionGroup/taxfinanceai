@@ -1,18 +1,15 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "urn:taxfinanceai:tool:trade_take",
- "title": "trade_take",
- "description": "Take names that stand on accepted invoices as customers or suppliers. In the web app only.",
+ "$id": "urn:taxfinanceai:tool:catalog_csv_take",
+ "title": "catalog_csv_take",
+ "description": "Take the good lines of the CSV list; the doubtful ones are kept with their reasons. In the web app only.",
  "x-read-only": false,
  "type": "object",
  "properties": {
-  "keys": {
-   "type": "array",
-   "items": {
-    "type": "string"
-   }
+  "map": {
+   "type": "object"
   },
-  "kind": {
+  "file_id": {
    "type": "string"
   },
   "task_id": {

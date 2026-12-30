@@ -125,7 +125,7 @@ BEGIN
     WHEN 'LINE', 'CODE', 'TEXT' THEN v := to_jsonb(t);
     WHEN 'NOTE' THEN v := to_jsonb(left(public.tfai_note_mask(t), a::int));
     WHEN 'EMAIL' THEN
-      IF public.tfai_email_ok(lower(t)) THEN v := to_jsonb(t); ELSE faults := public.tfai_trade_fault(p_field, p_rule, 'This is not an e-mail address. Example: name@company.ca'); END IF;
+      IF public.tfai_email_ok(lower(t)) THEN v := to_jsonb(t); ELSE faults := public.tfai_trade_fault(p_field, p_rule, 'This is not an e-mail address. It has the form name@domain.'); END IF;
     WHEN 'PHONE' THEN
       s := (regexp_match(t, '^\+?([0-9 ().\-/]+?)( ?(ext\.?|x|#) ?[0-9]{1,6})?$', 'i'))[1];
       IF s IS NOT NULL AND length(regexp_replace(s, '[^0-9]', '', 'g')) BETWEEN 7 AND 15 THEN v := to_jsonb(t); ELSE faults := public.tfai_trade_fault(p_field, p_rule, 'A phone number has 7 to 15 digits.'); END IF;
@@ -693,29 +693,30 @@ BEGIN
       FROM t WHERE t.k > v_offset AND t.k <= v_offset + 50);
 END $fn$;
 
-CREATE FUNCTION public.tfai_tool_trade_list(p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_tool_catalog_list(p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN PERFORM public.tfai_require('IMPORT_SOURCES'); RETURN public.tfai_trade_list_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
-CREATE FUNCTION public.tfai_tool_trade_set(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_tool_catalog_set(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN PERFORM public.tfai_require('EDIT_DRAFT'); RETURN public.tfai_trade_set_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
-CREATE FUNCTION public.tfai_tool_trade_take(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_tool_catalog_take(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN PERFORM public.tfai_require('EDIT_DRAFT'); RETURN public.tfai_trade_take_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
-CREATE FUNCTION public.tfai_tool_trade_file_add(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_tool_catalog_csv_add(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN PERFORM public.tfai_require('EDIT_DRAFT'); RETURN public.tfai_trade_file_add_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
-CREATE FUNCTION public.tfai_tool_trade_file_take(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_tool_catalog_csv_take(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN PERFORM public.tfai_require('EDIT_DRAFT'); RETURN public.tfai_trade_file_take_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
-CREATE FUNCTION public.tfai_tool_trade_logo_set(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_tool_catalog_logo_set(p jsonb) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN PERFORM public.tfai_require('EDIT_DRAFT'); RETURN public.tfai_trade_logo_set_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
-CREATE FUNCTION public.tfai_tool_trade_logo(p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_tool_catalog_logo(p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN PERFORM public.tfai_require('IMPORT_SOURCES'); RETURN public.tfai_trade_logo_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
 
 DO $do$
 DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
-    ['public.tfai_call_entry_app(jsonb, text, text)', $a$'mail_connection_set', 'mail_connection_end')$a$, $a$'mail_connection_set', 'mail_connection_end', 'trade_list', 'trade_set', 'trade_take', 'trade_file_add', 'trade_file_take', 'trade_logo_set', 'trade_logo')$a$],
+    ['public.tfai_call_entry_app(jsonb, text, text)', $a$'mail_connection_set', 'mail_connection_end')$a$, $a$'mail_connection_set', 'mail_connection_end', 'catalog_list', 'catalog_set', 'catalog_take', 'catalog_csv_add', 'catalog_csv_take', 'catalog_logo_set', 'catalog_logo')$a$],
     ['public.tfai_log_rule(text, jsonb)', $a$      ('PRESS_CONFIRMED', 'EVENT', true,$a$, $a$      ('TRADE_RECORD_SET', 'EVENT', false, CASE d ->> 'kind' WHEN 'CUSTOMER' THEN 'Customer' WHEN 'SUPPLIER' THEN 'Supplier' WHEN 'PRODUCT' THEN 'Product' WHEN 'TAX' THEN 'Sales tax' ELSE 'Look and texts' END || CASE WHEN d ->> 'kind' = 'LOOK' THEN '' ELSE ' ' || coalesce(d ->> 'no', '') END
         || CASE d ->> 'action' WHEN 'ADD' THEN ' added' WHEN 'ARCHIVE' THEN ' archived' WHEN 'RESTORE' THEN ' taken back into use' WHEN 'DELETE' THEN ' deleted' ELSE ' changed' END || CASE WHEN d ->> 'origin' = 'AI' THEN ' by the AI assistant' ELSE '' END || '.'),
       ('TRADE_RECORDS_TAKEN', 'EVENT', false, CASE d ->> 'kind' WHEN 'CUSTOMER' THEN 'Customers' WHEN 'SUPPLIER' THEN 'Suppliers' ELSE 'Products' END || ': ' || coalesce(d ->> 'taken', '0') || ' taken ' || CASE d ->> 'origin' WHEN 'FILE' THEN 'from a CSV file' ELSE 'from invoices' END || CASE WHEN coalesce(d ->> 'left', '0') <> '0' THEN ', ' || (d ->> 'left') || ' left' ELSE '' END || '.'),
       ('TRADE_LOGO_SET', 'EVENT', false, CASE d ->> 'action' WHEN 'REMOVE' THEN 'The logo for invoices was removed.' ELSE 'A logo for invoices was chosen.' END),
-      ('PRESS_CONFIRMED', 'EVENT', true,$a$]];
+      ('PRESS_CONFIRMED', 'EVENT', true,$a$],
+    ['public.tfai_refusal_detail(text)', $a$'use', 'difference', 'name']$a$, $a$'use', 'difference', 'name', 'faults', 'id', 'state', 'line', 'lines', 'day', 'left']$a$]];
 BEGIN
   FOREACH x SLICE 1 IN ARRAY pairs || ARRAY[['', '', '']] LOOP
     IF x[1] IS DISTINCT FROM f THEN
@@ -741,12 +742,12 @@ RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 
 INSERT INTO public.tfai_tool (name, fn, needs_company, deny_action, subject_prefix, subject_key, read_only, action, locks_company, quarantine_allowed, params, types, client_use, allowed_to, description)
-VALUES ('trade_list', 'tfai_tool_trade_list', true, 'DENY_TRADE_LIST', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{kind,id,view,q,state,offset,day,map}', '{"offset": {"type": "integer"}, "map": {"type": "object"}}', 'READ', 'ANY',
+VALUES ('catalog_list', 'tfai_tool_catalog_list', true, 'DENY_CATALOG_LIST', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{kind,id,view,q,state,offset,day,map}', '{"offset": {"type": "integer"}, "map": {"type": "object"}}', 'READ', 'ANY',
         'Customers, suppliers, products, sales taxes and the look of the invoices (kind CUSTOMER, SUPPLIER, PRODUCT, TAX or LOOK): a list of 50 with search (q), state ACTIVE or ARCHIVED and offset; with id one record with its versions and the choices of its form; view FORM the choices for a new record; view FOUND the names on accepted invoices that have no record yet. day: the day whose tax rates are shown.'),
-       ('trade_set', 'tfai_tool_trade_set', true, 'DENY_TRADE_SET', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{kind,id,version_no,action,values,second,reason}', '{"version_no": {"type": "integer"}, "values": {"type": "object"}, "second": {"type": "boolean"}}', 'WRITE', 'ANY',
+       ('catalog_set', 'tfai_tool_catalog_set', true, 'DENY_CATALOG_SET', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{kind,id,version_no,action,values,second,reason}', '{"version_no": {"type": "integer"}, "values": {"type": "object"}, "second": {"type": "boolean"}}', 'WRITE', 'ANY',
         'Record or change a customer, supplier or product: kind and values {field: value}; to change one also id and version_no; an empty value removes a field. E-FIELDS names every field with a fault. E-NAME-EXISTS: ask the user whether it is the same one; only when they want two, call again with second true. Sales taxes, the look of the invoices, archiving and deleting are for a person in the web app.'),
-       ('trade_take', 'tfai_tool_trade_take', true, 'DENY_TRADE_TAKE', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{kind,keys}', '{"keys": {"type": "array", "items": {"type": "string"}}}', 'WRITE', 'ANY', 'Take names that stand on accepted invoices as customers or suppliers. In the web app only.'),
-       ('trade_file_add', 'tfai_tool_trade_file_add', true, 'DENY_TRADE_FILE_ADD', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{kind,name,text}', '{}', 'WRITE', 'ANY', 'Read a CSV file of customers, suppliers or products (up to 1,000 lines) and check every line; nothing is recorded yet. In the web app only.'),
-       ('trade_file_take', 'tfai_tool_trade_file_take', true, 'DENY_TRADE_FILE_TAKE', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{file_id,map}', '{"map": {"type": "object"}}', 'WRITE', 'ANY', 'Take the good lines of the CSV file; the doubtful ones are kept with their reasons. In the web app only.'),
-       ('trade_logo_set', 'tfai_tool_trade_logo_set', true, 'DENY_TRADE_LOGO_SET', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{data,remove}', '{"remove": {"type": "boolean"}}', 'WRITE', 'ANY', 'Choose or remove the logo that stands on quotes and invoices. In the web app only.'),
-       ('trade_logo', 'tfai_tool_trade_logo', true, 'DENY_TRADE_LOGO', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{}', '{}', 'READ', 'ANY', 'The logo that stands on quotes and invoices, as a picture.');
+       ('catalog_take', 'tfai_tool_catalog_take', true, 'DENY_CATALOG_TAKE', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{kind,keys}', '{"keys": {"type": "array", "items": {"type": "string"}}}', 'WRITE', 'ANY', 'Take names that stand on accepted invoices as customers or suppliers. In the web app only.'),
+       ('catalog_csv_add', 'tfai_tool_catalog_csv_add', true, 'DENY_CATALOG_CSV_ADD', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{kind,name,text}', '{}', 'WRITE', 'ANY', 'Read a CSV list of customers, suppliers or products (up to 1,000 lines) and check every line; nothing is recorded yet. In the web app only.'),
+       ('catalog_csv_take', 'tfai_tool_catalog_csv_take', true, 'DENY_CATALOG_CSV_TAKE', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{file_id,map}', '{"map": {"type": "object"}}', 'WRITE', 'ANY', 'Take the good lines of the CSV list; the doubtful ones are kept with their reasons. In the web app only.'),
+       ('catalog_logo_set', 'tfai_tool_catalog_logo_set', true, 'DENY_CATALOG_LOGO_SET', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{data,remove}', '{"remove": {"type": "boolean"}}', 'WRITE', 'ANY', 'Choose the logo, or take it away, that stands on quotes and invoices. In the web app only.'),
+       ('catalog_logo', 'tfai_tool_catalog_logo', true, 'DENY_CATALOG_LOGO', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{}', '{}', 'READ', 'ANY', 'The logo that stands on quotes and invoices, as a picture.');

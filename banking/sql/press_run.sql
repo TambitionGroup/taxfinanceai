@@ -176,7 +176,7 @@ BEGIN
       UNION ALL SELECT v_only, 'ONLY', 3) q WHERE q.account IS NOT NULL AND (v_roles = '{}' OR v_roles ? q.account) ORDER BY q.o LIMIT 1;
     v_needs := CASE WHEN v_account IS NULL AND v_roles <> '{}' THEN ARRAY['account'] ELSE '{}'::text[] END || CASE WHEN v_pay IS NULL THEN ARRAY['payment'] ELSE '{}'::text[] END
       || CASE WHEN v_pay = 'PERSON' AND jsonb_array_length(v_persons) > 1 THEN ARRAY['person'] ELSE '{}'::text[] END;
-    v_rows := v_rows || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('key', 'SRC:' || k.source_id, 'group', CASE WHEN cardinality(v_asks) > 0 THEN 'QUESTION' WHEN m IS NOT NULL THEN 'PAYMENT' ELSE 'OPEN' END, 'side', p_side,
+    v_rows := v_rows || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('key', 'SRC:' || k.source_id, 'group', CASE WHEN cardinality(v_asks) > 0 THEN 'QUESTION' WHEN m IS NOT NULL THEN 'MATCHED' ELSE 'OPEN' END, 'side', p_side,
       'source_id', k.source_id, 'record_id', k.record_id, 'doc_id', d -> 'id', 'name', k.name, 'copy_file_id', k.copy_file_id, 'party', coalesce(d ->> 'party', k.party), 'number', coalesce(d ->> 'number', k.number), 'issue', coalesce(d ->> 'issue', k.issue::text), 'due', d -> 'due',
       'currency', coalesce(d ->> 'cur', k.currency), 'total', coalesce(public.tfai_minor_decimal((d ->> 'total')::bigint, d ->> 'cur'), k.total), 'tax', public.tfai_minor_decimal((d ->> 'tax')::bigint, d ->> 'cur'),
       'paid', CASE WHEN (m ->> 'settled')::numeric < (d ->> 'total')::numeric THEN public.tfai_minor_decimal((m ->> 'settled')::bigint, d ->> 'cur') END, 'account', v_account, 'account_by', CASE WHEN v_account IS NOT NULL THEN v_by_whom END,
@@ -190,7 +190,7 @@ BEGIN
     v_shown := (SELECT coalesce(jsonb_agg(public.tfai_press_line(v_by -> z.id) ORDER BY z.n), '[]'::jsonb) FROM jsonb_array_elements_text(m -> 'lines') WITH ORDINALITY z (id, n) WHERE NOT coalesce(v_held #> ARRAY[d ->> 'id', 'lines'], '[]'::jsonb) ? z.id);
     CONTINUE WHEN v_shown = '[]' OR NOT ((d ->> 'issue')::date BETWEEN per.start_date AND per.end_date OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_shown) z WHERE (z ->> 'date')::date BETWEEN per.start_date AND per.end_date));
     v_asks := CASE WHEN (m ->> 'sure')::boolean THEN '{}'::text[] WHEN public.tfai_year_locked(p_company, (d ->> 'issue')::date) IS NOT NULL THEN ARRAY['YEAR_LOCKED', 'AMOUNT_ONLY'] ELSE ARRAY['AMOUNT_ONLY'] END;
-    v_rows := v_rows || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('key', 'DOC:' || (d ->> 'id'), 'group', CASE WHEN cardinality(v_asks) > 0 THEN 'QUESTION' ELSE 'PAYMENT' END, 'side', p_side, 'booked', true, 'source_id', d -> 'source_id', 'record_id', d -> 'record_id', 'doc_id', d -> 'id',
+    v_rows := v_rows || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('key', 'DOC:' || (d ->> 'id'), 'group', CASE WHEN cardinality(v_asks) > 0 THEN 'QUESTION' ELSE 'MATCHED' END, 'side', p_side, 'booked', true, 'source_id', d -> 'source_id', 'record_id', d -> 'record_id', 'doc_id', d -> 'id',
       'name', (SELECT s.original_filename FROM public.tfai_source_record s WHERE s.company_id = p_company AND s.id::text = d ->> 'source_id'), 'copy_file_id', (SELECT s.copy_file_id FROM public.tfai_source_record s WHERE s.company_id = p_company AND s.id::text = d ->> 'source_id'),
       'given', (SELECT z.number FROM public.tfai_invoice_number z WHERE z.company_id = p_company AND z.source_id::text = d ->> 'source_id' AND z.state = 'GIVEN'), 'party', d -> 'party', 'number', d -> 'number', 'issue', d -> 'issue', 'due', d -> 'due', 'currency', d -> 'cur',
       'total', public.tfai_minor_decimal((d ->> 'total')::bigint, d ->> 'cur'), 'tax', public.tfai_minor_decimal((d ->> 'tax')::bigint, d ->> 'cur'), 'paid', CASE WHEN (m ->> 'settled')::numeric < (d ->> 'total')::numeric THEN public.tfai_minor_decimal((m ->> 'settled')::bigint, d ->> 'cur') END,
@@ -223,7 +223,7 @@ BEGIN
   SELECT coalesce(jsonb_agg(r.x || CASE WHEN w.keys IS NOT NULL THEN jsonb_build_object('with', w.keys) ELSE '{}'::jsonb END ORDER BY r.n), '[]'::jsonb) INTO v_rows FROM jsonb_array_elements(v_rows) WITH ORDINALITY r (x, n)
     LEFT JOIN LATERAL (SELECT jsonb_agg(o.x -> 'key' ORDER BY o.n) AS keys FROM jsonb_array_elements(v_rows) WITH ORDINALITY o (x, n) WHERE r.x ->> 'how' = 'TOGETHER' AND o.x ->> 'how' = 'TOGETHER' AND o.n <> r.n AND o.x #> '{lines,0,id}' = r.x #> '{lines,0,id}') w ON true;
   SELECT coalesce(jsonb_agg(CASE WHEN r.x ->> 'group' = 'READ' THEN r.x ELSE r.x || jsonb_build_object('tick', NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_rows) o (x) WHERE (o.x ->> 'key' = r.x ->> 'key' OR coalesce(r.x -> 'with', '[]') ? (o.x ->> 'key'))
-           AND (o.x ->> 'group' NOT IN ('PAYMENT', 'OPEN') OR o.x -> 'needs' <> '[]'))) END ORDER BY r.n), '[]'::jsonb) INTO v_rows FROM jsonb_array_elements(v_rows) WITH ORDINALITY r (x, n);
+           AND (o.x ->> 'group' NOT IN ('MATCHED', 'OPEN') OR o.x -> 'needs' <> '[]'))) END ORDER BY r.n), '[]'::jsonb) INTO v_rows FROM jsonb_array_elements(v_rows) WITH ORDINALITY r (x, n);
   RETURN jsonb_build_object('side', p_side, 'rows', v_rows, 'docs', v_docs, 'lines', v_lines, 'match', pm, 'held', v_held, 'answers', v_ans, 'roles', v_roles, 'accounts', v_accounts, 'persons', v_persons, 'used', to_jsonb(v_used || v_named));
 END $fn$;
 
@@ -248,7 +248,7 @@ BEGIN
   per := public.tfai_output_period(p_company, p);
   v_side := public.tfai_invoice_side(p, true);
   IF v_view NOT IN ('LIST', 'NO_INVOICE', 'CHOOSE') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "view", "allowed": ["LIST", "NO_INVOICE", "CHOOSE"]}'); END IF;
-  IF v_group <> ALL ('{PAYMENT,OPEN,QUESTION,READ,LINE}'::text[]) THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "group", "allowed": ["PAYMENT", "OPEN", "QUESTION", "READ", "LINE"]}'); END IF;
+  IF v_group <> ALL ('{MATCHED,OPEN,QUESTION,READ,LINE}'::text[]) THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "group", "allowed": ["MATCHED", "OPEN", "QUESTION", "READ", "LINE"]}'); END IF;
   IF p ? 'offset' THEN
     IF NOT public.tfai_intake_int(p -> 'offset', 0, 100000) THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "offset", "min": 0, "max": 100000}'); END IF;
     v_from := (p ->> 'offset')::int;
@@ -296,14 +296,14 @@ BEGIN
   v_group := nullif(p ->> 'group', '');
   RETURN jsonb_build_object('view', v_view, 'fiscal_year', public.tfai_fiscal_year_no(per), 'year_name', per.label, 'period_end', per.end_date, 'books', CASE WHEN EXISTS (SELECT 1 FROM public.tfai_book_years(p_company) y WHERE y.period_id = per.id) THEN 'OWN' ELSE 'WAVE' END,
     'locked', public.tfai_year_locked(p_company, per.end_date) IS NOT NULL, 'can_confirm', public.tfai_line_confirm_right(p_company, p_user),
-    'counts', (SELECT jsonb_build_object('files', count(*) FILTER (WHERE g <> 'LINE' AND NOT b), 'payment', count(*) FILTER (WHERE g = 'PAYMENT' AND NOT b), 'open', count(*) FILTER (WHERE g = 'OPEN'), 'question', count(*) FILTER (WHERE g = 'QUESTION' AND NOT b),
+    'counts', (SELECT jsonb_build_object('files', count(*) FILTER (WHERE g <> 'LINE' AND NOT b), 'payment', count(*) FILTER (WHERE g = 'MATCHED' AND NOT b), 'open', count(*) FILTER (WHERE g = 'OPEN'), 'question', count(*) FILTER (WHERE g = 'QUESTION' AND NOT b),
                                          'read', count(*) FILTER (WHERE g = 'READ'), 'booked', count(*) FILTER (WHERE b), 'lines', count(*) FILTER (WHERE g = 'LINE')) FROM (SELECT x ->> 'group' AS g, coalesce((x ->> 'booked')::boolean, false) AS b FROM jsonb_array_elements(v_rows) x) q),
     'no_invoice', v_none)
     || CASE WHEN public.tfai_held(p_company, p_user) THEN '{"held": true, "groups": []}'::jsonb ELSE jsonb_build_object('accounts', v_roles, 'persons', public.tfai_press_persons(p_company),
       'groups', (SELECT jsonb_agg(jsonb_build_object('code', g.c, 'count', g.k, 'rows', g.r, 'more', g.k > CASE WHEN v_group IS NULL THEN 0 ELSE v_from END + 50) ORDER BY g.n) FROM (
          SELECT c.c, c.n, (SELECT count(*) FROM jsonb_array_elements(v_rows) x WHERE x ->> 'group' = c.c) AS k,
                 (SELECT coalesce(jsonb_agg(y.x ORDER BY y.n), '[]'::jsonb) FROM (SELECT x, n FROM jsonb_array_elements(v_rows) WITH ORDINALITY z (x, n) WHERE x ->> 'group' = c.c ORDER BY n LIMIT 50 OFFSET CASE WHEN v_group IS NULL THEN 0 ELSE v_from END) y) AS r
-           FROM unnest('{PAYMENT,OPEN,QUESTION,READ,LINE}'::text[]) WITH ORDINALITY c (c, n) WHERE v_group IS NULL OR c.c = v_group) g)) END;
+           FROM unnest('{MATCHED,OPEN,QUESTION,READ,LINE}'::text[]) WITH ORDINALITY c (c, n) WHERE v_group IS NULL OR c.c = v_group) g)) END;
 END $fn$;
 
 -- ---- the press: the new invoices of the Inbox are taken in
@@ -719,7 +719,7 @@ $a$, $a$  IF cardinality(v_taken) > 0 THEN
   END IF;
   PERFORM public.tfai_intake_count(r.id);
 $a$],
-    ['public.tfai_call_entry_app(jsonb, text, text)', $a$'work_overview', 'letter_list', 'reading_choose')$a$, $a$'work_overview', 'letter_list', 'reading_choose', 'invoice_collect', 'invoice_press_confirm', 'copy_rename')$a$],
+    ['public.tfai_call_entry_app(jsonb, text, text)', $a$'work_overview', 'letter_list', 'reading_choose')$a$, $a$'work_overview', 'letter_list', 'reading_choose', 'invoice_press', 'invoice_collect', 'invoice_press_confirm', 'copy_rename')$a$],
     ['public.tfai_copy_name_ask(uuid, uuid, text)', $a$THEN p_number || coalesce(substring($a$, $a$THEN p_number || coalesce(public.tfai_copy_amount(p_company, s.id), '') || coalesce(substring($a$],
     ['public.tfai_invoice_answer_do(uuid, bigint, jsonb)', $a$WHEN 'FINDING' THEN v_ans IN ('ACCEPT', 'REOPEN') ELSE false END;$a$, $a$WHEN 'FINDING' THEN v_ans IN ('ACCEPT', 'REOPEN') WHEN 'PAYMENT' THEN v_ans IN ('CASH', 'OPEN') ELSE false END;$a$],
     ['public.tfai_invoice_answer_do(uuid, bigint, jsonb)', $a$WHEN q IN ('LEDGER', 'BANK_LINE', 'COST', 'KIND', 'STATUS', 'USE') THEN$a$, $a$WHEN q IN ('LEDGER', 'BANK_LINE', 'COST', 'KIND', 'STATUS', 'USE', 'PAYMENT') THEN$a$],
@@ -823,9 +823,9 @@ REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 
 INSERT INTO public.tfai_tool (name, fn, needs_company, deny_action, subject_prefix, subject_key, read_only, action, locks_company, quarantine_allowed, params, types, client_use, allowed_to, description)
 VALUES ('invoice_press', 'tfai_tool_invoice_press', true, 'DENY_INVOICE_PRESS', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{fiscal_year,period_end,side,group,offset,view,key}', '{"fiscal_year": {"type": "integer"}, "offset": {"type": "integer"}}', 'READ', 'ANY',
-        'Match invoices: every invoice of a fiscal year (fiscal_year or period_end) that nobody decided on, beside its payment on the bank and card statements, in groups: PAYMENT, OPEN (no payment found), QUESTION, READ (not read or reviewed yet) and LINE (on a statement, no invoice). side EXPENSE or INCOME, else both; group with offset gives the next 50 rows of one group. view NO_INVOICE lists the purchases recorded without an invoice; view CHOOSE with key gives the lines for an invoice, or the papers for a line. It changes nothing: only a person confirms the list, in the web app.'),
+        'Match invoices: every invoice of a fiscal year (fiscal_year or period_end) that nobody decided on, beside its line on the bank and card statements, in groups: MATCHED, OPEN (no line found), QUESTION, READ (not read or reviewed yet) and LINE (on a statement, no invoice). side EXPENSE or INCOME, else both; group with offset gives the next 50 rows of one group. view NO_INVOICE lists the purchases recorded without an invoice; view CHOOSE with key gives the lines for an invoice, or the papers for a line. It changes nothing: only a person confirms the list, in the web app.'),
        ('invoice_press_confirm', 'tfai_tool_invoice_press_confirm', true, 'DENY_INVOICE_PRESS_CONFIRM', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{fiscal_year,period_end,rows}', '{"fiscal_year": {"type": "integer"}, "rows": {"type": "array", "items": {"type": "object"}}}', 'NO', 'CPA_FIRST',
-        'Confirm rows of Match invoices, by a person in the web app only: rows (1 to 50) of {key, record_id, account, payment BANK, OPEN, CASH or PERSON, lines, person, reason, seen}; a LINE row records a purchase without an invoice, with undo true it takes that back with a reason. An invoice gets its number and file name, its bank lines are confirmed; what cannot be confirmed comes back in left with its reason.'),
+        'Confirm rows of Match invoices, by a person in the web app only: rows (1 to 50) of the list with the choices of the person; a LINE row records a purchase without an invoice, with undo true it takes that back with a reason. An invoice gets its number and its copy a name, its bank lines are confirmed; what cannot be confirmed comes back in left with its reason.'),
        ('invoice_collect', 'tfai_tool_invoice_collect', true, 'DENY_INVOICE_COLLECT', NULL, NULL, false, 'IMPORT_SOURCES', false, false, '{fiscal_year,period_end,reason,reason_code}', '{"fiscal_year": {"type": "integer"}}', 'NO', 'CPA_FIRST',
         'The press Match invoices, by a person in the web app only: the new files in the invoice folders of a fiscal year are taken in, except those that something speaks against (waiting), and the Inbox is looked through for new ones. Nothing is booked.'),
        ('copy_rename', 'tfai_tool_copy_rename', true, 'DENY_COPY_RENAME', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{source_ids}', '{"source_ids": {"type": "array", "items": {"type": "string"}}}', 'NO', 'CPA_FIRST',

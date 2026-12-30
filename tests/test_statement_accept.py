@@ -343,6 +343,25 @@ def got(bk, record_id):
     return bk.i.ok(bk.owner, "extraction_get", company_id=bk.cid, record_id=record_id)["records"][0]
 
 
+# before the tests of two readings: such a record stops the reverse, as it should
+@pytest.mark.req("SRC-007")
+def test_the_reverse_gives_every_function_and_tool_back(aw):
+    bk, i = aw["bk"], aw["inst"]
+    tools = "SELECT name, t::text FROM tfai_tool t ORDER BY name"
+    here = _functions(i), i.sql(tools)
+    first(bk, "7909")
+    x = read(bk, APRIL, "7909")
+    assert reasons(verify(bk, x, APRIL)) == []
+    i.manage("migrate", "--database", "operator", "banking", "0034_inbox_private")
+    old = i.sql(tools)
+    assert _head(i) == 48 and i.sql("SELECT to_regclass('tfai_second_reading')") == [(None,)]
+    assert i.sql("SELECT tfai_parser_current('CSV')") == [("CSV@4",)]
+    assert not [r for r in _functions(i) if "second_reading" in str(r)] and "extraction_verify" not in str(old)
+    assert take(bk, x)["code"] == "E-VALUE-UNCONFIRMED"  # the acceptance went with the table: the user confirms
+    i.manage("migrate", "--database", "operator", "--noinput")
+    assert _head(i) == 82 and (_functions(i), i.sql(tools)) == here
+
+
 # R-242 (7.23)
 def test_every_paper_with_figures_can_be_read_a_second_time(aw):
     bk, i = aw["bk"], aw["inst"]
@@ -429,21 +448,3 @@ def test_the_same_figure_in_another_form_agrees_and_a_sign_or_a_missing_line_doe
     y = read(bk, one, None, kind="TAX_RETURN")
     assert reasons(verify(bk, y, edit(one, line__700="1.00"))) == ["READINGS_DIFFER"]
     assert i.web_call(other.owner, "reading_choose", company_id=other.cid, record_id=y["rec"]["record_id"], choices=[{"key": "line.700", "take": "FIRST"}])["code"] == "E-NOT-FOUND"
-
-
-@pytest.mark.req("SRC-007")
-def test_the_reverse_gives_every_function_and_tool_back(aw):
-    bk, i = aw["bk"], aw["inst"]
-    tools = "SELECT name, t::text FROM tfai_tool t ORDER BY name"
-    here = _functions(i), i.sql(tools)
-    first(bk, "7909")
-    x = read(bk, APRIL, "7909")
-    assert reasons(verify(bk, x, APRIL)) == []
-    i.manage("migrate", "--database", "operator", "banking", "0034_inbox_private")
-    old = i.sql(tools)
-    assert _head(i) == 48 and i.sql("SELECT to_regclass('tfai_second_reading')") == [(None,)]
-    assert i.sql("SELECT tfai_parser_current('CSV')") == [("CSV@4",)]
-    assert not [r for r in _functions(i) if "second_reading" in str(r)] and "extraction_verify" not in str(old)
-    assert take(bk, x)["code"] == "E-VALUE-UNCONFIRMED"  # the acceptance went with the table: the user confirms
-    i.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(i) == 82 and (_functions(i), i.sql(tools)) == here

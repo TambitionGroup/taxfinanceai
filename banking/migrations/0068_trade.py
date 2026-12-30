@@ -12,16 +12,17 @@ from pathlib import Path
 
 from django.db import migrations
 
-SQL = Path(__file__).resolve().parent.parent / "sql"
-
+FIRST = (Path(__file__).resolve().parent.parent / "sql" / "first_run.sql").read_text(encoding="utf-8")
+BASE = (Path(__file__).resolve().parent.parent / "sql" / "trade_base.sql").read_text(encoding="utf-8")
+PRESS = (Path(__file__).resolve().parent.parent / "sql" / "press_run.sql").read_text(encoding="utf-8")
+MAIL = (Path(__file__).resolve().parent.parent / "sql" / "mail_run.sql").read_text(encoding="utf-8")
+TRADE = (Path(__file__).resolve().parent.parent / "sql" / "trade_run.sql").read_text(encoding="utf-8")
+OUT = (Path(__file__).resolve().parent.parent / "sql" / "trade_out.sql").read_text(encoding="utf-8")
+REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "trade_reverse.sql").read_text(encoding="utf-8")
 
 # package.json followed by SKILL.md. A changed package is a new directory with a new version and a later migration.
-PACKAGE = SQL.parent.parent / "skills" / "packages" / "MAIL_INTAKE_V1"
-PACKAGE_SHA256 = "209f6434fc7f313b21a2c300849e292742c0fa09788fae0433a34426f7108595"
-
-
-def text(name):
-    return (SQL / name).read_text(encoding="utf-8")
+PACKAGE = Path(__file__).resolve().parent.parent.parent / "skills" / "packages" / "MAIL_INTAKE_V1"
+PACKAGE_SHA256 = "72ad099e937ad45c6cc402dee8f15febab0eabd967a4508fd016758eb74b41cb"
 
 
 def add_package(apps, schema_editor):
@@ -37,5 +38,5 @@ def add_package(apps, schema_editor):
 class Migration(migrations.Migration):
     dependencies = [("banking", "0067_platform_store")]
 
-    operations = [migrations.RunSQL(sql=[text("first_run.sql"), text("trade_base.sql"), text("press_run.sql"), text("mail_run.sql"), text("trade_run.sql"), text("trade_out.sql")], reverse_sql=[text("trade_reverse.sql")]),
+    operations = [migrations.RunSQL(sql=[FIRST, BASE, PRESS, MAIL, TRADE, OUT], reverse_sql=[REVERSE]),
                   migrations.RunPython(add_package, migrations.RunPython.noop)]

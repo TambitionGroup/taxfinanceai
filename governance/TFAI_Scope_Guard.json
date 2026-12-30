@@ -1284,29 +1284,29 @@
    "effect": "RECORD",
    "note": "TFAI-DEC-NEXT-007 (R-287): records which files of one message were saved into the Inbox folder, so that the message counts once"
   },
-  "trade_list": {
+  "catalog_list": {
    "effect": "READ"
   },
-  "trade_logo": {
+  "catalog_logo": {
    "effect": "READ"
   },
-  "trade_set": {
+  "catalog_set": {
    "effect": "RECORD",
    "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-250, R-251): one customer, supplier or product, or an own sales tax and the look of the papers; the last two only by a person in the web app; every change is a new version"
   },
-  "trade_take": {
+  "catalog_take": {
    "effect": "RECORD",
    "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-250): records for names that stand on accepted invoices"
   },
-  "trade_file_add": {
+  "catalog_csv_add": {
    "effect": "RECORD",
    "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-250): reads a CSV list and shows what would be taken; nothing is taken yet"
   },
-  "trade_file_take": {
+  "catalog_csv_take": {
    "effect": "RECORD",
    "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-250): takes the good lines of a CSV list; the text of the file is erased, the lines left stay with their reasons"
   },
-  "trade_logo_set": {
+  "catalog_logo_set": {
    "effect": "RECORD",
    "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-250): the logo of the company's papers, a PNG or JPEG picture checked by its own bytes; a person only"
   }
@@ -1921,19 +1921,19 @@
   },
   "/app/c/{}/records": {
    "effect": "READ",
-   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): pages Customers, Suppliers, Products and services, Sales taxes, Look and texts (trade_list)"
+   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): pages Customers, Suppliers, Products and services, Sales taxes, Look and texts (catalog_list)"
   },
   "/app/c/{}/logo": {
    "effect": "EXPORT_TO_USER",
-   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): the logo of the company's papers (trade_logo)"
+   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): the logo of the company's papers (catalog_logo)"
   },
   "/app/c/{}/records/{}": {
    "effect": "EXPORT_TO_USER",
-   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): the lines of a CSV list that were left, with their reasons, as a CSV file (trade_list)"
+   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): the lines of a CSV list that were left, with their reasons, as a CSV file (catalog_list)"
   },
   "/app/records/{}/{}": {
    "effect": "RECORD",
-   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): save, archive, take back, delete, take names from accepted invoices, read and take a CSV list, set or remove the logo (trade_set, trade_take, trade_file_add, trade_file_take, trade_logo_set); a person's press, the database checks every right"
+   "note": "TFAI-DEC-NEXT-007 (R-250, R-251): save, archive, take back, delete, take names from accepted invoices, read and take a CSV list, set or remove the logo (catalog_set, catalog_take, catalog_csv_add, catalog_csv_take, catalog_logo_set); a person's press, the database checks every right"
   }
  },
  "harness_routes": {
@@ -3838,7 +3838,7 @@
     "'The address begins with https://'",
     "'This is not a web address. Example: www.company.ca, with https:// in front'",
     "'网址应以 https:// 开头。'",
-    "'这不是有效的网址。示例：https:// 加 www.company.ca'"
+    "'这不是有效的网址。例如：https:// 加 www.company.ca'"
    ],
    "names": {
     "export": 2
@@ -4277,8 +4277,8 @@
    "literals": [
     "'網址應以 https:// 開頭。'",
     "'网址应以 https:// 开头。'",
-    "'这不是有效的网址。示例：https:// 加 www.company.ca'",
-    "'這不是有效的網址。示例：https:// 加 www.company.ca'"
+    "'这不是有效的网址。例如：https:// 加 www.company.ca'",
+    "'這不是有效的網址。例如：https:// 加 www.company.ca'"
    ],
    "names": {
     "export": 2

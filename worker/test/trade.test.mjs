@@ -47,10 +47,10 @@ test('the address names the area, one record, an empty form, the names found or 
   assert.deepEqual(q('?kind=products&found=1'), { kind: 'products' });
   assert.deepEqual(q(`?kind=customers&file=${id(9)}&c1=name&c2=contact&c3=&c4=contact&c5=toString&c0=name`), { kind: 'customers', file: id(9), map: { name: [1], contact: [2, 4] } });
   assert.deepEqual(q(`?kind=taxes&file=${id(9)}`), { kind: 'taxes' });
-  assert.deepEqual(reads('?kind=suppliers&q=ab&from=50'), [['trade', 'trade_list', { kind: 'SUPPLIER', q: 'ab', offset: 50 }]]);
-  assert.deepEqual(reads(`?kind=customers&id=${id(4)}`), [['trade', 'trade_list', { kind: 'CUSTOMER' }], ['record', 'trade_list', { kind: 'CUSTOMER', id: id(4) }]]);
-  assert.deepEqual(reads('?kind=taxes&new=1')[1], ['record', 'trade_list', { kind: 'TAX', view: 'FORM' }]);
-  assert.deepEqual(reads(`?kind=customers&file=${id(9)}&c1=name&from=100`), [['trade', 'trade_list', { kind: 'CUSTOMER', view: 'FILE', id: id(9), map: { name: [1] }, offset: 100 }]]);
+  assert.deepEqual(reads('?kind=suppliers&q=ab&from=50'), [['trade', 'catalog_list', { kind: 'SUPPLIER', q: 'ab', offset: 50 }]]);
+  assert.deepEqual(reads(`?kind=customers&id=${id(4)}`), [['trade', 'catalog_list', { kind: 'CUSTOMER' }], ['record', 'catalog_list', { kind: 'CUSTOMER', id: id(4) }]]);
+  assert.deepEqual(reads('?kind=taxes&new=1')[1], ['record', 'catalog_list', { kind: 'TAX', view: 'FORM' }]);
+  assert.deepEqual(reads(`?kind=customers&file=${id(9)}&c1=name&from=100`), [['trade', 'catalog_list', { kind: 'CUSTOMER', view: 'FILE', id: id(9), map: { name: [1] }, offset: 100 }]]);
   assert.deepEqual([tradePart('suppliers'), tradePart('look'), tradeTitle('taxes')], ['EXPENSE', 'INCOME', 'Sales taxes']);
 });
 
@@ -100,7 +100,7 @@ test('three wrong fields have three messages, each beside its field, and what wa
   for (const [k, v] of Object.entries({ email: 'name@', bill_postal: 'M5V', bill_line1: '1 Synthetic Street', note: 'Synthetic <note>', contacts_1_name: 'Synthetic Second' })) f.set(k, v);
   const { calls, call } = recorder({ ok: false, code: 'E-FIELDS', faults });
   const r = await tradePost('customers', 'save', f, CID, { call });
-  assert.equal(calls[0][0], 'trade_set');
+  assert.equal(calls[0][0], 'catalog_set');
   assert.deepEqual([calls[0][1].kind, calls[0][1].id, calls[0][1].values.name, calls[0][1].values.email, calls[0][1].second], ['CUSTOMER', undefined, null, 'name@', undefined]);
   assert.deepEqual([r.ok, r.view, r.text], [false, '?kind=customers&new=1', 'Nothing was saved: some fields need a correction; the reason stands beside each.']);
   const html = page('customers', undefined, { typed: r.typed }).body;
@@ -140,7 +140,7 @@ test('archive, take back and delete name the version that the person saw and say
   for (const [action, text, view] of [['archive', /^It is archived\./, '?kind=products'], ['restore', /^It is in use again\.$/, `?kind=products&id=${id(1)}`], ['delete', /^It is deleted\.$/, '?kind=products']]) {
     const { calls, call } = recorder({ ok: true, outcome: 'RECORDED' });
     const r = await tradePost('products', action, f(), CID, { call });
-    assert.deepEqual(calls, [['trade_set', { company_id: CID, kind: 'PRODUCT', id: id(1), version_no: 3, action: action.toUpperCase() }]]);
+    assert.deepEqual(calls, [['catalog_set', { company_id: CID, kind: 'PRODUCT', id: id(1), version_no: 3, action: action.toUpperCase() }]]);
     assert.ok(r.ok && text.test(r.text) && r.view === view, action);
   }
   const used = await tradePost('products', 'delete', f(), CID, recorder({ ok: false, code: 'E-TRADE-USED', name: 'x' }));
@@ -197,13 +197,13 @@ test('a file: its columns, the lines with a question and the button that takes t
   const query = { kind: 'customers', file: FILE.id };
   const html = tradeHtml({ trade: { ok: true, kind: 'CUSTOMER', view: 'FILE', may: true, file: FILE } }, 't', CID, query).body;
   assert.ok(html.includes('The file has 5 lines') && html.includes('3 are ready') && html.includes('2 have a question') && html.includes('1 column is left out.'));
-  assert.ok(html.includes('=Synthetic Two') && html.includes('This is not an e-mail address. Example: name@company.ca'));
+  assert.ok(html.includes('=Synthetic Two') && html.includes('This is not an e-mail address. It has the form name@domain.'));
   assert.deepEqual([...html.matchAll(/<select id="c([0-9])" name="c\1">[^]*?<\/select>/g)].map((m) => m[0].match(/<option value="([^"]*)" selected/)?.[1] ?? ''), ['name', 'contact', 'email', 'contact', '']);
   const take = formOf(html, 'filetake');
   assert.ok(take.includes('Take 3 lines'));
   const { calls, call } = recorder({ ok: true, outcome: 'RECORDED', file: { id: FILE.id } });
   const r = await tradePost('customers', 'filetake', sent(take), CID, { call });
-  assert.deepEqual(calls, [['trade_file_take', { company_id: CID, file_id: FILE.id, map: FILE.map }]]);
+  assert.deepEqual(calls, [['catalog_csv_take', { company_id: CID, file_id: FILE.id, map: FILE.map }]]);
   assert.deepEqual([r.ok, r.view], [true, `?kind=customers&file=${FILE.id}`]);
   const taken = { id: FILE.id, kind: 'CUSTOMER', name: FILE.name, taken_at: '2026-01-05T16:00:00Z', taken: 47, left: [3, 9, 20].map((line) => ({ line, name: `Synthetic ${line}`, cells: ['x'], faults: FILE.doubtful[0].faults })) };
   const after = tradeHtml({ trade: { ok: true, kind: 'CUSTOMER', view: 'FILE', may: true, file: taken } }, 't', CID, query).body;
@@ -218,7 +218,7 @@ test('a CSV file is read in the letters it was saved in, and one that cannot be 
   assert.deepEqual([csvText(new TextEncoder().encode('\ufeffName\nSynthetic é 中')), csvText(wide('Name\tCity')), csvText(new Uint8Array([0x4e, 0xe9, 0x0a])), csvText(new Uint8Array([0x50, 0x4b, 3, 4, 0, 0]))], ['Name\nSynthetic é 中', 'Name\tCity', null, null]);
   const post = async (bytes, answer = { ok: true, file: { id: id(9) } }, name = 'synthetic.csv') => { const f = new FormData(); if (bytes) f.set('file', new File([bytes], name)); const { calls, call } = recorder(answer); return [await tradePost('suppliers', 'file', f, CID, { call }), calls]; };
   const [good, calls] = await post(new TextEncoder().encode('Name\nSynthetic'));
-  assert.deepEqual([good.ok, good.view, calls], [true, `?kind=suppliers&file=${id(9)}`, [['trade_file_add', { company_id: CID, kind: 'SUPPLIER', name: 'synthetic.csv', text: 'Name\nSynthetic' }]]]);
+  assert.deepEqual([good.ok, good.view, calls], [true, `?kind=suppliers&file=${id(9)}`, [['catalog_csv_add', { company_id: CID, kind: 'SUPPLIER', name: 'synthetic.csv', text: 'Name\nSynthetic' }]]]);
   for (const [bytes, answer, re] of [[null, null, /choose a file first/], [new Uint8Array([0x4e, 0xe9, 0x0a]), null, /CSV UTF-8/], [new Uint8Array(2097153).fill(65), null, /larger than 2 MB/],
     [new Uint8Array([65]), { ok: false, code: 'E-CSV-QUOTE', line: 7 }, /a quotation mark is not closed in line 7/], [new Uint8Array([65]), { ok: false, code: 'E-CSV-PRIVATE', line: 4 }, /line 4 holds a social insurance number/], [new Uint8Array([65]), { ok: false, code: 'E-CSV-LINES', lines: 1200 }, /has 1200 lines; at most 1,000/]]) {
     const [r, seen] = await post(bytes, answer);
@@ -233,7 +233,7 @@ test('the names on accepted invoices are taken only when a person marks them', a
   assert.deepEqual(f.getAll('keys'), found.map((x) => x.key));
   const { calls, call } = recorder({ ok: true, outcome: 'RECORDED', taken: 2 });
   assert.equal((await tradePost('customers', 'take', f, CID, { call })).text, '2 names were taken.');
-  assert.deepEqual(calls[0], ['trade_take', { company_id: CID, kind: 'CUSTOMER', keys: found.map((x) => x.key) }]);
+  assert.deepEqual(calls[0], ['catalog_take', { company_id: CID, kind: 'CUSTOMER', keys: found.map((x) => x.key) }]);
   const none = await tradePost('customers', 'take', new FormData(), CID, recorder({ ok: true }));
   assert.ok(!none.ok && /mark at least one name/.test(none.text) && none.view === '?kind=customers&found=1');
   assert.ok(tradeHtml({ trade: { ok: true, found: [], count: 0 } }, 't', CID, { kind: 'customers', found: true }).body.includes('Every name on your accepted invoices has a record.'));
@@ -243,19 +243,19 @@ test('the logo is sent as its bytes, a large one is not sent, and it can be take
   const post = async (action, bytes) => { const f = new FormData(); if (bytes) f.set('logo', new File([bytes], 'logo.png')); const { calls, call } = recorder({ ok: true, outcome: 'RECORDED' }); return [await tradePost('look', action, f, CID, { call }), calls]; };
   const bytes = new Uint8Array(200000).fill(7);
   const [a, calls] = await post('logo', bytes);
-  assert.deepEqual([a.text, a.view, calls[0][0], calls[0][1].data], ['The logo is saved.', '?kind=look', 'trade_logo_set', Buffer.from(bytes).toString('base64')]);
+  assert.deepEqual([a.text, a.view, calls[0][0], calls[0][1].data], ['The logo is saved.', '?kind=look', 'catalog_logo_set', Buffer.from(bytes).toString('base64')]);
   const [b, none] = await post('logo', new Uint8Array(524289));
   assert.ok(!b.ok && !none.length && b.typed.faults[0].says === SAYS.small);
   assert.ok(page('look', recordOf('LOOK'), { typed: b.typed }).body.includes(SAYS.small));
   assert.ok(!(await post('logo'))[0].ok);
-  assert.deepEqual((await post('logoremove'))[1], [['trade_logo_set', { company_id: CID, remove: true }]]);
+  assert.deepEqual((await post('logoremove'))[1], [['catalog_logo_set', { company_id: CID, remove: true }]]);
   const shown = page('look', recordOf('LOOK'), { form: { logo: { width: 300, height: 100, version_no: 2 } } }).body;
   assert.ok(shown.includes(`<img src="/app/c/${CID}/logo?v=2" alt="Logo" width="300" height="100">`) && formOf(shown, 'logoremove') && /enctype="multipart\/form-data"/.test(formOf(shown, 'logo')));
   const url = new URL(`https://tfai.test/app/c/${CID}/logo`);
   const got = await tradeFile(url, CID, undefined, async () => ({ ok: true, type: 'image/png', data: Buffer.from('synthetic').toString('base64') }));
   assert.deepEqual([got.media_type, got.name, Buffer.from(got.bytes).toString()], ['image/png', 'logo.png', 'synthetic']);
   assert.equal((await tradeFile(url, CID, undefined, async () => ({ ok: false, code: 'E-NOT-FOUND' }))).bytes, undefined);
-  const csv = await tradeFile(new URL(`https://tfai.test/x?kind=products`), CID, id(9), async (tool, p) => { assert.deepEqual([tool, p], ['trade_list', { company_id: CID, kind: 'PRODUCT', view: 'LEFT', id: id(9) }]); return { ok: true, name: 'synthetic.CSV', csv: 'Line,Reason\r\n' }; });
+  const csv = await tradeFile(new URL(`https://tfai.test/x?kind=products`), CID, id(9), async (tool, p) => { assert.deepEqual([tool, p], ['catalog_list', { company_id: CID, kind: 'PRODUCT', view: 'LEFT', id: id(9) }]); return { ok: true, name: 'synthetic.CSV', csv: 'Line,Reason\r\n' }; });
   assert.deepEqual([csv.media_type, csv.name, new TextDecoder('utf-8', { ignoreBOM: true }).decode(csv.bytes)], ['text/csv', 'left-synthetic.csv', '\ufeffLine,Reason\r\n']);
 });
 

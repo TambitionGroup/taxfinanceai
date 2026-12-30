@@ -16,13 +16,13 @@ import { yearFields, yearOf } from './years.js';
 const SIDES = { EXPENSE: 'Purchases', INCOME: 'Sales' };
 const ONE = { EXPENSE: 'Purchase', INCOME: 'Sale' };
 const GROUP = {
-  PAYMENT: ['Payment found', 'A line of a bank or card statement fits each of these invoices. The press accepts the invoice, gives it its number and confirms the line.'],
+  MATCHED: ['Payment found', 'A line of a bank or card statement fits each of these invoices. The press accepts the invoice, gives it its number and confirms the line.'],
   OPEN: ['No payment found', 'No line of a statement fits. Each is recorded as not paid yet, unless you choose another payment.'],
   QUESTION: ['Question', 'Look at each of these before you mark it. The program marks none of them.'],
   LINE: ['On the statement, no invoice', 'These purchases are paid, and no invoice was found for them. Add the invoice, or mark the row to record the purchase without one. Without an invoice no GST/HST is claimed.'],
   READ: ['Waiting to be read', 'These files are not ready for the list yet.'],
 };
-const BOX = { PAYMENT: 'pay', OPEN: 'open', QUESTION: 'ask', LINE: 'line' };
+const BOX = { MATCHED: 'pay', OPEN: 'open', QUESTION: 'ask', LINE: 'line' };
 const STEP = { COPY: 'Waits in the Inbox', READ: 'Waits to be read', REVIEW: 'Waits for the review by the AI' };
 const ASKS = { YEAR_LOCKED: 'The fiscal year of this invoice is closed', AMOUNT_ONLY: 'Only the amount fits this bank line', SEVERAL_LINES: 'Several bank lines have this amount', PAID_NO_LINE: 'Marked paid, but no bank or card line fits' };
 const NEEDS = { account: 'Choose an account. The row stays unticked until then.', payment: 'Choose how this invoice was paid.', person: 'Choose the person who paid this invoice.' };

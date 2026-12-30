@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "urn:taxfinanceai:tool:trade_list",
- "title": "trade_list",
+ "$id": "urn:taxfinanceai:tool:catalog_list",
+ "title": "catalog_list",
  "description": "Customers, suppliers, products, sales taxes and the look of the invoices (kind CUSTOMER, SUPPLIER, PRODUCT, TAX or LOOK): a list of 50 with search (q), state ACTIVE or ARCHIVED and offset; with id one record with its versions and the choices of its form; view FORM the choices for a new record; view FOUND the names on accepted invoices that have no record yet. day: the day whose tax rates are shown.",
  "x-read-only": true,
  "type": "object",

@@ -528,7 +528,7 @@ def test_a_value_is_checked_against_a_schema(hw, schema, value, bad):
 
 
 def test_the_migration_is_reversible_and_history_stops_it(hw, tmp_path_factory, bootstrapped):
-    with pytest.raises(AssertionError, match="E-HANDOFF-HISTORY"):
+    with pytest.raises(AssertionError, match="E-(HANDOFF|TRADE)-HISTORY"):
         hw["inst"].manage("migrate", "--database", "operator", "banking", "0043_cpa_package")
     inst = world(tmp_path_factory, "handrev")
     text = "SELECT md5(string_agg(name || description, '|' ORDER BY name)) FROM tfai_tool"

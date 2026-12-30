@@ -204,10 +204,10 @@ test('the filed return beside the draft: a line that differs takes a reason of t
 });
 
 test('open questions of the tax stand above the comparison, and each line they can change says so; a paper read once is named (12.25, 12.26, 7.25)', () => {
-  const questions = [{ code: 'NEED_ASSOCIATED', says: 'Is the corporation associated with another one in the year?', open: true }, { code: 'ASSET_SOLD', name: 'Synthetic <b>van</b>', amount: 120000, day: '2026-05-20', open: true }, { code: 'SETTLED', says: 'Synthetic settled point' }];
+  const questions = [{ code: 'NEED_ASSOCIATED', says: 'Is the company associated with another corporation?', open: true }, { code: 'CCA_PROCEEDS', says: 'The proceeds of the disposal are missing. No claim is worked out for the class.', name: 'Synthetic <b>van</b>', amount: 120000, day: '2026-05-20', open: true }, { code: 'SETTLED', says: 'Synthetic settled point' }];
   const t = comparedHtml(ctx(), compared([cmp({ open: true }), cmp({ code: '360', state: 'EQUAL', difference_minor: 0, open: true }), cmp({ code: '400' })], { tax: { state: 'QUESTIONS_OPEN', questions }, waits: [{ source_id: DOC, record_id: LINE, kind: 'TAX_RETURN', name: 'synthetic <i>return</i>.pdf' }] }));
   assert.equal((t.match(/>Open question</g) ?? []).length, 2);
-  assert.ok(plain(t).includes('Calculated, questions open.') && t.includes('Is the corporation associated') && t.includes('Synthetic &lt;b&gt;van&lt;/b&gt;') && t.includes('1,200.00') && !t.includes('Synthetic settled point'));
+  assert.ok(plain(t).includes('Calculated, questions open.') && t.includes('Is the company associated') && t.includes('Synthetic &lt;b&gt;van&lt;/b&gt;') && t.includes('1,200.00') && !t.includes('Synthetic settled point'));
   assert.ok(t.includes(`/app/c/${CID}/registers?new=TAX_YEAR#form`), 'the question leads to its answer');
   assert.ok(plain(t).includes('The comparison waits for the second reading of these documents:') && t.includes(`href="/app/c/${CID}/confirm/${LINE}"`) && t.includes('synthetic &lt;i&gt;return&lt;/i&gt;.pdf'));
   assert.ok(!t.includes('undefined'));

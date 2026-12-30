@@ -54,7 +54,7 @@ RESET ROLE;
 -- Owner's Claude, which both may fetch it, count it once; remote_id is the name Outlook gives it. way: the agent of the web app, or the Owner's Claude.
 ALTER TABLE public.tfai_mail_message ADD COLUMN box text NOT NULL DEFAULT 'GMAIL' CHECK (box IN ('GMAIL', 'OUTLOOK')),
   ADD COLUMN way text NOT NULL DEFAULT 'AGENT' CHECK (way IN ('AGENT', 'CLAUDE')),
-  ADD COLUMN remote_id text CHECK (remote_id ~ '^[A-Za-z0-9_=-]{1,400}$');
+  ADD COLUMN remote_id text CHECK (remote_id ~ '^[A-Za-z0-9_=-]+$' AND length(remote_id) <= 400);
 ALTER TABLE public.tfai_mail_message ADD CONSTRAINT tfai_mail_message_key_check CHECK (CASE box WHEN 'GMAIL' THEN way = 'AGENT' AND remote_id IS NULL ELSE message_id ~ '^[0-9a-f]{64}$' END);
 -- the permission to read that mailbox, encrypted: the key stays with the server
 CREATE TABLE public.tfai_mail_connection (
@@ -142,9 +142,78 @@ CREATE TABLE public.tfai_trade_logo (
   CHECK (bytes IS NULL OR sha256 IS NOT NULL)
 );
 
+-- Quotes, invoices, credit notes and recurring plans (OD-186 to OD-188). One table holds the four, because they share one form, one check and one calculation: a plan is the content of its invoices with
+-- a rhythm, and a credit note names its invoice. What was written is never changed: each change is a new version, and what happened to a paper is an event.
+CREATE TABLE public.tfai_sale_document (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  kind text NOT NULL CHECK (kind IN ('QUOTE', 'INVOICE', 'CREDIT_NOTE', 'PLAN')),
+  no int NOT NULL CHECK (no >= 1),
+  from_id uuid,  -- the quote, the plan or the corrected invoice that this draft was made from; the invoice of a credit note
+  plan_day date,
+  origin text NOT NULL CHECK (origin IN ('PERSON', 'AI', 'PLAN')),
+  created_by_id bigint NOT NULL REFERENCES public.auth_user (id),
+  created_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, id),
+  UNIQUE (company_id, kind, no),
+  FOREIGN KEY (company_id, from_id) REFERENCES public.tfai_sale_document (company_id, id),
+  CHECK ((plan_day IS NULL) = (origin <> 'PLAN')),
+  CHECK (plan_day IS NULL OR (kind = 'INVOICE' AND from_id IS NOT NULL)),
+  CHECK (kind <> 'CREDIT_NOTE' OR from_id IS NOT NULL),
+  CHECK (from_id <> id)
+);
+CREATE UNIQUE INDEX tfai_sale_document_plan_day ON public.tfai_sale_document (company_id, from_id, plan_day) WHERE plan_day IS NOT NULL;  -- never two drafts for one day of a plan
+CREATE INDEX tfai_sale_document_from ON public.tfai_sale_document (company_id, from_id) WHERE from_id IS NOT NULL;
+CREATE TABLE public.tfai_sale_version (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  document_id uuid NOT NULL,
+  version_no int NOT NULL CHECK (version_no >= 1),
+  content jsonb NOT NULL CHECK (jsonb_typeof(content) = 'object'),
+  figures jsonb NOT NULL CHECK (jsonb_typeof(figures) = 'object'),
+  customer_id uuid NOT NULL,
+  doc_date date,
+  end_date date,  -- the last day of a quote, the due date of an invoice
+  currency text NOT NULL REFERENCES public.tfai_currency (code),
+  total_minor bigint NOT NULL CHECK (total_minor >= 0),
+  origin text NOT NULL CHECK (origin IN ('PERSON', 'AI', 'PLAN')),
+  set_by_id bigint NOT NULL REFERENCES public.auth_user (id),
+  set_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, document_id, version_no),
+  FOREIGN KEY (company_id, document_id) REFERENCES public.tfai_sale_document (company_id, id),
+  FOREIGN KEY (company_id, customer_id) REFERENCES public.tfai_trade_record (company_id, id)
+);
+CREATE INDEX tfai_sale_version_customer ON public.tfai_sale_version (company_id, customer_id);
+CREATE TABLE public.tfai_sale_event (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  document_id uuid NOT NULL,
+  event_no int NOT NULL CHECK (event_no >= 1),
+  event text NOT NULL CHECK (event IN ('OPENED', 'REVISED', 'ISSUED', 'SENT', 'ACCEPTED', 'DECLINED', 'DELETED', 'STARTED', 'PAUSED', 'RESUMED', 'ENDED')),
+  version_no int NOT NULL,
+  number text CHECK (length(number) BETWEEN 1 AND 40),
+  day date,
+  data jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(data) = 'object'),  -- of a paper that left the draft: the paper as it was made, with every figure
+  by_id bigint NOT NULL REFERENCES public.auth_user (id),
+  at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, document_id, event_no),
+  FOREIGN KEY (company_id, document_id, version_no) REFERENCES public.tfai_sale_version (company_id, document_id, version_no),
+  CHECK ((event IN ('OPENED', 'REVISED', 'ISSUED')) = (number IS NOT NULL)),
+  CHECK ((event IN ('OPENED', 'REVISED', 'ISSUED')) = (data ? 'paper'))
+);
+CREATE UNIQUE INDEX tfai_sale_event_once ON public.tfai_sale_event (company_id, document_id, event) WHERE event IN ('OPENED', 'ISSUED', 'DELETED', 'STARTED');  -- one number, one entry, whatever is pressed twice
+CREATE UNIQUE INDEX tfai_sale_event_number ON public.tfai_sale_event (company_id, upper(number)) WHERE event IN ('OPENED', 'ISSUED');
+-- An issued invoice stands in the table of the customer invoices like one that was read from a file, so that numbers, GST/HST, reconciliation and papers find it. It has no reading and no file: it was
+-- made here. The day an invoice is read stays bound to its reading.
+ALTER TABLE public.tfai_customer_invoice DROP CONSTRAINT tfai_customer_invoice_company_id_source_id_fkey, ALTER COLUMN record_id DROP NOT NULL, ADD COLUMN made_id uuid,
+  ADD CONSTRAINT tfai_customer_invoice_made_fkey FOREIGN KEY (company_id, made_id) REFERENCES public.tfai_sale_document (company_id, id),
+  ADD CONSTRAINT tfai_customer_invoice_made_key UNIQUE (company_id, made_id),
+  ADD CONSTRAINT tfai_customer_invoice_made_check CHECK (num_nonnulls(record_id, made_id) = 1 AND (made_id IS NULL OR (source_id = made_id AND id = made_id)));
+-- What an account is for, so that a person may give it another name and the program still books to it.
+ALTER TABLE public.tfai_chart_account ADD COLUMN purpose text CHECK (purpose ~ '^[A-Z][A-Z_]{2,29}$');
+CREATE UNIQUE INDEX tfai_chart_account_purpose ON public.tfai_chart_account (company_id, purpose) WHERE state = 'ACTIVE';
+
 DO $rls$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_mail_connection', 'tfai_outlook_look', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file',
-                              'tfai_trade_logo'] LOOP
+                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO tfai_svc USING (true) WITH CHECK (true)', t || '_svc_all', t);
@@ -164,10 +233,10 @@ SET LOCAL ROLE tfai_svc;
 GRANT EXECUTE ON FUNCTION public.tfai_book_no_change() TO tfai_migrator;
 RESET ROLE;
 DO $trg$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.tfai_book_no_change()', t || '_keep_row', t);
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON public.%I FOR EACH ROW WHEN (NOT public.tfai_reset_clearing(OLD.company_id)) EXECUTE FUNCTION public.tfai_book_no_change()', t || '_no_delete', t);
   END LOOP;
 END $trg$;

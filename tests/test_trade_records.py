@@ -36,7 +36,7 @@ def call(w, tool, **p):
 
 def put(w, kind, **p):
     """One record saved, archived or deleted; its answer."""
-    r = call(w, "trade_set", kind=kind, **p)
+    r = call(w, "catalog_set", kind=kind, **p)
     assert r.get("ok") is True, r
     return r
 
@@ -57,7 +57,7 @@ def check(w, kind, **values):
 
 
 def lst(w, kind, **p):
-    return web(w, "trade_list", kind=kind, **p)
+    return web(w, "catalog_list", kind=kind, **p)
 
 
 def one(w, r):
@@ -85,7 +85,7 @@ PARTY = [
     ("name", "", "!Enter a name."),
     ("name", f"Pat {SIN}", "!A social insurance number does not belong here."),
     ("email", "Pat@Company.ca", "Pat@Company.ca"),
-    ("email", "name@", "!This is not an e-mail address. Example: name@company.ca"),
+    ("email", "name@", "!This is not an e-mail address. It has the form name@domain."),
     ("phone", "(416) 555-0100 ext. 12", "(416) 555-0100 ext. 12"),
     ("phone", "+44 20 7946 0000", "+44 20 7946 0000"),
     ("phone", "555-010", "!A phone number has 7 to 15 digits."),
@@ -145,11 +145,11 @@ def test_every_field_says_what_is_wrong_with_it(tw):
 # 16.13
 def test_a_form_with_three_faults_names_all_three_and_records_nothing(tw):
     before = lst(tw, "CUSTOMER")["active"]
-    r = call(tw, "trade_set", kind="CUSTOMER", values={"name": "", "email": "name@", "bill_line1": "1 Front Street", "bill_province": "ON", "bill_postal": "M5V"})
-    assert faults(r) == {"name": "Enter a name.", "email": "This is not an e-mail address. Example: name@company.ca", "bill_postal": "The postal code has the form A1A 1A1."}
+    r = call(tw, "catalog_set", kind="CUSTOMER", values={"name": "", "email": "name@", "bill_line1": "1 Front Street", "bill_province": "ON", "bill_postal": "M5V"})
+    assert faults(r) == {"name": "Enter a name.", "email": "This is not an e-mail address. It has the form name@domain.", "bill_postal": "The postal code has the form A1A 1A1."}
     assert lst(tw, "CUSTOMER")["active"] == before
     # a field that no form has is a fault of the program that sent it
-    r = call(tw, "trade_set", kind="CUSTOMER", values={"name": "Maple Stone Ltd.", "price": "1.00"})
+    r = call(tw, "catalog_set", kind="CUSTOMER", values={"name": "Maple Stone Ltd.", "price": "1.00"})
     assert (r["code"], r["field"]) == ("E-INPUT", "price")
 
 
@@ -168,7 +168,7 @@ def test_further_contacts_of_a_customer(tw):
     c, bad = check(tw, "CUSTOMER", name="A", contacts=[{"name": "Pat Example", "email": "pat@company.ca", "phone": "416 555 0101"}, {"name": "", "email": "", "phone": ""}, {"name": "Sam Example"}])
     assert bad == {} and c["contacts"] == [{"name": "Pat Example", "email": "pat@company.ca", "phone": "416 555 0101"}, {"name": "Sam Example"}]
     assert check(tw, "CUSTOMER", name="A", contacts=[{"name": "Pat Example", "email": "pat@"}, {"phone": "416 555 0101"}])[1] == {
-        "contacts_1_email": "This is not an e-mail address. Example: name@company.ca", "contacts_2_name": "Enter a name."}
+        "contacts_1_email": "This is not an e-mail address. It has the form name@domain.", "contacts_2_name": "Enter a name."}
     assert check(tw, "CUSTOMER", name="A", contacts=[{"name": f"Contact {n}"} for n in range(11)])[1] == {"contacts": "At most 10 contacts."}
 
 
@@ -187,7 +187,7 @@ def test_a_customer_keeps_every_field_and_every_version(tw):
     b = put(tw, "CUSTOMER", id=a["id"], version_no=1, values={"phone_2": "", "terms": "45"}, reason="New terms agreed")["record"]
     assert (b["version_no"], b["values"]) == (2, {**{k: v for k, v in FULL.items() if k != "phone_2"}, "terms": 45})
     # somebody else changed it meanwhile: nothing is overwritten
-    r = call(tw, "trade_set", kind="CUSTOMER", id=a["id"], version_no=1, values={"terms": "60"})
+    r = call(tw, "catalog_set", kind="CUSTOMER", id=a["id"], version_no=1, values={"terms": "60"})
     assert (r["code"], r["version_no"]) == ("E-STATE-TRANSITION", 2)
     p = one(tw, a)
     assert [(v["version_no"], v["values"]["terms"], v.get("reason"), v["origin"]) for v in p["versions"]] == [(2, 45, "New terms agreed", "PERSON"), (1, 30, None, "PERSON")] and p["papers"] == 0
@@ -205,35 +205,36 @@ def test_the_list_finds_a_record_by_its_name_and_by_its_contents(tw):
         assert [r["name"] for r in lst(tw, "CUSTOMER", q=q)["rows"]] == ["Quartz Lantern Ltd."], q
     r = lst(tw, "CUSTOMER", q="no such customer")
     assert (r["count"], r["rows"]) == (0, []) and r["active"] >= 1
-    assert call(tw, "trade_list", kind="CUSTOMER", q="x" * 121)["code"] == "E-INPUT"
-    assert call(tw, "trade_list", kind="LEDGER")["code"] == "E-INPUT"
+    assert call(tw, "catalog_list", kind="CUSTOMER", q="x" * 121)["code"] == "E-INPUT"
+    assert call(tw, "catalog_list", kind="LEDGER")["code"] == "E-INPUT"
 
 
 # 16.14
 def test_the_same_name_is_a_question_and_a_customer_with_an_invoice_stays(tw):
     sell(tw, "Acme Industrial", "1130.00", "2026-06-20", "3001", tax="130.00", subtotal="1000.00")
+    taken_in(tw, "INCOME")
     a = add(tw, "CUSTOMER", "Acme Industrial")
-    r = call(tw, "trade_set", kind="CUSTOMER", values={"name": "ACME  Industrial."})
+    r = call(tw, "catalog_set", kind="CUSTOMER", values={"name": "ACME  Industrial."})
     assert (r["code"], r["id"], r["name"], r["state"], r["field"]) == ("E-NAME-EXISTS", a["id"], "Acme Industrial", "ACTIVE", "name")
     b = put(tw, "CUSTOMER", values={"name": "ACME Industrial"}, second=True)["record"]
     assert b["id"] != a["id"] and one(tw, a)["papers"] == 1
     # with an invoice under its name it can only be archived
-    r = call(tw, "trade_set", kind="CUSTOMER", id=a["id"], version_no=1, action="DELETE")
+    r = call(tw, "catalog_set", kind="CUSTOMER", id=a["id"], version_no=1, action="DELETE")
     assert (r["code"], r["name"]) == ("E-TRADE-USED", "Acme Industrial")
     assert put(tw, "CUSTOMER", id=a["id"], version_no=1, action="ARCHIVE")["record"]["state"] == "ARCHIVED"
     assert put(tw, "CUSTOMER", id=a["id"], version_no=2, action="ARCHIVE")["outcome"] == "UNCHANGED"
-    assert call(tw, "trade_set", kind="CUSTOMER", id=a["id"], version_no=2, values={"terms": "10"})["code"] == "E-TRADE-ARCHIVED"
+    assert call(tw, "catalog_set", kind="CUSTOMER", id=a["id"], version_no=2, values={"terms": "10"})["code"] == "E-TRADE-ARCHIVED"
     assert a["id"] in [x["id"] for x in lst(tw, "CUSTOMER", state="ARCHIVED")["rows"]] and a["id"] not in [x["id"] for x in lst(tw, "CUSTOMER")["rows"]]
     assert put(tw, "CUSTOMER", id=a["id"], version_no=2, action="RESTORE")["record"]["state"] == "ACTIVE"
     # the currency of its invoices is the currency of the customer
-    assert faults(call(tw, "trade_set", kind="CUSTOMER", id=a["id"], version_no=3, values={"currency": "USD"})) == {"currency": "The currency cannot change, because invoices exist in CAD. Add a second record."}
+    assert faults(call(tw, "catalog_set", kind="CUSTOMER", id=a["id"], version_no=3, values={"currency": "USD"})) == {"currency": "The currency cannot change, because invoices exist in CAD. Add a second record."}
 
 
 def test_a_record_that_nothing_uses_can_be_deleted(tw):
     a = add(tw, "CUSTOMER", "Typed by mistake", note="Synthetic note")
     assert put(tw, "CUSTOMER", id=a["id"], version_no=1, action="DELETE")["outcome"] == "DELETED"
-    assert call(tw, "trade_list", kind="CUSTOMER", id=a["id"])["code"] == "E-NOT-FOUND"
-    assert call(tw, "trade_set", kind="CUSTOMER", id=a["id"], version_no=2, values={"name": "Back again"})["code"] == "E-NOT-FOUND"
+    assert call(tw, "catalog_list", kind="CUSTOMER", id=a["id"])["code"] == "E-NOT-FOUND"
+    assert call(tw, "catalog_set", kind="CUSTOMER", id=a["id"], version_no=2, values={"name": "Back again"})["code"] == "E-NOT-FOUND"
     assert tw["inst"].sql("SELECT state, content FROM tfai_trade_version WHERE record_id = %s ORDER BY version_no DESC LIMIT 1", [a["id"]]) == [("DELETED", {"name": "Typed by mistake"})]
     assert add(tw, "CUSTOMER", "Typed by mistake")["no"] > a["no"]  # the name is free again, the number is not given twice
     log = json.dumps(web(tw, "log_list", limit=200))
@@ -242,23 +243,24 @@ def test_a_record_that_nothing_uses_can_be_deleted(tw):
 
 def test_two_people_who_add_the_same_name_at_once_get_one_record_and_one_question(tw):
     with ThreadPoolExecutor(2) as pool:
-        rs = list(pool.map(lambda _: call(tw, "trade_set", kind="PRODUCT", values={"name": "Site visit", "price": "95.00"}), range(2)))
+        rs = list(pool.map(lambda _: call(tw, "catalog_set", kind="PRODUCT", values={"name": "Site visit", "price": "95.00"}), range(2)))
     assert sorted(r.get("code") or r["outcome"] for r in rs) == ["E-NAME-EXISTS", "RECORDED"], rs
 
 
 def test_names_on_accepted_invoices_are_offered_once(tw):
     for name, day, no in (("Birch and Co", "2026-05-04", "3101"), ("BIRCH AND CO.", "2026-06-04", "3102"), ("Cedar Advisory", "2026-06-05", "3103")):
         sell(tw, name, "113.00", day, no, tax="13.00", subtotal="100.00")
+    taken_in(tw, "INCOME")
     f = {x["name"]: x for x in lst(tw, "CUSTOMER", view="FOUND")["found"]}
     assert {n: (x["papers"], x["currency"], x["last_day"]) for n, x in f.items()} == {"BIRCH AND CO.": (2, "CAD", "2026-06-04"), "Cedar Advisory": (1, "CAD", "2026-06-05")}  # Acme Industrial has a record already
     assert lst(tw, "CUSTOMER")["found"] == 2
-    r = web(tw, "trade_take", kind="CUSTOMER", keys=[f["BIRCH AND CO."]["key"], "NOSUCHKEY"])
+    r = web(tw, "catalog_take", kind="CUSTOMER", keys=[f["BIRCH AND CO."]["key"], "NOSUCHKEY"])
     assert (r["outcome"], r["taken"]) == ("RECORDED", 1)
     a = lst(tw, "CUSTOMER", q="birch")["rows"][0]
     assert (a["name"], a["origin"], a["values"]) == ("BIRCH AND CO.", "INVOICES", {"name": "BIRCH AND CO.", "currency": "CAD"}) and one(tw, a)["papers"] == 2
-    assert web(tw, "trade_take", kind="CUSTOMER", keys=[f["BIRCH AND CO."]["key"]])["outcome"] == "UNCHANGED"
+    assert web(tw, "catalog_take", kind="CUSTOMER", keys=[f["BIRCH AND CO."]["key"]])["outcome"] == "UNCHANGED"
     assert [x["name"] for x in lst(tw, "CUSTOMER", view="FOUND")["found"]] == ["Cedar Advisory"]
-    assert call(tw, "trade_take", kind="CUSTOMER", keys=[])["code"] == "E-INPUT"
+    assert call(tw, "catalog_take", kind="CUSTOMER", keys=[])["code"] == "E-INPUT"
     assert "Customers: 1 taken from invoices." in json.dumps(web(tw, "log_list", limit=200))
 
 
@@ -267,10 +269,11 @@ def test_the_t4a_answer_of_a_supplier_is_kept_once_in_the_register(tw):
         return {e["values"]["name"]: e["values"]["t4a"] for e in web(tw, "register_list", fiscal_year=2026)["entries"] if e["kind"] == "PAYEE"}
 
     buy(tw, "Granite Legal", "565.00", "2026-06-15")
+    taken_in(tw, "EXPENSE")
     a = add(tw, "SUPPLIER", "Granite Legal", t4a="YES", gst_number="123456782RT0001")
     assert (a["t4a"], a["values"]) == ("YES", {"name": "Granite Legal", "gst_number": "123456782RT0001", "currency": "CAD"}) and payees()["Granite Legal"] == "YES"
     assert put(tw, "SUPPLIER", id=a["id"], version_no=1, values={"t4a": "YES"})["outcome"] == "UNCHANGED"
-    assert faults(call(tw, "trade_set", kind="SUPPLIER", id=a["id"], version_no=1, values={"t4a": "MAYBE"})) == {"t4a": "Choose yes or no."}
+    assert faults(call(tw, "catalog_set", kind="SUPPLIER", id=a["id"], version_no=1, values={"t4a": "MAYBE"})) == {"t4a": "Choose yes or no."}
     # the answer goes along with a new name, and the invoices of the old name still belong to the supplier
     b = put(tw, "SUPPLIER", id=a["id"], version_no=1, values={"name": "Granite Legal LLP"})["record"]
     assert (b["t4a"], payees()["Granite Legal LLP"], one(tw, b)["papers"]) == ("YES", "YES", 1)
@@ -284,12 +287,17 @@ def taxes(w, day, kind="PRODUCT"):
 
 
 @contextmanager
+def taken_in(w, side):
+    """The confirmed readings become rows of the invoices, as every look at the invoice check does."""
+    w["inst"].sql("SELECT tfai_invoice_register_all(%s, %s, %s)", [w["bk"].cid, w["bk"].owner["id"], side])
+
+
 def registration(w, **values):
     """The accepted settings with another registration for a while; how settings change has its own tests."""
     with psycopg.connect(w["inst"].super_url(), autocommit=True) as c:
         c.execute("SET session_replication_role = replica")
         old = c.execute("SELECT version_no, content FROM tfai_settings_version WHERE company_id = %s AND state = 'ACCEPTED'", [w["bk"].cid]).fetchone()
-        change = "UPDATE tfai_settings_version SET content = %s::jsonb WHERE company_id = %s AND version_no = %s"
+        change = "UPDATE tfai_settings_version SET content = x.c, content_sha256 = encode(sha256(convert_to(x.c::text, 'UTF8')), 'hex') FROM (SELECT %s::jsonb) x (c) WHERE company_id = %s AND version_no = %s"
         c.execute(change, [json.dumps({**old[1], "tax": {**old[1]["tax"], **values}}), w["bk"].cid, old[0]])
         try:
             yield
@@ -328,12 +336,12 @@ def test_an_own_tax_has_its_rate_from_a_day_on(tw):
     assert (got["2026-07-01"]["origin"], got["2026-07-01"]["short"], got["2026-07-01"]["on_top"]) == ("OWN", "ECO", False) and taxes(tw, "2026-07-01")[b["code"]]["on_top"] is True
     # a tax in use can be archived, not deleted; an archived one is not offered any more
     c = add(tw, "CUSTOMER", "Dune Outfitters", taxes=["HST_ON", a["code"]])
-    assert call(tw, "trade_set", kind="TAX", id=a["id"], version_no=1, action="DELETE")["code"] == "E-TRADE-USED"
+    assert call(tw, "catalog_set", kind="TAX", id=a["id"], version_no=1, action="DELETE")["code"] == "E-TRADE-USED"
     put(tw, "TAX", id=a["id"], version_no=1, action="ARCHIVE")
     assert a["code"] not in taxes(tw, "2026-07-10")
-    assert faults(call(tw, "trade_set", kind="CUSTOMER", id=c["id"], version_no=1, values={"taxes": [a["code"]]})) == {"taxes": f"There is no such tax: {a['code']}"}
+    assert faults(call(tw, "catalog_set", kind="CUSTOMER", id=c["id"], version_no=1, values={"taxes": [a["code"]]})) == {"taxes": f"There is no such tax: {a['code']}"}
     d = add(tw, "TAX", "Eco contribution of the city", short="eco", rates=[{"from": "2026-01-01", "rate": "1"}])
-    assert faults(call(tw, "trade_set", kind="TAX", id=a["id"], version_no=2, action="RESTORE")) == {"short": "There is a tax with this short name already."}
+    assert faults(call(tw, "catalog_set", kind="TAX", id=a["id"], version_no=2, action="RESTORE")) == {"short": "There is a tax with this short name already."}
     assert put(tw, "TAX", id=d["id"], version_no=1, action="DELETE")["outcome"] == "DELETED" and put(tw, "TAX", id=a["id"], version_no=2, action="RESTORE")["record"]["state"] == "ACTIVE"
 
 
@@ -366,9 +374,9 @@ def test_the_look_is_one_record_and_an_own_text_replaces_the_text_of_the_program
     # one text back to the text of the program; the others stay
     b = put(tw, "LOOK", version_no=1, values={"mail": {"INVOICE_EN": None}})["record"]
     assert b["values"]["mail"] == {"REMINDER_ZH": {"subject": "发票 {number}"}} and b["values"]["layout"] == "TWO_LANGUAGES"
-    assert faults(call(tw, "trade_set", kind="LOOK", version_no=2, values={"mail": {"QUOTE_EN": {"body": "Dear {custmer}"}}})) == {"QUOTE_EN_body": "This word is not known: {custmer}"}
-    assert call(tw, "trade_set", kind="LOOK", version_no=1, values={"layout": "CLEAR"})["code"] == "E-STATE-TRANSITION"
-    assert call(tw, "trade_set", kind="LOOK", version_no=2, action="DELETE")["code"] == "E-INPUT"
+    assert faults(call(tw, "catalog_set", kind="LOOK", version_no=2, values={"mail": {"QUOTE_EN": {"body": "Dear {custmer}"}}})) == {"QUOTE_EN_body": "This word is not known: {custmer}"}
+    assert call(tw, "catalog_set", kind="LOOK", version_no=1, values={"layout": "CLEAR"})["code"] == "E-STATE-TRANSITION"
+    assert call(tw, "catalog_set", kind="LOOK", version_no=2, action="DELETE")["code"] == "E-INPUT"
     assert tw["inst"].sql("SELECT count(*) FROM tfai_trade_record WHERE company_id = %s AND kind = 'LOOK'", [tw["bk"].cid]) == [(1,)]
 
 
@@ -376,18 +384,18 @@ def test_the_logo_is_a_png_or_jpg_of_a_fitting_size(tw):
     small = "The picture could not be made smaller here. Choose a picture of at most 0.5 MB."
     for data, says in ((base64.b64encode(b"GIF89a" + bytes(60)).decode(), "Choose a picture as PNG or JPG."), (picture(40, 40), "The picture has 40 by 40 pixels. Each side has 50 to 4,000."), (picture(300, 4001), "The picture has 300 by 4001 pixels. Each side has 50 to 4,000."),
                        (picture(300, 100, 524289), small), ("not base64", small)):
-        assert faults(call(tw, "trade_logo_set", data=data)) == {"logo": says}
-    assert call(tw, "trade_logo")["code"] == "E-NOT-FOUND" and web(tw, "trade_logo_set", remove=True)["outcome"] == "UNCHANGED"
+        assert faults(call(tw, "catalog_logo_set", data=data)) == {"logo": says}
+    assert call(tw, "catalog_logo")["code"] == "E-NOT-FOUND" and web(tw, "catalog_logo_set", remove=True)["outcome"] == "UNCHANGED"
     a, b = picture(300, 100), picture(640, 200, kind="jpg")
-    assert web(tw, "trade_logo_set", data=a)["outcome"] == "RECORDED" and web(tw, "trade_logo_set", data=a)["outcome"] == "UNCHANGED"
-    r = web(tw, "trade_logo")
+    assert web(tw, "catalog_logo_set", data=a)["outcome"] == "RECORDED" and web(tw, "catalog_logo_set", data=a)["outcome"] == "UNCHANGED"
+    r = web(tw, "catalog_logo")
     assert (r["type"], r["width"], r["height"], r["data"]) == ("image/png", 300, 100, a)
-    assert web(tw, "trade_logo_set", data=b)["outcome"] == "RECORDED"
-    r = web(tw, "trade_logo")
+    assert web(tw, "catalog_logo_set", data=b)["outcome"] == "RECORDED"
+    r = web(tw, "catalog_logo")
     assert (r["type"], r["width"], r["height"], r["data"]) == ("image/jpeg", 640, 200, b) and lst(tw, "LOOK")["logo"] == {"width": 640, "height": 200, "version_no": 2}
     assert tw["inst"].sql("SELECT version_no, bytes IS NULL FROM tfai_trade_logo WHERE company_id = %s ORDER BY version_no", [tw["bk"].cid]) == [(1, True), (2, False)]  # only the present one keeps its bytes
-    assert web(tw, "trade_logo_set", remove=True)["outcome"] == "RECORDED" and lst(tw, "LOOK").get("logo") is None and call(tw, "trade_logo")["code"] == "E-NOT-FOUND"
-    assert call(tw, "trade_logo_set", data=a, remove=True)["code"] == "E-INPUT" and call(tw, "trade_logo_set")["code"] == "E-INPUT"
+    assert web(tw, "catalog_logo_set", remove=True)["outcome"] == "RECORDED" and lst(tw, "LOOK").get("logo") is None and call(tw, "catalog_logo")["code"] == "E-NOT-FOUND"
+    assert call(tw, "catalog_logo_set", data=a, remove=True)["code"] == "E-INPUT" and call(tw, "catalog_logo_set")["code"] == "E-INPUT"
 
 
 # ---------------------------------------------------------------- 5. a list as CSV
@@ -395,7 +403,7 @@ HEAD = "Customer Name,Email,Contact First Name,Contact Last Name,Customer Curren
 
 
 def file(w, kind, text, name="synthetic.csv"):
-    return web(w, "trade_file_add", kind=kind, name=name, text=text)["file"]
+    return web(w, "catalog_csv_add", kind=kind, name=name, text=text)["file"]
 
 
 # 16.15
@@ -409,11 +417,11 @@ def test_fifty_customers_from_a_file_three_with_faults(tw):
     f = file(n, "CUSTOMER", "\ufeff" + HEAD + "\r\n" + "\r\n".join(lines) + "\r\n")
     assert (f["lines"], f["good"]) == (50, 47) and len(f["sample"]) == 10
     assert {d["line"]: {x["field"]: x["says"] for x in d["faults"]} for d in f["doubtful"]} == {
-        21: {"email": "This is not an e-mail address. Example: name@company.ca"}, 31: {"name": "Enter a name."},
+        21: {"email": "This is not an e-mail address. It has the form name@domain."}, 31: {"name": "Enter a name."},
         41: {"bill_postal": "The postal code has the form A1A 1A1.", "name": "The name stands in line 6 of the file already."}}
     assert f["map"] == {"name": [1], "email": [2], "contact": [3, 4], "currency": [5], "bill_line1": [6], "bill_city": [7], "bill_province": [8], "bill_postal": [9], "terms": [10]}  # nothing fits the column Colour
     assert lst(n, "CUSTOMER")["active"] == 0  # nothing is recorded before a person takes the lines
-    f = web(n, "trade_file_take", file_id=f["id"])["file"]
+    f = web(n, "catalog_csv_take", file_id=f["id"])["file"]
     assert (f["taken"], [x["line"] for x in f["left"]]) == (47, [21, 31, 41])
     r = lst(n, "CUSTOMER")
     assert (r["active"], len(r["rows"])) == (47, 47)
@@ -426,12 +434,12 @@ def test_fifty_customers_from_a_file_three_with_faults(tw):
     left = lst(n, "CUSTOMER", view="LEFT", id=f["id"])
     rows = list(csv.reader(io.StringIO(left["csv"])))
     assert rows[0] == ["Line", "Reason", *HEAD.split(",")] and [x[0] for x in rows[1:]] == ["21", "31", "41"]
-    assert rows[1][1] == "email: This is not an e-mail address. Example: name@company.ca" and rows[1][-1] == "'=1+1" and rows[2][1] == "name: Enter a name."
+    assert rows[1][1] == "email: This is not an e-mail address. It has the form name@domain." and rows[1][-1] == "'=1+1" and rows[2][1] == "name: Enter a name."
     # corrected, the same file can come again: the mark before the formula goes away, and nothing is taken twice
-    assert web(n, "trade_file_take", file_id=f["id"])["outcome"] == "UNCHANGED"
+    assert web(n, "catalog_csv_take", file_id=f["id"])["outcome"] == "UNCHANGED"
     again = file(n, "CUSTOMER", left["csv"].replace("c20@", "c20@company.ca").replace('"M5V"', '"M5V 1A1"').replace("Customer 05", "Customer 51"))
     assert (again["lines"], again["good"], [d["line"] for d in again["doubtful"]]) == (3, 2, [3])
-    assert web(n, "trade_file_take", file_id=again["id"])["file"]["taken"] == 2 and lst(n, "CUSTOMER")["active"] == 49
+    assert web(n, "catalog_csv_take", file_id=again["id"])["file"]["taken"] == 2 and lst(n, "CUSTOMER")["active"] == 49
     log = json.dumps(web(n, "log_list", limit=200))
     assert "Customers: 47 taken from a CSV file, 3 left." in log and n["inst"].sql("SELECT count(*) FROM tfai_trade_file WHERE body IS NOT NULL AND company_id = %s", [n["bk"].cid]) == [(0,)]
 
@@ -444,22 +452,22 @@ def test_other_forms_of_a_file(tw):
     assert f["sample"][0]["values"] == {"name": "Design", "description": "Two\nlines", "price": "1250.50", "taxes": ["HST_ON"], "currency": "CAD"} and f["sample"][1]["values"]["taxes"] == ["GST"]
     # a person says which column is which
     f = file(n, "SUPPLIER", "Who,What\nGranite Legal,g@company.ca\n")
-    assert f["nameless"] is True and call(n, "trade_file_take", file_id=f["id"])["code"] == "E-CSV-NAME"
+    assert f["nameless"] is True and call(n, "catalog_csv_take", file_id=f["id"])["code"] == "E-CSV-NAME"
     g = lst(n, "SUPPLIER", view="FILE", id=f["id"], map={"name": [1], "email": [2]})["file"]
-    assert g["good"] == 1 and web(n, "trade_file_take", file_id=f["id"], map={"name": [1], "email": [2]})["file"]["taken"] == 1
+    assert g["good"] == 1 and web(n, "catalog_csv_take", file_id=f["id"], map={"name": [1], "email": [2]})["file"]["taken"] == 1
     assert lst(n, "SUPPLIER")["rows"][0]["values"] == {"name": "Granite Legal", "email": "g@company.ca", "currency": "CAD"}
     f = file(n, "SUPPLIER", "Vendor\nGranite Legal\nMaple Computers\n")
     assert [(d["line"], d["faults"][0]["says"]) for d in f["doubtful"]] == [(2, "A record with this name exists already.")]
     for wrong in ({"name": [2]}, {"name": []}, {"name": 1}, {"contacts": [1]}, []):
-        assert call(n, "trade_file_take", file_id=f["id"], map=wrong)["code"] == "E-INPUT", wrong
+        assert call(n, "catalog_csv_take", file_id=f["id"], map=wrong)["code"] == "E-INPUT", wrong
     # another file of the same kind takes its place
     file(n, "SUPPLIER", "Vendor\nOther\n")
-    assert call(n, "trade_file_take", file_id=f["id"])["code"] == "E-CSV-REPLACED"
+    assert call(n, "catalog_csv_take", file_id=f["id"])["code"] == "E-CSV-REPLACED"
     for text, code, more in (("", "E-CSV-EMPTY", {}), ("Vendor\n\n", "E-CSV-EMPTY", {}), ('Vendor\n"open\n', "E-CSV-QUOTE", {"line": 2}), (f"Vendor,Note\nA,B\nC,{SIN}\n", "E-CSV-PRIVATE", {"line": 3}), ("Vendor\n" + "a\n" * 1001, "E-CSV-LINES", {"lines": 1001}),
                              ("Vendor\n" + "a" * 2097152, "E-CSV-SIZE", {})):
-        r = call(n, "trade_file_add", kind="SUPPLIER", name="synthetic.csv", text=text)
+        r = call(n, "catalog_csv_add", kind="SUPPLIER", name="synthetic.csv", text=text)
         assert (r["code"], {k: r[k] for k in more}) == (code, more)
-    assert call(n, "trade_file_add", kind="TAX", name="synthetic.csv", text="Name\nA\n")["code"] == "E-INPUT"
+    assert call(n, "catalog_csv_add", kind="TAX", name="synthetic.csv", text="Name\nA\n")["code"] == "E-INPUT"
 
 
 def test_a_thousand_lines_are_read_and_taken_in_time(tw):
@@ -468,7 +476,7 @@ def test_a_thousand_lines_are_read_and_taken_in_time(tw):
     a = time.monotonic()
     f = file(n, "CUSTOMER", text)
     b = time.monotonic()
-    assert f["good"] == 1000 and web(n, "trade_file_take", file_id=f["id"])["file"]["taken"] == 1000
+    assert f["good"] == 1000 and web(n, "catalog_csv_take", file_id=f["id"])["file"]["taken"] == 1000
     c = time.monotonic()
     assert b - a < 10 and c - b < 20, (b - a, c - b)
     r = lst(n, "CUSTOMER", offset=950)
@@ -482,10 +490,10 @@ def test_accounts_are_chosen_when_the_books_are_kept_here(tw):
     f = lst(n, "PRODUCT", view="FORM")
     by_grp = {g: [a["id"] for a in f["choices"]["accounts"] if a["grp"] == g] for g in ("INCOME", "EXPENSE", "ASSET")}
     assert f["own_books"] is True and all(by_grp.values())
-    assert faults(call(n, "trade_set", kind="PRODUCT", values={"name": "Design", "price": "80.00"})) == {"income_account": "Choose where a sale of this product counts."}
-    assert faults(call(n, "trade_set", kind="PRODUCT", values={"name": "Design", "price": "80.00", "income_account": by_grp["EXPENSE"][0]})) == {"income_account": "Choose an income account of the list."}
+    assert faults(call(n, "catalog_set", kind="PRODUCT", values={"name": "Design", "price": "80.00"})) == {"income_account": "Choose where a sale of this product counts."}
+    assert faults(call(n, "catalog_set", kind="PRODUCT", values={"name": "Design", "price": "80.00", "income_account": by_grp["EXPENSE"][0]})) == {"income_account": "Choose an income account of the list."}
     bank = str(n["inst"].sql("SELECT id FROM tfai_chart_account WHERE company_id = %s AND special = 'RECEIVABLE' LIMIT 1", [n["bk"].cid])[0][0])
-    assert faults(call(n, "trade_set", kind="SUPPLIER", values={"name": "Granite Legal", "account": bank})) == {"account": "Choose a cost or asset account of the list."}
+    assert faults(call(n, "catalog_set", kind="SUPPLIER", values={"name": "Granite Legal", "account": bank})) == {"account": "Choose a cost or asset account of the list."}
     a = add(n, "PRODUCT", "Design", price="80.00", income_account=by_grp["INCOME"][0])
     assert a["values"]["income_account"] == by_grp["INCOME"][0]
     assert add(n, "PRODUCT", "Printer paper", price="12.00", cost_account=by_grp["EXPENSE"][0])["values"]["cost_account"] == by_grp["EXPENSE"][0]
@@ -498,38 +506,38 @@ def test_a_user_of_a_cpa_keeps_customers_and_products_but_not_suppliers_and_taxe
         assert r.get("ok") is False, r
         return r["code"]
 
-    a = by(pw, "uma", "trade_set", "K1", kind="CUSTOMER", values={"name": "Maple Stone Ltd."})
+    a = by(pw, "uma", "catalog_set", "K1", kind="CUSTOMER", values={"name": "Maple Stone Ltd."})
     assert (a["ok"], a["record"]["origin"]) == (True, "PERSON"), a
     a = a["record"]
-    assert by(pw, "uma", "trade_set", "K1", kind="PRODUCT", values={"name": "Design", "price": "80.00"})["ok"] and by(pw, "uma", "trade_set", "K1", kind="LOOK", values={"layout": "CLEAR"})["ok"]
-    assert by(pw, "uma", "trade_logo_set", "K1", data=picture(300, 100))["ok"] and by(pw, "uma", "trade_logo", "K1")["ok"]
-    assert by(pw, "uma", "trade_file_add", "K1", kind="PRODUCT", name="synthetic.csv", text="Item,Price\nTravel,1.00\n")["file"]["good"] == 1
+    assert by(pw, "uma", "catalog_set", "K1", kind="PRODUCT", values={"name": "Design", "price": "80.00"})["ok"] and by(pw, "uma", "catalog_set", "K1", kind="LOOK", values={"layout": "CLEAR"})["ok"]
+    assert by(pw, "uma", "catalog_logo_set", "K1", data=picture(300, 100))["ok"] and by(pw, "uma", "catalog_logo", "K1")["ok"]
+    assert by(pw, "uma", "catalog_csv_add", "K1", kind="PRODUCT", name="synthetic.csv", text="Item,Price\nTravel,1.00\n")["file"]["good"] == 1
     for kind, values in (("SUPPLIER", {"name": "Granite Legal"}), ("TAX", {"name": "City levy", "short": "CITY", "rates": [{"from": "2026-01-01", "rate": "1"}]})):
-        assert no(by(pw, "uma", "trade_set", "K1", kind=kind, values=values)) == "E-AUTH-ROLE"
-        assert by(pw, "uma", "trade_list", "K1", kind=kind)["may"] is False
-        assert by(pw, "ada", "trade_set", "K1", kind=kind, values=values)["ok"], kind
-    assert no(by(pw, "uma", "trade_file_add", "K1", kind="SUPPLIER", name="synthetic.csv", text="Vendor\nA\n")) == "E-AUTH-ROLE"
-    assert no(by(pw, "uma", "trade_take", "K1", kind="SUPPLIER", keys=["A"])) == "E-AUTH-ROLE"
+        assert no(by(pw, "uma", "catalog_set", "K1", kind=kind, values=values)) == "E-AUTH-ROLE"
+        assert by(pw, "uma", "catalog_list", "K1", kind=kind)["may"] is False
+        assert by(pw, "ada", "catalog_set", "K1", kind=kind, values=values)["ok"], kind
+    assert no(by(pw, "uma", "catalog_csv_add", "K1", kind="SUPPLIER", name="synthetic.csv", text="Vendor\nA\n")) == "E-AUTH-ROLE"
+    assert no(by(pw, "uma", "catalog_take", "K1", kind="SUPPLIER", keys=["A"])) == "E-AUTH-ROLE"
     # every other company is closed: to another user, to the CPA of other companies, to the administrator
     for who, co in (("uri", "K1"), ("ada", "O1"), ("admin", "K1")):
-        for tool, p in (("trade_list", {"kind": "CUSTOMER"}), ("trade_set", {"kind": "CUSTOMER", "values": {"name": "X"}}), ("trade_logo", {})):
+        for tool, p in (("catalog_list", {"kind": "CUSTOMER"}), ("catalog_set", {"kind": "CUSTOMER", "values": {"name": "X"}}), ("catalog_logo", {})):
             assert no(by(pw, who, tool, co, **p)) == "E-NOT-FOUND", (who, tool)
     # the record of one company cannot be opened through another company of the same CPA
-    assert no(by(pw, "ada", "trade_list", "K2", kind="CUSTOMER", id=a["id"])) == "E-NOT-FOUND"
-    assert no(by(pw, "ada", "trade_set", "K2", kind="CUSTOMER", id=a["id"], version_no=1, values={"terms": "5"})) == "E-NOT-FOUND"
-    assert by(pw, "ada", "trade_list", "K2", kind="CUSTOMER")["active"] == 0
+    assert no(by(pw, "ada", "catalog_list", "K2", kind="CUSTOMER", id=a["id"])) == "E-NOT-FOUND"
+    assert no(by(pw, "ada", "catalog_set", "K2", kind="CUSTOMER", id=a["id"], version_no=1, values={"terms": "5"})) == "E-NOT-FOUND"
+    assert by(pw, "ada", "catalog_list", "K2", kind="CUSTOMER")["active"] == 0
 
 
 def test_an_ai_may_prepare_records_and_leaves_the_rest_to_a_person(pw):
-    r = ai(pw, "admin", "trade_set", "O1", kind="CUSTOMER", values={"name": "Quartz Lantern Ltd.", "terms": "Net 30"})
+    r = ai(pw, "admin", "catalog_set", "O1", kind="CUSTOMER", values={"name": "Quartz Lantern Ltd.", "terms": "Net 30"})
     assert faults(r) == {"terms": "Enter 0 to 365 days."}  # the same check, with the same words
-    r = ai(pw, "admin", "trade_set", "O1", kind="CUSTOMER", values={"name": "Quartz Lantern Ltd.", "terms": 30})
+    r = ai(pw, "admin", "catalog_set", "O1", kind="CUSTOMER", values={"name": "Quartz Lantern Ltd.", "terms": 30})
     assert (r["ok"], r["record"]["origin"]) == (True, "AI"), r
     a = r["record"]
-    assert ai(pw, "admin", "trade_list", "O1", kind="CUSTOMER", q="quartz")["count"] == 1
-    for tool, p in (("trade_set", {"kind": "TAX", "values": {"name": "City levy", "short": "CITY", "rates": [{"from": "2026-01-01", "rate": "1"}]}}), ("trade_set", {"kind": "LOOK", "values": {"layout": "CLEAR"}}),
-                    ("trade_set", {"kind": "CUSTOMER", "id": a["id"], "version_no": 1, "action": "ARCHIVE"}), ("trade_set", {"kind": "CUSTOMER", "id": a["id"], "version_no": 1, "action": "DELETE"}), ("trade_take", {"kind": "CUSTOMER", "keys": ["A"]}),
-                    ("trade_file_add", {"kind": "CUSTOMER", "name": "synthetic.csv", "text": "Name\nA\n"}), ("trade_file_take", {"file_id": a["id"]}), ("trade_logo_set", {"remove": True}), ("trade_list", {"kind": "CUSTOMER", "view": "FILE", "id": a["id"]})):
+    assert ai(pw, "admin", "catalog_list", "O1", kind="CUSTOMER", q="quartz")["count"] == 1
+    for tool, p in (("catalog_set", {"kind": "TAX", "values": {"name": "City levy", "short": "CITY", "rates": [{"from": "2026-01-01", "rate": "1"}]}}), ("catalog_set", {"kind": "LOOK", "values": {"layout": "CLEAR"}}),
+                    ("catalog_set", {"kind": "CUSTOMER", "id": a["id"], "version_no": 1, "action": "ARCHIVE"}), ("catalog_set", {"kind": "CUSTOMER", "id": a["id"], "version_no": 1, "action": "DELETE"}), ("catalog_take", {"kind": "CUSTOMER", "keys": ["A"]}),
+                    ("catalog_csv_add", {"kind": "CUSTOMER", "name": "synthetic.csv", "text": "Name\nA\n"}), ("catalog_csv_take", {"file_id": a["id"]}), ("catalog_logo_set", {"remove": True}), ("catalog_list", {"kind": "CUSTOMER", "view": "FILE", "id": a["id"]})):
         r = ai(pw, "admin", tool, "O1", **p)
         assert (r["ok"], r["code"]) == (False, "E-USER-ACTION-REQUIRED"), (tool, r)
     assert f"Customer {a['no']} added by the AI assistant." in json.dumps(by(pw, "admin", "log_list", "O1", limit=200))

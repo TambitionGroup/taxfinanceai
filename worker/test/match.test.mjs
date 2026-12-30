@@ -15,7 +15,7 @@ const key = (kind, n) => `${kind}:${id(n)}`;
 const token = (n) => `${id(n)}.1.1`;
 const Y = { name: '2025', year: 2025, start: '2025-06-10', end: '2026-05-31' };
 const bank = (n, over = {}) => ({ id: id(n), token: token(n), date: '2025-09-08', text: `SYNTHETIC SUPPLY ${n}`, amount: '113.00', currency: 'CAD', account: 'Synthetic Chequing', ...over });
-const row = (n, over = {}) => ({ key: key('SRC', n), group: 'PAYMENT', side: 'EXPENSE', booked: false, source_id: id(n), record_id: id(n + 500), name: `synthetic ${n}.pdf`, copy_file_id: `Synthetic-Copy-${n}`, party: `Synthetic Supply ${n}`,
+const row = (n, over = {}) => ({ key: key('SRC', n), group: 'MATCHED', side: 'EXPENSE', booked: false, source_id: id(n), record_id: id(n + 500), name: `synthetic ${n}.pdf`, copy_file_id: `Synthetic-Copy-${n}`, party: `Synthetic Supply ${n}`,
   number: `S-${n}`, issue: '2025-09-01', currency: 'CAD', total: '113.00', tax: '13.00', account: '5000', account_by: 'AI', payment: 'BANK', lines: [bank(n + 900)], asks: [], needs: [], tick: true, ...over });
 const PAID = row(1, { party: 'Synthetic <b>Supply</b>', total: '1130.00', lines: [bank(901, { amount: '1130.00' })] });
 const OPEN = row(2, { group: 'OPEN', payment: 'OPEN', lines: [], currency: 'USD', total: '45.20', tax: undefined });
@@ -28,7 +28,7 @@ const group = (code, rows, more = false, count = rows.length) => ({ code, count,
 const answer = (over = {}) => ({ ok: true, view: 'LIST', fiscal_year: 2025, year_name: '2025', period_end: '2026-05-31', books: 'WAVE', locked: false, can_confirm: true, counts: { files: 6, payment: 2, open: 2, question: 1, read: 1, booked: 1, lines: 1 },
   no_invoice: { count: 1, sums: [{ currency: 'CAD', total: '20.00' }] }, accounts: { EXPENSE: [{ account: '5000', name: 'Office', role: 'EXPENSE' }, { account: '5100', name: 'Parking & travel', role: 'EXPENSE' }], INCOME: [{ account: '4000', name: 'Sales' }] },
   persons: [{ key: `SHAREHOLDER:${id(70)}`, name: 'Synthetic Shareholder' }, { key: 'OWNER', name: 'Synthetic Owner' }],
-  groups: [group('PAYMENT', [PAID, BILL]), group('OPEN', [OPEN, NOACCOUNT]), group('QUESTION', [ASK]), group('READ', [READ]), group('LINE', [LINE])], ...over });
+  groups: [group('MATCHED', [PAID, BILL]), group('OPEN', [OPEN, NOACCOUNT]), group('QUESTION', [ASK]), group('READ', [READ]), group('LINE', [LINE])], ...over });
 const page = (r = answer(), deps = {}, q = {}) => matchHtml(r, 't', CID, q, { y: Y, years: [], company: 'Synthetic Company', ...deps });
 const section = (html, code) => html.match(new RegExp(`<section id="group-${code.toLowerCase()}">[^]*?</section>`))?.[0] ?? '';
 const formOf = (html, action) => html.match(new RegExp(`<form method="post" action="/app/match/${action}">[^]*?</form>`))?.[0];
@@ -68,10 +68,10 @@ test('the list shows five groups; what the program found is marked, a question n
   const marked = [...body.matchAll(/<input type="checkbox" name="(pay|open|ask|line)" value="([^"]+)" aria-label="Mark this row"( checked)?/g)].map((m) => [m[1], m[2], !!m[3]]);
   assert.deepEqual(marked, [['pay', PAID.key, true], ['pay', BILL.key, true], ['open', OPEN.key, true], ['open', NOACCOUNT.key, false], ['ask', ASK.key, false], ['line', LINE.key, true]]);
   assert.ok(!section(body, 'QUESTION').includes('data-marks'), 'no box marks all questions at once');
-  assert.ok(section(body, 'PAYMENT').includes('data-marks="pay" checked') && section(body, 'OPEN').includes('data-marks="open">'));
-  const paid = section(body, 'PAYMENT');
+  assert.ok(section(body, 'MATCHED').includes('data-marks="pay" checked') && section(body, 'OPEN').includes('data-marks="open">'));
+  const paid = section(body, 'MATCHED');
   assert.ok(paid.includes('Synthetic &lt;b&gt;Supply&lt;/b&gt;') && !body.includes('<b>Supply'));
-  assert.ok(paid.includes('1,130.00') && paid.includes('SYNTHETIC SUPPLY 901') && paid.includes('/file/d/Synthetic-Copy-1/') && paid.includes(`review?id=${id(1)}`) && paid.includes('Proposed by the AI') && paid.includes('Accepted earlier; the payment is new'));
+  assert.ok(paid.includes('1,130.00') && paid.includes('SYNTHETIC SUPPLY 901') && paid.includes('/open?id=Synthetic-Copy-1"') && paid.includes(`review?id=${id(1)}`) && paid.includes('Proposed by the AI') && paid.includes('Accepted earlier; the payment is new'));
   assert.ok(section(body, 'OPEN').includes('45.20 USD') && section(body, 'OPEN').includes('Choose an account. The row stays unticked until then.') && section(body, 'OPEN').includes('Choose how this invoice was paid.'));
   assert.ok(section(body, 'QUESTION').includes('Only the amount fits this bank line') && section(body, 'QUESTION').includes('The same document twice') && section(body, 'QUESTION').includes(`<option value="LINE:${token(904)}">`));
   assert.ok(section(body, 'LINE').includes('Add the invoice') && section(body, 'LINE').includes('no GST/HST is claimed'));
@@ -81,7 +81,7 @@ test('the list shows five groups; what the program found is marked, a question n
   assert.ok(body.includes('Recorded without an invoice') && body.includes('20.00') && body.includes('match?view=none'));
   // each way to pay: an employee or the shareholder pays a purchase, never a sale and never a credit note
   assert.ok(paid.includes('Paid by Synthetic Owner'));
-  assert.ok(!page(answer({ groups: [group('PAYMENT', [row(8, { side: 'INCOME' }), row(9, { total: '-20.00' })])] })).body.includes('Paid by Synthetic Owner'));
+  assert.ok(!page(answer({ groups: [group('MATCHED', [row(8, { side: 'INCOME' }), row(9, { total: '-20.00' })])] })).body.includes('Paid by Synthetic Owner'));
   assert.deepEqual(untranslated(body), []);
 });
 
@@ -152,10 +152,10 @@ test('each way to pay goes out as it was chosen; a marked row without one stays 
   const again = page(answer(), { typed: f, left: r.left }).body;
   assert.match(section(again, 'OPEN'), new RegExp(`<tr class="bad"><td><input type="checkbox" name="open" value="${NOACCOUNT.key}" aria-label="Mark this row" checked>`));
   assert.ok(section(again, 'QUESTION').includes('value="the same supplier under its trade name"') && section(again, 'QUESTION').includes(`<option value="LINE:${token(904)}" selected>`));
-  assert.ok(section(again, 'PAYMENT').includes('<option value="CASH" selected>'));
+  assert.ok(section(again, 'MATCHED').includes('<option value="CASH" selected>'));
   // a row that changed meanwhile shows the state of now, not what was typed for the old one
   const moved = page(answer(), { typed: f, left: [{ key: PAID.key, code: 'E-PRESS-CHANGED' }] }).body;
-  assert.ok(section(moved, 'PAYMENT').includes('<option value="BANK" selected>') && section(moved, 'PAYMENT').includes('the row changed after the list was opened; look at it again'));
+  assert.ok(section(moved, 'MATCHED').includes('<option value="BANK" selected>') && section(moved, 'MATCHED').includes('the row changed after the list was opened; look at it again'));
   assert.deepEqual([r.more, again, moved].flatMap(untranslated), []);
 });
 
@@ -163,7 +163,7 @@ test('a long list goes out in calls of at most fifty rows, and what one bank lin
   const rows = Array.from({ length: 60 }, (_, i) => row(i + 100));
   const together = [148, 149, 150].map((n) => key('SRC', n));
   for (const x of rows) if (together.includes(x.key)) Object.assign(x, { how: 'TOGETHER', with: together.filter((k) => k !== x.key), lines: [bank(999, { amount: '339.00' })] });
-  const f = sent(formOf(page(answer({ groups: [group('PAYMENT', rows)] })).body, 'confirm'));
+  const f = sent(formOf(page(answer({ groups: [group('MATCHED', rows)] })).body, 'confirm'));
   const { calls, call } = recorder({ ...CONFIRMED, confirmed: 30, counts: { invoices: 30 }, numbers: [] });
   const r = await matchPost('confirm', f, CID, { call });
   const keys = calls.map(([, p]) => p.rows.map((x) => x.key));

@@ -1,16 +1,19 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "urn:taxfinanceai:tool:trade_logo_set",
- "title": "trade_logo_set",
- "description": "Choose or remove the logo that stands on quotes and invoices. In the web app only.",
+ "$id": "urn:taxfinanceai:tool:catalog_csv_add",
+ "title": "catalog_csv_add",
+ "description": "Read a CSV list of customers, suppliers or products (up to 1,000 lines) and check every line; nothing is recorded yet. In the web app only.",
  "x-read-only": false,
  "type": "object",
  "properties": {
-  "data": {
+  "kind": {
    "type": "string"
   },
-  "remove": {
-   "type": "boolean"
+  "name": {
+   "type": "string"
+  },
+  "text": {
+   "type": "string"
   },
   "task_id": {
    "type": "string"

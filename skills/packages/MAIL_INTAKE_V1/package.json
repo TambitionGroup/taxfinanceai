@@ -167,7 +167,7 @@
     "messages": [
      {
       "received_at": "2026-05-04T14:20:00Z",
-      "sender": "billing@supplier.example",
+      "sender": "billing@synthetic.invalid",
       "subject": "Invoice 1001",
       "outcome": "SAVED",
       "files": 1
@@ -185,7 +185,7 @@
     "not_saved": [
      {
       "received_at": "2026-05-04T14:20:00Z",
-      "sender": "billing@supplier.example",
+      "sender": "billing@synthetic.invalid",
       "subject": "Invoice 1001"
      }
     ],
@@ -199,7 +199,7 @@
     "messages": [
      {
       "received_at": "2026-05-04T14:20:00Z",
-      "sender": "billing@supplier.example",
+      "sender": "billing@synthetic.invalid",
       "subject": "Invoice 1001",
       "outcome": "FORWARDED"
      }

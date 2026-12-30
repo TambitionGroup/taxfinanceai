@@ -1,16 +1,16 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "urn:taxfinanceai:tool:trade_file_take",
- "title": "trade_file_take",
- "description": "Take the good lines of the CSV file; the doubtful ones are kept with their reasons. In the web app only.",
+ "$id": "urn:taxfinanceai:tool:catalog_logo_set",
+ "title": "catalog_logo_set",
+ "description": "Choose the logo, or take it away, that stands on quotes and invoices. In the web app only.",
  "x-read-only": false,
  "type": "object",
  "properties": {
-  "map": {
-   "type": "object"
-  },
-  "file_id": {
+  "data": {
    "type": "string"
+  },
+  "remove": {
+   "type": "boolean"
   },
   "task_id": {
    "type": "string"
