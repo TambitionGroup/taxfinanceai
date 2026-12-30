@@ -8,6 +8,11 @@ SET LOCAL ROLE tfai_svc;
 CREATE FUNCTION public.tfai_is_store(p_company uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT EXISTS (SELECT 1 FROM public.tfai_store s WHERE s.company_id = p_company)
 $fn$;
+-- the Inbox folder that an uploaded paper was put into. The other companies have it from the runs of their agent; an upload has no run
+CREATE FUNCTION public.tfai_store_source_folder(p_company uuid, p_source uuid) RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT nullif(f.folder, '') FROM public.tfai_source_record s JOIN public.tfai_inbox_file f ON f.company_id = s.company_id AND f.file_id = s.inbox_file_id
+   WHERE s.company_id = p_company AND s.id = p_source AND public.tfai_is_store(p_company)
+$fn$;
 CREATE FUNCTION public.tfai_store_drive(p_purpose text) RETURNS public.tfai_platform_drive LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT d FROM public.tfai_platform_drive d WHERE d.purpose = p_purpose AND d.ended_at IS NULL
 $fn$;

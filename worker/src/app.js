@@ -57,7 +57,6 @@ const DAILY_HOUR = 10;  // UTC, one of the hours of the timer in wrangler.toml
 export const AI_TIMER = '*/10 * * * *';  // the second timer there: the work of the AI that the server calls (OD-171)
 const STORE_DUE = 'tfai:files-due';  // more jobs for the platform's Drive wait than one run does
 const NEWS_OF_AGENT = new Set(['agent_intake_progress']);
-const COMPANY_PATH = /^\/app\/c\/([0-9a-f-]{36})\//;
 const HEALTH_TTL_MS = 60_000;  // H-03: readiness only may be cached
 const STORE_EVERY_MS = 60_000;  // a page of a company in the platform's Drive starts its waiting jobs, at most once a minute
 
@@ -304,7 +303,10 @@ export function createWorker(deps = {}) {
       const provider = providers.get(at);
       if (path === '/app' || path.startsWith('/app/')) {
         try {
-          const res = await handleWeb(request, { db: db(env), env, fetchImpl, origin, wake: wakers.get(env),
+          const own = db(env);
+          let company;  // the company of the first step of this request: the AI of the platform looks at it again
+          const webCall = (session, tool, input) => { company ??= input?.company_id; return own.webCall(session, tool, input); };
+          const res = await handleWeb(request, { db: { ...own, webCall }, env, fetchImpl, origin, wake: wakers.get(env),
             seal: sealer(workerEnv),  // WP-14: the page can encrypt an employee's number, not open one
             sync: () => calendar(workerEnv).sync('USER'),  // WP-11: "Sync now"
             sealKey: (user, key) => sealText(workerEnv, `ai-key:${user}`, key), aiReady: Boolean(String(workerEnv[AI_SECRET] ?? '').trim()),
@@ -312,7 +314,7 @@ export function createWorker(deps = {}) {
             notifyKey: pushKey(workerEnv[PUSH_SECRET])?.publicKey ?? null });
           if (request.method === 'POST' && res.status < 400) {
             wakers.get(env).desk();
-            aiDue(workerEnv, ctx, COMPANY_PATH.exec(path)?.[1]);
+            aiDue(workerEnv, ctx, company);
           }
           return res;
         } catch {

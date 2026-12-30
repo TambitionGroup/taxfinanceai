@@ -160,7 +160,7 @@ test('Banking: each account apart, investment accounts by themselves, a missing 
   const h = bankingHtml({ ok: true, files: [], accounts: [acct('Chequing', 'BANK', [st('2026-03-01', '2026-03-31', 3), st('2026-01-01', '2026-01-31', 1, { waiting: 2 })], [{ from: '2026-02-01', to: '2026-02-28' }]),
     acct('Savings', 'BANK'), acct('Card', 'CARD', [st('2026-01-01', '2026-01-31', 9)]), acct('Brokerage', 'OTHER_ASSET')] }, CTX).body;
   const at = ['<h2>Bank accounts</h2>', 'Chequing', 'Savings', '<h2>Credit cards</h2>', '>Card<', '<h2>Investment accounts</h2>', 'Brokerage'].map((x) => h.indexOf(x));
-  assert.ok(at.every((x) => x > 0) && at.every((x, i) => !i || x > at[i - 1]), JSON.stringify(at));
+  assert.ok(at.every((x) => x >= 0) && at.every((x, i) => !i || x > at[i - 1]), JSON.stringify(at));
   const [main, savings, card, invest] = parts(h, '<section class="card account">');
   assert.match(main, /Statements are missing for:<\/span> <span>2026-02-01 to 2026-02-28<\/span><\/p>/);
   for (const k of ['st1', 'st3']) assert.ok(main.includes(FILE(k)), k);
@@ -182,12 +182,12 @@ test('CRA: what is due stands first, then every notice, then every paper with it
 });
 
 test('Tax slips received: by calendar year with boxes, use and original; a file that is not entered stands below (5.32)', () => {
-  const h = slipsHtml({ ok: true, area: 'SLIPS', slips: [{ item_id: 'i1', source_id: 'q1', type: 'T5', issuer: 'Harbour Bank', tax_year: 2026, currency: 'CAD', file: 'T5.pdf', file_id: FILE('t5'), boxes: [{ box: '13', amount: '150.00', title: 'Interest from Canadian sources', role: 'INCOME' }] },
-    { item_id: 'i2', type: 'T5008', issuer: 'Lakeside Trust', tax_year: 2025, currency: 'CAD', boxes: [{ box: '21', amount: '900.00', title: 'Proceeds of disposition', role: 'PROCEEDS' }] }],
+  const h = slipsHtml({ ok: true, area: 'SLIPS', slips: [{ item_id: 'i1', source_id: 'q1', type: 'T5', issuer: 'Harbour Bank', tax_year: 2026, currency: 'CAD', file: 'T5.pdf', file_id: FILE('t5'), boxes: [{ box: '13', value: 15000, title: 'Interest from Canadian sources', role: 'INCOME' }] },
+    { item_id: 'i2', type: 'T5008', issuer: 'Lakeside Trust', tax_year: 2025, currency: 'CAD', boxes: [{ box: '21', value: 90000, title: 'Proceeds of disposition', role: 'PROCEEDS' }] }],
   files: [{ source_id: 'q1', file_id: FILE('t5'), name: 'T5.pdf', kind: 'TAX_SLIP', state: 'READ' }, { source_id: 'q9', file_id: FILE('t3'), name: 'T3.pdf', kind: 'TAX_SLIP', state: 'TO_READ' }] }, CTX).body;
   const [, y26, y25] = h.split(/<h2>20\d\d<\/h2>/);
   assert.ok(y26.includes('Harbour Bank') && y26.includes('150.00') && y26.includes(FILE('t5')) && y26.includes('Income') && !y26.includes('Lakeside'));
-  assert.ok(y25.includes('T5008') && y25.includes('No original') && y25.includes('Proceeds'));
+  assert.ok(y25.includes('T5008') && y25.includes('900.00') && y25.includes('No original') && y25.includes('Proceeds'));
   const rest = h.slice(h.indexOf('id="files"'));
   assert.ok(rest.includes(FILE('t3')) && !rest.includes(FILE('t5')));
 });

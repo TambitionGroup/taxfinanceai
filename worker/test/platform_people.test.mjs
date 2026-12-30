@@ -4,7 +4,7 @@
 // tests/test_platform_people.py; Google is fake_google.mjs. Synthetic names, addresses and files only.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FX, ORIGIN, admin, connected, cpa, ctx, enter, env, formOf, google, inbox, jar, lately, listed, pdf, person, plain, settled, sha, uma, unescape, unzipped, upload, uri, user, work, worker } from './platform_tools.mjs';
+import { FX, ORIGIN, admin, connected, cpa, ctx, enter, env, formOf, google, inbox, jar, lately, listed, lose, pdf, person, plain, settled, sha, uma, unescape, unzipped, upload, uri, user, work, worker } from './platform_tools.mjs';
 
 const at = (company, page) => `/app/c/${company}/${page}`;
 const NOWHERE = /does not exist, or it belongs to another company/;
@@ -165,7 +165,10 @@ test('a user takes all files and records along and ends the access; nothing is d
 });
 
 test('a user changes to another CPA: the first one is told, cannot prevent it, and loses the access when the new one accepts', async () => {
-  await admin.post('/app/admin/admit', { gmail: 'ben.rights@gmail.com', name: 'Ben Example' });
+  assert.match(plain(await admin.post('/app/admin/admit', { gmail: 'ben.rights@gmail.com', name: 'Ben Example', allowance_usd: '' }, 409)), /enter an amount in US dollars/);
+  await admin.post('/app/admin/admit', { gmail: 'ben.rights@gmail.com', name: 'Ben Example', allowance_usd: '12.50' });
+  const page = await admin.get('/app/admin');
+  assert.ok(page.includes('name="allowance_usd" value="0"') && page.includes('name="month_usd" value="12.50"'));  // a new CPA starts with none (20.1)
   ben = await person('google-rights-ben', 'ben.rights@gmail.com');
   assert.match(plain(await ben.get(at(FX.k1, 'people'), 404)), NOWHERE);
   await cpa.post('/app/people/change', { company_id: FX.k1, gmail: 'ben.rights@gmail.com', name: 'Ben Example' }, 409);
@@ -187,7 +190,7 @@ test('a user changes to another CPA: the first one is told, cannot prevent it, a
   // one original is lost: the person who takes the company over sees it by name before they accept
   await upload(uma, FX.k1, pdf('lost'), 'Synthetic lost.pdf');
   const [kept, lost] = await cpa.get(inbox(FX.k1)).then((p) => ['Synthetic articles.pdf', 'Synthetic lost.pdf'].map((n) => listed(p, n)));
-  google.drive('store').delete([...google.drive('store').values()].find((x) => x.name === 'Synthetic lost.pdf').id);
+  lose(lost, 'Synthetic lost.pdf');
   assert.match(plain(await cpa.get(lost, 409)), /The original is not available at present/);
   assert.equal((await cpa.raw(kept)).status, 200);
 

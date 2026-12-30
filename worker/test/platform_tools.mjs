@@ -89,6 +89,12 @@ export async function upload(u, company, bytes, name, more = {}) {
   assert.deepEqual([f.ok, f.state], [true, 'RECEIVED'], f.text);
 }
 export const listed = (t, name) => t.match(new RegExp(`href="(/app/c/[^"]*/file/pf_[0-9a-f]{32})"[^>]*>${name}</a>`))?.[1];
+// an original that the server cannot bring back: it is gone from the storage, and so is its encrypted copy in the other account, if there is one
+export function lose(link, name) {
+  const drop = (account, is) => { const f = [...google.drive(account).values()].find(is); return f && google.drive(account).delete(f.id); };
+  assert.ok(drop('store', (f) => f.name === name && !f.trashed), name);
+  drop('copies', (f) => f.name === `${link.split('/').at(-1)}.tfai`);
+}
 export const inbox = (company, more = '') => `/app/c/${company}/inbox?year=all${more}`;
 export async function connect(purpose, sub, more) {
   const res = await admin.raw('/app/drive/connect', { body: { purpose } });

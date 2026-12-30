@@ -2499,7 +2499,7 @@ export const ZH = {
   'Added to': '被加入的公司',
   'No CPA yet.': '还没有 CPA。',
   'Admit a CPA': '接纳 CPA',
-  'The CPA signs in with this Google account, opens companies and adds their users alone. No e-mail is sent. The AI allowance per month of a new CPA is US$ 0; you change it in the table of the accounts above.': 'CPA 用这个 Google 账号登录，自行开设公司并加入其用户。系统不会发送邮件。新 CPA 每月的 AI 限额为 0 美元，可在上面的账户表中更改。',
+  'The CPA signs in with this Google account, opens companies and adds their users alone. No e-mail is sent.': 'CPA 用这个 Google 账号登录，自行开设公司并加入其用户。系统不会发送邮件。',
   'Admit': '接纳',
   'Let the account work again': '恢复账号',
   'Suspend the account': '停用账号',
@@ -3002,4 +3002,7 @@ export const ZH = {
   'please tick that you have the files': '请先勾选“我已取得文件”',
   'Origin of a figure': '数字的来源',
   'Decisions, or a single document': '决定，或单份文件',
+  'AI allowance per month (US$)': '每月 AI 限额（美元）',
+  '0 means none. You can change it at any time': '0 表示不可使用，可随时更改',
+  'The CPA is admitted, but the AI allowance was not saved. Enter it in the table of the accounts.': 'CPA 已加入，但 AI 限额没有保存。请在账户表中填写。',
 };

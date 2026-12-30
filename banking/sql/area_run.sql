@@ -106,7 +106,7 @@ BEGIN
   IF v_area = 'SLIPS' THEN  -- what was entered from them, by calendar year, with the meaning of each box
     v := v || jsonb_build_object('slips', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('item_id', e.item_id, 'source_id', e.source_id, 'type', e.content ->> 'type', 'issuer', e.content ->> 'issuer', 'tax_year', (e.content ->> 'tax_year')::int, 'currency', e.content ->> 'currency',
         'file', s.original_filename, 'file_id', s.copy_file_id,
-        'boxes', (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('box', b.key, 'amount', b.value, 'title', t.title, 'role', t.role)) ORDER BY b.key) FROM jsonb_each_text(CASE jsonb_typeof(e.content -> 'boxes') WHEN 'object' THEN e.content -> 'boxes' ELSE '{}'::jsonb END) b
+        'boxes', (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('box', b.key, 'value', b.value, 'title', t.title, 'role', t.role)) ORDER BY b.key) FROM jsonb_each(CASE jsonb_typeof(e.content -> 'boxes') WHEN 'object' THEN e.content -> 'boxes' ELSE '{}'::jsonb END) b
                     LEFT JOIN public.tfai_register_boxes() t ON t.slip = e.content ->> 'type' AND t.box = b.key))) ORDER BY (e.content ->> 'tax_year')::int DESC, e.content ->> 'type', e.content ->> 'issuer', e.id), '[]'::jsonb)
       FROM public.tfai_register_entry e LEFT JOIN public.tfai_source_record s ON s.company_id = p_company AND s.id = e.source_id
      WHERE e.company_id = p_company AND e.kind = 'SLIP' AND e.state = 'ACTIVE' AND NOT EXISTS (SELECT 1 FROM public.tfai_register_entry n WHERE n.company_id = p_company AND n.item_id = e.item_id AND n.version_no > e.version_no)));
@@ -177,7 +177,7 @@ BEGIN
               AND NOT EXISTS (SELECT 1 FROM public.tfai_source_record n WHERE n.company_id = c.id AND n.related_source_id = s.id AND n.identity_state = 'CHANGED' AND n.integrity_state = 'VERIFIED')
               AND NOT EXISTS (SELECT 1 FROM public.tfai_derivation d WHERE d.company_id = c.id AND d.source_id = s.id)
               AND NOT EXISTS (SELECT 1 FROM public.tfai_cra_notice n WHERE n.company_id = c.id AND n.source_id = s.id AND n.state = 'ACTIVE')
-              AND (h.kind = 'CRA_REPORT' OR (SELECT e.kind FROM public.tfai_extraction_record e WHERE e.company_id = c.id AND e.source_id = s.id AND e.state = 'ACTIVE' ORDER BY e.seq DESC LIMIT 1) IN ('CRA_LETTER', 'ASSESSMENT_NOTICE'))) AS letters,
+              AND (coalesce(h.kind, public.tfai_folder_hint(public.tfai_store_source_folder(c.id, s.id)) ->> 'kind') = 'CRA_REPORT' OR (SELECT e.kind FROM public.tfai_extraction_record e WHERE e.company_id = c.id AND e.source_id = s.id AND e.state = 'ACTIVE' ORDER BY e.seq DESC LIMIT 1) IN ('CRA_LETTER', 'ASSESSMENT_NOTICE'))) AS letters,
           (SELECT count(*) FROM public.tfai_message q WHERE q.company_id = c.id AND q.kind = 'QUESTION' AND NOT EXISTS (SELECT 1 FROM public.tfai_message a WHERE a.company_id = c.id AND a.answer_to = q.id AND a.state = 'SENT')) AS questions,
           (SELECT count(*) FROM public.tfai_client_todo t WHERE t.company_id = c.id AND t.state = 'ANSWERED') AS answered,
           (SELECT count(*) FROM public.tfai_client_todo t WHERE t.company_id = c.id AND t.state IN ('OPEN', 'POSTPONED')) AS asked) w

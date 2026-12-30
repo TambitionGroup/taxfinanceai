@@ -2112,7 +2112,6 @@
     "'/app/assets/'",
     "'/callback'",
     "'https://accounts.google.com'",
-    "/^\\/app\\/c\\/([0-9a-f-]{36})\\//",
     "`/app/`",
     "`/mcp`"
    ],
@@ -2136,7 +2135,6 @@
     "&& NEWS_OF_AGENT . has ( path . slice (",
     "'/app/' ) ) && ! path . startsWith (",
     ") { const begun = path . endsWith (",
-    ", COMPANY_PATH . exec ( path ) ?. [",
     "begun ? '/app/' : `` path `` url ."
    ]
   },

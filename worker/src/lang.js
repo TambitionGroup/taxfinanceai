@@ -68,7 +68,7 @@ const CHINESE = new Set(['zh', 'zht']);
 export const textIn = (t, lang) => (CHINESE.has(lang) ? TRANSLATE(t, lang) ?? t : t);
 const ENTITY = { '&rsaquo;': '\u203a', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 const VOID = new Set(['area', 'base', 'br', 'col', 'hr', 'img', 'input', 'link', 'meta', 'source', 'wbr']);
-const RAW = new Set(['script', 'style', 'code', 'pre']);
+const RAW = new Set(['script', 'style', 'code', 'pre', 'textarea']);  // what stands in a text area is somebody's text
 
 // Step 6 (OD-168): the pages of a company whose files lie in the platform's Drive. The person has no Google Drive there, so the texts of the
 // program name the storage of the platform and the page Inbox instead. Data of the company are not touched (translate="no").

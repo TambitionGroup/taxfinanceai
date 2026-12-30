@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openBytes } from '../src/seal.js';
-import { FX, ORIGIN, admin, announce, connect, cpa, ctx, env, google, inbox, jar, lately, listed, pdf, plain, settled, sha, uma, unescape, upload, uri, work, worker } from './platform_tools.mjs';
+import { FX, ORIGIN, admin, announce, connect, cpa, ctx, env, google, inbox, jar, lately, listed, lose, pdf, plain, settled, sha, uma, unescape, upload, uri, work, worker } from './platform_tools.mjs';
 
 test('before an account is connected the page says so, and only the administrator finds the page Administration', async () => {
   const t = await admin.get('/app/admin');
@@ -230,15 +230,14 @@ test('more bytes than announced, and a file in another folder than the one of th
   };
   assert.match(await finish('Synthetic grown.pdf', pdf('g'), pdf('g and a good deal more')), /what arrived is not the file that was chosen/);
   assert.match(await finish('Synthetic astray.pdf', pdf('astray'), pdf('astray'), (f) => { f.parents = ['root']; }), /did not arrive at its place and was not accepted/);
-  const log = plain(await cpa.get(`/app/c/${FX.k1}/log`));
+  const log = plain(await cpa.get(`/app/status?company=${FX.k1}`));
   for (const n of ['Synthetic grown.pdf', 'Synthetic astray.pdf']) assert.ok(log.includes(`Upload not accepted: ${n}`), n);
 });
 
 test('an original without a copy that is gone gets its place back only from the same file', async () => {
   await upload(uma, FX.k1, pdf('only here'), 'Synthetic only here.pdf');
   const link = listed(await uma.get(inbox(FX.k1)), 'Synthetic only here.pdf');
-  const drive = google.drive('store');
-  drive.delete([...drive.values()].find((f) => f.name === 'Synthetic only here.pdf').id);
+  lose(link, 'Synthetic only here.pdf');
   await uma.get(link, 409);
   const away = (page) => plain(page.match(/<tr><td><a [^>]*>Synthetic only here\.pdf<\/a>.*?<\/tr>/s)[0]).includes('Original not available');
   assert.ok(away(await uma.get(inbox(FX.k1))));

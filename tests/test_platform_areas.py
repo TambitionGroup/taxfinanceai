@@ -51,7 +51,7 @@ def test_a_paper_stands_in_its_area_and_in_no_other(aw):
     names = {a: sorted(f["name"] for f in r["files"]) for a, r in seen.items()}
     assert names == {"CRA": ["Notice of assessment.pdf"], "SLIPS": ["T5 Harbour.pdf"], "COMPANY": ["Articles.pdf"], "CPA": ["Notice of assessment.pdf", "T2 return.pdf", "Working papers.pdf"]}
     slips = seen["SLIPS"]["slips"]
-    assert [(s["issuer"], s["tax_year"], s["boxes"][0]["amount"]) for s in slips] == [("Harbour Bank", 2026, "150.00"), ("Lakeside Trust", 2025, "25.00")]
+    assert [(s["issuer"], s["tax_year"], s["boxes"][0]["value"]) for s in slips] == [("Harbour Bank", 2026, 15000), ("Lakeside Trust", 2025, 2500)]
     assert (slips[0]["item_id"], slips[0]["file"]) == (t5, "T5 Harbour.pdf") and slips[0]["boxes"][0]["role"]
     assert web(aw, "area_files", area="CPA", fiscal_year=2025)["files"] == []
     # a company document gets its kind, its day and its end; the entry of another area is refused

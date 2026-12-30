@@ -89,8 +89,8 @@ function cpasHtml(list, csrf) {
   const state = (c) => (c.suspended ? '<span class="state rejected">Suspended</span>' : c.admitted ? '<span class="state accepted">Admitted</span>' : '<span class="state">Works only in companies of others</span>');
   const reason = text('reason', 'Reason', { max: 400, hint: 'It stands in the log' });
   return `${list.length ? `<table class="wide"><tr><th>Name</th><th>Google e-mail address</th><th>State</th><th class="num">Companies held</th><th class="num">Added to</th><th>Signed in</th></tr>${list.map((c) => `<tr><td>${data(c.name)}</td><td>${data(c.gmail)}</td><td>${state(c)}</td><td class="num">${e(c.companies_held)}</td><td class="num">${e(c.companies_added_to)}</td><td>${c.signed_in ? 'Yes' : 'Not yet'}</td></tr>`).join('')}</table>` : '<p>No CPA yet.</p>'}`
-    + `<details class="card" id="admit"${list.length ? '' : ' open'}><summary>Admit a CPA</summary><p class="hint">The CPA signs in with this Google account, opens companies and adds their users alone. No e-mail is sent. The AI allowance per month of a new CPA is US$ 0; you change it in the table of the accounts above.</p>`
-    + form(csrf, '/app/admin/admit', `<div class="fields">${text('name', 'Name', { max: 120 })}${text('gmail', 'Google e-mail address', { max: 254 }).replace('type="text"', 'type="email"')}</div>`, 'Admit', 'yes') + '</details>'
+    + `<details class="card" id="admit"${list.length ? '' : ' open'}><summary>Admit a CPA</summary><p class="hint">The CPA signs in with this Google account, opens companies and adds their users alone. No e-mail is sent.</p>`
+    + form(csrf, '/app/admin/admit', `<div class="fields">${text('name', 'Name', { max: 120 })}${text('gmail', 'Google e-mail address', { max: 254 }).replace('type="text"', 'type="email"')}${text('allowance_usd', 'AI allowance per month (US$)', { max: 9, value: '0', pattern: '[0-9]{1,6}(\\.[0-9]{1,2})?', hint: '0 means none. You can change it at any time' })}</div>`, 'Admit', 'yes') + '</details>'
     + list.map((c) => `<details class="card"><summary>${data(c.name)}</summary>${form(csrf, c.suspended ? '/app/admin/reopen' : '/app/admin/suspend', `${hidden('user_id', c.user_id)}${reason}`, c.suspended ? 'Let the account work again' : 'Suspend the account', c.suspended ? 'yes' : 'no', true)}`
       + (c.admitted ? form(csrf, '/app/admin/leave', hidden('gmail', c.gmail), 'End the admission', 'no', true) + '<p class="hint">The CPA opens no further company. The present companies stay as they are.</p>' : form(csrf, '/app/admin/admit', `${hidden('gmail', c.gmail)}${hidden('name', c.name)}`, 'Admit', 'yes', true)) + '</details>').join('');
 }
@@ -127,8 +127,11 @@ export async function adminPost(action, f, { call }) {
   if (!Object.hasOwn(ACTIONS, action)) return null;
   const [tool, input] = ACTIONS[action](f);
   if (Object.values(input).includes(null)) return { ok: false, text: `Not done: ${CODES['E-INPUT-NUMBER']}.` };
+  const cents = action === 'admit' && f.has('allowance_usd') ? centsOf(get(f, 'allowance_usd')) : undefined;  // the form of a new CPA asks for the amount (20.1)
+  if (cents === null) return { ok: false, text: `Not done: ${aiRefusal({ code: 'E-AI-AMOUNT' })}.` };
   const r = await call(tool, input);
-  if (r.ok) return { ok: true, text: DONE[action] };
+  const a = r.ok && cents !== undefined ? await call('ai_allowance_set', { user_id: r.cpa.user_id, month_cents: cents }) : r;
+  if (r.ok) return a.ok ? { ok: true, text: DONE[action] } : { ok: false, text: 'The CPA is admitted, but the AI allowance was not saved. Enter it in the table of the accounts.' };
   return ['E-ADMIN-ONLY', 'E-EDITION'].includes(r.code) || (r.code === 'E-NOT-FOUND' && !(await call('platform_settings', {})).ok) ? null : { ok: false, text: `Not done: ${adminRefusal(r)}.` };
 }
 
