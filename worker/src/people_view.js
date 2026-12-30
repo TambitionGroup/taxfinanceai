@@ -33,7 +33,7 @@ export const hoursField = (value = '') => field('Hours allowed per month', (id) 
 
 function listHtml(r, ctx) {
   const may = (p) => !p.until && !p.holder && (r.you_hold || p.you) && p.role !== 'CLIENT';
-  return `<section class="panel"><h2>Who has access</h2><table class="wide"><tr><th>Name</th><th>Role</th><th>Google e-mail address</th><th>Since</th><th>State</th><th></th></tr>${r.people.map((p) => `<tr><td>${data(p.name)}${p.you ? ' <small>you</small>' : ''}</td>`
+  return `<section class="panel"><h2>Who has access</h2><table class="wide"><tr><th>Name</th><th>Kind of access</th><th>Google e-mail address</th><th>Since</th><th>State</th><th></th></tr>${r.people.map((p) => `<tr><td>${data(p.name)}${p.you ? ' <small>you</small>' : ''}</td>`
     + `<td>${ROLE[p.role] ?? words(p.role)}${p.holder ? ' <span class="state accepted">Holds the company</span>' : ''}</td><td>${data(p.gmail ?? '')}</td><td>${e(when(p.since))}${p.added_by ? `<br><small><span>added by</span> ${data(p.added_by)}</small>` : ''}</td>`
     + `<td>${p.until ? `<span class="state">Ended</span> ${e(when(p.until))}${p.ended_by ? `<br><small><span>by</span> ${data(p.ended_by)}</small>` : ''}` : '<span class="state accepted">Active</span>'}</td>`
     + `<td class="acts">${may(p) ? post(ctx.csrf, ctx.cid, 'end', hidden('member_id', p.member_id) + (p.you ? hidden('own', '1') : ''), p.you ? 'Leave this company' : 'End the access', 'no', true) : ''}</td></tr>`).join('')}</table>`
@@ -43,7 +43,7 @@ function listHtml(r, ctx) {
 
 function addHtml(r, ctx) {
   if (!r.you_hold) return '';
-  const what = '<p class="hint">No invitation is sent. Tell the person the address of this website; they sign in with this Google account.</p>';
+  const what = '<p class="hint">No e-mail is sent. Tell the person the address of this website; they sign in with this Google account.</p>';
   if (r.kind === 'OWN') {
     return `<section class="panel" id="add"><h2>Add a CPA</h2><p>The CPA works in this company with you. You stay the holder, and you can end the access at any time.</p>${post(ctx.csrf, ctx.cid, 'add', `<div class="fields">${text('name', 'Name', { max: 120 })}${mail('gmail', 'Google e-mail address')}</div>`, 'Add', 'yes')}${what}</section>`;
   }

@@ -471,5 +471,7 @@ def test_the_worker_logs_no_request_data():
     calls = []
     for f in sorted((ROOT / "worker" / "src").glob("*.js")):
         calls += [(f.name, m.group(0)) for m in re.finditer(r"console\.[a-z]+\([^)]*\)", f.read_text(encoding="utf-8"))]
-    assert calls == [("mcp.js", "console.error('mcp instructions not read', e && e.name)"), ("mcp.js", "console.error('mcp internal error', e && e.name)")]
+    assert calls == [("mcp.js", "console.error('mcp instructions not read', e && e.name)"), ("mcp.js", "console.error('mcp internal error', e && e.name)"),
+                     ("system_ai.js", "console.error('the AI of the platform stopped', code)")]  # a code of the form E-..., never a text of the service
+    assert "const code = /^E-[A-Z0-9-]{1,60}$/.test(x?.code ?? '') ? x.code : 'E-AI-FAILED';" in (ROOT / "worker" / "src" / "system_ai.js").read_text(encoding="utf-8")
 

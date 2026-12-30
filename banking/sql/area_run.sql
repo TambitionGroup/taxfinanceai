@@ -121,12 +121,13 @@ DECLARE
   v_kind text := coalesce(p ->> 'kind', '');
   v_day date := public.tfai_iso_date(p ->> 'day');
   v_to date := public.tfai_iso_date(p ->> 'valid_to');
-  v_title text := public.tfai_note_text(p, 'title', 200, true);
+  v_title text;
   v_name text;
   d public.tfai_company_document;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   PERFORM public.tfai_web_only();
+  v_title := public.tfai_note_text(p, 'title', 200, true);
   SELECT q.name INTO v_name FROM public.tfai_papers(p_company) q WHERE q.id = v_source AND q.kind = 'CORPORATION';
   IF v_name IS NULL THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "source_id"}'); END IF;
   IF v_kind NOT IN ('ARTICLES', 'REGISTRATION', 'BUSINESS_NUMBER', 'MINUTES', 'CONTRACT', 'INSURANCE', 'OTHER') THEN

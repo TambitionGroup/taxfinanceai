@@ -508,6 +508,9 @@ UNGUARDED = {
     "tfai_is_client", "tfai_is_client_subject",  # TFAI-DEC-R1C-001: one boolean each, asked by tfai_api_call and by the sign-in, before a call is verified
     "tfai_account_suspended",  # step 3 (banking 0052): one boolean, asked by tfai_api_call
     "tfai_page_auto",  # step 3 (banking 0051): works from the web session it is given, which it verifies itself
+    "tfai_call_entry_ai",  # step 6 (banking 0067): like the entries above; it demands the secret of an open run of the platform's AI
+    "tfai_web_register_form", "tfai_web_register", "tfai_web_terms",  # step 6: before there is an account; the first two work from the one-time registration they verify, the third gives the public terms
+    "tfai_held",  # step 6: one boolean, whether results wait for the release of the CPA; asked by the pages and tools of a verified call
     "tfai_user_decision_gate",  # R1B-REV-012: a boolean about this transaction's own dry run; reads no company's data
 }
 

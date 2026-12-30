@@ -142,9 +142,11 @@ def test_no_k3_function_tool_view_or_web_code_reads_the_record():
     assert super_sql("SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid "
                      "WHERE p.prosrc ~ 'cpa_authorization'")[0][0] == 0
     # the CPA adjustments of WP-06 E (cpa_adjustment_*) read the CPA's report, the CPA package of WP-16 (cpa_package) the
-    # company's papers, the details of the firm on the papers (cpa_firm_set) their own table and the tools for the CPAs of an installation (TFAI-DEC-NEXT-002) their accounts, not this record: the readers above
+    # company's papers, the details of the firm on the papers (cpa_firm_set) their own table and the tools for the CPAs of an installation (TFAI-DEC-NEXT-002) their accounts,
+    # the wish of a user for another CPA (cpa_change*, TFAI-DEC-NEXT-006) its own table, not this record: the readers above
     tools = {r[0]: r[1] for r in super_sql("SELECT name, fn FROM tfai_tool WHERE name LIKE 'cpa%%' "
-                                           "AND name NOT LIKE 'cpa\\_adjustment\\_%%' AND name NOT IN ('cpa_package', 'cpa_firm_set', 'cpa_add', 'cpa_admit', 'cpa_list')")}
+                                           "AND name NOT LIKE 'cpa\\_adjustment\\_%%' AND name NOT IN ('cpa_package', 'cpa_firm_set', 'cpa_add', 'cpa_admit', 'cpa_list', "
+                                           "'cpa_change', 'cpa_change_get', 'cpa_change_end')")}
     assert tools == {"cpa_authorization_record": "tfai_tool_cpa_authorization_record",
                      "cpa_authorization_list": "tfai_tool_cpa_authorization_list",
                      "cpa_authorization_draft": "tfai_tool_cpa_authorization_draft"}

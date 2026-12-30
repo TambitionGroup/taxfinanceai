@@ -83,8 +83,9 @@ export function craHtml(n, r, ctx) {
 export function slipsHtml(r, ctx) {
   if (!r?.ok) return refused(r);
   const used = new Set(r.slips.map((s) => s.source_id).filter(Boolean));
+  const uses = (s) => [...new Set((s.boxes ?? []).map((b) => b.role).filter(Boolean))].map((x) => `<span>${ROLE[x] ?? e(words(x))}</span>`).join(', ') || 'Not used';
   const row = (s) => `<tr><td><strong translate="no">${e(s.type)}</strong></td><td>${data(s.issuer ?? '')}</td><td>${(s.boxes ?? []).map((b) => `<span translate="no">${e(b.box)}</span>${b.title ? ` <span>${e(b.title)}</span>` : ''}: <strong>${data(typeof b.value === 'number' ? minor(b.value, s.currency) : String(b.value))}</strong>${s.currency && s.currency !== 'CAD' ? ` ${data(s.currency)}` : ''}`).join('<br>')}</td>`
-    + `<td>${[...new Set((s.boxes ?? []).map((b) => b.role).filter(Boolean))].map((x) => `<span>${ROLE[x] ?? e(words(x))}</span>`).join(', ') || 'Not used'}</td><td>${openLink(s.file_id, 'Original') || '<span>No original</span>'}</td></tr>`;
+    + `<td>${uses(s)}</td><td>${openLink(s.file_id, 'Original') || '<span>No original</span>'}</td></tr>`;
   const years = [...Map.groupBy(r.slips, (s) => s.tax_year)].sort((a, b) => b[0] - a[0]);
   const waiting = r.files.filter((f) => !used.has(f.source_id));
   return page(ctx, `<p>The slips that the company received, by calendar year: T4, T5, T3, T5008 and others. The slips that the company issues stand on the pages Payroll and CPA area.</p>`

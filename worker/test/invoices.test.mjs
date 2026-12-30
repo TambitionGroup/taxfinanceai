@@ -57,7 +57,7 @@ test('amounts are written in the currency of their document, and a refusal is sa
 
 test('before the first check the page says so; the menu leads to it; one button checks the year', async () => {
   let t = await page();
-  assert.ok(t.includes(`href="/app/c/${FX.a}/invoices" aria-current="page"`) && t.includes('<b translate="no">2026 (1 January 2026 to 31 December 2026)</b>') && t.includes('were not checked yet'));
+  assert.ok(t.includes(`href="/app/c/${FX.a}/invoices?side=EXPENSE" aria-current="page"`) && t.includes('<b translate="no">2026 (1 January 2026 to 31 December 2026)</b>') && t.includes('were not checked yet'));
   assert.ok(!t.includes('id="problems"'));
   t = await send(t, 'check/invoices');  // both sides of the year at once
   assert.match(said(t), /^Check completed\. Records compared: \d+\. Differences: \d+\.$/);
