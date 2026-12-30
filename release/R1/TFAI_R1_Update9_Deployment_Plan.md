@@ -17,13 +17,13 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 
 | Id | Gate | State |
 |---|---|---|
-| Z-1 | The full suite passed on the exact head of #109 (TFAI-DEC-DEVOPS-004, -006) | OPEN on `dd4d439`. At `4d5843a` run [52333458416](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52333458416): 2,287 passed, 4 failed (tests of older releases, corrected in `dd4d439`) |
-| Z-2 | The script itself, and the path 79 to 80 with records and the option `NIGHTLY` (`tests/test_rel_r1_update9.py`, `tests/test_rel_r1_previous_release.py`) | PASSED at `64e2456` for the head before (run [52333720716](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52333720716)); to be repeated for `dd4d439` |
-| Z-3 | Independent review of #109 and of this plan and script (Claude Sonnet 5.6, effort high, separate session) | Round 1 on 2026-12-28: this plan and script without a blocking finding; two in #109, corrected in `dd4d439`. Round 2 requested |
+| Z-1 | The full suite passed on the exact head of #109 (TFAI-DEC-DEVOPS-004, -006) | PASSED on `dd4d439` (builder evidence): run [52346959110](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52346959110), 2,292 passed, 2026-12-28 18:58 UTC |
+| Z-2 | The script itself, and the path 79 to 80 with records and the option `NIGHTLY` (`tests/test_rel_r1_update9.py`, `tests/test_rel_r1_previous_release.py`) | PASSED at `df652ac` with `dd4d439` as release (builder evidence): run [52345900479](https://github.com/TambitionGroup/taxfinanceai/actions/runs/52345900479), 13 passed; the reviewer ran the two files too (run 52346616807) |
+| Z-3 | Independent review of #109 and of this plan and script (Claude Sonnet 5.6, effort high, separate session) | PASSED on 2026-12-28 in [round 2](https://github.com/TambitionGroup/taxfinanceai/pull/109#issuecomment-8158840579), at `dd4d439` and `df652ac`. [Round 1](https://github.com/TambitionGroup/taxfinanceai/pull/109#issuecomment-8157186614) had two blocking findings in #109, both corrected |
 | Z-4 | QA run and rollback rehearsal on Neon | NOT_EXECUTED. The Owner decides with Z-6 |
 | Z-5 | The newest nightly backup is complete and not older than 48 hours; nothing is written during the update | The script checks the backup (47 hours). The operations thread confirms before the start |
 | Z-6 | Owner authorization that names #109, its head, the merge commit, this plan by its commit and the way back | OPEN |
-| Z-7 | Two free places for branches in the Neon project, when the retained branch is wanted (the plan allows ten) | OPEN. The Owner deletes one old retained branch first. `prepare` says it when only one place is free |
+| Z-7 | Two free places for branches in the Neon project, when the retained branch is wanted (the plan allows ten) | OPEN. Read on 2026-12-30 05:06 UTC: nine branches, one free place. For the retained branch the Owner first deletes `pre-r1-update-1` of 2026-12-23, the oldest |
 
 ## 2. What changes in production and what does not
 
