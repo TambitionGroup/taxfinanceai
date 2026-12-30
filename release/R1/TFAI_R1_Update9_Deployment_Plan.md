@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-DEPLOY-R1-012, revision 0.1 (2026-12-28) |
-| Status | AUTHORIZED by the Owner on 2026-12-30 (gate Z-6). Not deployed yet |
+| Status | DEPLOYED on 2026-12-30 (`U9_OK` 12:40:46 UTC, reported by the Owner), authorized the same day (gate Z-6). Not accepted |
 | What it deploys | The head of pull request #109, `dd4d43932b8baabd0f456879e56f568dd7bb0724` |
 | From, to | Schema head 79 to **80**, Worker `d4fc44f` to `dd4d439` |
 | Why | The work with last year's real data was held up at several places. Build note: `docs/design/TFAI_GOLIVE1_Correction2_Build_Note.md` |
@@ -23,7 +23,7 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 | Z-4 | QA run and rollback rehearsal on Neon | NOT_EXECUTED. The Owner decides with Z-6 |
 | Z-5 | The newest nightly backup is complete and not older than 48 hours; nothing is written during the update | The script checks the backup (47 hours). The operations thread confirms before the start |
 | Z-6 | Owner authorization that names #109, its head, the merge commit, this plan by its commit and the way back | GIVEN on 2026-12-30 05:09 UTC: merge of #109 at `dd4d439` and update 9 with the retained branch; `pre-r1-update-1` is deleted first |
-| Z-7 | Two free places for branches in the Neon project, when the retained branch is wanted (the plan allows ten) | OPEN. Read on 2026-12-30 05:06 UTC: nine branches, one free place. For the retained branch the Owner first deletes `pre-r1-update-1` of 2026-12-23, the oldest |
+| Z-7 | Two free places for branches in the Neon project, when the retained branch is wanted (the plan allows ten) | PASSED. Read on 2026-12-30 05:06 UTC: nine branches, one free place. The Owner then deleted `pre-r1-update-1` of 2026-12-23, the oldest; eight branches before the update |
 
 ## 2. What changes in production and what does not
 
@@ -104,3 +104,9 @@ Section 5 of the build note.
 | 2026-12-30 05:09 | Authorization of the Owner (gate Z-6), with the retained branch | `update9.sh update-with-branch` |
 | 2026-12-30 05:10 | Step 1, merge of #109 with a merge commit | main is `2614d8c`; its files equal those of `dd4d439` (`git diff --quiet`) |
 | 2026-12-30 05:12 | Steps 2 to 4 handed to the Owner: the commands with the scripts of `36a22a5` | Waiting for the Owner |
+| 2026-12-30 05:19 | First start of `update9.sh prepare` by the Owner | Stopped at the first connection to the database, before any change. The shown message named only the unreachable IPv6 addresses; the reason of the IPv4 attempt was cut off, so the cause is not proven. Read-only check afterwards: database healthy, head 79 |
+| 2026-12-30 12:40 | Steps 2 to 4, run by the Owner | `U9_OK 2026-12-30T12:40:46Z`; retained branch `pre-r1-update-9` made at 12:40:06; the runs of the Worker are set (reported by the Owner) |
+| 2026-12-30, after the update | Read-only checks by the builder (builder evidence) | Schema head 80, migration 0066 applied at 12:40:08. The connector serves the new tools: the accounts of the trial balance stand in the list for the CRA codes, the list of invoices without a question answers for both sides. The open points of the reconciliation no longer count readings without a figure, stopped reports the reconciliation does not use, or invoices dated before the first fiscal year |
+| 2026-12-31 | First nightly backup at head 80 | Still to be checked |
+
+For the next update script: show the whole reason of a failed connection, not only its last lines.
