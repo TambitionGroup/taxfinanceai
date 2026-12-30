@@ -53,7 +53,9 @@ def test_a_paper_stands_in_its_area_and_in_no_other(aw):
     slips = seen["SLIPS"]["slips"]
     assert [(s["issuer"], s["tax_year"], s["boxes"][0]["value"]) for s in slips] == [("Harbour Bank", 2026, 15000), ("Lakeside Trust", 2025, 2500)]
     assert (slips[0]["item_id"], slips[0]["file"]) == (t5, "T5 Harbour.pdf") and slips[0]["boxes"][0]["role"]
-    assert web(aw, "area_files", area="CPA", fiscal_year=2025)["files"] == []
+    others = [y for (y,) in aw["inst"].sql("SELECT extract(year FROM end_date)::int FROM tfai_fiscal_period WHERE company_id = %s AND status <> 'WITHDRAWN' AND end_date > '2026-12-31'", [aw["bk"].cid])]
+    assert others and all(web(aw, "area_files", area="CPA", fiscal_year=y)["files"] == [] for y in others)
+    assert aw["inst"].web_call(aw["bk"].owner, "area_files", company_id=aw["bk"].cid, area="CPA", fiscal_year=2025)["code"] == "E-OUTPUT-YEAR"  # before its first year
     # a company document gets its kind, its day and its end; the entry of another area is refused
     doc = seen["COMPANY"]["files"][0]["source_id"]
     web(aw, "company_document_set", source_id=doc, kind="ARTICLES", title="Articles of the company", day="2020-02-03", valid_to="2027-04-30")

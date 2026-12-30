@@ -1,4 +1,4 @@
-// Writes one page to be opened in a real browser: the page Decisions with a long decision, in windows of 1,440, 1,100 and 390 pixels (criterion 5.24).
+// Writes one page to be opened in a real browser: the page Decisions with a long decision, in windows of 1,440, 1,100, 390 and 360 pixels (criterion 5.24).
 // Every window is measured there, and the result stands in the element "result" (tests/test_page_widths.py). Synthetic values only.
 import { decisionsHtml } from '../src/decision_view.js';
 import { localize } from '../src/lang.js';
@@ -13,8 +13,9 @@ const css = await lookAsset('/app/assets/look.css').text();
 const windows = [];
 for (const lang of ['en', 'zh', 'zht']) {
   const page = localize(frame('Decisions', decisionsHtml({ ok: true, decisions: [decision(1), decision(2)] }, CID, 'c').body, { csrf: 'c', lang, view: 'decisions', here: '/app/', look: '1', company: { id: CID, name: 'CO-A Synthetic', code: 'COA' } }), lang)
-    .replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${css}</style>`).replace(/<script[^>]*src=[^>]*><\/script>/g, '');
-  for (const width of [1440, 1100, 390]) windows.push({ lang, width, page });
+    .replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${css}</style>`).replace(/<script[^>]*src=[^>]*><\/script>/g, '')
+    .replaceAll('/app/assets/icon-192.png', 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==');  // a picture that is there takes its place
+  for (const width of [1440, 1100, 390, 360]) windows.push({ lang, width, page: width < 700 ? page.replace('</head>', '<style>html{scrollbar-width:none}</style></head>') : page });  // a phone draws its scroll bar over the page
 }
 const attr = (t) => t.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 
@@ -35,9 +36,12 @@ function measure() {
     }));
     const root = doc.documentElement;
     const sideways = root.scrollWidth - root.clientWidth;
+    const over = sideways > 0 ? [...doc.body.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > root.clientWidth + 1).slice(0, 8).map((x) => `${x.tagName}.${x.className?.baseVal ?? x.className} ${Math.round(x.getBoundingClientRect().right)}`) : [];
+    const name = doc.querySelector('.top .brand');
+    const named = name.scrollWidth <= name.clientWidth;  // the name of the product is not cut
     f.contentWindow.scrollTo(0, card.getBoundingClientRect().top + card.getBoundingClientRect().height - 900);  // the end of the evidence
     const late = box(card.querySelector('.act button'));
-    return { lang: f.dataset.lang, width: Number(f.width), sideways, chars, proof, act, late, tall: card.getBoundingClientRect().height };
+    return { lang: f.dataset.lang, width: Number(f.width), sideways, over, named, chars, proof, act, late, tall: card.getBoundingClientRect().height };
   });
   document.getElementById('result').textContent = JSON.stringify(out);
 }

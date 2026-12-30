@@ -1,4 +1,4 @@
-"""Step 6, criterion 5.24 (R-223): the page Decisions in a real browser, in windows of 1,440, 1,100 and 390 pixels and in the three languages. The
+"""Step 6, criterion 5.24 (R-223): the page Decisions in a real browser, in windows of 1,440, 1,100, 390 and 360 pixels and in the three languages. The
 runner of GitHub has the browser; the page is made by the view and the style sheet of the Worker, with invented values and without a server."""
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def windows(tmp_path_factory):
 
 def test_the_evidence_stands_beside_the_question_and_the_buttons_stay_in_view(windows):
     wide = [w for w in windows if w["width"] >= 1100]
-    assert len(windows) == 9 and len(wide) == 6
+    assert len(windows) == 12 and len(wide) == 6
     for w in wide:
         where = (w["lang"], w["width"])
         assert w["act"]["right"] <= w["proof"]["left"], (where, w)
@@ -39,10 +39,10 @@ def test_the_evidence_stands_beside_the_question_and_the_buttons_stay_in_view(wi
 
 
 def test_on_a_phone_all_stands_in_one_column(windows):
-    for w in (x for x in windows if x["width"] == 390):
-        assert w["act"]["top"] >= w["proof"]["bottom"] - 1 and w["proof"]["width"] > 300, w
+    for w in (x for x in windows if x["width"] < 400):
+        assert w["act"]["top"] >= w["proof"]["bottom"] - 1 and w["proof"]["width"] > w["width"] - 90 and w["named"], w
 
 
 def test_nothing_is_cut_off_and_no_line_is_too_long(windows):
-    assert [(w["lang"], w["width"], w["sideways"]) for w in windows if w["sideways"] > 0] == []
+    assert [(w["lang"], w["width"], w["sideways"], w["over"]) for w in windows if w["sideways"] > 0] == []
     assert [(w["lang"], w["width"], w["chars"]) for w in windows if w["chars"] > 80] == []

@@ -140,7 +140,7 @@ Builder tests, written from the criteria. Google Drive and the AI service are im
 | No. | Expected | Must not happen | Evidence |
 |---|---|---|---|
 | 5.7, 21.5 | Every text has its entry in each language; one language on a page | Simplified characters in a Traditional page | `lang.test.mjs`; people: every page stands in each of the three languages; every page test ends with an error for a text without entry |
-| 5.24 | Question beside the evidence from 1,100 pixels, the buttons stay in view, one column at 390, no long line | Scrolling sideways | `test_page_widths`, in a real browser on GitHub, in three languages |
+| 5.24 | Question beside the evidence from 1,100 pixels, the buttons stay in view, one column at 390 and 360, the name of the product whole, no long line | Scrolling sideways | `test_page_widths`, in a real browser on GitHub, in three languages |
 | 5.25 | The page that was asked for, without a press, and no foreign address | A page in between | Store: the sign-in leads straight to the page |
 | 5.26 to 5.29, 5.31, 5.32 | Each paper in its area with state and original | A paper that is only found in Processed | `test_platform_areas`; parts: Banking, CRA, Tax slips received, Company reports, the papers of an earlier year; people: the CPA describes a company document |
 | 5.30 | Sales and purchases apart, each with own sums | One mixed list | `invoices.test.mjs` |
@@ -198,7 +198,7 @@ Builder tests, written from the criteria. Google Drive and the AI service are im
 1. A company that lies in the platform's Drive uploads single files; there is no conversion of old Excel and Word files, and an archive file is not unpacked.
 2. The own companies of the administrator have no upload on the website; their files go into their own Drive (21.10 is outside this step).
 3. While a file is sent, no percentage is shown. An upload that runs in another tab stands as "Not complete" until it has arrived.
-4. The monthly check and the check after a restore compare size and Google's fingerprint; they do not read each byte.
+4. The monthly check and the check after a restore compare size and Google's fingerprint; they do not read each byte. The encrypted copies in the other account are not checked by themselves; that one is lost shows only when it is needed.
 5. Files uploaded after the backup set lie in the Drive without a record after a restore and must be uploaded again.
 6. The administrator, reading with a permission, sees pages but opens no file.
 7. PDFs are made through Google Docs; whether paper size and page breaks stay as set must be tried.
