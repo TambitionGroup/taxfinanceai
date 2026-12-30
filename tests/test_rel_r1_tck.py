@@ -267,13 +267,13 @@ def test_the_correction_is_reversible_and_comes_back_the_same(tmp_path_factory, 
                      "FROM pg_proc p WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'), "
                      "(SELECT jsonb_object_agg(name, md5((to_jsonb(t) - '{types,client_use,params,allowed_to,while_suspended}'::text[])::text)) FROM tfai_tool t "  # columns of later versions; params: every tool got its list with TFAI-DEC-NEXT-002
                      "WHERE name NOT IN ('company_setup_request', 'settings_submit', 'extraction_submit', 'extraction_verify', 'settings_change_list') "
-                     "AND name NOT IN ('fiscal_period_list', 'worklist', 'company_create', 'inbox_decide', 'line_classify', 'cpa_adjustment_record', 'settings_get') "  # texts of the next version, steps 3 and 4
+                     "AND name NOT IN ('fiscal_period_list', 'worklist', 'company_create', 'inbox_decide', 'line_classify', 'cpa_adjustment_record', 'settings_get', 'coa_map_get', 'coa_gifi_set') "  # texts of the next version, steps 3 and 4
                      "AND name NOT LIKE 'task%%' AND name <> 'skill_draft'), "  # texts that WP-07 and WP-10 changed
                      "to_regprocedure('public.tfai_printed_total_read(text)') IS NOT NULL, "
                      "(SELECT count(*) FROM tfai_ledger_report)")[0]
 
     here = state()
-    assert here[0] == 79 and here[3] is True
+    assert here[0] == 80 and here[3] is True
     back = []
     for _ in range(2):
         res = i.manage("migrate", "--database", "operator", "banking", "0028_rel_r1_nck", check=False)

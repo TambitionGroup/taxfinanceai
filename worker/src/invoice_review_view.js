@@ -1,7 +1,8 @@
 // The review of the invoices (TFAI-NVR-002, OD-160; R-076 to R-081, R-160, R-171, R-172): the original on the left, what was read on
 // the right, one invoice after the other in the order of their dates. The AI looked at each one first; a person accepts, corrects or
-// rejects it, one press for one invoice, and there is no press for several. K3 runs the checks, decides and gives the number; the page
-// shows and forwards.
+// rejects it, one press for one invoice. Those without any question also stand in one list, where a person takes away what they want to see
+// first and accepts the rest with one press (Owner, 2026-12-28). K3 runs the checks, decides and gives the number; the page shows and
+// forwards.
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, when, words } from './look.js';
 import { PROBLEM, SIDE, data, field, get, hidden, invoiceRefusal, minor, select, text } from './invoice_view.js';
@@ -30,7 +31,9 @@ const AT = { BAD_ARITHMETIC: 'total', WRONG_RATE: 'tax_amount', NO_TAX_STATEMENT
 const CODES = { 'E-INVOICE-CHECK': 'a check does not pass; correct the marked fields', 'E-INVOICE-REASON': 'write the reason why it is accepted as it is', 'E-REASON-MISSING': 'choose the reason of the change', 'E-NUMBER-TAKEN': 'the number printed on it belongs to the series and is given already; decide whether it gets the next number',
   'E-SERIES-USED': 'numbers with this beginning were given already, so it stays', 'E-SERIES-SAME': 'the two beginnings must differ, also when capital and small letters are not told apart', 'E-CONFIRM-PERSON': 'only the owner or the CPA decides on an invoice, in the web application',
   'E-VALUE-UNCONFIRMED': 'a value was rejected on the page Confirmation; enter the right one', 'E-CURRENCY': 'this currency is not known', 'E-INPUT-DATE': 'this day is not right', 'E-INPUT-AMOUNT': 'this amount is not right', 'E-FIELD-RULE': 'this entry has not the right form', 'E-NOT-FOUND': 'this invoice was read again or is no longer there' };
-export const reviewLabels = () => [REVIEW_STATE, CARRIED, AI, FINDING, FIELD, COST, OTHER, CODES].flatMap((x) => Object.values(x));
+// why an invoice of the list was left as it was
+const LEFT = { 'E-STATE-TRANSITION': 'it is decided already', 'E-INVOICE-REASON': 'there is a question about it now; open it and decide' };
+export const reviewLabels = () => [REVIEW_STATE, CARRIED, AI, FINDING, FIELD, COST, OTHER, CODES, LEFT].flatMap((x) => Object.values(x));
 const lineLabel = (key) => { const m = key.match(/^line\.(\d+)\.(amount|description)$/); return m ? (m[2] === 'amount' ? `Amount of line ${Number(m[1])}` : `Description of line ${Number(m[1])}`) : null; };
 const labelOf = (key) => FIELD[key === 'supplier' || key === 'customer' ? 'party' : key] ?? lineLabel(key) ?? words(key);
 
@@ -42,7 +45,7 @@ export function decideRefusal(r) {
 // what the address says: the invoice in hand, the one before it and the filter
 export function reviewQuery(url) {
   const id = (k) => { const v = url.searchParams.get(k) ?? ''; return UUID_RE.test(v) ? { [k === 'id' ? 'source_id' : k]: v } : {}; };
-  return { view: 'REVIEW', ...id('id'), ...id('after'), ...(url.searchParams.get('filter') === 'question' ? { filter: 'QUESTION' } : {}) };
+  return { view: 'REVIEW', ...id('id'), ...id('after'), ...({ question: { filter: 'QUESTION' }, clear: { filter: 'CLEAR' } }[url.searchParams.get('filter')] ?? {}) };
 }
 const address = (q) => { const s = Object.entries(q).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&'); return s ? `?${s}` : ''; };
 
@@ -135,17 +138,32 @@ function invoiceHtml(d, ctx, typed, refusal) {
     + `${d.locked ? '<p class="notice warn">The fiscal year is closed and takes no change.</p>' : `${body}${reject}`}${historyHtml(d)}</div></div>`;
 }
 
+// the list of the invoices without any question: every box is ticked, a person takes away what they want to look at first
+function clearHtml(r, csrf, cid, y) {
+  const list = r.clear ?? [];
+  if (!list.length) return '<p>No invoice without a question waits.</p>';
+  const name = new Map((r.accounts ?? []).map((a) => [a.account, a.name]));
+  const row = (x) => `<tr><td><input type="checkbox" name="invoice" value="${e(x.source_id)}:${e(x.record_id)}" checked aria-label="Choose this invoice"></td><td>${e(x.issue ?? '')}</td><td><a href="${e(`/app/c/${cid}/review?id=${x.source_id}`)}">${data(x.party || '-')}</a><br><small>${SIDE[x.side]}</small></td><td translate="no">${e(x.number ?? '')}</td>`
+    + `<td class="num"><span translate="no">${e(x.total ?? '')} ${e(x.currency ?? '')}</span></td><td>${x.account ? data([x.account, name.get(x.account)].filter(Boolean).join(' ')) : '-'}</td><td>${driveLink(x.copy_file_id) ? `<a href="${e(driveLink(x.copy_file_id))}" rel="noopener noreferrer" target="_blank">Open the original</a>` : ''}</td></tr>`;
+  return `<section class="panel" id="clear"><h2>Invoices without a question</h2><p>The AI had no question about these invoices and no check has anything to say. Take the mark away from each one that you want to look at first. Every accepted invoice counts and gets its number.</p>`
+    + `<form method="post" action="/app/review/list">${hidden('csrf', csrf)}${hidden('company_id', cid)}${yearFields(y)}<p><label><input type="checkbox" checked data-marks="invoice"> All invoices of this list</label></p>`
+    + `<table class="wide"><tr><th>Choose</th><th>Date</th><th>Supplier or customer</th><th>Number</th><th class="num">Total</th><th>Account</th><th>Original</th></tr>${list.map(row).join('')}</table>`
+    + `${r.clear_more ? '<p>More of them follow after these.</p>' : ''}<p><button>${icon('yes')}Accept the marked invoices</button></p></form></section>`;
+}
+
 // st: invoice_documents with view REVIEW; note: { typed, refusal } of the form before, after a refusal
 export function reviewHtml(st, csrf, cid, q, y, note = {}) {
   if (!st?.ok || !st.review) return { status: 409, body: `<p>${e(decideRefusal(st))}</p>` };
   const r = st.review;
   const id = e(cid);
+  const clear = q.filter === 'CLEAR';
   const at = (x) => e(`/app/c/${cid}/review${address({ filter: q.filter ? 'question' : '', ...x })}`);
   const waits = r.rows.filter((x) => x.state === 'WAITING');
   const asks = waits.filter((x) => x.question);
   const d = r.invoice;
   const top = `<p><span>${waits.length} of ${r.rows.length} invoices wait for your review.</span> <span>${asks.length} with a question.</span> <a href="/app/c/${id}/invoices">Invoices</a></p>`
-    + `<p class="row" role="group" aria-label="Filter"><a class="pill" href="${e(`/app/c/${cid}/review`)}"${q.filter ? '' : ' aria-current="true"'}>All</a><a class="pill" href="${e(`/app/c/${cid}/review?filter=question`)}"${q.filter ? ' aria-current="true"' : ''}>With a question</a></p>`;
+    + `<p class="row" role="group" aria-label="Filter"><a class="pill" href="${e(`/app/c/${cid}/review`)}"${q.filter ? '' : ' aria-current="true"'}>All</a><a class="pill" href="${e(`/app/c/${cid}/review?filter=question`)}"${q.filter && !clear ? ' aria-current="true"' : ''}>With a question</a><a class="pill" href="${e(`/app/c/${cid}/review?filter=clear`)}"${clear ? ' aria-current="true"' : ''}>Without a question</a></p>`;
+  if (clear) return { status: 200, body: `${top}${clearHtml(r, csrf, cid, y)}` };
   const hand = d ? invoiceHtml(d, { csrf, cid, q, y, accounts: r.accounts }, note.typed, note.refusal) : `<p>${waits.length ? 'No invoice with a question waits.' : r.rows.length ? 'Every invoice of this fiscal year is reviewed.' : 'No invoice.'}</p>`;
   const rows = (q.filter ? r.rows.filter((x) => x.question && x.state === 'WAITING') : r.rows).slice(0, 500).map((x) => `<tr${x.source_id === d?.source_id ? ' aria-current="true"' : ''}><td>${e(x.issue ?? '')}</td><td><a href="${at({ id: x.source_id })}">${data(x.party || '-')}</a><br><small>${SIDE[x.side]}</small></td><td translate="no">${e(x.number ?? '')}</td><td class="num"><span translate="no">${e(x.total ?? '')} ${e(x.currency ?? '')}</span></td>`
     + `<td>${x.ai ? AI[x.ai] : '<span>Not reviewed yet</span>'}</td><td><span class="state ${REVIEW_CLASS[x.state] ?? ''}">${REVIEW_STATE[x.state] ?? e(words(x.state))}</span>${x.given ? `<br>${data(x.given)}` : ''}</td></tr>`).join('');
@@ -164,6 +182,16 @@ export async function reviewPost(action, f, cid, { call }) {
   if (action === 'series') {
     const r = await call('invoice_series_set', { company_id: cid, ...(f.has('expense') ? { expense: get(f, 'expense') } : {}), ...(f.has('income') ? { income: get(f, 'income') } : {}) });
     return r.ok ? { view: '#series', ok: true, text: 'The beginnings of the invoice numbers are saved.' } : { view: '#series', ok: false, text: `Not done: ${decideRefusal(r)}.` };
+  }
+  if (action === 'list') {  // the marked ones of the list without a question
+    const view = '?filter=clear';
+    const invoices = [...new Set(f.getAll('invoice').map(String))].map((x) => x.split(':')).filter((x) => x.length === 2 && x.every((id) => UUID_RE.test(id))).slice(0, 50).map(([source, record]) => ({ source_id: source, record_id: record }));
+    if (!invoices.length) return { view, ok: false, text: 'Mark at least one invoice.' };
+    const r = await call('invoice_mark', { company_id: cid, mark: 'ACCEPTED', invoices });
+    if (!r.ok) return { view, ok: false, text: `Not done: ${decideRefusal(r)}.` };
+    const left = r.left ?? [];
+    return { view, ok: r.accepted > 0, text: r.accepted === 1 ? '1 invoice is accepted.' : `${r.accepted} invoices are accepted.`,
+      more: left.length ? `<div class="notice warn"><p>These invoices were left as they are:</p><ul>${left.map((x) => `<li><a href="${e(`/app/c/${cid}/review?id=${x.source_id}`)}">${data(x.name ?? '-')}</a>: <span>${e(LEFT[x.code] ?? decideRefusal(x))}</span></li>`).join('')}</ul></div>` : '' };
   }
   if (action !== 'decide') return null;
   const id = get(f, 'source_id');

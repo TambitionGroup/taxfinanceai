@@ -10,8 +10,16 @@ export const REASONS = { WRONG_ACCOUNT: 'Wrong account', WRONG_AMOUNT: 'Wrong am
   LATE_DOCUMENT: 'A document arrived later', WRONG_DOCUMENT: 'Wrong or unreadable document', CPA_ENTRY: 'Entry of the CPA', CRA_NOTICE: 'Notice of the CRA', OTHER: 'Another reason' };
 export const reasonLabels = () => Object.values(REASONS);
 export const reasonSelect = (chosen = '') => `<select name="reason_code" aria-label="Reason of the change"><option value="">Reason of the change</option>${Object.entries(REASONS).map(([k, t]) => `<option value="${k}"${k === chosen ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
-// what a form gave: the reason of the list, when one was chosen
-export const reasonOf = (form) => { const v = String(form.get('reason_code') ?? ''); return Object.hasOwn(REASONS, v) ? { reason_code: v } : {}; };
+// the list with a field for own words: “Another reason” is refused without them, so no form shows the list alone
+export const reasonAsk = (chosen = '', typed = '') => `${reasonSelect(chosen)} <input type="text" name="reason" aria-label="Reason in your own words" placeholder="In your own words, needed for “Another reason”" maxlength="400" size="44" autocomplete="off" value="${e(typed)}">`;
+// what a form gave: the reason of the list, when one was chosen, and the own words
+export const reasonOf = (form) => {
+  const v = String(form.get('reason_code') ?? '');
+  const own = String(form.get('reason') ?? '').replace(/\s+/g, ' ').trim();
+  return { ...(Object.hasOwn(REASONS, v) ? { reason_code: v } : {}), ...(own ? { reason: own } : {}) };
+};
+// “Another reason” without own words
+export const reasonRefusal = (r) => (r?.code === 'E-INPUT-TEXT' && r.field === 'reason' && r.min ? 'write the reason in your own words, in at least three letters' : undefined);
 
 // the numbers of the years whose return is filed and that are not closed yet
 export const filedYears = (years) => new Set((years ?? []).filter((y) => y.filed && !y.closed).map((y) => Number(y.year)));

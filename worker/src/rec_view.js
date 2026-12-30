@@ -106,7 +106,7 @@ function openHtml(ctx, r) {
   const point = (x) => {
     const [says, to] = OPEN[x.code] ?? [];
     if (!says) return '';
-    const href = to === '#accounts' ? '#accounts' : `${ctx.at}/${to}${x.statement_id ? `?statement=${e(x.statement_id)}` : ''}`;
+    const href = to === '#accounts' ? '#accounts' : `${ctx.at}/${to}${x.statement_id ? `?statement=${e(x.statement_id)}` : x.code === 'EARLY_ROWS' ? `${x.year ? `?year=${e(x.year)}` : ''}#early` : ''}`;
     return `<li>${link(href, `<span>${says}</span>`)}${x.name ? `: ${data(x.name)}` : ''}${x.currency ? `: ${data(x.currency)}` : ''}${x.from ? ` <span>${e(x.from)} to ${e(x.to)}</span>` : ''}${x.count > 1 ? ` (${e(x.count)})` : ''}</li>`;
   };
   return `<ul class="open">${r.open.map(point).join('')}</ul>`;

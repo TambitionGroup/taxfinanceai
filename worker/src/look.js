@@ -468,6 +468,13 @@ function bindPage(doc, win) {
     const control = /^[a-z]$/i.test(ev.key) && doc.querySelector(`[data-key="${ev.key.toLowerCase()}"]:not([disabled])`);
     if (control) { ev.preventDefault(); control.click(); }
   });
+  // the box "all of them" ticks every box of its list, so that a person sees what the press takes; taking one tick away takes it from "all" too
+  doc.addEventListener('change', (ev) => {
+    const one = ev.target;
+    if (one.type !== 'checkbox' || !one.form) return;
+    if (one.dataset.marks) for (const x of one.form.querySelectorAll(`input[type="checkbox"][name="${one.dataset.marks}"]`)) x.checked = one.checked;
+    else if (!one.checked) for (const x of one.form.querySelectorAll('input[data-marks]')) if (x.dataset.marks === one.name) x.checked = false;
+  });
   // R-047: typing narrows a long list to the matching lines; the line that adds a company stays
   doc.addEventListener('input', (ev) => {
     const box2 = ev.target;

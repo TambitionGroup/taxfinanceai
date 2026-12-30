@@ -147,6 +147,15 @@ def balance(w, co, year="2025"):
     return {a: (o, m) for a, o, m in w["inst"].sql("SELECT account, opening, moved FROM tfai_book_balance(%s, %s)", [co["cid"], co[year]])}
 
 
+def points(w, co, year="2025"):
+    """What the reconciliation of the year still waits for."""
+    return w["inst"].sql("SELECT tfai_rec_open(%s, f) FROM tfai_fiscal_period f WHERE f.id = %s", [co["cid"], co[year]])[0][0]
+
+
+def waits(w, co):
+    return {p["code"]: p["count"] for p in points(w, co) if p["code"] in ("REPORT_STOPPED", "EARLY_ROWS")}
+
+
 ALL_PASS = {1: "PASS", 2: "PASS", 3: "PASS", 4: "PASS", 5: "PASS"}
 MOVED = {CASH: 589150, HST: -10400, SHARES: -500000, SALES: -100000, OFFICE: 21250}
 
@@ -285,12 +294,16 @@ def test_rows_before_the_first_year_are_asked_once_and_the_answer_decides(yw):
     assert report(yw, co, sid)["state"] == "USED"
     early = seen(yw, co)["early"]
     assert [(e["day"], e["account"], e.get("debit"), e.get("credit"), e.get("answer")) for e in early] == [("2025-05-20", CASH, 10000, 0, None), ("2025-05-20", SHARES, 0, 10000, None)]
+    # the page of every year says that they wait, and where they are answered
     assert seen(yw, co, 2026)["early"] == []
+    assert [seen(yw, co, y)["early_open"] for y in (2025, 2026)] == [{"rows": 2, "fiscal_year": 2025, "period_end": "2026-05-31"}] * 2
+    assert next(p for p in points(yw, co) if p["code"] == "EARLY_ROWS") == {"code": "EARLY_ROWS", "count": 2, "year": "2025"}
     now = balance(yw, co)
     assert (now[CASH], now[SHARES]) == ((10000, 589150), (-10000, -500000))  # without an answer they stand in the opening balance, and the question stays open
     assert "code" in no(yw, co, "early_row_answer", answer="LATER", all=True)
     r = do(yw, co, "early_row_answer", answer="YEAR", all=True)
     assert (r["rows"], r["answer"]) == (2, "YEAR")
+    assert [seen(yw, co, y)["early_open"] for y in (2025, 2026)] == [None, None] and "EARLY_ROWS" not in waits(yw, co)
     now = balance(yw, co)
     assert (now[CASH], now[SHARES]) == ((0, 599150), (0, -510000))
     do(yw, co, "early_row_answer", answer="OPENING", rows=[e["key"] for e in early])
@@ -344,6 +357,7 @@ def test_a_ledger_that_differs_from_the_trial_balance_waits_and_is_taken_when_bo
     assert r["state"] == "STOPPED" and balance(yw, co) == {}
     six = next(c for c in r["checks"] if c["no"] == 6)
     assert sorted((f["account"], f["expected"], f["found"]) for f in six["found"]) == [(SALES, -99000, -100000), (HST, -11400, -10400)]
+    assert waits(yw, co) == {"REPORT_STOPPED": 1}  # the ledger itself is stopped: the year waits for it
     r = do(yw, co, "year_import", fiscal_year=2025)  # the press changes nothing while both still differ
     assert (r["files"], r["again"], r["solved"]) == (0, 1, 0)
     bring(yw, co, "trial balance 2.pdf", pages(trial(co["legal"])))
@@ -428,6 +442,29 @@ def test_a_further_report_is_kept_and_compared_where_its_period_fits(yw):
     assert r["compare"]["state"] in ("SAME", "NONE")  # NONE: the kind of the two accounts is not known without the chart of accounts
     assert result("quarter.pdf", "1,000.00", end="Aug 31, 2025")["compare"]["state"] == "NO_PERIOD"
     assert balance(yw, co) == {a: (0, m) for a, m in MOVED.items()}  # a kept report changes no figure
+
+
+def test_a_stopped_report_holds_the_year_only_when_the_reconciliation_uses_its_figures(yw):
+    """A stopped report of another kind, or a trial balance of a day outside the year, stays visible as stopped and holds nothing."""
+    co = firm(yw, "WC")
+    bring(yw, co, "general ledger.pdf", pages(ledger(co["legal"])))
+    other = [["Profit and Loss"], ["Another Synthetic Company"], ["Date Range: Jun 10, 2025 to May 31, 2026"], ["Accounts", "Total"], ["Income"], [SALES, "1,000.00"]]
+    kept, _ = bring(yw, co, "profit and loss.pdf", [other])
+    later, _ = bring(yw, co, "trial balance of august.pdf", pages(trial("Another Synthetic Company", day="Aug 31, 2026")))
+    assert [report(yw, co, x)["state"] for x in (kept, later)] == ["STOPPED", "STOPPED"] and waits(yw, co) == {}
+    same, _ = bring(yw, co, "trial balance.pdf", pages(trial("Another Synthetic Company")))
+    assert report(yw, co, same)["state"] == "STOPPED" and waits(yw, co) == {"REPORT_STOPPED": 1}
+
+
+def test_a_ledger_in_use_that_differs_from_a_later_trial_balance_names_every_account(yw):
+    co = firm(yw, "WD")
+    bring(yw, co, "general ledger.pdf", pages(ledger(co["legal"])))
+    wrong = [(CASH, "5,891.50", ""), (HST, "", "114.00"), (SHARES, "", "5,000.00"), (SALES, "", "990.00"), (OFFICE, "212.50", "")]
+    bring(yw, co, "trial balance.pdf", pages(trial(co["legal"], wrong)))
+    gaps = yw["inst"].sql("SELECT gaps FROM tfai_fiscal_period f CROSS JOIN LATERAL tfai_check_ledger(%s, %s, f) q WHERE f.id = %s", [co["cid"], co["owner"]["id"], co["2025"]])[0][0]
+    assert [sorted(g["account"].split(", ")) for g in gaps if g["code"] == "SECOND_REPORT_DIFFERS"] == [sorted([SALES, HST])], gaps
+    note = json.dumps(yw["inst"].sql("SELECT tfai_report_trial_balance(%s, 2025, f) FROM tfai_fiscal_period f WHERE f.id = %s", [co["cid"], co["2025"]])[0][0])
+    assert "does not agree with the trial balance of 2026-05-31. Accounts that differ: " in note and SALES in note and HST in note
 
 
 # ---------------------------------------------------------------- 6. one press
@@ -595,7 +632,7 @@ def test_a_report_that_the_earlier_program_stopped_is_used_after_one_press(tmp_p
     sid, _ = bring(w, co, "account transactions.pdf", wave(co["legal"], BREAKS))
     assert report(w, co, sid)["state"] == "STOPPED" and balance(w, co) == {}
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 79 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
+    assert _head(inst) == 80 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
     moved(w)
     assert report(w, co, sid)["state"] == "STOPPED"  # nothing happens without the press of a person
     r = do(w, co, "year_import", fiscal_year=2025)
@@ -616,7 +653,7 @@ def test_the_release_goes_back_and_forward_and_keeps_the_answers_of_a_person(tmp
     inst.manage("migrate", "--database", "operator", "banking", "0054_invoice_review")
     assert _head(inst) == 68 and not [f for f in _functions(inst) if "tfai_wave" in f[0] or "early" in f[0]]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 79 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
+    assert _head(inst) == 80 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
     # the answer of a person does
     inst.sql("INSERT INTO tfai_early_row (company_id, entry_date, account, description, debit_minor, credit_minor, nth, answer, answered_by_id, answered_at) VALUES (%s, '2025-05-20', 'Synthetic', 'Synthetic', 100, 0, 1, 'YEAR', %s, now())", [co["cid"], co["owner"]["id"]])
     p = inst.manage("migrate", "--database", "operator", "banking", "0054_invoice_review", check=False)

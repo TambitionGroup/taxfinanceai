@@ -73,7 +73,24 @@ test('one press imports the year; rows before the first year get one of two answ
   assert.deepEqual(sent.pop(), ['early_row_answer', { company_id: CID, answer: 'YEAR', all: true }]);
   assert.equal(await importPost('other', f, CID, { call }), null);
   const t = show({ early: [{ key: 'k1', day: '2025-06-01', account: 'Office', text: 'Synthetic', debit: 100, credit: 0 }, { key: 'k2', day: '2025-06-02', account: 'Cash', debit: 0, credit: 100, answer: 'YEAR' }] });
+  assert.ok(t.includes('name="all" value="true" data-marks="row"'), 'the box for all rows ticks them');
+  await importPost('early', new URLSearchParams({ answer: 'YEAR', all: 'true', reason_code: 'OTHER', reason: 'Paid by the owner' }), CID, { call });
+  assert.deepEqual(sent.pop(), ['early_row_answer', { company_id: CID, answer: 'YEAR', all: true, reason_code: 'OTHER', reason: 'Paid by the owner' }]);
+  const no = await importPost('early', new URLSearchParams({ answer: 'YEAR', all: 'true', reason_code: 'OTHER' }), CID, { call: async () => ({ ok: false, code: 'E-INPUT-TEXT', field: 'reason', min: 3 }) });
+  assert.match(no.text, /^Not done: write the reason in your own words/);
+  const filed = importHtml(answer({ early: [{ key: 'k1', day: '2025-06-01', account: 'Office', debit: 100, credit: 0 }] }), 't', CID, { y: Y, years: [{ ...Y, filed: true, closed: false }] }).body;
+  assert.equal((filed.match(/name="reason_code"/g) ?? []).length, 2);
+  assert.equal((filed.match(/<input type="text" name="reason"/g) ?? []).length, 2, 'own words can be typed wherever the list of reasons stands');
   assert.ok(t.includes('name="row" value="k1"') && t.includes('name="answer" value="YEAR"') && t.includes('name="answer" value="OPENING"') && t.includes('Answered rows (1)'));
+});
+
+test('rows before the first fiscal year are named on the page of every year, with the way to them', () => {
+  const years = [{ ...Y, filed: false }];
+  const one = importHtml(answer({ early_open: { rows: 1, fiscal_year: 2025, period_end: '2026-05-31' } }), 't', CID, { y: Y, years }).body;
+  assert.ok(one.includes('1 row of the ledger is dated before the first fiscal year and waits for an answer.') && one.includes(`/app/c/${CID}/import?year=2025#early`));
+  const many36 = importHtml(answer({ early_open: { rows: 36, fiscal_year: 2025, period_end: '2026-05-31' } }), 't', CID, { y: Y, years }).body;
+  assert.ok(many36.includes('36 rows of the ledger are dated before the first fiscal year and wait for an answer.') && !show().includes('#early'));
+  assert.deepEqual([...untranslated(one), ...untranslated(many36)], []);
 });
 
 test('the address names one report and a line, and nothing else', () => {

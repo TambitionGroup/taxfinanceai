@@ -6,7 +6,7 @@
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, poll, when, words } from './look.js';
 import { data, get, hidden } from './invoice_view.js';
-import { changedLines, filedHtml, filedYears, reasonOf, reasonSelect, refusedHtml } from './reason_view.js';
+import { changedLines, filedHtml, filedYears, reasonAsk, reasonOf, reasonRefusal, reasonSelect, refusedHtml } from './reason_view.js';
 import { KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml } from './inbox_view.js';
 
 const STATE = { WAITING: 'Waiting for review', ACCEPTED: 'Accepted', REJECTED: 'Rejected', CORRECTION: 'Correction requested', REMOVED: 'Taken out' };
@@ -25,7 +25,7 @@ const CODES = {
 const FINDING = { DUPLICATE: 'The same content is already there', YEAR: 'The year does not agree', KIND: 'The kind does not agree', COMPANY: 'The document names another company', LEGIBLE: 'The document cannot be read' };
 export function filesRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
-  return CODES[code] ? `${CODES[code]}${r.name ? `: ${r.name}` : ''}` : intakeRefusal(r);
+  return reasonRefusal(r) ?? (CODES[code] ? `${CODES[code]}${r.name ? `: ${r.name}` : ''}` : intakeRefusal(r));
 }
 export const filesLabels = () => [STATE, COPY, MAIL, SHARE, { SHARE_FAILED }, CODES, FINDING, KIND_TEXT, Object.fromEntries(FILTER)].flatMap((x) => Object.values(x));
 
@@ -76,7 +76,7 @@ function changeHtml(ctx, f, keep) {
   if (f.locked) return `<button class="quiet" disabled>${icon('lock')}The fiscal year is closed</button>`;
   const found = Object.fromEntries((f.findings ?? []).map((x) => [x.code, x.proposed]));
   const option = (v, t, on) => `<option value="${e(v)}"${on ? ' selected' : ''}>${t}</option>`;
-  const why = f.processed ? `${reasonSelect()}<input type="text" name="reason" aria-label="Note" placeholder="Note" maxlength="400" autocomplete="off">` : '';
+  const why = f.processed ? reasonAsk() : '';
   const button = (v, label, ic, quiet) => `<button name="action" value="${v}"${quiet ? ' class="quiet"' : ''}>${icon(ic)}${label}</button>`;
   if (f.state === 'REMOVED') return `<form method="post" action="/app/inbox/change" class="choice">${keep}${why}<div class="row">${button('TAKE_BACK', 'Take back', 'refresh')}</div></form>`;
   const year = Number(found.YEAR ?? f.year ?? 0);
@@ -139,12 +139,12 @@ export function inboxPage(s, r, csrf, cid, q, { client = false, y, all = true, y
   const news = n.WAITING ? `<p class="notice warn">${n.WAITING === 1 ? '1 file waits for your review.' : `${e(n.WAITING)} files wait for your review.`}</p>` : '';
   const top = `${ctx.client ? '' : news}<section class="panel"><h2>Files of the Inbox</h2><dl class="tally">${[['WAITING', 'Waiting for review'], ['ACCEPTED', 'Accepted'], ['CORRECTION', 'Correction requested'], ['REJECTED', 'Rejected'], ['REMOVED', 'Taken out'], ['TO_COPY', 'Accepted, not processed yet']].map(([k, t]) => `<dt>${t}</dt><dd>${e(n[k] ?? 0)}</dd>`).join('')}</dl><div class="row">`
     + `${s.binding && !running ? form('/app/intake/request', '', n.TO_COPY ? 'Process the accepted files' : 'Read the Inbox again', n.TO_COPY ? 'play' : 'refresh', !n.TO_COPY) : ''}`
-    + `${waits > 1 ? form('/app/inbox/decide', hidden('decision', 'ACCEPT') + hidden('all', 'true') + hidden('seen', waiting.map((f) => `${f.file_id} ${f.revision}`).join(',')) + (waiting.some((f) => filed.has(Number(f.year))) ? reasonSelect() : ''), 'Accept every file waiting here', 'yes', true) : ''}`
+    + `${waits > 1 ? form('/app/inbox/decide', hidden('decision', 'ACCEPT') + hidden('all', 'true') + hidden('seen', waiting.map((f) => `${f.file_id} ${f.revision}`).join(',')) + (waiting.some((f) => filed.has(Number(f.year))) ? reasonAsk() : ''), 'Accept every file waiting here', 'yes', true) : ''}`
     + `${client ? '' : `<a class="button quiet" href="/app/c/${id}/import">${icon('play')}Import the year</a>`}${folderLink(r.folder_id, 'Open the Inbox in Google Drive')}<a class="button quiet" href="${at(q)}">${icon('refresh')}Refresh</a></div>`
     + `${running ? poll(`/app/c/${cid}/inbox${query(q)}`) : ''}` + '<p>Only accepted files are processed: each is copied to the folder Processed under its standard name and read into the database. The files in the Inbox stay as they are. New files are looked for each time you open this page.</p></section>';
   const kinds = Object.entries(KIND_TEXT).map(([k, t]) => [k, t, waiting.filter((f) => f.kind === k)]).filter(([, , l]) => l.length);
   const process = kinds.length && s.binding && !running ? `<section class="panel"><h2>Process one kind</h2><p>The files of this kind that wait here are accepted and processed. A file that something speaks against stays and is named.</p><table><tr><th>Kind</th><th class="num">Waiting</th><th></th></tr>${
-    kinds.map(([k, t, l]) => `<tr><td>${t}</td><td class="num">${l.length}</td><td class="acts">${form('/app/inbox/process', hidden('kind', k) + hidden('seen', l.map((f) => `${f.file_id} ${f.revision}`).join(',')) + (l.some((f) => filed.has(Number(f.year))) ? reasonSelect() : ''), 'Process this kind', 'play', true)}</td></tr>`).join('')}</table></section>` : '';
+    kinds.map(([k, t, l]) => `<tr><td>${t}</td><td class="num">${l.length}</td><td class="acts">${form('/app/inbox/process', hidden('kind', k) + hidden('seen', l.map((f) => `${f.file_id} ${f.revision}`).join(',')) + (l.some((f) => filed.has(Number(f.year))) ? reasonAsk() : ''), 'Process this kind', 'play', true)}</td></tr>`).join('')}</table></section>` : '';
   const nav = `${more > 0 && !client ? `<p><span>${more === 1 ? '1 more file waits outside this selection.' : `${e(more)} more files wait outside this selection.`}</span> <a href="${at({ year: 'all', state: 'WAITING' })}">Show every waiting file</a></p>` : ''}<p class="row" role="group" aria-label="State">${FILTER.map(([k, t]) => pill(at({ ...q, state: k }), t, (q.state ?? '') === k)).join('')}</p>`
     + `${q.folder ? `<p class="row"><strong class="pill" translate="no">${e(q.folder)}</strong><a href="${at({ ...q, folder: '' })}">Show all folders</a></p>` : ''}`;
   const empty = q.state ? [] : (r.folders ?? []).filter((p) => !q.folder || p === q.folder || p.startsWith(`${q.folder}/`));
@@ -215,7 +215,7 @@ export async function inboxPost(action, form, cid, { call }) {
     const num = get(form, 'to_year');
     const act = get(form, 'action');
     const what = { file_id: get(form, 'file_id'), revision: get(form, 'revision'), action: act, ...(act === 'CHANGE' && /^[0-9]{4}$/.test(num) ? { year: Number(num) } : {}), ...(act === 'CHANGE' && Object.hasOwn(KIND_TEXT, get(form, 'to_kind')) ? { kind: get(form, 'to_kind') } : {}),
-      ...(noteOf(form, 'reason') ? { reason: noteOf(form, 'reason') } : {}), ...reasonOf(form) };
+      ...reasonOf(form) };
     const r = await call('inbox_change', { company_id: cid, ...what, ...(get(form, 'confirm') === 'yes' ? { confirm: true } : {}) });
     if (r.code === 'E-FIGURES-CHANGE') return { ...no(r), more: figuresHtml(r, form, what) };
     if (!r.ok) return no(r);
@@ -233,7 +233,7 @@ export async function inboxPost(action, form, cid, { call }) {
   const decision = get(form, 'decision');
   const all = get(form, 'all') === 'true';
   const r = await call('inbox_decide', { company_id: cid, decision, ...(all ? { all: true, ...(q.year ? { year: q.year } : {}), ...(q.folder ? { folder: q.folder } : {}), files: seenOf(form) } : { files: [{ file_id: get(form, 'file_id'), revision: get(form, 'revision') }] }),
-    ...(noteOf(form, 'reason') ? { reason: noteOf(form, 'reason') } : {}), ...reasonOf(form) });
+    ...reasonOf(form) });
   if (!r.ok) return no(r);
   return { view, page, ok: true, more: waitingHtml(r.waiting) + filedHtml(r.filed), text: !r.files ? 'No file was accepted.' : decision === 'REJECT' ? 'The file is rejected. The client has a to-do with your note.' : decision === 'CORRECT' ? 'The correction is requested. The client has a to-do with your note.' : r.files === 1 ? 'The file is accepted.' : `${r.files} files are accepted.` };
 }
