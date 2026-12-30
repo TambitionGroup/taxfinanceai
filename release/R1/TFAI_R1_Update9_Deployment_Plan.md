@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-DEPLOY-R1-012, revision 0.1 (2026-12-28) |
-| Status | PROPOSED. Nothing is merged or changed in production before the Owner's word (gate Z-6) |
+| Status | AUTHORIZED by the Owner on 2026-12-30 (gate Z-6). Not deployed yet |
 | What it deploys | The head of pull request #109, `dd4d43932b8baabd0f456879e56f568dd7bb0724` |
 | From, to | Schema head 79 to **80**, Worker `d4fc44f` to `dd4d439` |
 | Why | The work with last year's real data was held up at several places. Build note: `docs/design/TFAI_GOLIVE1_Correction2_Build_Note.md` |
@@ -22,7 +22,7 @@ Connection strings, passwords, keys, Neon project or branch ids, the Worker host
 | Z-3 | Independent review of #109 and of this plan and script (Claude Sonnet 5.6, effort high, separate session) | PASSED on 2026-12-28 in [round 2](https://github.com/TambitionGroup/taxfinanceai/pull/109#issuecomment-8158840579), at `dd4d439` and `df652ac`. [Round 1](https://github.com/TambitionGroup/taxfinanceai/pull/109#issuecomment-8157186614) had two blocking findings in #109, both corrected |
 | Z-4 | QA run and rollback rehearsal on Neon | NOT_EXECUTED. The Owner decides with Z-6 |
 | Z-5 | The newest nightly backup is complete and not older than 48 hours; nothing is written during the update | The script checks the backup (47 hours). The operations thread confirms before the start |
-| Z-6 | Owner authorization that names #109, its head, the merge commit, this plan by its commit and the way back | OPEN |
+| Z-6 | Owner authorization that names #109, its head, the merge commit, this plan by its commit and the way back | GIVEN on 2026-12-30 05:09 UTC: merge of #109 at `dd4d439` and update 9 with the retained branch; `pre-r1-update-1` is deleted first |
 | Z-7 | Two free places for branches in the Neon project, when the retained branch is wanted (the plan allows ten) | OPEN. Read on 2026-12-30 05:06 UTC: nine branches, one free place. For the retained branch the Owner first deletes `pre-r1-update-1` of 2026-12-23, the oldest |
 
 ## 2. What changes in production and what does not
@@ -101,3 +101,6 @@ Section 5 of the build note.
 
 | When (UTC) | What | Result |
 |---|---|---|
+| 2026-12-30 05:09 | Authorization of the Owner (gate Z-6), with the retained branch | `update9.sh update-with-branch` |
+| 2026-12-30 05:10 | Step 1, merge of #109 with a merge commit | main is `2614d8c`; its files equal those of `dd4d439` (`git diff --quiet`) |
+| 2026-12-30 05:12 | Steps 2 to 4 handed to the Owner: the commands with the scripts of `36a22a5` | Waiting for the Owner |
