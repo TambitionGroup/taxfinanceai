@@ -170,7 +170,14 @@ BEGIN
               AND z.x ->> 'kind' = 'STATEMENT' AND z.x ->> 'state' = 'MISSING' AND (z.x ->> 'slot_end')::date < v_today) AS missing,
           (SELECT count(*) FROM public.tfai_inbox_file f WHERE f.company_id = c.id AND f.gone_at IS NULL AND f.state = 'WAITING') AS inbox,
           (SELECT count(*) FROM public.tfai_exception e WHERE e.company_id = c.id AND e.status = 'OPEN') AS exceptions,
-          (SELECT count(*) FROM public.tfai_cra_letters(c.id)) AS letters,
+          -- the letters of tfai_cra_letters(), without the check of the one company of a call: this answer is about all of them
+          (SELECT count(*) FROM public.tfai_source_record s LEFT JOIN LATERAL (SELECT public.tfai_folder_hint(public.tfai_item_folder(c.id, i.file_id, i.folder)) ->> 'kind' AS kind FROM public.tfai_intake_item i
+                                                                                WHERE i.company_id = c.id AND i.source_id = s.id AND i.folder <> '' ORDER BY i.updated_at DESC, i.request_id LIMIT 1) h ON true
+            WHERE s.company_id = c.id AND s.integrity_state = 'VERIFIED'
+              AND NOT EXISTS (SELECT 1 FROM public.tfai_source_record n WHERE n.company_id = c.id AND n.related_source_id = s.id AND n.identity_state = 'CHANGED' AND n.integrity_state = 'VERIFIED')
+              AND NOT EXISTS (SELECT 1 FROM public.tfai_derivation d WHERE d.company_id = c.id AND d.source_id = s.id)
+              AND NOT EXISTS (SELECT 1 FROM public.tfai_cra_notice n WHERE n.company_id = c.id AND n.source_id = s.id AND n.state = 'ACTIVE')
+              AND (h.kind = 'CRA_REPORT' OR (SELECT e.kind FROM public.tfai_extraction_record e WHERE e.company_id = c.id AND e.source_id = s.id AND e.state = 'ACTIVE' ORDER BY e.seq DESC LIMIT 1) IN ('CRA_LETTER', 'ASSESSMENT_NOTICE'))) AS letters,
           (SELECT count(*) FROM public.tfai_message q WHERE q.company_id = c.id AND q.kind = 'QUESTION' AND NOT EXISTS (SELECT 1 FROM public.tfai_message a WHERE a.company_id = c.id AND a.answer_to = q.id AND a.state = 'SENT')) AS questions,
           (SELECT count(*) FROM public.tfai_client_todo t WHERE t.company_id = c.id AND t.state = 'ANSWERED') AS answered,
           (SELECT count(*) FROM public.tfai_client_todo t WHERE t.company_id = c.id AND t.state IN ('OPEN', 'POSTPONED')) AS asked) w

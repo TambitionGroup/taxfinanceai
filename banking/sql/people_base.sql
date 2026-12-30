@@ -116,7 +116,7 @@ DO $rls$ DECLARE t text; BEGIN
       CASE t WHEN 'tfai_registration' THEN 'a person who signed in and has not registered yet, valid for fifteen minutes' END);
   END LOOP;
 END $rls$;
-GRANT DELETE ON public.tfai_registration TO tfai_svc;
+GRANT UPDATE (made_at), DELETE ON public.tfai_registration TO tfai_svc;  -- UPDATE only to lock the row while the person registers
 GRANT UPDATE (from_id, state, body, approved_by_id, made_at) ON public.tfai_message TO tfai_svc;
 GRANT UPDATE (seen_at) ON public.tfai_message_seen TO tfai_svc;
 GRANT UPDATE (done, missing, confirmed_at) ON public.tfai_leave TO tfai_svc;

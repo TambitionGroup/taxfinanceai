@@ -60,9 +60,9 @@ test('Decisions: each pending decision with its request, subject, dry run and ha
   assert.ok(html.includes('Account closed &lt;b&gt;\\&quot;June\\&quot;&lt;/b&gt; &amp; moved'), html);
   assert.ok(!html.includes('<b>"June"</b>'));
   // the stale decision can only be declined: its Confirm button is disabled
-  const staleSection = html.split('<section class="card">').find((s) => s.includes(FX.stale.id));
+  const staleSection = html.split('<section class="card decision">').find((s) => s.includes(FX.stale.id));
   assert.ok(staleSection.includes('Its subject changed since') && /<button disabled>(<svg[^]*?<\/svg>)?Confirm/.test(staleSection));
-  const freshSection = html.split('<section class="card">').find((s) => s.includes(FX.confirm.id));
+  const freshSection = html.split('<section class="card decision">').find((s) => s.includes(FX.confirm.id));
   assert.ok(!freshSection.includes('disabled'));
 });
 

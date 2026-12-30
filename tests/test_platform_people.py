@@ -5,9 +5,12 @@ Runs worker/test/platform_people.test.mjs: the Worker unchanged in Node against 
 database that nothing was deleted when a user left, who holds the company after the change of the CPA, and that a visitor who was turned away left nothing.
 Synthetic data only."""
 import os
+import uuid
 
 import pytest
 
+from .b19_world import Inst
+from .conftest import synth_email
 from .platform_world import platform
 from .test_pages import _functions, _head
 from .test_rights import me
@@ -52,9 +55,13 @@ def test_the_parts_of_the_platform_that_need_no_database():
     assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and f"ℹ pass {PART_TESTS}" in out, out[-9000:]
 
 
-# last: it takes the tables of the platform out of this instance and puts them back empty
-def test_the_migration_goes_back_and_forward(pw):
-    inst = pw["inst"]
+def test_the_migration_goes_back_and_forward(pw, tmp_path_factory):
+    """An installation without anything of the platform goes back and forward; one that holds something is refused and keeps it."""
+    tmp = tmp_path_factory.mktemp("platform-back")
+    inst = Inst("bak", tmp).install()
+    pw_file = tmp / "first.pw"
+    pw_file.write_text(uuid.uuid4().hex)
+    inst.manage("tfai_bootstrap", "--email", synth_email("first-bak"), "--password-file", str(pw_file))
     tools = "SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t"
     here, now = (_functions(inst), inst.sql(tools)), _head(inst)
     before = inst.sql("SELECT name FROM django_migrations WHERE app = 'banking' ORDER BY id DESC LIMIT 2")
@@ -63,3 +70,7 @@ def test_the_migration_goes_back_and_forward(pw):
     assert inst.sql("SELECT to_regclass('public.tfai_store_file') IS NULL, to_regclass('public.tfai_message') IS NULL, to_regclass('public.tfai_ai_call') IS NULL") == [(True, True, True)]
     inst.manage("migrate", "--database", "operator")
     assert _head(inst) == now and (_functions(inst), inst.sql(tools)) == here
+    used = pw["inst"]
+    files = used.sql("SELECT count(*) FROM tfai_store_file")
+    res = used.manage("migrate", "--database", "operator", "banking", before[1][0], check=False)
+    assert res.returncode != 0 and "E-STORE-HISTORY" in res.stderr and used.sql("SELECT count(*) FROM tfai_store_file") == files and _head(used) == now

@@ -6,7 +6,7 @@
 // checked in PostgreSQL; the call is recorded with channel APP (§13, H-01 binding on every database action).
 import { googleIdentity, googleRedirect } from './google.js';
 import { escapeHtml, randomToken, sha256Hex, storedFiles, UUID_RE } from './util.js';
-import { LOOKS, frame, icon, lookAsset, lookOf, onward, pageScript, money, notice, supportLink, unknown, words } from './look.js';
+import { LOOKS, frame, icon, lookAsset, lookOf, onward, pageScript, money, notice, supportLink, unknown, when, words } from './look.js';
 import { AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi } from './home_view.js';
 import { areasHtml } from './areas_view.js';
 import { CHIPS, answer } from './ask.js';
@@ -477,7 +477,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const mine = a.companies.filter((x) => ['OWNER', 'CPA', 'CLIENT'].includes(x.role));  // all companies of the CPA, one of a client
     const n = waitingOf(got);
     ctx = { csrf, view: MENU_OF[name] ?? name, client: a.client ?? (mine.length > 0 && mine.every((x) => x.role === 'CLIENT')), companies: mine.map(shown),
-      mayOpen: !a.account || !!a.account.may_open, rights: { holder: co?.holder !== false, cpaDoes: co?.cpa_does === true, suspended: a.account?.suspended === true }, admin: a.account?.administrator === true && a.account.edition === 'PLATFORM' };
+      mayOpen: !a.account || !!a.account.may_open, rights: { holder: co?.holder !== false, cpaDoes: co?.cpa_does === true, suspended: a.account?.suspended === true, reader: co?.role === 'ADMIN' }, admin: a.account?.administrator === true && a.account.edition === 'PLATFORM' };
     if (co) {
       ctx = { ...ctx, store: co.store ?? '', company: shown(co), counts: badges(n, ctx.client, name === 'messages' ? 0 : co.unread ?? 0), years: { years: a.years, year: y, all: a.all, every: EVERY_YEAR.has(name), one: a.all && ONE_YEAR.has(name) } };
       // a year that the user named in the address stays for this company
@@ -485,7 +485,8 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     }
     // step 6: the files of this company lie in the platform's Drive; its waiting jobs go on while somebody works, and an ended storage is said on every page
     if (co?.store) store?.wanted();
-    const stored = co?.store === 'ENDED' ? storeNotice('ENDED') : '';
+    const stored = (co?.store === 'ENDED' ? storeNotice('ENDED') : '')
+      + (co?.role === 'ADMIN' ? `<p class="notice warn"><span>Open for reading until</span> ${escapeHtml(when(co.until))}. <span>Each page you open is listed for the CPA.</span></p>` : '');
     const viewed = (title, r) => html(title, stored + top + r.body, note.status ?? r.status, r.headers ?? (r.body.includes(' data-upload ') ? { 'content-security-policy': UPLOAD_CSP } : {}));
     const owner = !ctx.client;
     // step 6: what the pages of the areas need to know of the company and its reader
@@ -554,7 +555,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       let st = got('intake');
       // Owner, 2026-12-25: a client may put or replace a file at any time, so each visit looks for new files, at most once in 15
       // minutes; a page that only asks again by itself is not a visit
-      if (st.ok && st.binding && !ctx.rights.suspended && request.headers.get('x-tfai-poll') !== '1' && !RUNNING.has(st.request?.state) && !(Date.now() - Date.parse(st.request?.requested_at ?? 0) < 900000)) {
+      if (st.ok && st.binding && !ctx.rights.suspended && !ctx.rights.reader && request.headers.get('x-tfai-poll') !== '1' && !RUNNING.has(st.request?.state) && !(Date.now() - Date.parse(st.request?.requested_at ?? 0) < 900000)) {
         const r = await call('inbox_recheck', { company_id: cid });
         denied = false;
         if (r.ok) {

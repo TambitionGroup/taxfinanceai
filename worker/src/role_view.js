@@ -12,9 +12,13 @@ const CPA = new Set(['/app/inbox/decide', '/app/extraction/confirm', '/app/extra
 // a suspended account reads and exports
 const SUSPENDED = new Set(['/app/language', '/app/look', '/app/ai', '/app/signout', '/app/ask', '/app/registers/report', '/app/leave/begin']);
 
+// the administrator in a company that its CPA opened for a time (R-019, R-200): reading, nothing else
+const READER = new Set(['/app/language', '/app/look', '/app/signout']);
+
 const CONTROL = /<(button|select|textarea|input)\b(?![^>]*\bdisabled\b)(?![^>]*\btype="hidden")/g;
 const SCRIPTS = /<script type="module" src="\/app\/assets\/(?:settings|reset|confirm|attest)\.js"><\/script>/g;
 const HINT = { CLIENT: 'Grey buttons and fields are for the CPA.', HOLDER: 'Grey buttons and fields are for the person who holds this company.', CPA: 'Grey buttons and fields are for the CPA of this company.',
+  READER: 'You read this company with the permission of its CPA. Grey buttons and fields are not for you.',
   SUSPENDED: 'This account is suspended: it can read and export. Please contact the administrator.' };
 export const roleLabels = () => Object.values(HINT);
 
@@ -39,8 +43,8 @@ export function forClient(html) {
   return r.html.replace(SCRIPTS, '') + (r.grey ? hint('CLIENT') : '');
 }
 
-// The finished page of an owner or a CPA. rights: { holder, cpaDoes, suspended } of this person in the company shown
-export function forRights(html, { holder = true, cpaDoes = false, suspended = false } = {}) {
+// The finished page of an owner or a CPA. rights: { holder, cpaDoes, suspended, reader } of this person in the company shown
+export function forRights(html, { holder = true, cpaDoes = false, suspended = false, reader = false } = {}) {
   let out = html;
   const said = [];
   const step = (on, k, may) => {
@@ -48,6 +52,10 @@ export function forRights(html, { holder = true, cpaDoes = false, suspended = fa
     const r = greyed(out, may);
     if (r.grey) { out = r.html.replace(SCRIPTS, ''); said.push(hint(k)); }
   };
+  if (reader) {
+    step(true, 'READER', (a) => READER.has(a));
+    return out + said.join('');
+  }
   step(suspended, 'SUSPENDED', (a) => SUSPENDED.has(a));
   step(!holder, 'HOLDER', (a) => !HOLDER.has(a));
   // a closed year is opened again by whoever closed it or by the owner, so that form stays

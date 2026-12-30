@@ -284,6 +284,10 @@ $a$  IF public.tfai_held(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()
 END$a$,
 $a$  RETURN v;
 END$a$],
+    ['public.tfai_web_page(jsonb, text, jsonb)',
+$a$  IF v_company IS NULL AND p ->> 'company' IS NOT NULL THEN v_company := public.tfai_page_opened(p ->> 'company', public.tfai_ctx_user_id()); END IF;  -- step 6: open to the administrator for a time
+  IF v_company IS NULL AND p -> 'or_first' = 'true'::jsonb THEN$a$,
+$a$  IF v_company IS NULL AND p -> 'or_first' = 'true'::jsonb THEN$a$],
     ['public.tfai_web_session_open(jsonb, text, text, text, text)',
 $a$  IF s ->> 'code' = 'E-SIGNIN-UNBOUND' THEN  -- nobody the platform knows: a person may register alone while the administrator allows it
     v_code := public.tfai_registration_begin(p_subject_sha256, p_token_sha256, p_email);
@@ -381,6 +385,7 @@ DROP FUNCTION
   public.tfai_ai_price_now(text),
   public.tfai_ai_next_month(),
   public.tfai_ai_month(),
+  public.tfai_page_opened(text, bigint),
   public.tfai_cpa_wanted_joined(integer),
   public.tfai_paper_ask(),
   public.tfai_paper_missing(uuid),

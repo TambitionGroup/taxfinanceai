@@ -241,7 +241,7 @@ const D04_REMOVED = ['member_invite', 'invitation_accept', 'membership_change', 
 describe('W-05/W-06 tools', () => {
   test('the tool list is exactly the database catalogue (H-2: no Worker-mediated upload or download)', async () => {
     const names = (await rpc(owner, 'tools/list', {})).body.result.tools.map((t) => t.name);
-    const catalogue = (await superQuery('SELECT name FROM tfai_tool ORDER BY name')).map((r) => r.name);
+    const catalogue = (await superQuery('SELECT name FROM tfai_tool ORDER BY name COLLATE "C"')).map((r) => r.name);
     assert.deepEqual([...names].sort(), catalogue);
     for (const n of ['company_list', 'statement_import', 'source_batch_open', 'source_candidate']) assert.ok(names.includes(n), n);
     for (const n of ['source_register', 'source_download', 'source_upload_begin', 'source_upload_complete',

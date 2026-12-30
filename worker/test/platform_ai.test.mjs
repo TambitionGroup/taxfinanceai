@@ -50,7 +50,7 @@ test('nothing is sent to the AI service before the administrator has opened it a
   assert.match(plain(await uma.get('/app/ai-use', 403)), /This page is for the CPA\./);
   await uma.post('/app/admin/ai', { platform_ai: 'true', month_usd: '20', ai_model: MODEL }, 404);
   // a model without a price is refused, and so is a price that is no number
-  assert.match(plain(await admin.post('/app/admin/ai', { platform_ai: 'true', month_usd: '20', ai_model: MODEL }, 409)), /no price that is in force today/);
+  assert.match(plain(await admin.post('/app/admin/ai', { platform_ai: 'true', month_usd: '20', ai_model: MODEL }, 409)), /enter the price of this model first/);
   await admin.post('/app/admin/price', { ...price, input_usd: 'one' }, 409);
   await admin.post('/app/admin/price', price);
   await admin.post('/app/admin/ai', { platform_ai: 'true', month_usd: '20', ai_model: MODEL });

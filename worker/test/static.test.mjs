@@ -79,7 +79,7 @@ test('step 6: the key of the AI service is taken from every handler and read in 
   assert.deepEqual(of(/\bAI_SECRET\b/), ['app.js', 'system_ai.js']);
   assert.match(src('backup.js'), /delete out\.AI_KEY;/);
   assert.match(src('app.js'), /aiReady: Boolean\(String\(workerEnv\[AI_SECRET\] \?\? ''\)\.trim\(\)\)/);
-  assert.deepEqual(of(/api\.anthropic\.com/), ['egress.js']);
+  assert.deepEqual(of(/api\.anthropic\.com/), ['egress.js', 'system_ai.js']);  // the list of allowed hosts, and the one caller
   assert.deepEqual(of(/from '@anthropic-ai\/sdk'/), ['system_ai.js']);
   assert.match(src('system_ai.js'), /fetch: fetchImpl/);
   for (const f of readdirSync(dir)) assert.doesNotMatch(src(f), /\bclaude-(opus|sonnet|haiku|fable)/, `${f}: a model is a setting of the administrator`);

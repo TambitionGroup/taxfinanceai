@@ -489,3 +489,16 @@ END
 $fn$;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA public FROM tfai_svc;
+
+-- step 3 let the administrator read a company of a CPA with an open permission; a page of the web app now finds that company too. It is not in the
+-- administrator's own list, and every read of the page is listed for the CPA as before.
+CREATE FUNCTION public.tfai_page_opened(p_company text, p_user bigint) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE v_id uuid := public.tfai_uuid(p_company);
+BEGIN
+  PERFORM public.tfai_call_guard(NULL, p_user);
+  IF v_id IS NULL OR public.tfai_platform_open(v_id, p_user) IS DISTINCT FROM true THEN RETURN NULL; END IF;
+  RETURN (SELECT jsonb_strip_nulls(jsonb_build_object('company_id', c.id, 'legal_name', c.legal_name, 'workspace_state', c.workspace_state, 'role', 'ADMIN', 'archived', false, 'kind', c.kind, 'holder', false,
+                   'store', public.tfai_store_state(c.id), 'until', (SELECT max(a.ends_at) FROM public.tfai_platform_access a WHERE a.company_id = c.id AND a.ended_at IS NULL)))
+            FROM public.tfai_company c WHERE c.id = v_id);
+END
+$fn$;

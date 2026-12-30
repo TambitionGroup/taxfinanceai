@@ -185,7 +185,7 @@ def w(tmp_path_factory, bootstrapped):
 @pytest.mark.req("OPS-009")
 def test_install_registers_a_class_for_every_table_and_one_public_key(w):
     inst = w["inst"]
-    assert inst.sql("SELECT schema_head FROM tfai_instance WHERE id = 1") == [(80,)]  # release check (10 after WP-02, 11-16 after WP-03 A-F, 17-22 after WP-04, 23-27 after WP-05, 28-33 WP-06 A-F, 34 REL-R1, 35 REL-R1 verification)
+    assert inst.sql("SELECT schema_head FROM tfai_instance WHERE id = 1") == [(81,)]  # release check (10 after WP-02, 11-16 after WP-03 A-F, 17-22 after WP-04, 23-27 after WP-05, 28-33 WP-06 A-F, 34 REL-R1, 35 REL-R1 verification)
     assert inst.sql("SELECT tfai_bk.class_check()")[0][0] == {"missing": [], "stale": []}
     classes = dict(inst.sql("SELECT tbl, class FROM tfai_bk.table_class"))
     assert classes["tfai_channel_key"] == classes["tfai_agent_secret"] == "CREDENTIAL"

@@ -2976,4 +2976,6 @@ export const ZH = {
   '1 message is new': '1 条新消息',
   '{n1} messages are new': '{n1} 条新消息',
   '1 paper waits for the AI assistant': '1 份文件等待 AI 助手处理',
+  'Each page you open is listed for the CPA.': '您打开的每个页面都会列给 CPA 查看。',
+  'You read this company with the permission of its CPA. Grey buttons and fields are not for you.': '您经 CPA 许可查看这家公司；灰色的按钮和栏位不可使用。',
 };

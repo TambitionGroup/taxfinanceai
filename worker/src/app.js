@@ -103,7 +103,7 @@ export function createWorker(deps = {}) {
   // Step 6 (OD-171 to OD-173): the AI that the server calls. It works on the timer; after a change in the web app only the time of its next look is kept
   const aiOf = (ownEnv, ctx) => systemAi({ query: makeBackupQuery(ownEnv), binding: bindingOf(ownEnv), db: db(ownEnv), store: storeOf(ownEnv, ctx), env: ownEnv, kv: ownEnv?.OAUTH_KV, fetchImpl, now, wait: deps.wait });
   const aiDue = (ownEnv, ctx, company) => {
-    const done = aiOf(ownEnv, ctx).due(company).catch(() => null);
+    const done = aiOf(ownEnv, ctx).due(company).then(() => 'NOTHING', () => 'NOTHING');
     if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(done);
     return done;
   };

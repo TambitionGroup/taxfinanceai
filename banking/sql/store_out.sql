@@ -310,6 +310,10 @@ END$a$,
 $a$  IF public.tfai_held(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()) THEN RETURN '{"held": true}'::jsonb; END IF;
   RETURN v;
 END$a$],
+    ['public.tfai_web_page(jsonb, text, jsonb)',
+$a$  IF v_company IS NULL AND p -> 'or_first' = 'true'::jsonb THEN$a$,
+$a$  IF v_company IS NULL AND p ->> 'company' IS NOT NULL THEN v_company := public.tfai_page_opened(p ->> 'company', public.tfai_ctx_user_id()); END IF;  -- step 6: open to the administrator for a time
+  IF v_company IS NULL AND p -> 'or_first' = 'true'::jsonb THEN$a$],
     ['public.tfai_web_session_open(jsonb, text, text, text, text)',
 $a$    IF v_code IS NULL THEN v_code := public.tfai_cpa_link(p_subject_sha256, p_email); END IF;$a$,
 $a$    IF v_code IS NULL THEN v_code := public.tfai_cpa_link(p_subject_sha256, p_email); END IF;
@@ -383,6 +387,7 @@ REVOKE ALL ON FUNCTION
   public.tfai_self_link(text, text),
   public.tfai_registration_begin(text, text, text),
   public.tfai_web_register_form(jsonb, text),
+  public.tfai_page_opened(text, bigint),
   public.tfai_web_terms(jsonb),
   public.tfai_web_register(jsonb, text, text, text, jsonb),
   public.tfai_terms_set_do(bigint, jsonb),
@@ -484,6 +489,7 @@ GRANT EXECUTE ON FUNCTION
   public.tfai_tool_result_release(jsonb),
   public.tfai_held(uuid, bigint),
   public.tfai_web_register_form(jsonb, text),
+  public.tfai_page_opened(text, bigint),
   public.tfai_web_terms(jsonb),
   public.tfai_web_register(jsonb, text, text, text, jsonb),
   public.tfai_call_entry_ai(jsonb, jsonb, text),
