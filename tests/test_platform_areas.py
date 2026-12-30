@@ -47,14 +47,15 @@ def test_a_paper_stands_in_its_area_and_in_no_other(aw):
     folders = {k: f for k, f in aw["inst"].sql("SELECT kind, folder FROM tfai_inbox_kinds()")}
     for name, kind in (("Notice of assessment.pdf", "CRA_REPORT"), ("T2 return.pdf", "CPA_REPORT"), ("Working papers.pdf", "CPA_REPORT"), ("Articles.pdf", "CORPORATION")):
         paper(aw, name, f"2026/{folders[kind]}")
+    paper(aw, "Older return.pdf", f"2025/{folders['CPA_REPORT']}")  # a paper of another year
     seen = {a: web(aw, "area_files", area=a, fiscal_year=2026) for a in ("CRA", "SLIPS", "COMPANY", "CPA")}
     names = {a: sorted(f["name"] for f in r["files"]) for a, r in seen.items()}
     assert names == {"CRA": ["Notice of assessment.pdf"], "SLIPS": ["T5 Harbour.pdf"], "COMPANY": ["Articles.pdf"], "CPA": ["Notice of assessment.pdf", "T2 return.pdf", "Working papers.pdf"]}
     slips = seen["SLIPS"]["slips"]
     assert [(s["issuer"], s["tax_year"], s["boxes"][0]["value"]) for s in slips] == [("Harbour Bank", 2026, 15000), ("Lakeside Trust", 2025, 2500)]
     assert (slips[0]["item_id"], slips[0]["file"]) == (t5, "T5 Harbour.pdf") and slips[0]["boxes"][0]["role"]
-    others = [y for (y,) in aw["inst"].sql("SELECT extract(year FROM end_date)::int FROM tfai_fiscal_period WHERE company_id = %s AND status <> 'WITHDRAWN' AND end_date > '2026-12-31'", [aw["bk"].cid])]
-    assert others and all(web(aw, "area_files", area="CPA", fiscal_year=y)["files"] == [] for y in others)
+    older = next(f for f in web(aw, "area_files", area="CPA")["files"] if f["name"] == "Older return.pdf")  # all years together
+    assert older["year"] == 2025
     assert aw["inst"].web_call(aw["bk"].owner, "area_files", company_id=aw["bk"].cid, area="CPA", fiscal_year=2025)["code"] == "E-OUTPUT-YEAR"  # before its first year
     # a company document gets its kind, its day and its end; the entry of another area is refused
     doc = seen["COMPANY"]["files"][0]["source_id"]
