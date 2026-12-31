@@ -107,6 +107,6 @@ Section 5 of the build note.
 | 2026-12-30 05:19 | First start of `update9.sh prepare` by the Owner | Stopped at the first connection to the database, before any change. The shown message named only the unreachable IPv6 addresses; the reason of the IPv4 attempt was cut off, so the cause is not proven. Read-only check afterwards: database healthy, head 79 |
 | 2026-12-30 12:40 | Steps 2 to 4, run by the Owner | `U9_OK 2026-12-30T12:40:46Z`; retained branch `pre-r1-update-9` made at 12:40:06; the runs of the Worker are set (reported by the Owner) |
 | 2026-12-30, after the update | Read-only checks by the builder (builder evidence) | Schema head 80, migration 0066 applied at 12:40:08. The connector serves the new tools: the accounts of the trial balance stand in the list for the CRA codes, the list of invoices without a question answers for both sides. The open points of the reconciliation no longer count readings without a figure, stopped reports the reconciliation does not use, or invoices dated before the first fiscal year |
-| 2026-12-31 | First nightly backup at head 80 | Still to be checked |
+| 2026-12-31 07:54 | First nightly backup at head 80 (started 07:47) | COMPLETE. The backup of the night before was verified in Drive and released at 07:47. The Drive check of the new one follows with the next run, as always |
 
 For the next update script: show the whole reason of a failed connection, not only its last lines.
