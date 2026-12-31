@@ -363,7 +363,7 @@ test('an accepted invoice that is not booked yet says what is missing, and one p
 
 test('one bill: its facts, its entry, its history, what was paid of it and the next steps', async () => {
   const html = recordOf(shown('PAPER'));
-  has(plain(html), 'Bill SM-1007 Open', `Supplier ${MAPLE}`, 'Day of the bill 2026-06-20 Due date 2026-07-20 Total CAD 339.00 GST/HST CAD 39.00 GST/HST to claim or owed CAD 39.00 Open amount CAD 339.00 Paper Original Look at the invoice',
+  has(plain(html), 'Bill SM-1007 Open', `Supplier ${MAPLE}`, 'Day of the bill 2026-06-20 Due date 2026-07-20 Total CAD 339.00 GST/HST CAD 39.00 GST/HST to claim or owed CAD 39.00 Open amount CAD 339.00 Invoice or receipt Original Look at the invoice',
     `Entry in the books 21 Account Debit Credit ${OFFICE} 200.00 ${RENT} 100.00 HST 39.00 We owe suppliers 339.00`, 'What happened Booked 2026-07-10 11:00 Synthetic Owner 2026-06-20 · SM-1007 · CAD 339.00');
   assert.ok(links(html).includes(`${BASE}/records?kind=suppliers&id=${id(5)}`) && links(html).includes(`${BASE}/bills?id=${id(101)}&edit=1`));
   assert.deepEqual([pays(html), actions(html)], [[{ side: 'EXPENSE', fresh: 'payment', invoice: id(101) }], []], 'a bill with its paper is not taken out here');

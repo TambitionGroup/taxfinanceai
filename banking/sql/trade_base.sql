@@ -277,12 +277,52 @@ CREATE TABLE public.tfai_bill (
 CREATE INDEX tfai_bill_party ON public.tfai_bill (company_id, party_id);
 CREATE INDEX tfai_bill_entry ON public.tfai_bill (company_id, entry_no);
 CREATE INDEX tfai_bill_source ON public.tfai_bill (company_id, source_id);
+-- An entry that a person makes without an invoice (R-263, R-264): money in, money out, moved between two accounts, paid by a person for the company, or a journal. One row for each state; its parts stand in content, what was calculated in figures.
+CREATE TABLE public.tfai_booking (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  version_no int NOT NULL CHECK (version_no >= 1),
+  no int NOT NULL CHECK (no >= 1),
+  kind text NOT NULL CHECK (kind IN ('IN', 'OUT', 'MOVE', 'PRIVATE', 'JOURNAL')),
+  state text NOT NULL CHECK (state IN ('POSTED', 'VOID')),
+  party_id uuid,
+  day date NOT NULL,
+  account_id uuid,
+  currency text NOT NULL REFERENCES public.tfai_currency (code),
+  amount_minor bigint NOT NULL CHECK (amount_minor > 0),
+  content jsonb NOT NULL CHECK (jsonb_typeof(content) = 'object'),
+  figures jsonb NOT NULL CHECK (jsonb_typeof(figures) = 'object'),
+  entry_no bigint NOT NULL,
+  origin text NOT NULL CHECK (origin IN ('PERSON', 'BANK')),
+  reason text CHECK (length(reason) BETWEEN 3 AND 400),
+  set_by_id integer NOT NULL REFERENCES public.auth_user (id),
+  set_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, id, version_no),
+  UNIQUE (company_id, no, version_no),
+  FOREIGN KEY (company_id, party_id) REFERENCES public.tfai_trade_record (company_id, id),
+  FOREIGN KEY (company_id, account_id) REFERENCES public.tfai_chart_account (company_id, id),
+  CHECK ((account_id IS NULL) = (kind IN ('PRIVATE', 'JOURNAL'))),
+  CHECK ((version_no = 1) = (reason IS NULL)));
+CREATE INDEX tfai_booking_party ON public.tfai_booking (company_id, party_id);
+CREATE INDEX tfai_booking_entry ON public.tfai_booking (company_id, entry_no);
+-- What an AI proposes for a bank line that waits: an account, a tax and a word. It books nothing; a person takes it or not.
+CREATE TABLE public.tfai_booking_proposal (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  line_id uuid NOT NULL,
+  version_no int NOT NULL CHECK (version_no >= 1),
+  account_id uuid NOT NULL,
+  content jsonb NOT NULL CHECK (jsonb_typeof(content) = 'object'),
+  set_by_id integer NOT NULL REFERENCES public.auth_user (id),
+  set_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, line_id, version_no),
+  FOREIGN KEY (company_id, line_id) REFERENCES public.tfai_txn_line (company_id, id),
+  FOREIGN KEY (company_id, account_id) REFERENCES public.tfai_chart_account (company_id, id));
 -- the share of an invoice in its own currency; NULL when that is the Canadian dollar
 ALTER TABLE public.tfai_payment_link ADD COLUMN foreign_minor bigint CHECK (foreign_minor > 0);
 
 DO $rls$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_mail_connection', 'tfai_outlook_look', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file',
-                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill'] LOOP
+                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO tfai_svc USING (true) WITH CHECK (true)', t || '_svc_all', t);
@@ -302,13 +342,34 @@ SET LOCAL ROLE tfai_svc;
 GRANT EXECUTE ON FUNCTION public.tfai_book_no_change() TO tfai_migrator;
 RESET ROLE;
 DO $trg$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.tfai_book_no_change()', t || '_keep_row', t);
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON public.%I FOR EACH ROW WHEN (NOT public.tfai_reset_clearing(OLD.company_id)) EXECUTE FUNCTION public.tfai_book_no_change()', t || '_no_delete', t);
   END LOOP;
 END $trg$;
 SET LOCAL ROLE tfai_svc;
 REVOKE EXECUTE ON FUNCTION public.tfai_book_no_change() FROM tfai_migrator;
 RESET ROLE;
+
+-- A bank line that is merged with an entry, or taken apart from it, is the proof of another entry afterwards. Its row may point to that entry; the line itself, and every other kind of proof, stays as it was written.
+GRANT CREATE ON SCHEMA public TO tfai_svc;
+SET LOCAL ROLE tfai_svc;
+CREATE FUNCTION public.tfai_entry_source_move() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  IF OLD.source_kind <> 'STATEMENT_LINE' OR (OLD.company_id, OLD.event, OLD.source_kind, OLD.source_id) IS DISTINCT FROM (NEW.company_id, NEW.event, NEW.source_kind, NEW.source_id) THEN RAISE EXCEPTION 'E-IMMUTABLE' USING ERRCODE = 'TFA01'; END IF;
+  RETURN NEW;
+END $fn$;
+REVOKE ALL ON FUNCTION public.tfai_entry_source_move() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.tfai_entry_source_move() TO tfai_migrator;
+RESET ROLE;
+REVOKE CREATE ON SCHEMA public FROM tfai_svc;
+DROP TRIGGER tfai_entry_source_keep_row ON public.tfai_entry_source;
+CREATE TRIGGER tfai_entry_source_keep_row BEFORE UPDATE ON public.tfai_entry_source FOR EACH ROW EXECUTE FUNCTION public.tfai_entry_source_move();
+SET LOCAL ROLE tfai_svc;
+REVOKE EXECUTE ON FUNCTION public.tfai_entry_source_move() FROM tfai_migrator;
+RESET ROLE;
+GRANT UPDATE (entry_no, first_entry_id, line_no, linked_at) ON public.tfai_entry_source TO tfai_svc;
+-- a line that a person names as read twice points to the one that stays
+GRANT UPDATE (duplicate_of_id) ON public.tfai_txn_line TO tfai_svc;

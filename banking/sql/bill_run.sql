@@ -297,7 +297,7 @@ CREATE FUNCTION public.tfai_bill_items(p_company uuid, p_user bigint, p_side tex
 DECLARE
   r record; a public.tfai_chart_account; o record; g jsonb; v jsonb; v_old jsonb; v_used uuid[] := '{}'; v_give jsonb := '[]'; v_keys jsonb := '[]'; v_kind text; v_cad numeric; v_item uuid; v_account text; v_name text; v_ids uuid[]; v_day date; v_who text; v_says text; v_reason text;
 BEGIN
-  v_old := coalesce(p_old.figures -> 'items', '[]'); v_day := least((p_head ->> 'day')::date, public.tfai_today()); v_says := CASE p_side WHEN 'EXPENSE' THEN 'Bill ' ELSE 'Invoice ' END || public.tfai_bill_number(p_no, NULL);
+  v_old := coalesce(p_old.figures -> 'items', '[]'); v_day := least((p_head ->> 'day')::date, public.tfai_today()); v_says := coalesce(p_head ->> 'says', CASE p_side WHEN 'EXPENSE' THEN 'Bill ' ELSE 'Invoice ' END || public.tfai_bill_number(p_no, NULL));  -- an entry by hand uses this too and says its own name
   v_who := left(public.tfai_settle_name(p_side, p_head ->> 'name'), 120); v_reason := coalesce(p_reason, v_says || '.');
   IF p_head ->> 'kind' = 'BILL' THEN
     FOR r IN SELECT z.value AS l, z.n FROM jsonb_array_elements(p_content -> 'lines') WITH ORDINALITY z (value, n) ORDER BY z.n LOOP
@@ -313,7 +313,7 @@ BEGIN
         SELECT e.item_id, e.content, 1 AS k, e.content ->> 'account' = v_account AND (e.content ->> CASE v_kind WHEN 'ASSET' THEN 'cost' ELSE 'amount' END)::numeric = v_cad AS same, (z.value ->> 'line')::int = r.n AS at_line, z.n FROM jsonb_array_elements(v_old) WITH ORDINALITY z (value, n)
           CROSS JOIN LATERAL (SELECT x.item_id, x.content FROM public.tfai_register_entry x WHERE x.company_id = p_company AND x.item_id = (z.value ->> 'item_id')::uuid ORDER BY x.version_no DESC LIMIT 1) e WHERE z.value ->> 'kind' = v_kind
         UNION ALL SELECT e.item_id, e.content, 2, true, true, e.id FROM public.tfai_register_now(p_company, v_kind) e WHERE v_kind = 'ASSET' AND p_source IS NOT NULL AND e.source_id = p_source AND (e.content ->> 'cost')::numeric = v_cad
-          AND NOT EXISTS (SELECT 1 FROM public.tfai_bill_now(p_company) b CROSS JOIN LATERAL jsonb_array_elements(coalesce(b.figures -> 'items', '[]'::jsonb)) i WHERE i.value ->> 'item_id' = e.item_id::text)) q
+          AND NOT EXISTS (SELECT 1 FROM (SELECT b.figures FROM public.tfai_bill_now(p_company) b UNION ALL SELECT b.figures FROM public.tfai_booking_now(p_company) b) b CROSS JOIN LATERAL jsonb_array_elements(coalesce(b.figures -> 'items', '[]'::jsonb)) i WHERE i.value ->> 'item_id' = e.item_id::text)) q
        WHERE q.item_id <> ALL (v_used) ORDER BY q.k, q.same DESC, q.at_line DESC, q.n LIMIT 1;
       v_item := o.item_id;
       IF v_item IS NOT NULL THEN v_used := v_used || v_item; END IF;
@@ -411,15 +411,32 @@ CREATE FUNCTION public.tfai_bill_twins(p_company uuid, p_side text, p_head jsonb
        AND CASE WHEN x.number IS NOT NULL AND p_head ->> 'number' IS NOT NULL THEN regexp_replace(upper(x.number), '[^0-9A-Z]', '', 'g') = regexp_replace(upper(p_head ->> 'number'), '[^0-9A-Z]', '', 'g') ELSE abs(x.day - (p_head ->> 'day')::date) <= 31 END) q
    WHERE q.same OR (q.equal AND (public.tfai_party_in(q.name, p_head ->> 'name') OR public.tfai_party_in(p_head ->> 'name', q.name)))
 $fn$;
--- The plan of a paper together with the bill by hand it belongs to. p_free: the paper has no bill of its own yet, so one may be found. prior: the version that the plan replaces.
-CREATE FUNCTION public.tfai_bill_case(p_company uuid, p_side text, p_doc jsonb, p_given jsonb, p_old public.tfai_bill, p_free boolean, OUT prior public.tfai_bill, OUT twins jsonb, OUT state text, OUT why text, OUT head jsonb, OUT content jsonb, OUT figures jsonb, OUT entry jsonb, OUT asks jsonb, OUT faults jsonb) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-DECLARE v_id uuid;
+-- The plan of a paper together with what it belongs to: a bill by hand (prior: the version that the plan replaces), or an entry without an invoice, which gives way to the bill (yields).
+-- p_free: the paper has no bill of its own yet, so one may be found. p_booking: a person named the entry. p_bank: a person named other bank lines, so an entry with a bank line of its own is not meant.
+CREATE FUNCTION public.tfai_bill_case(p_company uuid, p_side text, p_doc jsonb, p_given jsonb, p_old public.tfai_bill, p_free boolean, p_booking uuid, p_bank boolean, OUT prior public.tfai_bill, OUT yields uuid, OUT twins jsonb, OUT state text, OUT why text, OUT head jsonb, OUT content jsonb, OUT figures jsonb, OUT entry jsonb, OUT asks jsonb, OUT faults jsonb) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE v_id uuid; v_yield uuid; v jsonb;
 BEGIN
   prior := p_old;
   SELECT z.state, z.why, z.head, z.content, z.figures, z.entry, z.asks, z.faults INTO state, why, head, content, figures, entry, asks, faults FROM public.tfai_bill_plan(p_company, p_side, p_doc, p_given, prior) z;
-  IF NOT p_free OR state = 'OUT' OR p_old.state = 'POSTED' THEN RETURN; END IF;
-  SELECT jsonb_agg(jsonb_build_object('id', t.id)), (array_agg(t.id) FILTER (WHERE t.sure))[1] INTO twins, v_id FROM public.tfai_bill_twins(p_company, p_side, head) t;
-  IF v_id IS NOT NULL THEN
+  IF state = 'OUT' OR (p_booking IS NULL AND (NOT p_free OR p_old.state = 'POSTED')) THEN RETURN; END IF;
+  yields := p_booking;
+  IF yields IS NULL THEN
+    SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', t.id, 'booking', t.booking))), CASE WHEN count(*) FILTER (WHERE t.sure) = 1 AND NOT bool_or(NOT t.sure AND t.booking IS NULL) THEN (array_agg(t.id) FILTER (WHERE t.sure))[1] END INTO twins, v_id
+      FROM (SELECT x.id, x.sure, NULL::boolean AS booking FROM public.tfai_bill_twins(p_company, p_side, head) x UNION ALL SELECT x.id, x.sure, true FROM public.tfai_booking_twins(p_company, p_side, head, p_bank) x) t;
+    SELECT x.id INTO v_yield FROM public.tfai_booking_now(p_company) x WHERE x.id = v_id;
+    IF v_yield IS NOT NULL THEN yields := v_yield; v_id := NULL; END IF;
+  END IF;
+  IF yields IS NOT NULL THEN  -- what a person said about the entry goes on with the bill, as far as it fits
+    twins := NULL;
+    IF p_old.state = 'POSTED' THEN RETURN; END IF;
+    SELECT public.tfai_booking_given(x) INTO v FROM public.tfai_booking_now(p_company) x WHERE x.id = yields;
+    IF p_given ? 'auto' THEN v := v - 'lines'; END IF;
+    IF v <> '{}'::jsonb THEN
+      v := v || coalesce(p_given, '{}');
+      SELECT z.state, z.why, z.head, z.content, z.figures, z.entry, z.asks, z.faults INTO state, why, head, content, figures, entry, asks, faults FROM public.tfai_bill_plan(p_company, p_side, p_doc, v, prior) z;
+      IF state = 'FAULT' THEN SELECT z.state, z.why, z.head, z.content, z.figures, z.entry, z.asks, z.faults INTO state, why, head, content, figures, entry, asks, faults FROM public.tfai_bill_plan(p_company, p_side, p_doc, v - 'lines' || jsonb_strip_nulls(jsonb_build_object('lines', p_given -> 'lines')), prior) z; END IF;
+    END IF;
+  ELSIF v_id IS NOT NULL THEN
     SELECT x.* INTO prior FROM public.tfai_bill_now(p_company) x WHERE x.id = v_id;
     SELECT z.state, z.why, z.head, z.content, z.figures, z.entry, z.asks, z.faults INTO state, why, head, content, figures, entry, asks, faults FROM public.tfai_bill_plan(p_company, p_side, p_doc, p_given, prior) z;
   ELSIF twins IS NOT NULL THEN state := 'WAIT'; why := 'JOIN'; END IF;
@@ -433,10 +450,10 @@ CREATE FUNCTION public.tfai_bill_asked(p_asks jsonb, p_one boolean) RETURNS json
 $fn$;
 
 -- Brings the bill of a file in line with what was decided about its invoice: books it, joins it with a bill by hand, changes it or takes it back. NULL: the company keeps its books elsewhere.
--- p_more: lines, auto, payer, asset, from, note, fresh (what a person says about the bill), join (the bill by hand), apart (it is a bill of its own), reason, form (the faults go to the form of the bill).
+-- p_more: lines, auto, payer, asset, from, note, fresh (what a person says about the bill), join (the bill by hand, or the entry without an invoice), bank (a person named the bank lines), apart (it is a bill of its own), reason, form (the faults go to the form of the bill).
 -- p_strict: a person decides this one paper, so what is missing is refused; otherwise it waits. The caller holds tfai_bill_locks.
 CREATE FUNCTION public.tfai_bill_book(p_company uuid, p_user bigint, p_source uuid, p_more jsonb, p_strict boolean) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
-DECLARE d jsonb; b public.tfai_bill; o public.tfai_bill; n public.tfai_bill; c record; v_reason text; v_join uuid; v_side text; v_kind text; v_own boolean; v_was text;
+DECLARE d jsonb; b public.tfai_bill; o public.tfai_bill; n public.tfai_bill; k public.tfai_booking; c record; v_reason text; v_join uuid; v_side text; v_kind text; v_own boolean; v_was text;
 BEGIN
   IF NOT public.tfai_sale_own_books(p_company) THEN RETURN NULL; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-book:' || p_company, 0));
@@ -454,7 +471,12 @@ BEGIN
       IF b.state = 'POSTED' THEN PERFORM public.tfai_bill_back(p_company, p_user, b, coalesce(v_reason, 'The invoice was changed.')); END IF;
       b := NULL;
     END IF;
-    IF p_more ? 'join' THEN
+    IF p_more ? 'join' THEN SELECT x.* INTO k FROM public.tfai_booking_now(p_company) x WHERE x.id = public.tfai_uuid(p_more ->> 'join'); END IF;
+    IF k.id IS NOT NULL THEN
+      IF k.state <> 'POSTED' OR v_kind <> 'BILL' OR k.kind <> ALL (CASE v_side WHEN 'EXPENSE' THEN '{OUT,PRIVATE}' ELSE '{IN}' END::text[]) OR k.amount_minor <> (d ->> 'total')::numeric OR k.currency <> d ->> 'cur' THEN
+        PERFORM public.tfai_refuse('E-BILL-STATE', jsonb_build_object('number', public.tfai_booking_number(k.no), 'state', k.state, 'reason', 'JOIN'));
+      END IF;
+    ELSIF p_more ? 'join' THEN
       SELECT x.* INTO o FROM public.tfai_bill_now(p_company) x WHERE x.id = public.tfai_uuid(p_more ->> 'join');
       IF o.id IS NULL THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "join"}'); END IF;
       IF o.source_id IS DISTINCT FROM p_source THEN
@@ -467,7 +489,7 @@ BEGIN
   v_own := b.state = 'POSTED' AND b.source_id = p_source;
   IF d IS NULL THEN SELECT 'OUT' AS state, 'REVIEW' AS why INTO c;
   ELSE
-    SELECT * INTO c FROM public.tfai_bill_case(p_company, v_side, d, p_more - '{reason,join,apart,form}'::text[], b, v_join IS NULL AND NOT p_more ? 'apart');
+    SELECT * INTO c FROM public.tfai_bill_case(p_company, v_side, d, p_more - '{reason,join,bank,apart,form}'::text[], b, v_join IS NULL AND NOT p_more ? 'apart', k.id, p_more ? 'bank');
     b := c.prior;
     IF v_join IS NULL AND b.id IS NOT NULL AND b.source_id IS NULL THEN v_join := b.id; END IF;
   END IF;
@@ -491,11 +513,18 @@ BEGIN
     RETURN jsonb_strip_nulls(jsonb_build_object('outcome', 'WAIT', 'why', c.why, 'asks', nullif(c.asks, '[]'::jsonb), 'candidates', CASE WHEN c.why = 'JOIN' THEN c.twins END));
   END IF;
   IF coalesce(v_own, false) AND c.content = b.content AND c.figures = b.figures - 'items' AND (c.head ->> 'party', left(c.head ->> 'number', 120), c.head ->> 'day', c.head ->> 'due') IS NOT DISTINCT FROM (b.party_id::text, b.number, b.day::text, b.due::text) THEN
+    IF c.yields IS NOT NULL THEN PERFORM public.tfai_booking_yield(p_company, p_user, c.yields, b.id, v_reason); RETURN jsonb_build_object('outcome', 'RECORDED', 'id', b.id, 'no', b.no, 'number', public.tfai_bill_number(b.no, b.number), 'kind', b.kind, 'entry_no', b.entry_no, 'joined', true); END IF;
     RETURN jsonb_build_object('outcome', 'UNCHANGED', 'id', b.id, 'no', b.no, 'number', public.tfai_bill_number(b.no, b.number), 'kind', b.kind, 'entry_no', b.entry_no);
   END IF;
   v_was := b.state;
-  n := public.tfai_bill_write(p_company, p_user, v_side, b, gen_random_uuid(), c.head, c.content, c.figures, c.entry, p_source, coalesce(v_reason, CASE WHEN v_join IS NOT NULL THEN 'The paper arrived.' WHEN v_was = 'VOID' THEN 'The invoice was accepted again.' END), 'PAPER');
-  RETURN jsonb_strip_nulls(jsonb_build_object('outcome', 'RECORDED', 'id', n.id, 'no', n.no, 'number', public.tfai_bill_number(n.no, n.number), 'kind', n.kind, 'entry_no', n.entry_no, 'joined', CASE WHEN v_join IS NOT NULL THEN true END));
+  BEGIN
+    n := public.tfai_bill_write(p_company, p_user, v_side, b, gen_random_uuid(), c.head, c.content, c.figures, c.entry, p_source, coalesce(v_reason, CASE WHEN v_join IS NOT NULL THEN 'The paper arrived.' WHEN v_was = 'VOID' THEN 'The invoice was accepted again.' END), 'PAPER');
+    IF c.yields IS NOT NULL THEN PERFORM public.tfai_booking_yield(p_company, p_user, c.yields, n.id, v_reason); END IF;
+  EXCEPTION WHEN SQLSTATE 'TFA01' THEN  -- the entry could not give way, for example in a closed year: a person decides
+    IF p_strict OR c.yields IS NULL THEN RAISE; END IF;
+    RETURN jsonb_build_object('outcome', 'WAIT', 'why', 'JOIN', 'candidates', jsonb_build_array(jsonb_build_object('id', c.yields, 'booking', true)));
+  END;
+  RETURN jsonb_strip_nulls(jsonb_build_object('outcome', 'RECORDED', 'id', n.id, 'no', n.no, 'number', public.tfai_bill_number(n.no, n.number), 'kind', n.kind, 'entry_no', n.entry_no, 'joined', CASE WHEN v_join IS NOT NULL OR c.yields IS NOT NULL THEN true END));
 END $fn$;
 
 -- ---- papers that wait
@@ -512,7 +541,7 @@ BEGIN
     FOR d IN SELECT q.x FROM public.tfai_invoice_documents(p_company, z.side, z.d1, z.d2) q (x) WHERE (q.x ->> 'source_id')::uuid = ANY (z.ids) ORDER BY q.x ->> 'issue', q.x ->> 'id' LOOP
       SELECT x.* INTO b FROM public.tfai_bill_of(p_company, (d.x ->> 'source_id')::uuid) x;
       IF (b.side, b.kind) IS DISTINCT FROM (z.side, CASE WHEN (d.x ->> 'total')::numeric < 0 THEN 'CREDIT' ELSE 'BILL' END) THEN b := NULL; END IF;
-      SELECT * INTO c FROM public.tfai_bill_case(p_company, z.side, d.x, '{}', b, true);
+      SELECT * INTO c FROM public.tfai_bill_case(p_company, z.side, d.x, '{}', b, true, NULL, false);
       CONTINUE WHEN c.state = 'OUT';
       source_id := (d.x ->> 'source_id')::uuid; side := z.side; doc := d.x; head := c.head; asks := c.asks; faults := c.faults; twins := c.twins;
       state := CASE c.state WHEN 'BOOK' THEN 'READY' ELSE 'WAIT' END; why := CASE c.state WHEN 'FAULT' THEN 'FIELDS' ELSE c.why END;
@@ -568,6 +597,7 @@ END $fn$;
 CREATE FUNCTION public.tfai_bill_pay(p_company uuid, p_user bigint, p_line uuid, p_bills uuid[]) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE l record; g record; r record; c record; y public.tfai_payment; v_shares jsonb := '[]'; v_left bigint; v_give bigint; v_kind text; v_given jsonb; v_code text;
 BEGIN
+  PERFORM public.tfai_booking_free(p_company, p_user, p_line, 'The bank line pays an invoice.');  -- the purpose that a person gave the line before ends
   SELECT * INTO l FROM public.tfai_bank_lines(p_company, ARRAY[p_line]) x;
   IF l.line_id IS NULL OR NOT l.counts THEN RETURN; END IF;
   IF l.account_id IS NULL THEN PERFORM public.tfai_chart_open(p_company, p_user); SELECT * INTO l FROM public.tfai_bank_lines(p_company, ARRAY[p_line]) x; END IF;
@@ -629,7 +659,7 @@ BEGIN
       CROSS JOIN LATERAL (SELECT x.* FROM public.tfai_entry x WHERE x.company_id = p_company AND x.entry_no = q.entry_no ORDER BY x.version_no DESC LIMIT 1) e
       JOIN public.tfai_entry_line b ON b.company_id = p_company AND b.entry_id = e.id AND b.line_no = 1 JOIN public.tfai_entry_line w ON w.company_id = p_company AND w.entry_id = e.id AND w.line_no = 2
      WHERE e.state = 'POSTED' AND ((m.state = 'MARKED' AND e.kind = 'CLARIFY') OR (e.kind IN ('COST', 'INCOME') AND (e.recorded_at < m.set_at OR (e.origin = 'PROGRAM' AND e.recorded_at <= m.set_at))) OR (m.state = 'MARKED' AND e.kind IN ('COST', 'INCOME') AND e.origin = 'PROGRAM'))
-       AND public.tfai_year_locked(p_company, e.entry_date) IS NULL ORDER BY e.entry_no LOOP
+       AND public.tfai_year_locked(p_company, e.entry_date) IS NULL AND NOT EXISTS (SELECT 1 FROM public.tfai_booking_now(p_company) k WHERE k.entry_no = e.entry_no AND k.state = 'POSTED') ORDER BY e.entry_no LOOP
     v_in := r.debit_minor > 0;
     IF r.state = 'MARKED' THEN
       v_account := public.tfai_line_costs_account(p_company, r.account); v_note := CASE WHEN r.note IS NOT NULL AND NOT public.tfai_text_has_sin(r.note) THEN public.tfai_note_mask(r.note) END;
@@ -679,8 +709,9 @@ BEGIN
       'rows', (SELECT coalesce(jsonb_agg(public.tfai_settle_json(p_company, z) ORDER BY z.k), '[]'::jsonb) FROM (SELECT y.*, row_number() OVER (ORDER BY y.day DESC, y.no DESC) AS k FROM y) z WHERE z.k <= 50), 'rows_all', (SELECT count(*) FROM y)));
 END $fn$;
 CREATE FUNCTION public.tfai_bill_candidates(p_company uuid, p_twins jsonb) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', x.id, 'ref', public.tfai_bill_number(x.no, NULL), 'number', x.number, 'day', x.day, 'currency', x.currency, 'total', public.tfai_sale_money(x.total_minor, x.currency), 'customer', t.name)) ORDER BY x.day, x.no), '[]'::jsonb)
-    FROM jsonb_array_elements(p_twins) q JOIN public.tfai_bill_now(p_company) x ON x.id::text = q.value ->> 'id' LEFT JOIN public.tfai_trade_now(p_company, NULL) t ON t.id = x.party_id
+  SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', x.id, 'booking', x.booking, 'ref', x.ref, 'number', x.number, 'day', x.day, 'currency', x.currency, 'total', public.tfai_sale_money(x.minor, x.currency), 'customer', coalesce(t.name, x.says))) ORDER BY x.day, x.ref), '[]'::jsonb)
+    FROM jsonb_array_elements(p_twins) q JOIN (SELECT b.id, NULL::boolean AS booking, public.tfai_bill_number(b.no, NULL) AS ref, b.number, b.day, b.currency, b.total_minor AS minor, b.party_id, NULL::text AS says FROM public.tfai_bill_now(p_company) b
+        UNION ALL SELECT b.id, true, public.tfai_booking_number(b.no), NULL, b.day, b.currency, b.amount_minor, b.party_id, public.tfai_bank_says(coalesce(b.content ->> 'what', b.figures ->> 'says')) FROM public.tfai_booking_now(p_company) b) x ON x.id::text = q.value ->> 'id' LEFT JOIN public.tfai_trade_now(p_company, NULL) t ON t.id = x.party_id
 $fn$;
 CREATE FUNCTION public.tfai_bill_wait_json(p_company uuid, w record) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
@@ -719,7 +750,7 @@ BEGIN
   ELSIF p ? 'source' THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "source"}'); END IF;
   IF b.id IS NOT NULL THEN v_side := b.side; END IF;
   v_given := public.tfai_bill_given(p, v_paper); v_out := v_side = 'EXPENSE';
-  SELECT * INTO c FROM public.tfai_bill_case(p_company, v_side, d, v_given, b, v_paper);
+  SELECT * INTO c FROM public.tfai_bill_case(p_company, v_side, d, v_given, b, v_paper, NULL, false);
   v_id := (c.prior).id;
   SELECT x.exponent INTO v_dec FROM public.tfai_currency x WHERE x.code = coalesce(c.figures ->> 'currency', d ->> 'cur', 'CAD');
   v_lines := coalesce(CASE WHEN p #> '{values,lines}' IS NOT NULL AND c.content -> 'lines' IS NULL THEN p #> '{values,lines}' END, c.content -> 'lines', (c.prior).content -> 'lines', '[{}]');
@@ -736,7 +767,7 @@ BEGIN
   v_net := (c.figures ->> 'net')::numeric - (SELECT coalesce(sum(CASE WHEN z.value ->> 'amount' ~ '^-?[0-9]{1,13}(\.[0-9]{1,4})?$' THEN (z.value ->> 'amount')::numeric END), 0) FROM jsonb_array_elements(v_lines) z WHERE jsonb_typeof(z.value) = 'object') * 10::numeric ^ v_dec;
   RETURN jsonb_strip_nulls(jsonb_build_object('side', v_side, 'paper', v_paper, 'id', v_id, 'source_id', v_source, 'doc', CASE WHEN v_paper THEN jsonb_build_object('source_id', v_source, 'record_id', d -> 'record_id') END, 'ref', CASE WHEN v_id IS NOT NULL THEN public.tfai_bill_number((c.prior).no, NULL) END, 'booked', CASE WHEN b.state = 'POSTED' THEN true END,
       'version_no', CASE WHEN b.state = 'POSTED' THEN b.version_no END, 'kind', coalesce(c.head ->> 'kind', b.kind, CASE WHEN (d ->> 'total')::numeric < 0 THEN 'CREDIT' ELSE 'BILL' END), 'state', c.state, 'why', c.why, 'number', coalesce(c.head ->> 'number', d ->> 'number'), 'customer', coalesce(c.head ->> 'name', d ->> 'party'),
-      'customer_id', c.head -> 'party', 'date', coalesce(c.head ->> 'day', d ->> 'issue'), 'end', coalesce(c.head ->> 'due', d ->> 'due'), 'candidates', CASE WHEN c.why = 'JOIN' THEN public.tfai_bill_candidates(p_company, c.twins) END, 'joins', CASE WHEN v_id IS NOT NULL AND v_id IS DISTINCT FROM b.id THEN true END,
+      'customer_id', c.head -> 'party', 'date', coalesce(c.head ->> 'day', d ->> 'issue'), 'end', coalesce(c.head ->> 'due', d ->> 'due'), 'candidates', CASE WHEN c.why = 'JOIN' THEN public.tfai_bill_candidates(p_company, c.twins) END, 'joins', CASE WHEN v_id IS NOT NULL AND v_id IS DISTINCT FROM b.id THEN true END, 'takes', CASE WHEN c.yields IS NOT NULL THEN public.tfai_bill_candidates(p_company, jsonb_build_array(jsonb_build_object('id', c.yields))) -> 0 END,
       'left', CASE WHEN v_net IS NOT NULL THEN public.tfai_sale_money(round(v_net), c.figures ->> 'currency') END, 'paper_lines', v_read))
     || jsonb_build_object('values', v_values, 'lines', public.tfai_bill_lines_shown(p_company, v_lines, c.figures, coalesce(c.asks, '[]'::jsonb)), 'figures', public.tfai_bill_shown(c.figures))
     || CASE WHEN p ? 'values' THEN jsonb_build_object('faults', coalesce(c.faults, '[]'::jsonb) || CASE WHEN c.why = 'ASSET' THEN public.tfai_bill_asked(c.asks, false) ELSE '[]'::jsonb END) ELSE '{}'::jsonb END
@@ -847,10 +878,20 @@ BEGIN
     ELSE
       SELECT * INTO c FROM public.tfai_bill_plan(p_company, 'EXPENSE', NULL, public.tfai_bill_given(p, false), b);
       v_faults := c.faults || CASE WHEN c.why = 'ASSET' THEN public.tfai_bill_asked(c.asks, false) ELSE '[]'::jsonb END;
+      v_faults := v_faults || public.tfai_booking_year(p_company, p_user, ARRAY[(c.head ->> 'day')::date], v_reason, false);
       IF v_faults <> '[]'::jsonb THEN PERFORM public.tfai_refuse('E-FIELDS', jsonb_build_object('faults', v_faults)); END IF;
+      PERFORM public.tfai_booking_year(p_company, p_user, ARRAY[(c.head ->> 'day')::date], v_reason, true);
       b := public.tfai_bill_write(p_company, p_user, 'EXPENSE', b, v_new, c.head, c.content, c.figures, c.entry, NULL, NULL, 'PERSON');
       v_id := b.id; v := '{"outcome": "RECORDED"}';
       PERFORM public.tfai_bill_sync(p_company, p_user, NULL);  -- its paper may be waiting already
+    END IF;
+
+  ELSIF v_action = 'JOIN' AND EXISTS (SELECT 1 FROM public.tfai_booking_now(p_company) x WHERE x.id = public.tfai_uuid(p ->> 'id')) THEN  -- the paper of an entry without an invoice: the bill takes its place
+    SELECT x.* INTO b FROM public.tfai_bill_of(p_company, v_source) x;
+    IF b.state = 'POSTED' AND EXISTS (SELECT 1 FROM public.tfai_booking_now(p_company) x WHERE x.id = public.tfai_uuid(p ->> 'id') AND x.state = 'VOID') THEN v_id := b.id; v := '{"outcome": "UNCHANGED"}';
+    ELSE
+      v := public.tfai_bill_book(p_company, p_user, v_source, jsonb_strip_nulls(jsonb_build_object('join', p ->> 'id', 'reason', v_reason, 'form', true)), true); v_id := public.tfai_uuid(v ->> 'id');
+      IF v ->> 'outcome' = 'OUT' THEN PERFORM public.tfai_refuse('E-BILL-STATE', jsonb_build_object('reason', v ->> 'why')); END IF;
     END IF;
 
   ELSE
@@ -869,6 +910,7 @@ BEGIN
       ELSIF v_action IN ('VOID', 'APART') THEN
         IF v_action = 'VOID' AND b.source_id IS NOT NULL OR v_action = 'APART' AND NOT b.content ? 'hand' THEN PERFORM public.tfai_refuse('E-BILL-STATE', jsonb_build_object('number', public.tfai_bill_number(b.no, b.number), 'state', b.state, 'reason', v_action)); END IF;
         IF length(coalesce(v_reason, '')) < 3 THEN PERFORM public.tfai_refuse('E-FIELDS', jsonb_build_object('faults', public.tfai_trade_fault('reason', 'F-507', 'Enter the reason, at least 3 characters.'))); END IF;
+        PERFORM public.tfai_booking_year(p_company, p_user, ARRAY[b.day], v_reason, true);
         IF v_action = 'VOID' THEN b := public.tfai_bill_void(p_company, p_user, b, v_reason); v := '{"outcome": "RECORDED"}';
         ELSE v := public.tfai_bill_book(p_company, p_user, b.source_id, jsonb_build_object('apart', true, 'reason', v_reason, 'form', true), true) - 'id'; END IF;
       ELSE  -- CHANGE
@@ -880,6 +922,7 @@ BEGIN
         ELSE
           IF length(coalesce(v_reason, '')) < 3 THEN v_faults := v_faults || public.tfai_trade_fault('reason', 'F-507', 'Enter the reason, at least 3 characters.'); END IF;
           IF v_faults <> '[]'::jsonb THEN PERFORM public.tfai_refuse('E-FIELDS', jsonb_build_object('faults', v_faults)); END IF;
+          PERFORM public.tfai_booking_year(p_company, p_user, ARRAY[b.day, (c.head ->> 'day')::date], v_reason, true);
           IF b.source_id IS NOT NULL THEN v := public.tfai_bill_book(p_company, p_user, b.source_id, v_given || jsonb_build_object('reason', v_reason, 'form', true), true);
           ELSE b := public.tfai_bill_write(p_company, p_user, b.side, b, b.id, c.head, c.content, c.figures, c.entry, NULL, v_reason, 'PERSON'); v := '{"outcome": "RECORDED"}'; PERFORM public.tfai_bill_sync(p_company, p_user, NULL); END IF;
         END IF;
@@ -927,7 +970,7 @@ BEGIN$a$],
   ['public.tfai_invoice_press_confirm_do(uuid,bigint,jsonb)', $a$  PERFORM pg_advisory_xact_lock(hashtext('tfai_line_class:' || p_company));$a$, $a$  PERFORM public.tfai_bill_locks(p_company);
   PERFORM pg_advisory_xact_lock(hashtext('tfai_line_class:' || p_company));$a$],
   ['public.tfai_invoice_press_confirm_do(uuid,bigint,jsonb)', $a$'source_id', v_id, 'in_list', true, 'account', r -> 'account'$a$, $a$'source_id', v_id, 'in_list', true, 'later', true, 'account', r -> 'account'$a$],
-  ['public.tfai_invoice_press_confirm_do(uuid,bigint,jsonb)', $a$        t_docs := t_docs || jsonb_build_array(jsonb_build_object('key', r -> 'key',$a$, $a$        IF d ? 'source_id' THEN PERFORM public.tfai_bill_book(p_company, p_user, (d ->> 'source_id')::uuid, jsonb_strip_nulls(jsonb_build_object('reason', r -> 'reason')), true); END IF;
+  ['public.tfai_invoice_press_confirm_do(uuid,bigint,jsonb)', $a$        t_docs := t_docs || jsonb_build_array(jsonb_build_object('key', r -> 'key',$a$, $a$        IF d ? 'source_id' THEN PERFORM public.tfai_bill_book(p_company, p_user, (d ->> 'source_id')::uuid, jsonb_strip_nulls(jsonb_build_object('reason', r -> 'reason')) || CASE WHEN r ->> 'payment' = 'BANK' THEN public.tfai_booking_press(p_company, (d ->> 'source_id')::uuid, r -> 'lines') ELSE '{}'::jsonb END, true); END IF;
         t_docs := t_docs || jsonb_build_array(jsonb_build_object('key', r -> 'key',$a$],
   ['public.tfai_invoice_press_confirm_do(uuid,bigint,jsonb)', $a$      IF v_new <> '{}' THEN PERFORM public.tfai_line_confirm_write(p_company, p_user, 'PERSON', v_new); END IF;$a$, $a$      IF v_new <> '{}' THEN PERFORM public.tfai_line_confirm_write(p_company, p_user, 'PERSON', v_new); END IF;
       PERFORM public.tfai_bill_press(p_company, p_user, k.rows, t_docs, t_lines);$a$],
@@ -943,9 +986,9 @@ BEGIN$a$],
   ['public.tfai_inbox_change_do(uuid,bigint,jsonb)', $a$  -- the last check of every year that could hold these invoices or payments is made again$a$, $a$  FOREACH v_sid IN ARRAY v_src LOOP PERFORM public.tfai_bill_book(p_company, p_user, v_sid, jsonb_strip_nulls(jsonb_build_object('reason', v_reason)), true); END LOOP;
   -- the last check of every year that could hold these invoices or payments is made again$a$],
   -- a record that a bill or a payment names is not deleted
-  ['public.tfai_trade_use(uuid,uuid)', $a$UNION SELECT s.id FROM s WHERE s.customer_id = p_id UNION$a$, $a$UNION SELECT coalesce(b.source_id, b.id) FROM public.tfai_bill b WHERE b.company_id = p_company AND b.party_id = p_id UNION SELECT s.id FROM s WHERE s.customer_id = p_id UNION$a$],
+  ['public.tfai_trade_use(uuid,uuid)', $a$UNION SELECT s.id FROM s WHERE s.customer_id = p_id UNION$a$, $a$UNION SELECT coalesce(b.source_id, b.id) FROM public.tfai_bill b WHERE b.company_id = p_company AND b.party_id = p_id UNION SELECT k.id FROM public.tfai_booking k WHERE k.company_id = p_company AND k.party_id = p_id UNION SELECT s.id FROM s WHERE s.customer_id = p_id UNION$a$],
   ['public.tfai_trade_use(uuid,uuid)', $a$(SELECT count(DISTINCT i.source_id) FROM public.tfai_supplier_document i WHERE i.company_id = p_company AND i.supplier_key IN (SELECT k.name_key FROM k) AND public.tfai_invoice_state(p_company, i.source_id) = 'ACCEPTED')$a$, $a$(SELECT count(*) FROM (SELECT i.source_id FROM public.tfai_supplier_document i WHERE i.company_id = p_company AND i.supplier_key IN (SELECT k.name_key FROM k) AND public.tfai_invoice_state(p_company, i.source_id) = 'ACCEPTED'
-                                                UNION SELECT coalesce(b.source_id, b.id) FROM public.tfai_bill b WHERE b.company_id = p_company AND b.party_id = p_id UNION SELECT y.id FROM public.tfai_payment y WHERE y.company_id = p_company AND y.party_id = p_id) q)$a$],
+                                                UNION SELECT coalesce(b.source_id, b.id) FROM public.tfai_bill b WHERE b.company_id = p_company AND b.party_id = p_id UNION SELECT y.id FROM public.tfai_payment y WHERE y.company_id = p_company AND y.party_id = p_id UNION SELECT b.id FROM public.tfai_booking b WHERE b.company_id = p_company AND b.party_id = p_id) q)$a$],
   ['public.tfai_home_waits(uuid)', $a$'sale_reminders', (SELECT count(*) FROM public.tfai_sale_reminders(p_company))$a$, $a$'sale_reminders', (SELECT count(*) FROM public.tfai_sale_reminders(p_company)), 'bills_wait', (SELECT count(*) FROM public.tfai_bill_waiting(p_company, NULL))$a$],
   ['public.tfai_calendar_step(jsonb,text,jsonb)', $a$    PERFORM public.tfai_sale_due();$a$, $a$    PERFORM pg_advisory_xact_lock(hashtextextended('tfai-trade:' || b.company_id, 0)) FROM (SELECT DISTINCT y.company_id FROM public.tfai_book y WHERE y.source = 'OWN' ORDER BY 1) b;  -- the bills need it below, and it comes before the locks of the sales and the calendars
     PERFORM public.tfai_sale_due();$a$],

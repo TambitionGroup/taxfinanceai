@@ -19,6 +19,7 @@ import { tradeReads } from './trade_view.js';
 import { saleReads } from './sale_view.js';
 import { settleReads } from './settle_view.js';
 import { billReads } from './bill_view.js';
+import { entryReads } from './entry_view.js';
 
 const R = (name, tool, input = {}, year = '', ref = null) => ({ name, tool, input, ...(year ? { year } : {}), ...(ref ? { ref } : {}) });
 // what waits for the user in one company, for the menu of every page
@@ -71,6 +72,7 @@ const OF = {
   sales: (url) => saleReads(url).map((x) => R(...x)),
   payments: (url) => settleReads(url).map((x) => R(...x)),
   bills: (url) => billReads(url).map((x) => R(...x)),
+  entries: (url) => entryReads(url).map((x) => R(...x)),
   gst: () => [R('gst', 'gst_list', { details: true }, 'FY')],
   calendar: () => [R('calendar', 'calendar_list', { details: true, all: true })],
   registers: (url) => [R('registers', 'register_list', registerQuery(url).input, 'FY')],

@@ -11,6 +11,8 @@ sale_act.sql is what happens to them: number, entry, credit note, rhythm of a pl
 settle_run.sql is what customers pay and what suppliers are paid, credit, refunds and write-offs with their entries, and the
 bank lines that prove them; settle_act.sql shows them and holds the receipt, the statement of a customer, the tools and the patches.
 bill_run.sql enters the accepted invoices in the company's own ledger: lines, assets, costs paid ahead, bills whose paper follows.
+post_run.sql is the one list of all transactions, and the entries that a person makes by hand or from a bank line: parts,
+transfers, journals, two proofs of one entry, many at once.
 """
 import hashlib
 import json
@@ -29,6 +31,7 @@ SALE_ACT = (Path(__file__).resolve().parent.parent / "sql" / "sale_act.sql").rea
 SETTLE = (Path(__file__).resolve().parent.parent / "sql" / "settle_run.sql").read_text(encoding="utf-8")
 SETTLE_ACT = (Path(__file__).resolve().parent.parent / "sql" / "settle_act.sql").read_text(encoding="utf-8")
 BILL = (Path(__file__).resolve().parent.parent / "sql" / "bill_run.sql").read_text(encoding="utf-8")
+POST = (Path(__file__).resolve().parent.parent / "sql" / "post_run.sql").read_text(encoding="utf-8")
 OUT = (Path(__file__).resolve().parent.parent / "sql" / "trade_out.sql").read_text(encoding="utf-8")
 REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "trade_reverse.sql").read_text(encoding="utf-8")
 
@@ -51,5 +54,5 @@ class Migration(migrations.Migration):
     dependencies = [("banking", "0067_platform_store")]
 
     operations = [migrations.RunSQL(sql=[FIRST, BASE, PRESS, MAIL, TRADE, SALE_BOOK, SALE, SALE_ACT, SETTLE,
-                                         SETTLE_ACT, BILL, OUT], reverse_sql=[REVERSE]),
+                                         SETTLE_ACT, BILL, POST, OUT], reverse_sql=[REVERSE]),
                   migrations.RunPython(add_package, migrations.RunPython.noop)]

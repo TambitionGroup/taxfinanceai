@@ -8,9 +8,13 @@ CREATE FUNCTION public.tfai_line_no_paper(p_descr text) RETURNS boolean LANGUAGE
   SELECT p_descr ~* '(\m(bank|account|service|monthly|plan|overdraft|transaction|transfer|wire|nsf|annual|card)\M.{0,20}\m(charges?|fees?)\M|\minterest\M|payroll|\mwages?\M|salar|\mcpp\M|\mei\M|\mwsib\M|receiver general|\mcra\M|\mgst\M|\mhst\M|income tax|penalt)'
 $fn$;
 
--- the purchases for which a person said that there is no invoice
+-- The purchases for which a person said that there is no invoice. The mark of a line that a person booked stands on that entry (version 0 here: it has no row of its own); what the line said before rests as long as the entry holds it.
 CREATE FUNCTION public.tfai_lines_no_invoice(p_company uuid) RETURNS SETOF public.tfai_line_no_invoice LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT z.* FROM (SELECT DISTINCT ON (x.line_id) x.* FROM public.tfai_line_no_invoice x WHERE x.company_id = p_company ORDER BY x.line_id, x.version_no DESC) z WHERE z.state = 'MARKED'
+  WITH b AS MATERIALIZED (SELECT q.*, public.tfai_uuid(l.value ->> 'line') AS line_id FROM (SELECT DISTINCT ON (x.id) x.* FROM public.tfai_booking x WHERE x.company_id = p_company ORDER BY x.id, x.version_no DESC) q CROSS JOIN LATERAL jsonb_array_elements(coalesce(q.figures -> 'proofs', '[]'::jsonb)) l WHERE q.state = 'POSTED')
+  SELECT z.* FROM (SELECT DISTINCT ON (x.line_id) x.* FROM public.tfai_line_no_invoice x WHERE x.company_id = p_company ORDER BY x.line_id, x.version_no DESC) z WHERE z.state = 'MARKED' AND NOT EXISTS (SELECT 1 FROM b WHERE b.line_id = z.line_id)
+  UNION ALL
+  SELECT p_company, b.line_id, 0, 'MARKED', (SELECT left(string_agg(DISTINCT a.name, ', '), 200) FROM jsonb_array_elements(b.figures -> 'lines') f JOIN public.tfai_chart_account a ON a.company_id = p_company AND a.id::text = f.value ->> 'account'), left(coalesce(b.content ->> 'note', b.content ->> 'what'), 400), NULL::uuid, b.set_by_id::bigint, b.set_at
+    FROM b WHERE b.kind = 'OUT' AND b.figures ->> 'paper' = 'NONE'
 $fn$;
 
 -- the lines of tfai_invoice_lines and, besides, those of a statement in order that nobody confirmed yet (ok false): the press confirms them together with their invoice
@@ -41,15 +45,26 @@ CREATE FUNCTION public.tfai_invoice_match_all(p_side text, p_docs jsonb, p_lines
     FROM (SELECT d.x, d.n, coalesce((d.x ->> 'cash')::boolean, false) AND NOT coalesce((d.x ->> 'owner_paid')::boolean, false) AS cash FROM jsonb_array_elements(p_docs) WITH ORDINALITY d (x, n)) q
 $fn$;
 
--- the postings of an outside ledger that are a purchase without an invoice: the same amount within a week, without a tax, each used once
+-- The postings that a person said have no invoice. In the own books: the entries that carry the mark. In an outside ledger: the same amount as a marked purchase within a week, without a tax. Each is used once.
 CREATE FUNCTION public.tfai_invoice_said(p_company uuid, p_side text, p_units jsonb, p_match jsonb, p_lines jsonb) RETURNS text[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   r record;
   v_keys text[] := '{}';
   v_used uuid[] := '{}';
 BEGIN
+  FOR r IN SELECT q.u ->> 'key' AS key, b.id FROM public.tfai_booking_now(p_company) b CROSS JOIN LATERAL (SELECT e.entry_date, e.description FROM public.tfai_entry e WHERE e.company_id = p_company AND e.entry_no = b.entry_no ORDER BY e.version_no DESC LIMIT 1) e
+             CROSS JOIN LATERAL (SELECT sum((f.value ->> 'cad')::numeric) AS cad FROM jsonb_array_elements(coalesce(b.figures -> 'lines', '[]'::jsonb)) f) s
+             JOIN jsonb_array_elements(p_units) q (u) ON (q.u ->> 'date')::date = e.entry_date AND q.u ->> 'descr' = e.description
+            WHERE b.state = 'POSTED' AND b.figures ->> 'paper' = 'NONE' AND b.kind = ANY (CASE p_side WHEN 'EXPENSE' THEN '{OUT,PRIVATE,JOURNAL}' ELSE '{IN,JOURNAL}' END::text[]) AND NOT EXISTS (SELECT 1 FROM jsonb_each(p_match) m WHERE m.value ->> 'key' = q.u ->> 'key')
+              AND (abs((q.u ->> 'net')::numeric) = s.cad  -- the unit holds this entry alone, by its amount or because no other entry has the same day and words
+                OR NOT EXISTS (SELECT 1 FROM public.tfai_entry o WHERE o.company_id = p_company AND o.entry_date = e.entry_date AND o.description = e.description AND o.entry_no <> b.entry_no AND o.state = 'POSTED' AND NOT EXISTS (SELECT 1 FROM public.tfai_entry w WHERE w.company_id = p_company AND w.entry_no = o.entry_no AND w.version_no > o.version_no)))
+            ORDER BY abs((q.u ->> 'net')::numeric) IS DISTINCT FROM s.cad, b.no, q.u ->> 'key' LOOP
+    CONTINUE WHEN r.key = ANY (v_keys) OR r.id = ANY (v_used);
+    v_keys := v_keys || r.key;
+    v_used := v_used || r.id;
+  END LOOP;
   IF p_side <> 'EXPENSE' THEN RETURN v_keys; END IF;
-  FOR r IN SELECT q.u ->> 'key' AS key, l.id FROM public.tfai_lines_no_invoice(p_company) z JOIN jsonb_to_recordset(p_lines) l (id uuid, date date, val numeric) ON l.id = z.line_id
+  FOR r IN SELECT q.u ->> 'key' AS key, l.id FROM public.tfai_lines_no_invoice(p_company) z JOIN jsonb_to_recordset(p_lines) l (id uuid, date date, val numeric) ON l.id = z.line_id AND z.version_no > 0
              JOIN jsonb_array_elements(p_units) q (u) ON coalesce((q.u ->> 'tax')::numeric, 0) = 0 AND l.val IN ((q.u ->> 'gross')::numeric, (q.u ->> 'net')::numeric) AND abs((q.u ->> 'date')::date - l.date) <= 7
             WHERE NOT EXISTS (SELECT 1 FROM jsonb_each(p_match) m WHERE m.value ->> 'key' = q.u ->> 'key') ORDER BY abs((q.u ->> 'date')::date - l.date), l.date, l.id, q.u ->> 'key' LOOP
     CONTINUE WHEN r.key = ANY (v_keys) OR r.id = ANY (v_used);
@@ -529,9 +544,11 @@ BEGIN
         d := r -> 'doc';
         v_lines := ARRAY(SELECT jsonb_array_elements_text(r -> 'lines')::uuid);
         IF r ->> 'kind' = 'LINE' THEN
-          INSERT INTO public.tfai_line_no_invoice (company_id, line_id, version_no, state, account, note, set_by_id, set_at)
-          SELECT p_company, v_id, coalesce(max(y.version_no), 0) + 1, CASE WHEN r ? 'undo' THEN 'ENDED' ELSE 'MARKED' END, r ->> 'account', CASE WHEN r ? 'undo' THEN r ->> 'reason' ELSE r ->> 'note' END, p_user, public.tfai_clock()
-            FROM public.tfai_line_no_invoice y WHERE y.company_id = p_company AND y.line_id = v_id;
+          IF NOT public.tfai_booking_mark(p_company, p_user, v_id, NOT r ? 'undo', r ->> 'account', CASE WHEN r ? 'undo' THEN r ->> 'reason' END) THEN  -- an entry that holds the line carries the mark itself
+            INSERT INTO public.tfai_line_no_invoice (company_id, line_id, version_no, state, account, note, set_by_id, set_at)
+            SELECT p_company, v_id, coalesce(max(y.version_no), 0) + 1, CASE WHEN r ? 'undo' THEN 'ENDED' ELSE 'MARKED' END, r ->> 'account', CASE WHEN r ? 'undo' THEN r ->> 'reason' ELSE r ->> 'note' END, p_user, public.tfai_clock()
+              FROM public.tfai_line_no_invoice y WHERE y.company_id = p_company AND y.line_id = v_id;
+          END IF;
           t_lines := t_lines || v_id;
           v_class := CASE WHEN r ? 'undo' THEN NULL WHEN s #>> ARRAY['roles', r ->> 'account'] = 'ASSET' THEN 'CAPITAL_EXPENDITURE' WHEN s #>> ARRAY['roles', r ->> 'account'] IS NULL THEN 'KEEP' ELSE 'OPERATING_EXPENSE' END;
           CONTINUE;
@@ -563,7 +580,7 @@ BEGIN
                         WHEN s #>> ARRAY['roles', r ->> 'account'] IS NULL THEN coalesce(v_class, 'KEEP') ELSE 'OPERATING_EXPENSE' END;
         -- the paper of a purchase that was recorded without an invoice came after all
         INSERT INTO public.tfai_line_no_invoice (company_id, line_id, version_no, state, account, source_id, set_by_id, set_at)
-        SELECT p_company, y.line_id, y.version_no + 1, 'ENDED', y.account, (d ->> 'source_id')::uuid, p_user, public.tfai_clock() FROM public.tfai_lines_no_invoice(p_company) y WHERE y.line_id = ANY (v_lines);
+        SELECT p_company, y.line_id, y.version_no + 1, 'ENDED', y.account, (d ->> 'source_id')::uuid, p_user, public.tfai_clock() FROM public.tfai_lines_no_invoice(p_company) y WHERE y.line_id = ANY (v_lines) AND y.version_no > 0;
       END LOOP;
       -- the lines: their kind where nobody gave it yet, then the confirmation
       FOR x IN SELECT DISTINCT ON (y.id) y.id, y.l FROM (SELECT t.id, e.l FROM unnest(t_lines) t (id) JOIN jsonb_array_elements(s -> 'lines') e (l) ON e.l ->> 'id' = t.id::text) y ORDER BY y.id LOOP

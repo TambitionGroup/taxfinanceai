@@ -173,8 +173,8 @@ function besideHtml(ctx, r) {
 // a bill by hand that looks like this paper: the same purchase, or another one
 function joinHtml(ctx, r) {
   if (r.why !== 'JOIN' || !r.candidates?.length) return '';
-  const one = (c) => `<div class="row">${formOf(ctx, 'paper', 'join', `${hidden('id', c.id)}${hidden('source', r.source_id)}${press('It is this one', 'yes')}`)}<span translate="no">${e([c.ref, c.number, c.day, money(c.currency, c.total)].filter(Boolean).join(' · '))}</span></div>`;
-  return `<section class="notice warn same" id="bill-join"><p>A bill that was entered by hand looks like this paper. Is it the same purchase? Then both become one bill.</p>${r.candidates.map(one).join('')}<p class="hint">If it is another purchase, mark that below and book the paper as a bill of its own.</p></section>`;
+  const one = (c) => `<div class="row">${c.booking ? `<span class="state">Transaction</span>` : ''}${formOf(ctx, 'paper', 'join', `${hidden('id', c.id)}${hidden('source', r.source_id)}${press('It is this one', 'yes')}`)}<span translate="no">${e([c.ref, c.number, c.day, money(c.currency, c.total)].filter(Boolean).join(' · '))}</span></div>`;
+  return `<section class="notice warn same" id="bill-join"><p>${r.candidates.some((c) => c.booking) ? 'A transaction that was entered by hand looks like this paper. Is it the same purchase? Then both become one.' : 'A bill that was entered by hand looks like this paper. Is it the same purchase? Then both become one bill.'}</p>${r.candidates.map(one).join('')}<p class="hint">If it is another purchase, mark that below and book the paper as a bill of its own.</p></section>`;
 }
 
 // While a person has not pressed yet, only what was filled in is found wrong; an empty field is asked for at the press
@@ -191,7 +191,8 @@ function formHtml(ctx, r, { live = false } = {}) {
   const key = change ? hidden('id', r.id) + hidden('version_no', r.version_no) : r.paper ? '' : hidden('new_id', ctx.keep.new_id?.[0] || crypto.randomUUID());
   const shown = r.paper ? hidden('auto_line', values['k1.account'] && r.values?.auto !== 'YES' ? 'NO' : ctx.keep.auto_line?.[0] ?? (r.values?.auto === 'YES' ? `YES:${own(r.lines?.[0]?.account)}` : 'NO')) : '';
   const shut = r.may && r.own_books ? '' : ' disabled';
-  const reason = change ? `<section class="part"><h3>Why it is changed</h3><div class="fields">${t.wrap('reason', 'Reason', `<input type="text" ${t.attrs('reason', { check: 'NEED:why' })} maxlength="400" autocomplete="off" value="${e(ctx.keep.reason?.[0] ?? '')}">`, { wide: true })}</div></section>` : '';
+  // a new bill asks for a reason only when its year was reviewed or its return filed
+  const reason = change || t.fault.has('reason') || ctx.keep.reason ? `<section class="part" id="why"><h3>${change ? 'Why it is changed' : 'Why it is entered now'}</h3><div class="fields">${t.wrap('reason', 'Reason', `<input type="text" ${t.attrs('reason', { check: 'NEED:why' })} maxlength="400" autocomplete="off" value="${e(ctx.keep.reason?.[0] ?? '')}">`, { wide: true })}</div></section>` : '';
   const apart = r.why === 'JOIN' || ctx.keep.apart?.[0] === 'YES' ? tick('apart', ctx.keep.apart?.[0] === 'YES', 'It is another purchase: book it as a bill of its own') : '';
   const back = r.id && change ? ctx.at({ id: r.id }) : r.paper ? ctx.at({ view: 'waits' }) : ctx.at({});
   const press_ = change ? 'Save the change' : r.paper ? ctx.w.book : 'Record the bill';
@@ -205,11 +206,13 @@ const paperLinks = (ctx, r) => [original(r.originals, r.source_id), r.doc?.recor
 function editHtml(ctx, r) {
   const what = r.kind === 'CREDIT' ? 'Credit note' : ctx.w.one;
   const title = r.booked ? `<span>${TITLE.change}</span> <span translate="no">${e(r.number ?? r.ref ?? '')}</span>` : r.paper ? `<span>${what}</span> <span translate="no">${e(r.number ?? '')}</span>` : TITLE.fresh;
-  const head = r.paper ? facts([[ctx.w.who, r.customer_id ? partyLink(ctx, r) : data(r.customer ?? '')], [ctx.w.day, e(r.date ?? '')], ['Due date', e(r.end ?? '')], ['Paper', paperLinks(ctx, r)]], 'facts-of') : r.booked ? '' : '<p class="lead">For a purchase whose paper follows later. It is owed from its day on and stands in the list of missing papers. When the paper arrives, both become one bill.</p>';
+  const head = r.paper ? facts([[ctx.w.who, r.customer_id ? partyLink(ctx, r) : data(r.customer ?? '')], [ctx.w.day, e(r.date ?? '')], ['Due date', e(r.end ?? '')], ['Invoice or receipt', paperLinks(ctx, r)]], 'facts-of') : r.booked ? '' : '<p class="lead">For a purchase whose paper follows later. It is owed from its day on and stands in the list of missing papers. When the paper arrives, both become one bill.</p>';
   if (r.state === 'OUT') return `<section class="record"><h2>${title}</h2>${head}<p class="notice warn">${OUT[r.why] ?? OUT.NOTHING}</p><p class="row">${link(ctx.at({}), 'Back to the list', 'back')}</p></section>`;
   const why = r.paper && !r.booked && ['RATE', 'YEAR', 'ASSET'].includes(r.why) ? `<p class="notice warn"><span>${WHY[r.why]}</span>${r.why === 'RATE' ? ` <a href="${ctx.base}/rates">Open the exchange rates</a>` : ''}</p>` : '';
+  // the purchase stands under Transactions already: the paper takes it over, so that it counts once
+  const takes = r.takes ? `<p class="notice" id="bill-takes"><span>This purchase was entered by hand. With the paper it becomes one bill:</span> <a href="${ctx.base}/transactions?id=${e(r.takes.id)}" translate="no">${e([r.takes.ref, r.takes.number, r.takes.day, money(r.takes.currency, r.takes.total)].filter(Boolean).join(' · '))}</a></p>` : '';
   const none = !r.paper && !r.choices.suppliers?.length ? `<p class="notice"><span>The first step is a supplier.</span> ${link(`${ctx.base}/records?kind=suppliers&new=1`, 'Add a supplier', 'edit')}</p>` : '';
-  return `<section class="record"><h2>${title}</h2>${r.own_books ? '' : booksHtml(ctx)}${head}${why}${none}${joinHtml(ctx, r)}${formHtml(ctx, r)}</section>`;
+  return `<section class="record"><h2>${title}</h2>${r.own_books ? '' : booksHtml(ctx)}${head}${why}${none}${takes}${joinHtml(ctx, r)}${formHtml(ctx, r)}</section>`;
 }
 
 // ------------------------------------------------------------------------------------------------------ the lists
@@ -292,7 +295,7 @@ function shownHtml(ctx, r) {
   const live = x.state !== 'VOID';
   const cad = x.cad ? data(`${x.cad}${x.rate ? ` (${x.rate}, ${x.rate_date ?? ''})` : ''}`) : '';
   const rows = facts([[ctx.w.who, partyLink(ctx, x)], ['Number', x.number ? data(x.number) : ''], [ctx.w.day, e(x.date)], ['Due date', e(x.end ?? '')], ['Total', data(money(x.currency, x.total))], ['GST/HST', x.gst ? data(money(x.currency, x.gst)) : ''], ['Value in CAD', cad], ['GST/HST to claim or owed', x.hst && !x.hst_waits ? data(`CAD ${x.hst}`) : ''],
-    ['Part that is not a cost of the company', x.owner ? data(`CAD ${x.owner}`) : ''], [x.kind === 'BILL' ? 'Open amount' : '', x.open ? data(money(x.currency, x.open)) : ''], ['Lowers', r.of ? `<a href="${e(ctx.at({ id: r.of.id }))}" translate="no">${e(r.of.number)}</a>` : ''], [ctx.w.by, x.payer ? payerText(x.payer) : ''], ['Paper', x.source_id ? paperLinks(ctx, { ...r, source_id: x.source_id }) : ''], ['Note', x.note ? data(x.note) : '']], 'facts-of');
+    ['Part that is not a cost of the company', x.owner ? data(`CAD ${x.owner}`) : ''], [x.kind === 'BILL' ? 'Open amount' : '', x.open ? data(money(x.currency, x.open)) : ''], ['Lowers', r.of ? `<a href="${e(ctx.at({ id: r.of.id }))}" translate="no">${e(r.of.number)}</a>` : ''], [ctx.w.by, x.payer ? payerText(x.payer) : ''], ['Invoice or receipt', x.source_id ? paperLinks(ctx, { ...r, source_id: x.source_id }) : ''], ['Note', x.note ? data(x.note) : '']], 'facts-of');
   const missing = x.missing ? `<div class="notice warn" id="missing"><p>The paper of this bill is missing. Put it into the Inbox when it is there; then both become one bill.${x.hst_waits ? ' Its GST/HST counts from then on.' : ''}</p>${(r.candidates ?? []).length ? `<p>Is one of these its paper?</p>${r.candidates.map((c) => `<div class="row">${formOf(ctx, 'hand', 'join', `${hidden('id', x.id)}${hidden('version_no', x.version_no)}${hidden('source', c.source_id)}${press('It is this one', 'yes', r.may ? '' : ' disabled')}`)}<span translate="no">${e([c.customer, c.number, c.date, money(c.currency, c.total)].filter(Boolean).join(' · '))}</span> ${original(r.originals, c.source_id)}</div>`).join('')}` : ''}</div>` : '';
   const both = (x.lines ?? []).some((l) => x.currency !== 'CAD' || l.money !== l.amount);  // the same figure stands once
   const table = `<table class="bill-lines"><tr><th>${ctx.w.account}</th><th>What it is</th><th class="num">Without GST/HST</th>${both ? '<th class="num">In the books, CAD</th>' : ''}</tr>${(x.lines ?? []).map((l) => `<tr><td>${l.account_name ? data(accountName({ name: l.account_name, names: l.account_names }, ctx.lang)) : ctx.w.clarify}</td><td>${[l.note ? data(l.note) : '', l.tag ? data(l.tag) : '', l.from ? `<span>${e(l.from)} to ${e(l.to)}</span>` : ''].filter(Boolean).join(' · ')}</td><td class="num" translate="no">${e(money(x.currency, l.amount ?? ''))}</td>${both ? `<td class="num" translate="no">${e(l.money ?? '')}</td>` : ''}</tr>`).join('')}</table>`;
@@ -404,7 +407,7 @@ export async function billPost(kind, action, form, cid, { call }) {
   if (['record', 'change', 'book'].includes(action)) {
     const typed = kept(form);
     const values = valuesOf(typed, paper, false);
-    const r = await act(action === 'change' ? { action: 'CHANGE', id, ...version, values, reason: get(form, 'reason') } : action === 'book' ? { action: 'BOOK', source, values, ...(get(form, 'apart') === 'YES' ? { apart: true } : {}) } : { action: 'RECORD', ...(idOf(form, 'new_id') ? { new_id: idOf(form, 'new_id') } : {}), values });
+    const r = await act(action === 'change' ? { action: 'CHANGE', id, ...version, values, reason: get(form, 'reason') } : action === 'book' ? { action: 'BOOK', source, values, ...(get(form, 'apart') === 'YES' ? { apart: true } : {}) } : { action: 'RECORD', ...(idOf(form, 'new_id') ? { new_id: idOf(form, 'new_id') } : {}), values, ...(get(form, 'reason') ? { reason: get(form, 'reason') } : {}) });
     if (r.ok && r.outcome !== 'WAIT') {
       const same = r.outcome === 'UNCHANGED';
       const text = same ? (action === 'change' ? 'Nothing was changed.' : 'This was done already.') : `${DONE[action]}${r.joined ? ` ${JOINED}` : ''}`;

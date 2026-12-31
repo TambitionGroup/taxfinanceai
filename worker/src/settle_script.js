@@ -1,4 +1,4 @@
-// The script of the form of a payment, a credit, a refund, a write-off or a bill (R-258, R-261, R-262). When a field was changed it asks the server for the same form with
+// The script of the form of a payment, a credit, a refund, a write-off, a bill or a transaction (R-258, R-261 to R-263). When a field was changed it asks the server for the same form with
 // its figures, its proposal and what is wrong, and changes only what is different, so that the cursor stays where the person is. A line more or less comes the same way. It counts nothing itself and stores
 // nothing: without it the button "Count anew" does the same. Self-contained: the text of the function goes to the browser (form_script.js). No company data.
 export function bindSettle(doc, win) {
@@ -32,7 +32,7 @@ export function bindSettle(doc, win) {
       if (now.checked !== checked) now.checked = checked;
     }
   };
-  const QUIET = new Set(['note', 'method', 'why', 'reason', 'separate', 'tag', 'name', 'apart']);  // nothing is counted from these, also not in a line
+  const QUIET = new Set(['note', 'method', 'why', 'reason', 'separate', 'tag', 'name', 'apart', 'what']);  // nothing is counted from these, also not in a line
   for (const form of doc.querySelectorAll('form[data-settle]')) {
     if (form.querySelector('.save button').disabled) continue;  // the person reads it only
     form.parentElement.classList.add('live');

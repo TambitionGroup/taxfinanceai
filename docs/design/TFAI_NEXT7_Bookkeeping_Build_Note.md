@@ -18,7 +18,7 @@
 | 7.1 | Customers, suppliers, products, sales tax, look and texts, lists as CSV | In the code (section 8) |
 | 7.2 | Quotes, invoices, recurring invoices, credit notes | In the code (section 9) |
 | 7.3 | Payments, deposits, credits, refunds, receipts, statements of account, write-off | In the code (section 10) |
-| 7.4 | Bills, bank lines, posting | In work. In the code: bills, what is to be paid, payments to suppliers (section 11). To come: the list of transactions, entries by hand, accounts, reconciliation, more kinds of statement files |
+| 7.4 | Bills, bank lines, posting | In work. In the code: bills, what is to be paid, payments to suppliers (section 11); all transactions on one page, entries by hand, parts, lines that belong together, one change for many (section 12). To come: accounts, reconciliation, more kinds of statement files, investment accounts |
 | 7.5 | Year-end, change to own books | Not begun |
 | 7.6 | The 15 reports | Not begun |
 | 7.7 | Internal reports, dividend plan | Not begun |
@@ -125,6 +125,18 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 12.27, 12.28 | The entry is stored and counts once; an account without a fitting code is refused | An account without a code in the T2 draft | `test_t2_draft`: the CPA corrects the books; `cpa_papers.test.mjs` |
 | 12.29 | "Ledger" is open and names the stopped report | Shown as done | `test_year_import`; `settings_papers.test.mjs` |
 | 15.17 | The new codes from the open year on | A code chosen by a person, or a closed year, is changed | `test_ledger_book`: a new code of the ready chart |
+| 15.18 | The same lines in both windows; the sum above the list equals the lines | A filter is lost on the next page | `test_transactions`: the list filters, adds up and reads the same; the list finds an entry; `entry.test.mjs` |
+| 15.19 | Cost 100.00 and HST 13.00; with the invoice the HST stands in the return, without it it waits and the paper is on the missing list | HST without a paper | `test_transactions`: the tax of a cost counts only with its invoice; `entry.test.mjs`, `step7_browser.mjs` |
+| 15.20 | One transfer with two proofs, no income and no cost | Two transfers | `test_transactions`: a transfer between two own accounts; `entry.test.mjs` |
+| 15.21 | "Debit is 0.10 higher than credit.", on the page and in the call | It is stored | `test_transactions`: a journal must balance; `entry.test.mjs`, `step7_browser.mjs` |
+| 15.22 | The third part is 33.34; three purposes, one bank line | Parts that add up to something else | `test_transactions`: a bank line is split; `entry.test.mjs`, `step7_browser.mjs` |
+| 15.23 | One entry, then both again with their history; two payments of the same amount become one only when a person says so | A payment disappears | `test_transactions`: an entry by hand and its bank line; a line that stands on two statements; `entry.test.mjs`, `settle.test.mjs` |
+| 15.24 | 58 of 60 are changed, two are named with the reason | All or nothing without a word | `test_transactions`: many lines get their purpose at once; `entry.test.mjs` |
+| 15.25 | The entry by hand stays readable as taken out; for a bank line the control is grey and the call refused | A bank line is gone | `test_transactions`: an entry by hand is changed and taken out; `entry.test.mjs` |
+| 15.26 | Reviewed: a reason is asked for and the mark is taken away. Closed: refused | A reviewed year changes without a trace | `test_transactions`: a reviewed year asks a reason; `entry.test.mjs` |
+| 15.32 | The 21st file is refused with the limit; the copy has the day of today and no paper | A copied proof | `test_transactions`: an entry holds twenty files; `entry.test.mjs` |
+| 15.33 | An AI proposes a purpose; everything else is refused | An entry caused by an AI | `test_transactions`: an AI proposes a purpose |
+| 15.34 | One entry; the form shows its number | Two entries | `test_transactions`: the same request makes one entry; `entry.test.mjs` |
 | 16.13 | Three messages beside the three fields; what was typed stays | One general message, or a lost entry | `test_trade_records`: every field; a form with three faults; `trade.test.mjs`, `step7_browser.mjs` |
 | 16.14 | "Open it, or add a second one"; a customer with an invoice offers only Archive | An invoice without a customer | `test_trade_records`: the same name is a question; `trade.test.mjs` |
 | 16.15 | 47 of 50 are taken, three lines come back with their reasons, a name that begins with "=" is text | A formula reaches a later export as a formula | `test_trade_records`: fifty customers from a file; `trade.test.mjs` |
@@ -179,7 +191,7 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 
 ## 5. Rollback
 
-0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`, no record of a customer, supplier, product, sales tax or look, no list as CSV, no logo, no quote, invoice or recurring invoice made here, no payment, credit, refund or write-off, and no bill in the books. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
+0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`, no record of a customer, supplier, product, sales tax or look, no list as CSV, no logo, no quote, invoice or recurring invoice made here, no payment, credit, refund or write-off, no bill in the books, no transaction by hand and no proposal of a purpose. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
 
 ## 6. What the go-live needs (only with the Owner's separate consent)
 
@@ -204,6 +216,8 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 11. Bills (block 7.4): the lines that a person entered win over an account that the review of the invoice gets later; the person changes the lines. A credit note asks for no class and changes no entry of the register of assets; the CPA enters the return of an asset.
 12. A payment of a bill may be dated before the bill. When a year ends between the two days, "We owe suppliers" shows an amount on the other side at that year-end.
 13. A bill in another currency takes a credit note only as a credit of the supplier, not as a share of the bill.
+14. A year that is marked as reviewed: a change of a transaction, a bill or a payment asks for a reason, which stands beside the end of the mark. Accepting an invoice, confirming bank lines, issuing an invoice, joining a paper and taking a bank line as the proof of a transaction ask for none; there the mark ends by itself, because the figures of the year are no longer those that were reviewed.
+15. A transfer between two accounts in different currencies takes its rate from the two amounts. The valuation of the balance at the end of the year comes with block 7.5.
 
 ## 8. Customers, suppliers, products, sales tax, look and texts (block 7.1)
 
@@ -310,3 +324,34 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | Table | `trade_base.sql` | – |
 | Bills, papers, entries, registers, the press, purchases without an invoice, tools | `bill_run.sql` | `bill_view.js`, `bill_codes.js`, `invoice_review_view.js`, `match_view.js`, `home_view.js`, `web.js` |
 | Payments to suppliers, credits, refunds | `settle_run.sql`, `settle_act.sql` | `settle_view.js`, `settle_script.js`, `trade_view.js` |
+
+## 12. All transactions on one page (block 7.4, second part)
+
+**One list.** The page "Transactions" holds everything that the books hold: invoices, bills, payments, bank lines and entries by hand, from block 7.5 also payroll and the year-end entries, the newest first, with who, what for, money in or out, state and paper. It filters by account, kind, state, paper, party, tag, days and the day of the last change, and it finds words and amounts. The filter stands in the address, so a second window shows the same lines. The sums above the list count all lines of the filter and not only the page. A line leads to its record: accounts, papers, bank lines, what it closes, and every version with person, time and reason.
+
+**By hand.** Six forms: money in, money out, moved between own accounts, paid by a person for the company, something that is used for years, and a journal of 2 to 200 lines. An entry by hand is a version in one table, `tfai_booking`; it points to its entry in the ledger. The form shows the figures and the difference while a person types; the database counts them. A second press of the same form stores nothing new and shows the number of the first.
+
+**What the tax needs.** The amount is typed with its tax; the page shows net and tax. The GST/HST of a cost waits on the tax account until a complete invoice is there: a file that a person attaches is kept as a paper, but only an accepted invoice brings the tax into the return. Without a paper, and in a company that is not registered or uses the Quick Method, the tax is part of the cost. Money received is a sale for the return only when a person chooses a rate, zero included.
+
+**What a bank line was for.** A confirmed line without a purpose stands in "To be clarified". On its page a person gives it one purpose, or up to 50 parts with their own account, tax, tag and note; the last part takes the rest. The entry keeps the number of the line. For a line like an earlier one, or one that names a known supplier, the form is filled with the earlier purpose. An AI connection may propose a purpose and nothing else.
+
+**What belongs together.** The program names pairs and a person decides. An entry by hand and its bank line become one entry with a proof. Two lines of own accounts, one out and one in, become one transfer with two proofs. A line that stands on two statements counts once. "Undo" takes each of these steps back; both sides then stand there again, with their history. An invoice that arrives later takes the place of the entry by hand, with its bank line and its parts.
+
+**Many at once.** Up to 200 transactions take one purpose, one tax, one party or one tag, with one reason. Every line has its own answer: what cannot be changed, for example in a closed year, stays as it is and is named with the reason.
+
+**Taking out.** Only an entry by hand without a bank line can be taken out, with a reason; it stays readable. What a bank statement shows stays; its purpose can be changed.
+
+**Registers.** A computer, equipment, furniture, a vehicle or a leasehold improvement asks for the first day of use and the class, and the register of assets gets its entry in the same step. A cost or an income over several months goes into the register of costs paid in advance.
+
+**Who may do what.** Entering, dividing, joining and taking out are for the owner and the CPA. The user of a CPA reads the page; the controls are grey and the server refuses. In a company with its books in Wave the list is empty, with the note where its books are kept.
+
+**Differences from the private design,** each inside its rules: there is no table for groups of lines, because a transfer is one transaction with two proofs and a repeated line points to the line that counts. The kinds "Cost" and "Income" of an entry are what the forms "Money out" and "Money in" write. The label of a document is "Invoice or receipt", because "paper" alone is the name of the working papers of the CPA.
+
+**A correction of the ledger of step 3.** In the released function `tfai_entry_post_do` a check could be worked out by the planner before its condition, and then refuse a correct entry without a reason. No company keeps its books here yet, and no page or tool calls the function. The function that writes entries since block 7.2, `tfai_entry_write`, does the check in a step of its own.
+
+| Part | SQL | Worker |
+|---|---|---|
+| Tables | `trade_base.sql` | – |
+| List, record, forms, entries by hand, lines that belong together, one change for many, proposals, tools | `post_run.sql` | `entry_view.js`, `entry_form.js`, `form_script.js`, `web.js`, `page_reads.js` |
+| Offers for bank lines, proofs | `settle_run.sql`, `settle_act.sql` | `settle_view.js`, `bookkeeping_view.js` |
+| The invoice that arrives later | `bill_run.sql`, `press_run.sql` | `bill_view.js`, `match_view.js` |

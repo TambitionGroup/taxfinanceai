@@ -204,7 +204,7 @@ def test_only_the_part_of_the_company_is_cost_and_only_a_complete_paper_gives_th
     assert booked_lines(bil, b) == [("Office", 22600, 0, None), (OWED, 0, 22600, None)] and (record(bil, b)["gst"], "hst" in record(bil, b)) == ("26.00", False)
     # it needs no entry of its own: it leaves the books
     doc = bil["inst"].sql("SELECT id::text FROM tfai_supplier_document WHERE company_id = %s AND number_key = 'NT1'", [bil["bk"].cid])[0][0]
-    web(bil, "supplier_document_classify", document_id=doc, **{"class": "NO_POSTING_REQUIRED"}, reason="A copy for our files")
+    bil["inst"].dok(bil["bk"].owner, "supplier_document_classify", company_id=bil["bk"].cid, document_id=doc, **{"class": "NO_POSTING_REQUIRED"}, reason="A copy for our files")
     assert (last(bil, b["entry_no"])[1], stand(bil, b)) == ("VOID", ("VOID", None))
 
 

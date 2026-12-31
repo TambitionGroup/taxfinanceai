@@ -1,4 +1,4 @@
--- Step 7, blocks 7.3 and 7.4 (TFAI-DEC-NEXT-007, R-258 to R-262): what customers pay, their credit, refunds, write-offs, what suppliers are paid, and the bank lines that prove them.
+-- Step 7, blocks 7.3 and 7.4 (TFAI-DEC-NEXT-007, R-258 to R-265): what customers pay, their credit, refunds, write-offs, what suppliers are paid, and the bank lines that prove them.
 -- Both sides are one calculation. It is written for customers; for suppliers (side EXPENSE) the entry has the same lines with debit and credit exchanged, and the names "customer" and "invoice" in a form mean the supplier and the bill.
 -- A payment and its entry are one step under the lock of the ledger. The shares of the invoices stand in the links of the entry; open amounts are counted from there.
 GRANT CREATE ON SCHEMA public TO tfai_svc;
@@ -358,8 +358,8 @@ BEGIN
   RETURN y;
 END $fn$;
 
--- The bank lines that wait in the ledger: in an open year of the own books, not yet booked or booked as "To be clarified". counts: a person confirmed the line and its statement ties.
-CREATE FUNCTION public.tfai_bank_lines(p_company uuid, p_lines uuid[]) RETURNS TABLE (line_id uuid, statement_id uuid, line_no int, bank_id uuid, account_id uuid, account text, day date, says text, incoming boolean, currency text, minor bigint, counts boolean, entry_no bigint, entry_version int, entry_state text)
+-- The bank lines that wait in the ledger: in an open year of the own books, not yet booked or booked as "To be clarified"; with p_all the ones that are booked too. counts: a person confirmed the line and its statement ties.
+CREATE FUNCTION public.tfai_bank_lines(p_company uuid, p_lines uuid[], p_all boolean DEFAULT false) RETURNS TABLE (line_id uuid, statement_id uuid, line_no int, bank_id uuid, account_id uuid, account text, day date, says text, incoming boolean, currency text, minor bigint, counts boolean, entry_no bigint, entry_version int, entry_state text)
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH y AS MATERIALIZED (SELECT b.start_date, b.end_date FROM public.tfai_book_years(p_company) b WHERE public.tfai_year_locked(p_company, b.end_date) IS NULL)
   SELECT t.id, t.statement_id, t.line_no, a.id, c.id, coalesce(c.name, a.display_name), t.posted_on, t.description, NOT public.tfai_line_out(a.kind, t.effect), t.currency, t.amount_minor, s.balance_state = 'BALANCED' AND i.line_id IS NOT NULL, e.entry_no, e.version_no, e.state
@@ -369,22 +369,48 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
     LEFT JOIN public.tfai_line_confirmation_item i ON i.company_id = t.company_id AND i.line_id = t.id AND i.line_version = t.version_no
     LEFT JOIN public.tfai_entry_source q ON q.company_id = t.company_id AND q.event = 'BANK' AND q.source_kind = 'STATEMENT_LINE' AND q.source_id = t.id::text
     LEFT JOIN LATERAL (SELECT x.entry_no, x.version_no, x.state, x.kind FROM public.tfai_entry x WHERE x.company_id = q.company_id AND x.entry_no = q.entry_no ORDER BY x.version_no DESC LIMIT 1) e ON true
-   WHERE t.company_id = p_company AND t.duplicate_of_id IS NULL AND (p_lines IS NULL OR t.id = ANY (p_lines)) AND (e.entry_no IS NULL OR e.state = 'VOID' OR e.kind = 'CLARIFY')
+   WHERE t.company_id = p_company AND t.duplicate_of_id IS NULL AND (p_lines IS NULL OR t.id = ANY (p_lines)) AND (p_all OR e.entry_no IS NULL OR e.state = 'VOID' OR e.kind = 'CLARIFY')
 $fn$;
--- What a waiting line could be. P: a payment or refund a person recorded by hand, same account, direction and amount, within ten days. I: an open invoice of exactly that amount, B: an open bill, or an invoice of a customer that came as a file; the number or the name in the text decides between several.
+-- The entries that persons make without an invoice, newest version, and the money accounts of such an entry that no statement has shown yet: one for money in or out, two for money moved, for a journal each line on a bank or card account.
+CREATE FUNCTION public.tfai_booking_now(p_company uuid) RETURNS SETOF public.tfai_booking LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT DISTINCT ON (x.id) x.* FROM public.tfai_booking x WHERE x.company_id = p_company ORDER BY x.id, x.version_no DESC
+$fn$;
+CREATE FUNCTION public.tfai_booking_number(p_no int) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$ SELECT 'T-' || CASE WHEN p_no > 9999 THEN p_no::text ELSE lpad(p_no::text, 4, '0') END $fn$;
+-- the bank lines of entries that need no invoice: money moved, journals, and what is neither a cost nor an income
+CREATE FUNCTION public.tfai_booking_moves(p_company uuid) RETURNS SETOF uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT (z.value ->> 'line')::uuid FROM public.tfai_booking_now(p_company) b CROSS JOIN LATERAL jsonb_array_elements(coalesce(b.figures -> 'proofs', '[]')) z WHERE b.state = 'POSTED' AND (b.kind IN ('MOVE', 'JOURNAL') OR b.figures ->> 'paper' = 'NOT_NEEDED')
+$fn$;
+-- two lines that may be the two halves of one transfer: free, or named as a pair before
+CREATE FUNCTION public.tfai_booking_pairs(p_company uuid, p_one uuid, p_other uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT EXISTS (SELECT 1 FROM public.tfai_txn_line a JOIN public.tfai_txn_line b ON b.company_id = a.company_id AND b.id = p_other AND b.economic_event_id = a.economic_event_id WHERE a.company_id = p_company AND a.id = p_one)
+      OR coalesce(public.tfai_line_used(p_company, p_one), 'EXCHANGE_RATE') = 'EXCHANGE_RATE' AND coalesce(public.tfai_line_used(p_company, p_other), 'EXCHANGE_RATE') = 'EXCHANGE_RATE'
+$fn$;
+CREATE FUNCTION public.tfai_booking_sides(p_company uuid) RETURNS TABLE (id uuid, no int, kind text, entry_no bigint, side int, account_id uuid, incoming boolean, minor bigint, currency text, day date, party_id uuid, says text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT b.id, b.no, b.kind, b.entry_no, s.n::int, (s.v ->> 'account')::uuid, (s.v ->> 'incoming')::boolean, (s.v ->> 'minor')::bigint, s.v ->> 'currency', b.day, b.party_id, b.content ->> 'what'
+    FROM public.tfai_booking_now(p_company) b CROSS JOIN LATERAL jsonb_array_elements(coalesce(b.figures -> 'sides', '[]')) WITH ORDINALITY s (v, n)
+   WHERE b.state = 'POSTED' AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(b.figures -> 'proofs', '[]')) z WHERE (z.value ->> 'side')::int = s.n)
+$fn$;
+-- What a waiting line could be. P: a payment or refund a person recorded by hand, T: an entry a person made by hand, same account, direction and amount, within ten days. I: an open invoice of exactly that amount, B: an open bill, or an invoice of a customer that came as a file; the number or the name in the text decides between several.
+-- T also names the other half of money that moved: a line of another own account, the same amount the other way, within five days, that waits in the books already. An invoice always comes before it.
 -- code is there only when the pair is the only one on both sides; several that fit are for a person to decide.
 CREATE FUNCTION public.tfai_settle_offers(p_company uuid) RETURNS TABLE (line_id uuid, code text, kind text, id uuid, no int, number text, customer_id uuid, customer text, day date) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH l AS MATERIALIZED (SELECT x.* FROM public.tfai_bank_lines(p_company, NULL) x),
-  h AS MATERIALIZED (SELECT s.* FROM public.tfai_settle_now(p_company) s WHERE s.state = 'POSTED' AND s.kind IN ('PAYMENT', 'REFUND') AND NOT EXISTS (SELECT 1 FROM public.tfai_entry_source q WHERE q.company_id = p_company AND q.entry_no = s.entry_no AND q.source_kind = 'STATEMENT_LINE')),
-  p AS MATERIALIZED (SELECT l.line_id, h.id, h.no, h.kind, h.party_id, h.day, count(*) OVER (PARTITION BY l.line_id) AS nl, count(*) OVER (PARTITION BY h.id) AS nh FROM l JOIN h ON h.account_id = l.account_id AND h.amount_minor = l.minor AND public.tfai_settle_in(h.side, h.kind) = l.incoming AND l.day BETWEEN h.day - 10 AND h.day + 10),
+  h AS MATERIALIZED (SELECT 'P' || s.no AS code, s.kind, s.id, s.no, 0 AS side, NULL::text AS number, s.party_id, s.day, s.account_id, s.amount_minor AS minor, public.tfai_settle_in(s.side, s.kind) AS incoming FROM public.tfai_settle_now(p_company) s
+      WHERE s.state = 'POSTED' AND s.kind IN ('PAYMENT', 'REFUND') AND NOT EXISTS (SELECT 1 FROM public.tfai_entry_source q WHERE q.company_id = p_company AND q.entry_no = s.entry_no AND q.source_kind = 'STATEMENT_LINE')
+    UNION ALL SELECT 'T' || b.entry_no, 'BOOKING', b.id, b.no, b.side, left(b.says, 120), b.party_id, b.day, b.account_id, b.minor, b.incoming FROM public.tfai_booking_sides(p_company) b),
+  p AS MATERIALIZED (SELECT l.line_id, h.code, h.id, h.no, h.kind, h.number, h.party_id, h.day, count(*) OVER (PARTITION BY l.line_id) AS nl, count(*) OVER (PARTITION BY h.id, h.side) AS nh FROM l JOIN h ON h.account_id = l.account_id AND h.minor = l.minor AND h.incoming = l.incoming AND l.day BETWEEN h.day - 10 AND h.day + 10),
   v AS MATERIALIZED (SELECT r.id, r.no, r.number, r.customer_id, r.customer, r.doc_date, r.currency, r.open_minor, 'I' AS mark, 'INVOICE' AS kind, true AS incoming FROM public.tfai_sale_rows(p_company, '{INVOICE}', NULL) r WHERE r.open_minor > 0
     UNION ALL SELECT r.id, r.no, r.number, r.customer_id, r.customer, r.doc_date, r.currency, r.open_minor, 'B', CASE r.side WHEN 'INCOME' THEN 'INVOICE' ELSE 'BILL' END, r.side = 'INCOME' FROM public.tfai_bill_rows(p_company, NULL, NULL, NULL) r WHERE r.kind = 'BILL' AND r.open_minor > 0),
   i AS MATERIALIZED (SELECT l.line_id, v.*, CASE WHEN public.tfai_number_in(upper(regexp_replace(v.number, '[^0-9A-Za-z]', '', 'g')), v.customer, l.says) THEN 2 ELSE 0 END + CASE WHEN public.tfai_party_in(v.customer, l.says) THEN 1 ELSE 0 END AS score
       FROM l JOIN v ON v.incoming = l.incoming AND v.currency = l.currency AND v.open_minor = l.minor AND v.doc_date <= l.day + CASE v.mark WHEN 'I' THEN 0 ELSE 10 END WHERE NOT EXISTS (SELECT 1 FROM p WHERE p.line_id = l.line_id) AND coalesce(public.tfai_line_used(p_company, l.line_id), 'EXCHANGE_RATE') = 'EXCHANGE_RATE'),
   b AS (SELECT i.*, rank() OVER (PARTITION BY i.line_id ORDER BY i.score DESC) AS rl, rank() OVER (PARTITION BY i.id ORDER BY i.score DESC) AS ri FROM i),
-  u AS (SELECT b.*, count(*) OVER (PARTITION BY b.line_id) AS nl, count(*) OVER (PARTITION BY b.id) AS ni FROM b WHERE b.rl = 1 AND b.ri = 1)
-  SELECT p.line_id, CASE WHEN p.nl = 1 AND p.nh = 1 THEN 'P' || p.no END, p.kind, p.id, p.no, NULL::text, p.party_id, c.name, p.day FROM p LEFT JOIN public.tfai_trade_now(p_company, NULL) c ON c.id = p.party_id
+  u AS (SELECT b.*, count(*) OVER (PARTITION BY b.line_id) AS nl, count(*) OVER (PARTITION BY b.id) AS ni FROM b WHERE b.rl = 1 AND b.ri = 1),
+  w AS MATERIALIZED (SELECT l.* FROM l WHERE l.account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM p WHERE p.line_id = l.line_id) AND NOT EXISTS (SELECT 1 FROM i WHERE i.line_id = l.line_id)),
+  m AS MATERIALIZED (SELECT x.line_id, o.line_id AS id, o.entry_no, o.entry_state, o.account, o.day, count(*) OVER (PARTITION BY x.line_id) AS nl, count(*) OVER (PARTITION BY o.line_id) AS nh
+      FROM w x JOIN w o ON o.currency = x.currency AND o.minor = x.minor AND o.incoming <> x.incoming AND o.account_id <> x.account_id AND o.day BETWEEN x.day - 5 AND x.day + 5 WHERE public.tfai_booking_pairs(p_company, x.line_id, o.line_id))
+  SELECT p.line_id, CASE WHEN p.nl = 1 AND p.nh = 1 THEN p.code END, p.kind, p.id, p.no, p.number, p.party_id, c.name, p.day FROM p LEFT JOIN public.tfai_trade_now(p_company, NULL) c ON c.id = p.party_id
   UNION ALL SELECT u.line_id, u.mark || u.no, u.kind, u.id, u.no, u.number, u.customer_id, u.customer, u.doc_date FROM u WHERE u.nl = 1 AND u.ni = 1
+  UNION ALL SELECT m.line_id, 'T' || m.entry_no, 'TRANSFER', m.id, m.entry_no::int, NULL, NULL, m.account, m.day FROM m WHERE m.nl = 1 AND m.nh = 1 AND m.entry_state = 'POSTED'
 $fn$;
 -- the words of a bank line as an entry may carry them
 CREATE FUNCTION public.tfai_bank_says(p_text text) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -420,7 +446,7 @@ BEGIN
 END $fn$;
 
 -- Books the confirmed bank lines of the own books: a line that was offered an invoice or a payment and accepted (p_take) becomes that; every other one waits as "To be clarified".
--- A line that could be a payment recorded by hand is not booked twice: it stays out until a person answers. p_seen: the person saw the offers. Called after the confirmations, never with amounts of an AI.
+-- A line that could be a payment or an entry made by hand is not booked twice: it stays out until a person answers. p_seen: the person saw the offers. Called after the confirmations, never with amounts of an AI.
 CREATE FUNCTION public.tfai_bank_book(p_company uuid, p_user bigint, p_lines uuid[], p_take jsonb, p_seen boolean) RETURNS int LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE v_user bigint := coalesce(p_user, public.tfai_holder(p_company)); r record; c record; y public.tfai_payment; v_ask uuid[]; v_rows jsonb; v_next bigint; n int := 0;
 BEGIN
@@ -430,9 +456,13 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.counts AND l.account_id IS NULL) THEN PERFORM public.tfai_chart_open(p_company, v_user); END IF;
   IF p_take IS NOT NULL AND p_take <> '{}'::jsonb THEN
     FOR r IN SELECT o.line_id, o.kind, o.id, o.customer_id, l.account_id, l.day, l.currency, l.minor, l.entry_no FROM public.tfai_settle_offers(p_company) o JOIN public.tfai_bank_lines(p_company, p_lines) l ON l.line_id = o.line_id WHERE l.counts AND o.code = p_take ->> o.line_id::text LOOP
-      IF r.kind NOT IN ('INVOICE', 'BILL') THEN
+      IF r.kind IN ('PAYMENT', 'REFUND') THEN
         SELECT * INTO y FROM public.tfai_settle_now(p_company) x WHERE x.id = r.id;
         PERFORM public.tfai_settle_prove(p_company, v_user, y, r.line_id); n := n + 1;
+      ELSIF r.kind = 'BOOKING' THEN
+        PERFORM public.tfai_booking_prove(p_company, v_user, r.id, r.line_id, NULL); n := n + 1;
+      ELSIF r.kind = 'TRANSFER' THEN
+        PERFORM public.tfai_booking_pair(p_company, v_user, r.line_id, r.id); n := n + 1;
       ELSE
         y := NULL;
         SELECT * INTO c FROM public.tfai_settle_check(p_company, CASE r.kind WHEN 'BILL' THEN 'EXPENSE' ELSE 'INCOME' END, 'PAYMENT', jsonb_build_object('customer', r.customer_id, 'day', r.day, 'account', r.account_id, 'amount', public.tfai_minor_decimal(r.minor, r.currency), 'shares', jsonb_build_array(jsonb_build_object('invoice', r.id, 'amount', public.tfai_minor_decimal(r.minor, r.currency)))), y, r.line_id);
@@ -441,7 +471,7 @@ BEGIN
       END IF;
     END LOOP;
   END IF;
-  v_ask := ARRAY(SELECT DISTINCT o.line_id FROM public.tfai_settle_offers(p_company) o WHERE o.kind NOT IN ('INVOICE', 'BILL') AND NOT (p_seen AND o.code IS NOT NULL));
+  v_ask := ARRAY(SELECT DISTINCT o.line_id FROM public.tfai_settle_offers(p_company) o WHERE o.kind IN ('PAYMENT', 'REFUND', 'BOOKING') AND NOT (p_seen AND o.code IS NOT NULL));
   FOR r IN SELECT l.*, public.tfai_settle_value(p_company, l.line_id, l.currency, l.day, l.minor) AS value FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.counts AND l.entry_state = 'VOID' AND l.account_id IS NOT NULL AND NOT l.line_id = ANY (v_ask) LOOP  -- a line that was corrected and confirmed again
     CONTINUE WHEN r.value IS NULL;
     PERFORM public.tfai_entry_write(p_company, v_user, public.tfai_bank_waits(p_company, v_user, r, r.value) || jsonb_build_object('entry_no', r.entry_no, 'version_no', r.entry_version, 'reason', 'The bank line was confirmed again.')); n := n + 1;

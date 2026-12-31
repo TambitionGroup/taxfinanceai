@@ -38,7 +38,9 @@ const CODES = {
   'E-NUMBER-TAKEN': 'the number printed on it is given already; open the invoice and decide', 'E-VALUE-UNCONFIRMED': 'a value of it was rejected; open the invoice and correct it', 'E-YEAR-LOCKED': 'the fiscal year is closed and takes no change', 'E-NOT-FOUND': 'it is no longer there',
   'E-CONFIRM-PERSON': 'only the owner or the CPA does this, on this page', 'E-REASON-MISSING': 'the return of this year is filed; choose the reason of the change', NOTHING: 'mark at least one row', PAYMENT: 'choose how this invoice was paid', PAPER: 'choose the invoice', LINES: 'choose the bank line',
 };
-export const matchRefusal = (r) => reasonRefusal(r) ?? CODES[r?.code] ?? invoiceRefusal(r);
+// where a field is wrong, the sentence of the database says what; it stands here without its full stop
+const fieldSays = (r) => (r?.code === 'E-FIELDS' && r.faults?.[0]?.says ? r.faults[0].says.replace(/\.$/, '') : null);
+export const matchRefusal = (r) => fieldSays(r) ?? reasonRefusal(r) ?? CODES[r?.code] ?? invoiceRefusal(r);
 export const matchLabels = () => [SIDES, ONE, STEP, ASKS, NEEDS, BY, HOW, PAY, CODES, ...Object.values(GROUP)].flatMap((x) => Object.values(x));
 
 // ------------------------------------------------------------------------------------------------------ the address
@@ -79,7 +81,7 @@ const accountSelect = (ctx, side, key, chosen) => {
   const list = ctx.accounts[side] ?? [];
   return list.length ? `<select name="a_${e(key)}" aria-label="Account in the books">${options(list.map((a) => [a.account, [a.account, a.name].filter(Boolean).join(' '), true]), chosen, 'Choose an account')}</select>` : data(chosen);
 };
-const leftText = (x) => `<span>${e(matchRefusal(x))}</span>${x.paid !== undefined ? ` <small><span>Paid</span> ${money(x.paid, x.currency)}, <span>open</span> ${money(x.open, x.currency)}</small>` : ''}${x.number ? ` <strong translate="no">${e(x.number)}</strong>` : ''}`;
+const leftText = (x) => `<span>${e(matchRefusal(x))}${fieldSays(x) ? '.' : ''}</span>${x.paid !== undefined ? ` <small><span>Paid</span> ${money(x.paid, x.currency)}, <span>open</span> ${money(x.open, x.currency)}</small>` : ''}${x.number ? ` <strong translate="no">${e(x.number)}</strong>` : ''}`;
 
 // the ways an invoice can have been paid; a bill that is accepted already only waits for its bank line
 function payChoices(ctx, r) {

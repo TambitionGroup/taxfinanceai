@@ -143,7 +143,7 @@ BEGIN
   IF y.id IS NULL THEN  -- what is known before a person types
     v_day := coalesce(l.day, v_today); v_want := coalesce(n.currency, c.currency, 'CAD');
     IF v_line IS NOT NULL THEN
-      SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', o.id, 'no', o.no, 'kind', o.kind, 'customer', o.customer, 'day', o.day)) ORDER BY o.day, o.no) FILTER (WHERE o.kind NOT IN ('INVOICE', 'BILL')), array_agg(DISTINCT o.customer_id), max(o.id::text) FILTER (WHERE o.kind IN ('INVOICE', 'BILL')) INTO v_offers, v_ids, v_ask FROM public.tfai_settle_offers(p_company) o WHERE o.line_id = v_line;
+      SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', o.id, 'no', o.no, 'kind', o.kind, 'customer', o.customer, 'day', o.day)) ORDER BY o.day, o.no) FILTER (WHERE o.kind IN ('PAYMENT', 'REFUND')), array_agg(DISTINCT o.customer_id) FILTER (WHERE o.kind NOT IN ('BOOKING', 'TRANSFER')), max(o.id::text) FILTER (WHERE o.kind IN ('INVOICE', 'BILL')) INTO v_offers, v_ids, v_ask FROM public.tfai_settle_offers(p_company) o WHERE o.line_id = v_line;
       IF v_party IS NULL AND v_kind = 'PAYMENT' THEN
         IF cardinality(v_ids) = 1 THEN v_party := v_ids[1]; v_first := coalesce(v_first, v_ask::uuid);
         ELSE
@@ -386,13 +386,14 @@ BEGIN
       SELECT x.* INTO l FROM public.tfai_bank_lines(p_company, ARRAY[v_line]) x;
       IF l.account_id IS NULL THEN PERFORM public.tfai_chart_open(p_company, p_user); SELECT x.* INTO l FROM public.tfai_bank_lines(p_company, ARRAY[v_line]) x; END IF;
       IF NOT v_apart THEN
-        SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', q.id, 'no', q.no, 'customer', q.customer, 'day', q.day)) ORDER BY q.day, q.no) INTO v_items FROM public.tfai_settle_offers(p_company) q WHERE q.line_id = v_line AND q.kind NOT IN ('INVOICE', 'BILL');
+        SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', q.id, 'no', q.no, 'customer', q.customer, 'day', q.day)) ORDER BY q.day, q.no) INTO v_items FROM public.tfai_settle_offers(p_company) q WHERE q.line_id = v_line AND q.kind IN ('PAYMENT', 'REFUND');
         IF v_items IS NOT NULL THEN PERFORM public.tfai_refuse('E-SETTLE-LINE', jsonb_build_object('reason', 'RECORDED', 'line', v_line, 'items', v_items)); END IF;
       END IF;
       v_given := v_given || jsonb_build_object('day', l.day, 'account', l.account_id, 'amount', public.tfai_minor_decimal(l.minor, l.currency)); v_no := l.entry_no;
     END IF;
     SELECT q.* INTO c FROM public.tfai_settle_check(p_company, v_side, v_kind, v_given, y, v_line) q;
-    IF c.faults <> '[]'::jsonb THEN PERFORM public.tfai_refuse('E-FIELDS', jsonb_build_object('faults', c.faults)); END IF;
+    v_faults := c.faults || public.tfai_booking_year(p_company, p_user, ARRAY[(c.content ->> 'day')::date], v_reason, false);
+    IF v_faults <> '[]'::jsonb THEN PERFORM public.tfai_refuse('E-FIELDS', jsonb_build_object('faults', v_faults)); END IF;
     IF v_line IS NULL AND NOT v_apart AND v_kind IN ('PAYMENT', 'REFUND') THEN  -- the bank shows it already: one entry, not two
       v_items := public.tfai_settle_fits(p_company, (c.content ->> 'account')::uuid, v_in, (c.figures ->> 'amount')::bigint, (c.content ->> 'day')::date);
       IF v_items <> '[]'::jsonb THEN PERFORM public.tfai_refuse('E-SETTLE-LINE', jsonb_build_object('reason', 'FITS', 'items', v_items)); END IF;
@@ -401,6 +402,7 @@ BEGIN
       v_says := (c.figures ->> 'currency') || ' ' || public.tfai_sale_money((c.figures ->> 'amount')::numeric, c.figures ->> 'currency');
       IF p ->> 'seen' IS DISTINCT FROM v_says THEN PERFORM public.tfai_refuse('E-SALE-CHANGED', jsonb_build_object('next', v_says)); END IF;
     END IF;
+    PERFORM public.tfai_booking_year(p_company, p_user, ARRAY[(c.content ->> 'day')::date], v_reason, true);
     y := public.tfai_settle_write(p_company, p_user, v_side, v_kind, v_new, y, c.content, c.figures, c.entry, NULL, 'PERSON', v_line, v_no);
 
   ELSIF v_action = 'CHANGE' THEN
@@ -414,6 +416,7 @@ BEGIN
     IF v_faults = '[]'::jsonb AND c.content = y.content THEN RETURN jsonb_build_object('outcome', 'UNCHANGED', 'action', v_action, 'record', public.tfai_settle_json(p_company, r)); END IF;
     IF length(coalesce(v_reason, '')) < 3 THEN v_faults := v_faults || public.tfai_trade_fault('reason', 'F-497', 'Enter the reason, at least 3 characters.'); END IF;
     IF v_faults <> '[]'::jsonb THEN PERFORM public.tfai_refuse('E-FIELDS', jsonb_build_object('faults', v_faults)); END IF;
+    PERFORM public.tfai_booking_year(p_company, p_user, ARRAY[y.day, (c.content ->> 'day')::date], v_reason, true);
     y := public.tfai_settle_write(p_company, p_user, v_side, v_kind, y.id, y, c.content, c.figures, c.entry, v_reason, 'PERSON', NULL, NULL);
 
   ELSIF v_action IN ('VOID', 'BACK') THEN
@@ -423,6 +426,7 @@ BEGIN
     IF v_action = 'BACK' AND r.line_id IS NULL THEN PERFORM public.tfai_refuse('E-SETTLE-LINE', '{"reason": "GONE"}'); END IF;
     PERFORM public.tfai_settle_later(p_company, y);
     IF length(coalesce(v_reason, '')) < 3 THEN PERFORM public.tfai_refuse('E-FIELDS', jsonb_build_object('faults', public.tfai_trade_fault('reason', 'F-497', 'Enter the reason, at least 3 characters.'))); END IF;
+    PERFORM public.tfai_booking_year(p_company, p_user, ARRAY[y.day], v_reason, true);
     SELECT max(x.version_no) INTO v_no FROM public.tfai_entry x WHERE x.company_id = p_company AND x.entry_no = y.entry_no;
     IF v_action = 'VOID' THEN PERFORM public.tfai_entry_write(p_company, p_user, jsonb_build_object('entry_no', y.entry_no, 'version_no', v_no, 'void', true, 'reason', v_reason));
     ELSE  -- the line of the bank stays in the books and waits again
@@ -518,7 +522,7 @@ BEGIN
         'rows', (SELECT coalesce(jsonb_agg(public.tfai_settle_json(p_company, z) ORDER BY z.k), '[]'::jsonb) FROM (SELECT y.*, row_number() OVER (ORDER BY y.day DESC, y.no DESC) AS k FROM y WHERE y.state = 'POSTED') z WHERE z.k <= 50), 'rows_all', (SELECT count(*) FROM y WHERE y.state = 'POSTED')));
   END IF;
   IF v_view = 'LINES' THEN
-    RETURN v_out || (WITH o AS MATERIALIZED (SELECT x.line_id, count(*) AS n, max(x.code) AS code, (jsonb_agg(jsonb_strip_nulls(jsonb_build_object('code', x.code, 'kind', x.kind, 'id', x.id, 'no', x.no, 'number', x.number, 'customer', x.customer, 'day', x.day)) ORDER BY x.day, x.no)) AS list FROM public.tfai_settle_offers(p_company) x GROUP BY x.line_id),
+    RETURN v_out || (WITH o AS MATERIALIZED (SELECT x.line_id, count(*) AS n, max(x.code) AS code, (jsonb_agg(jsonb_strip_nulls(jsonb_build_object('code', x.code, 'kind', x.kind, 'id', x.id, 'no', x.no, 'number', x.number, 'customer', x.customer, 'day', x.day)) ORDER BY x.day, x.no)) AS list FROM public.tfai_settle_offers(p_company) x WHERE x.kind NOT IN ('BOOKING', 'TRANSFER') GROUP BY x.line_id),
         w AS MATERIALIZED (SELECT x.*, o.n, o.code, o.list FROM public.tfai_settle_waits(p_company) x LEFT JOIN o ON o.line_id = x.line_id WHERE x.incoming = (v_side = 'INCOME') AND (o.line_id IS NOT NULL OR public.tfai_settle_lists(v_side, x.incoming, x.card, x.class))),
         h AS (SELECT w.*, row_number() OVER (ORDER BY w.list IS NULL, w.day DESC, w.line_id) AS k FROM w WHERE v_q = '' OR position(v_q IN lower(concat_ws(' ', w.says, w.account, public.tfai_sale_money(w.minor, w.currency), public.tfai_minor_decimal(w.minor, w.currency)))) > 0)
       SELECT jsonb_build_object('q', nullif(v_q, ''), 'offset', v_offset, 'count', (SELECT count(*) FROM h), 'all', (SELECT count(*) FROM w),
@@ -592,7 +596,7 @@ DO $do$ DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
 BEGIN$a$, $a$  v_id uuid;
   v_take jsonb;
 BEGIN$a$],
-  ['public.tfai_line_confirm_do(uuid,bigint,jsonb)', $a$'^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})*$'$a$, $a$'^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(\.[IPB][0-9]{1,9})?( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(\.[IPB][0-9]{1,9})?)*$'$a$],
+  ['public.tfai_line_confirm_do(uuid,bigint,jsonb)', $a$'^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})*$'$a$, $a$'^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(\.[IPBT][0-9]{1,9})?( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(\.[IPBT][0-9]{1,9})?)*$'$a$],
   ['public.tfai_line_confirm_do(uuid,bigint,jsonb)', $a$split_part(k, '.', 3)::int AS c$a$, $a$split_part(k, '.', 3)::int AS c, nullif(split_part(k, '.', 4), '') AS o$a$],
   ['public.tfai_line_confirm_do(uuid,bigint,jsonb)', $a$  r AS MATERIALIZED (SELECT * FROM public.tfai_line_confirm_rows(p_company, NULL, NULL, NULL, NULL) x WHERE x.statement_id = ANY (v_ids)),$a$, $a$  r AS MATERIALIZED (SELECT * FROM public.tfai_line_confirm_rows(p_company, NULL, NULL, NULL, NULL) x WHERE x.statement_id = ANY (v_ids)),
   f AS MATERIALIZED (SELECT * FROM public.tfai_settle_offers(p_company) WHERE EXISTS (SELECT 1 FROM m WHERE m.o IS NOT NULL)),$a$],
@@ -618,7 +622,7 @@ BEGIN$a$],
                               AND NOT EXISTS (SELECT 1 FROM public.tfai_supplier_doc_class n WHERE n.company_id = d.company_id AND n.document_id = d.document_id AND n.version_no > d.version_no)) THEN$a$, $a$WHEN public.tfai_bill_holds(p_company, p_line) THEN$a$],
   -- a line that is the payment of an invoice made here belongs to no other paper
   ['public.tfai_invoice_lines(uuid,text,date,date)', $a$AND public.tfai_line_counts(p_company, l.id)$a$, $a$AND public.tfai_line_counts(p_company, l.id) AND l.id NOT IN (SELECT public.tfai_settle_lines(p_company))$a$],
-  ['public.tfai_press_lines(uuid,text,date,date)', $a$   WHERE (l.ok OR l.fine)$a$, $a$   WHERE (l.ok OR l.fine) AND l.id NOT IN (SELECT public.tfai_settle_lines(p_company)) AND l.id NOT IN (SELECT o.line_id FROM public.tfai_settle_offers(p_company) o WHERE coalesce(o.code, '') !~ '^B')$a$],
+  ['public.tfai_press_lines(uuid,text,date,date)', $a$   WHERE (l.ok OR l.fine)$a$, $a$   WHERE (l.ok OR l.fine) AND l.id NOT IN (SELECT public.tfai_settle_lines(p_company)) AND l.id NOT IN (SELECT public.tfai_booking_moves(p_company)) AND l.id NOT IN (SELECT o.line_id FROM public.tfai_settle_offers(p_company) o WHERE o.kind <> 'TRANSFER' AND coalesce(o.code, '') !~ '^B')$a$],
   ['public.tfai_invoice_match_all(text,jsonb,jsonb,jsonb)', $a$WITH ORDINALITY d (x, n)) q$a$, $a$WITH ORDINALITY d (x, n) WHERE NOT d.x ?| '{made,booked}') q$a$],
   -- a bill of the ledger that is still open looks for its payment; nothing is settled by a line alone
   ['public.tfai_press_side(uuid,text,tfai_fiscal_period)', $a$  IF p_side = 'EXPENSE' THEN  -- rent and entered costs$a$, $a$  v_docs := public.tfai_bill_matching(p_company, p_side, v_docs); v_taken := public.tfai_bill_matching(p_company, p_side, v_taken);

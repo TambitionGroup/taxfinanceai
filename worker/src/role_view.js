@@ -8,6 +8,9 @@ export const SETTLE_STEPS = { payment: ['record', 'check', 'change', 'void', 'ba
 // the same for payments to suppliers and for bills (R-262). None of it stands in ALLOWED: who may not confirm bank lines reads these pages and sees their buttons grey
 export const PAID_STEPS = { payment: ['record', 'check', 'change', 'void', 'back', 'prove'], credit: ['record', 'check', 'change', 'void'], refund: ['record', 'check', 'change', 'void', 'back', 'prove'], line: ['aside'] };
 export const BILL_STEPS = { hand: ['record', 'check', 'change', 'void', 'join'], paper: ['book', 'check', 'change', 'join', 'apart'], all: ['book'] };
+// the same for a transaction that a person enters, for a bank line that waits and for many at once (R-263, R-264)
+const ENTERED = ['record', 'check', 'change', 'void', 'prove', 'back'];
+export const ENTRY_STEPS = { in: ENTERED, out: ENTERED, move: ENTERED, private: ENTERED, journal: ENTERED, line: ['transfer', 'double', 'back', 'prove'], many: ['change'] };
 const ALLOWED = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area', '/app/lines/answer', '/app/upload/begin',
   '/app/messages/add', '/app/leave/begin', '/app/leave/confirm', '/app/people/change', '/app/people/stay',
   // step 7 (section 16 of the design): a user of a CPA keeps customers, products and the look of the papers, not suppliers and taxes

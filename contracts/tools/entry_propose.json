@@ -1,0 +1,35 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:entry_propose",
+ "title": "entry_propose",
+ "description": "Propose what bank lines were for that wait in the ledger without a purpose: lines is a list of up to 200 with line, account (the id or the exact name of an account of the chart), and if known tax (0, 5, 13, 14 or 15), party (the id of a supplier or customer) and what. A person decides in the web app; nothing is entered in the ledger.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "lines": {
+   "type": "array"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

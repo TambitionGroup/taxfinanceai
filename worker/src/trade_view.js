@@ -79,6 +79,8 @@ export function partsHtml(cid, side, on) {
     : [['made', 'Invoices', `${base}/sales`], ['quotes', 'Quotes', `${base}/sales?kind=quotes`], ['plans', 'Recurring invoices', `${base}/sales?kind=plans`], ['payments', 'Payments received', `${base}/payments`], ['invoices', 'Invoices from files', `${base}/invoices?side=INCOME`], ...records(['customers', 'products', 'taxes', 'look'])];
   return `<nav class="parts" aria-label="Areas of this page">${list.map(([k, t, href]) => `<a href="${href}"${k === on ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 }
+// the areas of Bookkeeping; on: the area that is open
+export const bookParts = (cid, on) => `<nav class="parts" aria-label="Areas of this page">${[['entries', 'Transactions', 'transactions'], ['lines', 'Bank lines', 'bookkeeping']].map(([k, t, to]) => `<a href="/app/c/${e(cid)}/${to}"${k === on ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 export const link = (href, label, ic, quiet = true) => `<a class="button${quiet ? ' quiet' : ''}" href="${e(href)}">${icon(ic)}${label}</a>`;
 const LOCALE = { zh: 'zh-Hans', zht: 'zh-Hant' };
 // the name of a country or a currency in the language of the page, from the tables of the platform

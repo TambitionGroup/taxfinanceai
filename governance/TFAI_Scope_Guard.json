@@ -1344,6 +1344,18 @@
   "bill_do": {
    "effect": "DECISION",
    "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-262, R-265): a person's press in the web app: a bill whose paper will follow, the lines and the payer of an accepted paper, joining the two, taking a bill out with a reason, with its entry in the company's own books; it pays nothing, sends nothing and writes to no outside ledger"
+  },
+  "entry_list": {
+   "effect": "READ",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-263): all transactions of the company's own books with filter and sums, one transaction with its proofs and history, the proposal of a form; nothing is stored"
+  },
+  "entry_do": {
+   "effect": "DECISION",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-263 to R-265): a person's press in the web app: a transaction entered by hand, its parts, a proof by the bank, a transfer of two bank lines, a payment that stands twice, taking back and taking out with a reason, one change for up to 200, each with its entry in the company's own books; it moves no money, sends nothing and writes to no outside ledger"
+  },
+  "entry_propose": {
+   "effect": "RECORD",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-263, R-265): an AI proposes what a waiting bank line was for; nothing is booked until a person confirms it"
   }
  },
  "worker_routes": {
@@ -2005,6 +2017,14 @@
   "/app/paid/{}/{}": {
    "effect": "DECISION",
    "note": "TFAI-DEC-NEXT-007 (R-258, R-262): payments to suppliers that were made elsewhere, the use of a credit, a refund that arrived, bank lines (settle_do; settle_list for the counting); a person's press, the database checks every right; no money moves and nothing is sent"
+  },
+  "/app/c/{}/transactions": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-007 (R-263): page Transactions, its forms and the change of many (entry_list)"
+  },
+  "/app/entries/{}/{}": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-007 (R-263 to R-265): record, count anew, change, take out, prove, join two bank lines, take back, change many (entry_do; entry_list for the counting); a person's press, the database checks every right; no money moves and nothing is sent"
   }
  },
  "harness_routes": {
@@ -2436,6 +2456,7 @@
     "./reason_view.js: filedYears, reasonAsk, reasonOf, reasonRefusal",
     "./review_view.js: WAITS, driveLink",
     "./settle_view.js: offerText, paysIt, settleLink",
+    "./trade_view.js: bookParts",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearName"
    ],
@@ -2446,11 +2467,12 @@
     "`/confirm/`",
     "`/ledger\">Ledger and comparison</a></p>`",
     "`/payments\">Payments received</a> <a href=\"/app/c/`",
-    "`/payments?side=EXPENSE\">Payments made</a></p>`"
+    "`/payments?side=EXPENSE\">Payments made</a> <a href=\"/app/c/`",
+    "`/transactions\">Transactions</a></p>`"
    ],
    "names": {
     "export": 7,
-    "import": 8,
+    "import": 9,
     "searchParams": 4
    },
    "outbound": [],
@@ -2900,7 +2922,8 @@
     "`/sales?kind=invoices&amp;state=draft`",
     "`/sales?kind=invoices&amp;state=remind`",
     "`/settings`",
-    "`/settings`"
+    "`/settings`",
+    "`/transactions?state=clarify`"
    ],
    "names": {
     "addEventListener": 1,
@@ -3232,6 +3255,7 @@
     "./bill_view.js: billReads",
     "./bookkeeping_view.js: bookkeepingRead",
     "./check_view.js: checkQuery",
+    "./entry_view.js: entryReads",
     "./files_view.js: filesQuery, processedQuery",
     "./import_view.js: importQuery",
     "./invoice_review_view.js: reviewQuery",
@@ -3248,7 +3272,7 @@
    "literals": [],
    "names": {
     "export": 3,
-    "import": 15,
+    "import": 16,
     "searchParams": 4
    },
    "outbound": [],
@@ -3545,7 +3569,7 @@
     "`/app/sales/`"
    ],
    "names": {
-    "export": 9
+    "export": 10
    },
    "outbound": [],
    "path_reads": []
@@ -3767,6 +3791,7 @@
     "./cpa_year_view.js: yearPost",
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml, together",
     "./device_view.js: deviceAsset, deviceHtml",
+    "./entry_view.js: entryHtml, entryLive, entryPost, entryQuery, entryTitle",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./files_view.js: backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage, renamePost",
     "./form_script.js: formScript",
@@ -3860,7 +3885,7 @@
     "email": 4,
     "export": 7,
     "fetchImpl": 3,
-    "import": 60,
+    "import": 61,
     "pathname": 2,
     "searchParams": 10,
     "trace": 2
@@ -4515,6 +4540,7 @@
    "literals": [
     "'https://'",
     "`/`",
+    "`/`",
     "`/app/c/`",
     "`/app/c/`",
     "`/bills?view=pay`",
@@ -4538,7 +4564,7 @@
    ],
    "names": {
     "email": 2,
-    "export": 20,
+    "export": 21,
     "import": 5,
     "searchParams": 2
    },
@@ -4662,7 +4688,8 @@
     "`/sales?kind=invoices&id=`",
     "`/sales?kind=invoices&id=`",
     "`/sales?kind=invoices&state=overdue`",
-    "`/sales?q=`"
+    "`/sales?q=`",
+    "`/transactions?line=`"
    ],
    "names": {
     "export": 16,
@@ -4713,11 +4740,68 @@
     "`/records?kind=`",
     "`/records?kind=suppliers&amp;new=1\" target=\"_blank\" rel=\"noopener\">Add a supplier</a>`",
     "`/records?kind=suppliers&new=1`",
-    "`/registers\">`"
+    "`/registers\">`",
+    "`/transactions?id=`"
    ],
    "names": {
     "export": 12,
     "import": 9,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "entry_form.js": {
+   "imports": [
+    "./bill_view.js: CATEGORY",
+    "./invoice_view.js: data, get, hidden",
+    "./look.js: icon",
+    "./paper_view.js: OFFLINE, dateField, sumsHtml",
+    "./settle_view.js: settleLink",
+    "./trade_view.js: accountName, formTools, link, names",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/`",
+    "`/bookkeeping\">Bank lines</a></p>`",
+    "`/check\" formnovalidate data-live aria-label=\"Take the line away\" title=\"Take the line away\">`",
+    "`/check\" formnovalidate data-live>`",
+    "`/check\" formnovalidate data-live>`",
+    "`/check\" formnovalidate>`",
+    "`/records?kind=suppliers&amp;new=1\" target=\"_blank\" rel=\"noopener\">Add a supplier</a>`"
+   ],
+   "names": {
+    "export": 23,
+    "import": 7
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "entry_view.js": {
+   "imports": [
+    "./bill_codes.js: billSays, reasonText",
+    "./bill_view.js: billLink",
+    "./entry_form.js: BY, KINDS, NEW, PAGE, SOURCE, STEPS, accountField, askFor, booksHtml, editHtml, facts, formHtml, formLabels, formOf, idOf, kindOf, money, partyField, reasonField, step, valuesOf",
+    "./invoice_view.js: data, get, hidden, original",
+    "./look.js: icon, when",
+    "./paper_view.js: OFFLINE, dateField, press",
+    "./role_view.js: ENTRY_STEPS",
+    "./settle_view.js: offerText, paysIt, settleLink, settleRefusal",
+    "./trade_view.js: accountName, bookParts, formTools, kept, link",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/bookkeeping?statement=`",
+    "`/registers\">`",
+    "`/sales?kind=`",
+    "`/transactions\" role=\"search\" class=\"filter-of\" id=\"filter\">`",
+    "`/transactions`"
+   ],
+   "names": {
+    "export": 9,
+    "import": 10,
     "searchParams": 1
    },
    "outbound": [],

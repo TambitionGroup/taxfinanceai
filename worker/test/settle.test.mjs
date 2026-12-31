@@ -410,7 +410,7 @@ test('the confirmation of bank lines says what each line pays; the person can ta
   const k = recorder({ ok: true, outcome: 'RECORDED', lines: 4, statements: 1, to_clarify: 0 });
   const done = await linesPost('confirm', all, CID, k);
   assert.deepEqual(k.calls[0][1].statements, [{ statement_id: id(100), lines: '1.1.0.I7 2.1.0.P1 3.1.0 4.1.0.P3' }]);
-  has(plain(done.more), 'Payments recorded or proved with it: 3.');
+  has(plain(done.more), 'Payments and transfers recorded or proved with it: 3.');
   // one tick taken off; and a value that nobody was offered is not passed on
   const few = sent(form); few.delete('take'); for (const t of [`${id(100)} 2.1.0.P1`, `${id(100)} 3.1.0.X9`, `${id(101)} 1.1.0.I7`]) few.append('take', t);
   await linesPost('confirm', few, CID, k);
@@ -594,7 +594,7 @@ test('the list of the payments made, and the lines of the bank that left the acc
   assert.ok(links(items[0]).includes(`${BASE}/payments?side=EXPENSE&new=payment&invoice=${id(101)}&line=${id(90)}`));
   has(plain(items[1]), 'It is this one', `Payment made 0005 ${MAPLE}`);
   assert.deepEqual([...sent(paidIn(items[1], 'payment/prove')).entries()].filter(([k]) => ['id', 'line'].includes(k)), [['id', id(180)], ['line', id(91)]]);
-  assert.deepEqual(links(items[2]).map((l) => l.split('?')[1]), [`side=EXPENSE&new=payment&line=${id(92)}`, `new=refund&line=${id(92)}`]);
+  assert.deepEqual(links(items[2]).map((l) => l.split('?')[1]), [`side=EXPENSE&new=payment&line=${id(92)}`, `new=refund&line=${id(92)}`, `line=${id(92)}`], 'the last one says what the money was for when it is no payment of a bill');
   const k = recorder({ ok: true, outcome: 'RECORDED' });
   const r = await settlePost('line', 'aside', sent(paidIn(items[2], 'line/aside')), CID, outgo(k));
   assert.deepEqual([k.calls[0][1], r.view], [{ company_id: CID, action: 'ASIDE', line: id(92) }, '?side=EXPENSE&show=lines']);
@@ -614,7 +614,7 @@ test('the confirmation of bank lines pays bills too, and names the lines of each
   const k = recorder({ ok: true, outcome: 'RECORDED', lines: 3, statements: 1, to_clarify: 1 });
   const done = await linesPost('confirm', sent(form), CID, k);
   assert.deepEqual(k.calls[0][1].statements, [{ statement_id: id(100), lines: '1.1.0.B7 2.1.0.P5 3.1.0' }]);
-  has(plain(done.more), 'Payments recorded or proved with it: 2.', 'Payments received', 'Payments made');
+  has(plain(done.more), 'Payments and transfers recorded or proved with it: 2.', 'Payments received', 'Payments made', 'Transactions');
   const both = show({ [id(91)]: { several: 2 }, [id(92)]: { several: 3 } }, [line(1), line(2, { out_minor: null, in_minor: 100 })]);
   assert.deepEqual(links(both), [`${BASE}/payments?show=lines`, `${BASE}/payments?side=EXPENSE&show=lines`]);
   has(plain(both), 'Money received', 'Money paid');
@@ -672,7 +672,7 @@ test('every text of the pages, the answers and the messages of the database has 
     'An amount in CAD has at most 2 decimals.', 'There is no rate for this day. Enter one with its source.', 'A list is expected.', 'An invoice of the list is no longer open. Open this page again.', 'This invoice stands twice in the list.', 'One payment goes to invoices of one currency.', 'Only 565.00 is open.', 'This invoice is of 2026-05-01, after the day of the payment.',
     'One payment goes to at most 90 invoices.', 'The shares add up to 600.00, the payment is 565.00.', 'A bank fee of 200.00 is too high for this payment. Lower a share.', 'Enter which invoices are paid, or mark the money as paid ahead.', 'On this day only 35.00 of the credit is there.', 'Enter how much of the credit goes to which invoice.', 'The credit is in USD, the invoices are in CAD.',
     'The payment is worth 100.00 CAD, the shares 150.00 CAD on this day. Change a share or the amount.', 'This credit note does not belong to the customer.', 'Enter how much of the credit in USD was paid back.', 'Answer the three questions first.', 'This invoice is not open.', 'The invoice is of 2026-05-01.', 'Enter a day in the form 2026-07-15.', 'A statement cannot end in the future.',
-    'The first day is after the last day.', 'A statement has at most 2,000 lines. Choose fewer days.', 'Nothing was done: this bank line belongs to another payment already.', 'Nothing was saved: the open amount is now CAD 465.00. Look at it and press again.', 'The figures are counted anew. Nothing is saved yet.', 'This was done already, by Uma at 2026-07-10 11:00.', 'Payments recorded or proved with it: 3.']) chinese(t);
+    'The first day is after the last day.', 'A statement has at most 2,000 lines. Choose fewer days.', 'Nothing was done: this bank line belongs to another payment already.', 'Nothing was saved: the open amount is now CAD 465.00. Look at it and press again.', 'The figures are counted anew. Nothing is saved yet.', 'This was done already, by Uma at 2026-07-10 11:00.', 'Payments and transfers recorded or proved with it: 3.']) chinese(t);
   const used = ['settle_view', 'paper_view'].flatMap((f) => [...readFileSync(new URL(`../src/${f}.js`, import.meta.url), 'utf8').matchAll(/icon\('([a-z]+)'\)/g)].map((m) => m[1]));
   assert.deepEqual([used.length > 8, used.filter((n) => !icon(n))], [true, []]);
 });

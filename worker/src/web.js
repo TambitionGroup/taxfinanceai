@@ -53,6 +53,7 @@ import { accountHtml, settleHtml, settleLive, settlePost, settleQuery, settleTit
 import { billHtml, billLive, billPost, billQuery, billStrip, billTitle } from './bill_view.js';
 import { importHtml, importPost } from './import_view.js';
 import { noticePost, noticesHtml } from './notice_view.js';
+import { entryHtml, entryLive, entryPost, entryQuery, entryTitle } from './entry_view.js';
 import { bookkeepingHtml, bookkeepingQuery, linesPost } from './bookkeeping_view.js';
 import { registerPost, registerQuery, registersHtml } from './register_view.js';
 import { setPost } from './cpa_papers_view.js';
@@ -131,7 +132,7 @@ function viewOf(path) {
     rates: path.match(/^\/app\/c\/([^/]+)\/rates$/),
     review: path.match(/^\/app\/c\/([^/]+)\/review$/),
     match: path.match(/^\/app\/c\/([^/]+)\/match$/),
-    records: path.match(/^\/app\/c\/([^/]+)\/records$/), sales: path.match(/^\/app\/c\/([^/]+)\/sales$/), payments: path.match(/^\/app\/c\/([^/]+)\/payments$/), bills: path.match(/^\/app\/c\/([^/]+)\/bills$/),
+    records: path.match(/^\/app\/c\/([^/]+)\/records$/), sales: path.match(/^\/app\/c\/([^/]+)\/sales$/), payments: path.match(/^\/app\/c\/([^/]+)\/payments$/), bills: path.match(/^\/app\/c\/([^/]+)\/bills$/), entries: path.match(/^\/app\/c\/([^/]+)\/transactions$/),
     wave: path.match(/^\/app\/c\/([^/]+)\/import$/),
     book: path.match(/^\/app\/c\/([^/]+)\/bookkeeping$/),
     calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
@@ -152,8 +153,8 @@ function viewOf(path) {
   return name && UUID_RE.test(cid) && (id === undefined || UUID_RE.test(id)) ? { name, cid, id } : null;
 }
 // the entry of the menu that a page belongs to, and the pages whose list holds all years or can show only one
-const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', match: 'invoices', records: 'invoices', sales: 'invoices', payments: 'invoices', bills: 'invoices', book: 'bookkeeping', leave: 'people' };
-const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar', 'banking', 'cra', 'slips', 'reports']);
+const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', match: 'invoices', records: 'invoices', sales: 'invoices', payments: 'invoices', bills: 'invoices', book: 'bookkeeping', entries: 'bookkeeping', leave: 'people' };
+const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar', 'banking', 'cra', 'slips', 'reports', 'entries']);
 const ONE_YEAR = new Set(['ledger', 'book', 'wave', 'payroll', 'invoices', 'review', 'match', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
 
 // The forms of a page carry the year it shows, so that the page that follows a step shows the same one
@@ -245,7 +246,7 @@ async function companyHome(a, c, n, csrf, { on, ask, foot, client, ai, look }) {
     months: r.slots.map((s) => ({ month: s.end.slice(0, 7), state: s.state })) })) }));
   const d = { client, store: c.store ?? '', unread: c.unread ?? 0, st, n, docs: o.documents, years, year: a.year, all: a.all, accounts: o.accounts, intake, night_backup: o.night_backup, proposals: ps.proposals ?? [],
     // the remittances to the CRA are among the deadlines already
-    deadlines: o.deadlines ?? [], notices: o.notices ?? [], letters: o.letters ?? 0, sales: { drafts: o.sale_drafts ?? 0, reminders: o.sale_reminders ?? 0 }, bills: o.bills_wait ?? 0, invoices: (o.invoices ?? []).filter((x) => a.all || x.period_end === a.year?.end), payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
+    deadlines: o.deadlines ?? [], notices: o.notices ?? [], letters: o.letters ?? 0, sales: { drafts: o.sale_drafts ?? 0, reminders: o.sale_reminders ?? 0 }, bills: o.bills_wait ?? 0, clarify: o.lines_clarify ?? 0, invoices: (o.invoices ?? []).filter((x) => a.all || x.period_end === a.year?.end), payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
   const list = matters(d);
   const mine = list.filter((m) => m.mine !== false);
   const current = mine.find((m) => m.key === on) ?? mine[0];
@@ -639,6 +640,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const q = billQuery(url);
       ctx.part = got('record')?.side ?? q.side ?? 'EXPENSE';
       return viewed(billTitle(q), billHtml({ bills: got('bills'), record: got('record') }, csrf, cid, q, { lang, typed: note.typed }));
+    }
+    if (name === 'entries') {  // next version, step 7 (R-263 to R-265): all transactions, entered by a person or booked from invoices, bills and bank lines
+      const q = entryQuery(url);
+      ctx.part = 'bookkeeping';
+      return viewed(entryTitle(q), entryHtml({ entries: got('entries'), record: got('record'), choices: got('choices') }, csrf, cid, q, { lang, typed: note.typed }));
     }
     if (name === 'match') {  // next version, step 7 (OD-200 to OD-206): the press for the invoices of the Inbox and their list
       const q = matchQuery(url);
@@ -1143,6 +1149,13 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       if (live) return alive(live);
       const r = await billPost(booked[1], booked[2], form, cid, { call });
       if (r) return after(r, 'bills');
+    }
+    const entered = path.match(/^\/app\/entries\/([a-z]+)\/([a-z]+)$/);
+    if (entered) {
+      const live = entered[2] === 'check' && typing ? await entryLive(entered[1], form, cid, String(form.get('csrf')), { call, lang }) : null;
+      if (live) return alive(live);
+      const r = await entryPost(entered[1], entered[2], form, cid, { call });
+      if (r) return after(r, 'transactions');
     }
     // next version, step 7 (R-250, R-251): one form of the records of Sales and payments and of Purchases
     const record = path.match(/^\/app\/records\/([a-z]+)\/([a-z]+)$/);
