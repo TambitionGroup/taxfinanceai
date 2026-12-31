@@ -1,0 +1,16 @@
+# Rollback rehearsal of update 1 at the release commit 7de731c, from the deployed commit 0c11ea8 (plan TFAI-DEPLOY-R1-002, gate U-3 (b),
+# rollback R-2), on the QA Neon project (child branch qa-rr) and the QA Worker, 2026-12-22 21:51:25 to 21:54:40 UTC. RESULT: PASS, exit 0,
+# 17 of 17 checks. Executed by Claude (builder) on the Owner's workstation (WSL) through a Remote Control session, with the Owner's agreement
+# on the decision card of 20:22 UTC, which also covered the deletion of three older QA branches; a new qa-rr branch was made from main (21:51 UTC):
+# release/qa/qa_run.sh 7de731c --rollback-rehearsal --from 0c11ea8, script from release/r1-first 730ebf9 (rehearsal v3; the script is unchanged
+# since the runs at a507248). One attempt.
+# The three pauses of the script (make the retained branch, restore from it, add a compute) were answered by the builder, each only after the
+# Neon command had succeeded. At the third pause the builder's own helper could not read the host from the output of add-compute; the run waited
+# at its prompt, and the host of the preserved branch was read with `neonctl connection-string` instead. The script itself was not changed.
+# UPGRADE_OK schema_head=36 (R0 to 0c11ea8), UPGRADE_OK schema_head=42 (0c11ea8 to 7de731c, 6 migrations).
+# Order (UTC): 21:52:56 retained branch under the fence, 21:53:24 Worker rollback by the script finished, 21:53:33 branch restore,
+# 21:53:55 Worker of 0c11ea8 healthy on the restored database, 21:54:39 host of the preserved branch entered.
+# Synthetic set-up values, data class SYNTHETIC. NOT_EXECUTED: an AI host connection, the Google Apps Script agents, production.
+# The block is copied here unchanged. Builder evidence, not Owner-run and not independent verification.
+TFAI-QA-ROLLBACK-REHEARSAL v3
+{"commit":"7de731c","base":"0c11ea8","base_schema_head":36,"run":"20261222T215127Z","rollback_rehearsal":"PASS","checks":{"upgraded_to_release_head":true,"restore_point_made_under_the_fence":true,"restored_equals_base":true,"restored_schema_head":true,"restored_mode_normal":true,"binding_kept":true,"base_tool_call_authorized":true,"base_worker_healthz_before":true,"release_worker_healthz_upgraded":true,"worker_version_rolled_back":true,"base_worker_healthz":true,"upgraded_database_preserved":true,"setup_present":true,"setup_kept_by_the_upgrade":true,"setup_kept_by_the_restore":true,"backup_night_on_the_upgraded_database":true,"backup_night_on_the_restored_database":true},"history_window_used":false}

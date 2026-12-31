@@ -1,0 +1,18 @@
+Production Worker deployment, plan TFAI-DEPLOY-R1-001 rev 0.8 step E, 2026-12-22 (UTC).
+Run by the builder on the Owner's workstation by Remote Control, at the Owner's request in the project thread
+(02:35 UTC). Identifiers, the Worker host name and links are left out.
+
+release commit 0c11ea87ce2d53dab39f4a35153b8ff369bc53b7; wrangler 4.176.2
+
+WORKER_CONFIG_OK
+backup login tfai_backup
+secret BACKUP_DATABASE_URL set
+secret DAILY_LOG_URL set
+Worker deployed 2026-12-22T02:37:55Z
+exit 0
+
+healthz 02:38:32Z
+{"ok":true,"schema_head":36,"schema_range":[36,36],"bindings_ok":true,"data_class":"REAL"}
+
+The first 5 of the calls, 5 seconds apart, returned {"ok":false}; the sixth and last, about 37 seconds after the
+deployment, passed. Cause not examined. No tool call was made through an AI host in this step (plan step F).

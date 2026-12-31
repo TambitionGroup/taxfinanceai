@@ -1,0 +1,35 @@
+{
+ "actual": "TOTAL 152 passed, 0 failed, 0 skipped",
+ "command": "ops/run_tests.sh -q -p no:cacheprovider -rfEs --junitxml (full suite, local cluster, worktree at 1a101a5)",
+ "commit": "1a101a537ccebb71976099bb9776cf8390e2193d",
+ "created_at": "2026-12-21T20:43:28Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every balance, continuity, reconciliation, ledger-loop and traceability test passes, the release check corrections included",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/release/testset_financial_integrity_1a101a5.log",
+  "sha256": "60ce3bdf951a6633c991cd5e83a1c1b88fd8a43073c1950257759d4d56370e7e"
+ },
+ "reason": null,
+ "record_id": "EV-20261221T204328Z-9087f5",
+ "requirement_ids": [
+  "OPS-012"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "FINANCIAL_INTEGRITY",
+ "work_packet": "WP-05"
+}

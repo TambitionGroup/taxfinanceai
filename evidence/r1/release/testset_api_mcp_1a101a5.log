@@ -1,0 +1,15 @@
+# Test set API_MCP at 1a101a537ccebb71976099bb9776cf8390e2193d
+# Scope: the MCP tool catalogue and contract, the Worker (K2) routing, authentication, tool pass-through and the Worker node tests.
+# Source: the full builder suite at 1a101a5 (evidence/r1/release/full_suite_1a101a5.log: 1223 passed, 3 skipped,
+# 0 failed; ops/run_tests.sh -q -p no:cacheprovider -rfEs --junitxml, local PostgreSQL 17.12 cluster), results of
+# the files of this set read from its JUnit report.
+
+tests/test_h1_api.py: 6 passed, 0 failed, 0 skipped
+tests/test_w01_worker_db.py: 3 passed, 0 failed, 0 skipped
+tests/test_worker.py: 2 passed, 0 failed, 0 skipped
+tests/test_wp02_worker.py: 2 passed, 0 failed, 0 skipped
+tests/test_wp09a_worker_backup.py: 1 passed, 0 failed, 0 skipped
+tests/test_b11_inventory.py: 6 passed, 0 failed, 0 skipped
+tests/test_c03_runtime_config.py: 7 passed, 0 failed, 2 skipped
+
+TOTAL 27 passed, 0 failed, 2 skipped

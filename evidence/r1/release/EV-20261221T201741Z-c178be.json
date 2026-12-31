@@ -1,0 +1,37 @@
+{
+ "actual": "TFAI-QA-ROLLBACK-REHEARSAL PASS; checks 8 of 8 true; history_window_used false",
+ "command": "release/qa/qa_run.sh 1a101a5 --rollback-rehearsal (Owner-run in WSL, run 20261221T200548Z, QA child branch qa-rr; npx neonctl branches create / restore --preserve-under-name / add-compute by the Owner)",
+ "commit": "1a101a537ccebb71976099bb9776cf8390e2193d",
+ "created_at": "2026-12-21T20:17:41Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.176.2"
+  }
+ },
+ "executor": {
+  "name": "Owner-run (Walter), recorded by Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "rollback R-2 rehearsed: R0 world upgraded to head 34 (failure after commit), branch restored from the retained branch at its head without the history window; restored state equals the R0 world (head 4, NORMAL, binding unchanged), an authorized R0 tool call succeeds, the R0 Worker's healthz is ok, the upgraded database is preserved",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/release/qa_rollback_rehearsal_owner_20261221T200548Z.log",
+  "sha256": "fef07f215f6ad831c80f56fff554a936eda6bc1c526d742216093fcae69b0d4e"
+ },
+ "reason": null,
+ "record_id": "EV-20261221T201741Z-c178be",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "ROLLBACK",
+ "work_packet": "WP-00"
+}

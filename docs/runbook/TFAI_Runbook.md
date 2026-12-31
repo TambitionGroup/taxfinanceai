@@ -75,7 +75,10 @@ npx wrangler kv namespace create OAUTH_KV        # put the printed id into wrang
    npx wrangler secret put GOOGLE_CLIENT_SECRET
    npx wrangler secret put TFAI_CHANNEL_KEY      # REV-024: 64 hex characters, e.g. from `openssl rand -hex 32`
    npx wrangler secret put SIN_KEY               # WP-14, from schema head 51: 64 hex characters, `openssl rand -hex 32`
+   npx wrangler secret put PUSH_KEY              # from schema head 62: one P-256 private key as a JSON Web Key on one line
    ```
+
+   `PUSH_KEY` signs the notifications on the users' devices (`worker/src/push.js`). `release/R1/update6.py` makes and sets it. Without it the page "App and notifications" says that notifications are not set up; everything else works. It protects no stored data. After a loss, set a new key; each user then turns the notifications off and on again on each device.
 
    `SIN_KEY` encrypts the social insurance numbers of the employees (TFAI-FD-R1B2-001 FU-40). It is never in the database, a backup, the repository or a message. **Keep one copy with the offline backup key**: Cloudflare does not return a deployed secret, and without the key the stored numbers cannot be read again. After a loss, set a new key and type each number again on the Payroll page. A key other than the one that encrypted a number gives `E-SIN-KEY`, and no file is written. Payroll works without the key except for typing a number, the T4 drafts and the employee list. There is no rotation command: a new key means typing the numbers again.
 

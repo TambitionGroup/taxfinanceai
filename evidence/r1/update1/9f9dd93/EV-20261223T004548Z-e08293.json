@@ -1,0 +1,36 @@
+{
+ "actual": "1662 passed, 5 skipped (4 tests need PostgreSQL server binaries on the runner, 1 needs a readable server log), 0 failed",
+ "command": "ops/run_tests.sh -q --junitxml=ci-evidence/junit.xml (.github/workflows/ci.yml, run 51205430190, attempt 1, push to main)",
+ "commit": "9f9dd93a447474a6fab257b21121b2a5a5d5a5eb",
+ "created_at": "2026-12-23T00:45:48Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder), automatic CI run on GitHub-hosted runners",
+  "role": "BUILDER"
+ },
+ "expected": "no failure and no error",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/update1/9f9dd93/full_suite_9f9dd93.log",
+  "sha256": "5349f7c969fb88477079a04a673dbded853f4ed1c99e4c4f86f2fce581c60b63"
+ },
+ "reason": null,
+ "record_id": "EV-20261223T004548Z-e08293",
+ "requirement_ids": [
+  "OPS-012",
+  "OPS-002"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "TESTS",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

@@ -7,6 +7,9 @@ connection (Neon ``neondb_owner``: BYPASSRLS and pg_read_all_data), read-only.
 Subcommands (connection settings from the environment, as for manage.py):
   seed   --user-id N --connection-id N --label L   one company with profile, bank account and statement mapping
   state  (owner URL in TFAI_QA_DB_URL)              counts, schema head, mode, applied migrations, tool catalogue
+  setup  (owner URL in TFAI_QA_DB_URL)              the rows of the tables that hold an installation's set-up (company,
+                                                    settings, compliance decisions, agents, backup key and sets): per
+                                                    table the count and a hash of every row's text (rollback rehearsal)
   write  --user-id N --connection-id N --company-id N   one profile write through the contract (fence check)
   k4-state --agent UUID (owner URL in TFAI_QA_DB_URL)    a backup agent's status, its runs (tfai_bk.backup_run), the
                                                         sets it made, the staged part count and its audited refusals
@@ -47,6 +50,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the release tree
 from operations import bk_agent_client  # noqa: E402
 
 COUNTED = ("auth_user", "tfai_company", "tfai_membership", "tfai_connection", "tfai_profile_version", "tfai_account")
+# the tables of tests/test_rel_r1_previous_release.py SETUP
+SETUP = ("auth_user", "tfai_company", "tfai_membership", "tfai_account", "tfai_settings_version", "tfai_profile_version",
+         "tfai_compliance_event", "tfai_connection", "tfai_agent", "tfai_agent_secret", "tfai_bk.backup_key",
+         "tfai_bk.backup_set")
 REMOVED_TOOLS = ("member_invite", "invitation_accept", "membership_change", "member_list", "company_create_client",
                  "provider_policy_get", "provider_policy_set",
                  "settings_change_propose", "settings_change_decide")  # WP-01: one user confirms the settings version
@@ -102,6 +109,17 @@ def state(_a):
     print(json.dumps({"counts": counts, "schema_head": head, "mode": mode, "data_class": data_class,
                       "applied_migrations": applied, "membership_roles": roles, "removed_tools_present": removed,
                       "upgrade_audit_events": upgraded, "migrator_sessions": migrator}, sort_keys=True))
+
+
+def setup(_a):
+    """Read-only. Counts and hashes only: a changed value shows, and no value is printed."""
+    with psycopg.connect(os.environ["TFAI_QA_DB_URL"], autocommit=True) as c:
+        out = {}
+        for t in SETUP:
+            rows, digest = c.execute(f"SELECT count(*), encode(sha256(convert_to(coalesce(string_agg(to_jsonb(x)::text, E'\\n' "
+                                     f"ORDER BY to_jsonb(x)::text COLLATE \"C\"), ''), 'UTF8')), 'hex') FROM {t} x").fetchone()
+            out[t] = {"rows": rows, "sha256": digest}
+    print(json.dumps(out, sort_keys=True))
 
 
 def write(a):
@@ -304,6 +322,7 @@ def main():
     s.add_argument("--connection-id", required=True)
     s.add_argument("--label", required=True)
     sub.add_parser("state")
+    sub.add_parser("setup")
     w = sub.add_parser("write")
     w.add_argument("--user-id", required=True)
     w.add_argument("--connection-id", required=True)
@@ -328,7 +347,7 @@ def main():
     ist.add_argument("--agent", required=True)
     ist.add_argument("--company-id", required=True)
     a = p.parse_args()
-    {"seed": seed, "state": state, "write": write, "k4-state": k4_state, "digests": digests, "sizes": sizes,
+    {"seed": seed, "state": state, "setup": setup, "write": write, "k4-state": k4_state, "digests": digests, "sizes": sizes,
      "intake-bind": intake_bind, "intake-roots": intake_roots, "intake-request": intake_request, "intake-state": intake_state}[a.cmd](a)
 
 

@@ -1,0 +1,37 @@
+{
+ "actual": "QA_DEPLOYMENT FAIL; w_checks 10 of 11 true, agent_unsigned_refused_by_k3 false (E-UNAVAILABLE); 18 tail events, all ok",
+ "command": "release/qa/qa_run.sh cf7cb65 (script from release/r1-first 730ebf9; builder-run in the Owner's WSL, run 20261223T130737Z, QA Neon project and QA Worker)",
+ "commit": "cf7cb6597869fce9fc0e6dfa4d4b0a0aa94acce5",
+ "created_at": "2026-12-23T13:14:36Z",
+ "environment": {
+  "kind": "QA_WORKER",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.177.0"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder), on the Owner's workstation by Remote Control, with the Owner's agreement",
+  "role": "BUILDER"
+ },
+ "expected": "QA Worker taxfinanceai-qa deployed from cf7cb65: healthz ok at schema head 44 with bindings, SYNTHETIC; MCP 401 unauthenticated; sign-in only on /app; unsigned agent refused",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/update1/cf7cb65/qa_run_20261223T130737Z.log",
+  "sha256": "ad75707e2bde49bf2ed47518bacc6a6febab5d2fac0ad1f947904f779521da7c"
+ },
+ "reason": "The unsigned backup agent request got E-UNAVAILABLE seconds after the backup secret was set; the same deployment answered 400 E-AGENT-MALFORMED five times out of five two minutes later. Transient; the cause is inferred, not proven",
+ "record_id": "EV-20261223T131436Z-3dcc92",
+ "requirement_ids": [
+  "OPS-006",
+  "OPS-002"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": "QA_DEPLOYMENT",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

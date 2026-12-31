@@ -1,0 +1,58 @@
+# Production update 1, 0c11ea8 to cf7cb65 (plan TFAI-DEPLOY-R1-002 rev 0.8, steps 1 to 5), run by the Owner on the Owner's workstation:
+# bash update1.sh update (script of commit f65c558), 2026-12-23, ended 14:01:20 UTC. Output as the Owner pasted it in the project thread,
+# without the password prompts and the line that names the account. Three earlier starts stopped before the word UPDATE and changed nothing in
+# production: update without prepare (13:52 UTC); prepare with E-BACKUP-CONFIG, a defect of the script of 210811c, corrected in f65c558
+# (13:53 UTC); update with a database connection error (13:58 UTC; a mistyped password is likely, not proven), after a prepare that passed.
+OK   checkout of the release cf7cb65
+OK   the release checkout is unchanged
+OK   the checkout for a rollback is 0c11ea8
+OK   the Worker configuration has the same keys as before
+OK   SCHEMA_HEAD_MIN = 44
+OK   SCHEMA_HEAD_MAX = 44
+OK   WORKER_CONFIG_OK
+OK   Worker versions listed for a rollback
+OK   database: schema_head 36, data_class REAL, mode NORMAL
+OK   one active account
+OK   inventory: 1 company, 0 business rows
+OK   the Worker answers with schema head 36
+OK   the Neon project is the one of the production database
+OK   one production branch, 2 branches in the project
+OK   no branch pre-r1-update-1 exists yet
+OK   two free branch places: the retained branch and the one a rollback preserves
+OK   the age key of the first deployment is present
+U1_READY: production was not changed
+
+This updates PRODUCTION: database 36 to 44, then the Worker cf7cb65.
+Type UPDATE to start (anything else stops): UPDATE
+== PREFLIGHT START
+== PREFLIGHT OK
+== ROLES START
+== ROLES OK
+== INVENTORY START
+== INVENTORY OK
+== FENCE_ON START
+== FENCE_ON OK
+== BACKUP START
+== BACKUP OK
+== FENCED_INVENTORY START
+== FENCED_INVENTORY OK
+== RESTORE_POINT START
+UPGRADE_WAITING_FOR_RESTORE_POINT: the fence is on. In a SECOND window make the retained branch 'pre-r1-update-1' (plan step C) and check that it is listed; then type its name here and press Enter.
+OK   retained branch: created in this attempt
+OK   retained branch: same branch id
+OK   retained branch: parent is the production branch
+OK   retained branch: created after the wait began
+== RESTORE_POINT OK
+== MIGRATE START
+UPGRADE_MIGRATED 8 migration(s); schema head 36 -> 44
+== MIGRATE OK
+== SMOKE START
+== SMOKE OK
+== FENCE_OFF START
+== FENCE_OFF OK
+UPGRADE_OK schema_head=44
+OK   WORKER_CONFIG_OK with the new binding
+OK   Worker deployed
+healthz: {"ok": true, "schema_head": 44, "schema_range": [44, 44], "bindings_ok": true, "data_class": "REAL"}
+OK   the Worker answers with schema head 44
+U1_OK 2026-12-23T14:01:20Z

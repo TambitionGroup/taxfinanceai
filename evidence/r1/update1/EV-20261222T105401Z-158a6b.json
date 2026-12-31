@@ -1,0 +1,37 @@
+{
+ "actual": "8 of 9 checks true; base_worker_healthz false: the answer read came from the Worker version before (schema head 37)",
+ "command": "release/qa/qa_run.sh 00915ef --rollback-rehearsal --from 0c11ea8 (script at 20f9c41, run 20261222T104939Z)",
+ "commit": "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6",
+ "created_at": "2026-12-22T10:54:01Z",
+ "environment": {
+  "kind": "QA_NEON",
+  "versions": {
+   "node": "22.23.5",
+   "psql": "17.12",
+   "python": "3.12.3",
+   "wrangler": "4.176.2"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder), on the Owner's workstation by Remote Control, with the Owner's agreement",
+  "role": "BUILDER"
+ },
+ "expected": "9 of 9 checks true: 0c11ea8 upgraded to 00915ef, then restored from the retained branch and served by the 0c11ea8 Worker",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/update1/qa_rollback_rehearsal_20261222T104939Z.log",
+  "sha256": "76d4ea2b097bf74a390222cc124e6fabc2b9d0e85c393bef0dd282d448f2f5bf"
+ },
+ "reason": "The script judged the first ok answer after the deploy, which still came from the version before; it did not wait for the expected schema head",
+ "record_id": "EV-20261222T105401Z-158a6b",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "FAIL",
+ "step": null,
+ "test_set": "ROLLBACK",
+ "work_packet": "WP-00"
+}

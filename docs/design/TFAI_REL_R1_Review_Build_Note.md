@@ -67,9 +67,16 @@ Owner verification: read the dispositions and merge #67 (merge commit); then `qa
 | REL-R1-DLT-002 | MINOR | Accepted as a review limitation, no code change. The builder runs `check-release` at the release commit as builder evidence | release record on PR #65 | After the merge |
 | REL-R1-KI-001 | MINOR (builder; the re-check agrees) | Fixed here because the release commit changes anyway. `ledger_snapshot_status` and `intake_run_start` take the Ontario calendar day (`tfai_today`); a journal export's as-of day in the status is the Ontario day too, as in its ledger basis | `banking/sql/rel_r1_dlt.sql` | Red at `c690260`, green here, with the database clock on both sides of midnight in Ontario, winter and summer: `test_the_status_counts_ontario_days_in_the_evening_too`, `test_a_journal_exports_age_in_the_status_is_the_age_of_its_basis_at_any_hour`, `test_a_historical_run_waits_until_the_year_has_ended_in_ontario`. The test expectation that failed in the evening (`test_wp06_reports.py`, general ledger age) is corrected as on PR #65 |
 
-## 7. Defect found after the deployment: REL-R1-USE-001 (ledger exports from the Drive intake)
+## 6. Independent check TFAI-RR-REL-R1-004 (delta to `0c11ea8`)
 
-Section 6 (TFAI-RR-REL-R1-004) is on PR #65.
+ChatGPT, posted on PR #65 on 2026-12-22 02:06 UTC: PASS_WITH_FINDINGS. REL-R1-VER-001, REL-R1-DLT-001 and REL-R1-KI-001 CLOSED on static review; two MINOR findings.
+
+| Finding | Severity | Disposition | Where | Builder evidence |
+|---|---|---|---|---|
+| REL-R1-CHK-001 | MINOR | Accepted. The boundary test for a June 30 fiscal year-end is added: refused at 03:59:59 UTC on July 1, accepted at 04:00:00 UTC. No product change; the test is on the release branch, after the release commit | `tests/test_wp04_intake_runs.py`, `test_a_historical_run_of_a_june_year_end_waits_for_ontario_midnight_in_daylight_time` | Green on the release branch, whose product code is that of `0c11ea8` |
+| REL-R1-CHK-002 | MINOR | Accepted as a review limitation (formerly REL-R1-DLT-002), no code change. `check-release` was run by the builder only | release record on PR #65 | 15 of 15 PASS, builder evidence |
+
+## 7. Defect found after the deployment: REL-R1-USE-001 (ledger exports from the Drive intake)
 
 | Field | Value |
 |---|---|
@@ -175,7 +182,7 @@ Builder evidence: `tests/test_rel_r1_upd.py` (41 tests; with the corrections tak
 | Review | TFAI-RR-REL-R1-006, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-FIX-001 to -005 (one BLOCKING, two MAJOR, two MINOR). A static review; REL-R1-UPD-001, -004, -006, -008, -009 and REL-R1-USE-001 closed by it |
 | Reviewed target | main `da37cb6` (schema head 38, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-22: correct all five findings, then one independent check of this change only |
-| Branch | `fix/rel-r1-upd-review` from main `da37cb6` |
+| Branch | `fix/rel-r1-upd-review` from main `da37cb6`; merged by the Owner as PR #71 (`a507248`). -004 and -005 on `release/r1-first` (PR #65) |
 | Schema | Head 38 to 39 (banking migration 0025, reversible: functions and tool descriptions only). The Worker accepts head 39 only. Migrations 0023 and 0024 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
@@ -184,8 +191,8 @@ Builder evidence: `tests/test_rel_r1_upd.py` (41 tests; with the corrections tak
 | REL-R1-FIX-001 BLOCKING | Yes | Every total row of a reading that prints a figure is kept with its row, a printed 0.00 included, and checked where it stands: it must be the sum of the rows above it, from the beginning or from an earlier total (the total of a page or a section). The last total must count every row, and no row may follow it. A cell left blank beside a printed one is a zero; a total row without any figure is a heading. In a general ledger the rule holds for each account and for the whole report. A total belongs to the account its row names (also as "Total for ..."); one that names no account must be right for the account above it or for the report. An opening balance may be counted in it, on the side of its account only. The same rule holds for a trial balance (a CSV that prints totals too) and for the total and the age columns of an aging. A second closing balance of an account that differs from the first is refused |
 | REL-R1-FIX-002 MINOR | Yes | `OPENING_PLUS_MOVEMENTS` and `PRINTED_TOTAL` name the row that prints the figure (`field`) and the account (`account`), in a multi-account report and in an export of one account |
 | REL-R1-FIX-003 MAJOR | Yes | A date above the rows settles how dates read only when its line says nothing but the period: a range of two dates (with or without For, Period, Date range or From before it; two dates side by side only after such a label), or one date after its label (as of, as at, to, period ending; from, start date). Two lines that name different ends are no evidence. "Generated March 31, 2026", a date alone and any other sentence are none. One date that reads one way only still settles the file |
-| REL-R1-FIX-004 MAJOR | Yes | Rehearsal script and its order: corrected on PR #65 |
-| REL-R1-FIX-005 MINOR | Yes | Evidence record of the Worker build: corrected on PR #65 with the evidence of the next release commit |
+| REL-R1-FIX-004 MAJOR | Yes | `release/qa/qa_run.sh` (PR #65): both upgrades of the rehearsal, and the agent registration, count only when the program and every part of its output pipe end with exit status 0; the printed result and the step log are still checked. After the release's Worker was checked, the script puts the Worker of the base back with `wrangler rollback` before it asks for the branch restore, the order of plan step R-2; the health check follows when the fence is off. `tests/test_wp01_qa_script.py` runs the whole rehearsal block with stand-ins, once with each upgrade program ending in an error |
+| REL-R1-FIX-005 MINOR | Yes | The build log of the release commit holds the full sha256 of the bundle, computed in the run that built it, and the record quotes it: `evidence/r1/update1/a507248/worker_build_a507248.log` (PR #65) |
 
 Limits that remain, besides those of section 9:
 
@@ -203,7 +210,7 @@ Builder evidence: `tests/test_rel_r1_fix.py` (59 tests; at `da37cb6` 31 of them 
 | Review | TFAI-RR-REL-R1-007, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-FCK-001 to -003 (one BLOCKING, one MINOR, one MAJOR). A static review; REL-R1-FIX-004 and -005, the plan, the scripts and the release record closed by it |
 | Reviewed target | main `a507248` (schema head 39, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-22: correct all three findings, then one independent check of this change only |
-| Branch | `fix/rel-r1-fck` from main `a507248` |
+| Branch | `fix/rel-r1-fck` from main `a507248`; merged by the Owner as PR #72 (`986e107`, the release commit of update 1) |
 | Schema | Head 39 to 40 (banking migration 0026, reversible: functions and tool descriptions only). The Worker accepts head 40 only. Migrations 0023 to 0025 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
@@ -228,7 +235,7 @@ Builder evidence: `tests/test_rel_r1_fck.py` (66 tests; at `a507248` 49 of them 
 |---|---|
 | Review | TFAI-RR-REL-R1-008, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-RCK-001 (BLOCKING) and -002 (MAJOR). A static review; REL-R1-FCK-002, REL-R1-FIX-002, REL-R1-UPD-002, REL-R1-USE-003, the migration, the release record and the plan closed by it |
 | Reviewed target | main `986e107` (schema head 40, never deployed). Production is at `0c11ea8`, head 36, without real data |
-| Branch | `fix/rel-r1-rck` from main `986e107` |
+| Branch | `fix/rel-r1-rck` from main `986e107`; merged by the Owner as PR #73 (`c6da0c5`) |
 | Schema | Head 40 to 41 (banking migration 0027, reversible: functions only). The Worker accepts head 41 only. Migrations 0023 to 0026 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
@@ -254,7 +261,7 @@ Builder evidence: `tests/test_rel_r1_rck.py` (59 tests; at `986e107` 43 of them 
 | Review | TFAI-RR-REL-R1-009, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, REL-R1-NCK-001 (BLOCKING) and -002 (MAJOR). A static review; the migration, the update records and the release record closed by it |
 | Reviewed target | main `c6da0c5` (schema head 41, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-22: correct both findings, then one independent check of this change only |
-| Branch | `fix/rel-r1-nck` from main `c6da0c5` |
+| Branch | `fix/rel-r1-nck` from main `c6da0c5`; merged by the Owner as PR #74 (`7de731c`) |
 | Schema | Head 41 to 42 (banking migration 0028, reversible: functions only). The Worker accepts head 42 only. Migrations 0023 to 0027 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
@@ -280,7 +287,7 @@ Builder evidence: `tests/test_rel_r1_nck.py` (69 tests). One of them compares th
 | Review | TFAI-RR-REL-R1-010, ChatGPT, one comment on PR #65, 2026-12-22: CHANGES_REQUIRED, one finding, REL-R1-TCK-001 (BLOCKING). REL-R1-NCK-002, the migration, the update records and the release record closed by it. A static review |
 | Reviewed target | main `7de731c` (schema head 42, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-22: a total row whose label is not completely understood is refused, instead of one more correction of single forms; then one independent check of this change only |
-| Branch | `fix/rel-r1-tck` from main `7de731c` |
+| Branch | `fix/rel-r1-tck` from main `7de731c`; merged by the Owner as PR #75 (`9f9dd93`) |
 | Schema | Head 42 to 43 (banking migration 0029, reversible: functions only). The Worker accepts head 43 only. Migrations 0023 to 0028 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
@@ -323,7 +330,7 @@ Builder evidence: `tests/test_rel_r1_tck.py` (103 tests). One of them compares t
 | Review | TFAI-RR-REL-R1-011, ChatGPT, 2026-12-23, given to the builder by the Owner (not posted on PR #65): CHANGES_REQUIRED, two findings, REL-R1-LBL-001 and -002 (both BLOCKING). The migration, ownership and privileges, the update records and the release record closed by it. A static review of an offline package |
 | Reviewed target | main `9f9dd93` (schema head 43, never deployed). Production is at `0c11ea8`, head 36, without real data |
 | Owner's decision | 2026-12-23: the review is completed first and everything it finds is corrected at once; further re-reviews are made by Claude, in another mode and depth, instead of ChatGPT |
-| Branch | `fix/rel-r1-lbl` from main `9f9dd93` |
+| Branch | `fix/rel-r1-lbl` from main `9f9dd93`; merged by the Owner as PR #76 (`cf7cb65`, the release commit of update 1) |
 | Schema | Head 43 to 44 (banking migration 0030, reversible: functions only). The Worker accepts head 44 only. Migrations 0023 to 0029 are unchanged |
 | Status | Implemented, Builder-tested. Not independently verified, not deployed |
 
@@ -434,7 +441,7 @@ Builder evidence: `tests/test_rel_r1_lbl.py` (73 tests at `53e10ff`; more since 
 |---|---|
 | Review | TFAI-RR-REL-R1-014, 2026-12-23, round 3 of three and the last one by the Owner's decision of 2026-12-23: a new separate Claude session with its own checkout, on the model of round 2. It is not a ChatGPT review. CHANGES_REQUIRED, nine findings, REL-R1-FIN-001 to -009: two BLOCKING and introduced by the correction of section 17, two BLOCKING by the wording of the brief with contrived labels, five MINOR. It found no wrong figure recorded under an ordinary total label |
 | Reviewed target | `fix/rel-r1-lbl` at `53e10ff` (schema head 44, not merged) |
-| Correction | REL-R1-FIN-001 to -004 and the statements of -009, in the same migration (banking 0030, head 44), which was never merged or deployed. REL-R1-FIN-005 to -008 are left open and go to the Owner with their effect |
+| Correction | REL-R1-FIN-001 to -004 and the statements of -009, in the same migration (banking 0030, head 44), which was never merged or deployed. REL-R1-FIN-005 to -008 are left open and went to the Owner with their effect; the Owner accepted them, and REL-R1-CLR-007, as known limits (decision card, 2026-12-23 12:56 UTC) |
 | Status | Implemented, Builder-tested. **The correction of this section has not been reviewed by another session.** Not independently verified, not deployed |
 
 | Finding | Result |

@@ -1,0 +1,39 @@
+Production upgrade, plan TFAI-DEPLOY-R1-001 rev 0.8 step D. Run by the Owner in WSL, 2026-12-22 (UTC).
+Transcribed by the builder from the terminal output the Owner pasted into the project thread (02:34 UTC) and from the
+upgrade directory's result files, read on the Owner's workstation after step E. Identifiers and paths are left out.
+
+release commit 0c11ea87ce2d53dab39f4a35153b8ff369bc53b7
+
+Preparation check (step B, read-only): logins as project owner, Operator and application role OK; schema_head 4,
+data_class REAL, mode NORMAL; one active account; no branch pre-r1-upgrade existed. B2_OK
+
+steps.log
+  PREFLIGHT         OK  02:32:11Z to 02:32:13Z
+  ROLES             OK  02:32:13Z to 02:32:16Z
+  INVENTORY         OK  02:32:16Z to 02:32:17Z
+  FENCE_ON          OK  02:32:17Z to 02:32:18Z
+  BACKUP            OK  02:32:18Z to 02:32:21Z
+  FENCED_INVENTORY  OK  02:32:21Z to 02:32:23Z
+  RESTORE_POINT     OK  02:32:23Z to 02:33:32Z
+  MIGRATE           OK  02:33:32Z to 02:33:40Z
+  SMOKE             OK  02:33:40Z to 02:33:42Z
+  FENCE_OFF         OK  02:33:42Z to 02:33:43Z
+
+users_pre.json        result OK, users_active 1, member_users_active 1, uncountable []
+inventory_pre.json    result OK, companies 1 (expected 1), business_rows_total 0 (29 tables), tfai_account 0, tfai_membership 1
+inventory.json        the same, under the fence
+worker_config.txt     WORKER_CONFIG_OK
+backup_verify.json    BACKUP_VERIFIED, 97 tables, source_count 0, created 02:32:19Z
+restore_point         pre-r1-upgrade; digest unchanged before and after the branch was made
+pre_state.json        schema_head 4, mode NORMAL, 76 migrations applied
+UPGRADE_MIGRATED      44 migrations; schema head 4 -> 36
+post_state.json       schema_head 36, 120 migrations applied, mode MAINTENANCE (recorded before FENCE_OFF)
+MODE                  MAINTENANCE -> NORMAL
+UPGRADE_OK schema_head=36
+
+Retained branch (second window, made while the upgrade waited):
+  OK  created in this attempt
+  OK  same branch id
+  OK  parent is the production branch
+  OK  created after window 1 began to wait
+  BRANCH_OK

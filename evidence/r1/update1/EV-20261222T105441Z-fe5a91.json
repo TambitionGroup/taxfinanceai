@@ -1,0 +1,35 @@
+{
+ "actual": "TOTAL 191 passed, 0 failed, 0 skipped",
+ "command": "ops/run_tests.sh -q --junitxml=ci-evidence/junit.xml (.github/workflows/ci.yml, run 51035647624, attempt 1, push to main)",
+ "commit": "00915ef19fb24c16dd0df05e0f4915fc9c3cfce6",
+ "created_at": "2026-12-22T10:54:41Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder), automatic CI run on GitHub-hosted runners",
+  "role": "BUILDER"
+ },
+ "expected": "every test of the set passes",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/update1/testset_financial_integrity_00915ef.log",
+  "sha256": "bfc842a2d6ae933ed5caa8e2c08024860d445d05baa8c92eedfc14b873a2d34c"
+ },
+ "reason": null,
+ "record_id": "EV-20261222T105441Z-fe5a91",
+ "requirement_ids": [
+  "OPS-012"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "FINANCIAL_INTEGRITY",
+ "work_packet": "WP-05"
+}

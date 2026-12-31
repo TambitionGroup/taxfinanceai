@@ -1,0 +1,32 @@
+# Full builder suite at the release commit 986e1076bd421a868eadf1dfadf93aa0086bff08: automatic CI run 51113610286 (push to main,
+# .github/workflows/ci.yml, attempt 1, job 157840197061, 2026-12-22 16:45:31 to 17:06:47 UTC), conclusion success.
+# Command of the job: ops/run_tests.sh -q --junitxml=ci-evidence/junit.xml on a disposable PostgreSQL 17.12 service, Python 3.12, Node 22.23.5.
+# Extract of the job log (the test part, unchanged, without the time stamps); the full log and the JUnit artifact are at
+# https://github.com/TambitionGroup/taxfinanceai/actions/runs/51113610286. Builder evidence, not independent testing (TFAI-DEC-DEVOPS-003).
+........................................................................ [  5%]
+........................................................................ [ 10%]
+........................................................................ [ 15%]
+........................................................................ [ 20%]
+........................................................................ [ 25%]
+........................................................................ [ 30%]
+........................................................................ [ 35%]
+....................ssss................................................ [ 40%]
+........................................................................ [ 45%]
+........................................................................ [ 50%]
+........................................................................ [ 55%]
+........................................................................ [ 60%]
+........................................................................ [ 65%]
+........................................................................ [ 70%]
+........................................................................ [ 75%]
+..............................................s......................... [ 80%]
+........................................................................ [ 85%]
+........................................................................ [ 90%]
+........................................................................ [ 95%]
+....................................................................     [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_install_cloud.py:109: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:150: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:158: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_install_cloud.py:170: no PostgreSQL server binaries for a throwaway cluster
+SKIPPED [1] tests/test_wp01_masking.py:440: NOT_EXECUTED: TFAI_PG_LOG names no readable server log for this cluster
+1431 passed, 5 skipped in 1205.52s (0:20:05)

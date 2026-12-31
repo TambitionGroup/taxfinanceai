@@ -1,0 +1,35 @@
+{
+ "actual": "TOTAL 181 passed, 0 failed, 1 skipped (1 skip: no readable server log)",
+ "command": "ops/run_tests.sh -q -p no:cacheprovider -rfEs --junitxml (full suite, local cluster, worktree at 0c11ea8)",
+ "commit": "0c11ea87ce2d53dab39f4a35153b8ff369bc53b7",
+ "created_at": "2026-12-22T01:35:52Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "node": "22.23.5",
+   "postgresql": "17.12",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "every isolation, single-user, hardening, masking, static-inventory and K4 guard test passes",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/release/testset_security_0c11ea8.log",
+  "sha256": "0eedc57b04b663faa150a49195169973af4aabefce289a54faacc22a91933183"
+ },
+ "reason": null,
+ "record_id": "EV-20261222T013552Z-848c2c",
+ "requirement_ids": [
+  "OPS-012"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "SECURITY",
+ "work_packet": "WP-01"
+}

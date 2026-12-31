@@ -1,0 +1,36 @@
+{
+ "actual": "dry run exit 0; Total Upload 585.31 KiB (gzip 142.22 KiB); SCHEMA_HEAD 39/39; bundle index.js sha256 66347d4306a4b002339ad6ff6d3c16e78f1dded839a649cc91e0cf3e611070b3",
+ "command": "cd worker && npm ci --ignore-scripts && npx wrangler@4.176.0 deploy --dry-run --outdir <scratch> && sha256sum <scratch>/index.js (worktree at a507248; no Cloudflare deployment call)",
+ "commit": "a5072483992940d2e077fb5d1f36ece43e6bac60",
+ "created_at": "2026-12-22T14:50:29Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "node": "22.23.5",
+   "python": "3.12.3",
+   "wrangler": "4.176.0"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "the Worker of a507248 bundles without error; build binding SCHEMA_HEAD_MIN = MAX = 39; the log holds the sha256 of the bundle",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/update1/a507248/worker_build_a507248.log",
+  "sha256": "7d22da2f397c48348aef9895ffb6a77950d7a05f568b6ed100911c194d7c7115"
+ },
+ "reason": null,
+ "record_id": "EV-20261222T145029Z-711f70",
+ "requirement_ids": [
+  "OPS-002",
+  "OPS-007"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": "BUILD",
+ "test_set": null,
+ "work_packet": "WP-00"
+}

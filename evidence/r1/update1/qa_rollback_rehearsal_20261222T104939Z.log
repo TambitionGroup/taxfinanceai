@@ -1,0 +1,13 @@
+# Rollback rehearsal of update 1 at the release commit 00915ef, from the deployed commit 0c11ea8 (plan TFAI-DEPLOY-R1-002, gate U-3 (b),
+# rollback R-2), on the QA Neon project (child branch qa-rr) and the QA Worker, 2026-12-22 10:49:37 to 10:51:54 UTC. RESULT: FAIL.
+# Executed by Claude (builder) on the Owner's workstation (WSL) through a Remote Control session, with the Owner's agreement of
+# 10:48:44 UTC (project chat): release/qa/qa_run.sh 00915ef --rollback-rehearsal --from 0c11ea8, script from release/r1-first 20f9c41,
+# one attempt. UPGRADE_OK schema_head=36 (R0 to 0c11ea8), UPGRADE_OK schema_head=37 (0c11ea8 to 00915ef).
+# Failed check: base_worker_healthz. The answer read right after the deploy was
+#   {"ok":true,"schema_head":37,"schema_range":[37,37],"bindings_ok":true,"data_class":"SYNTHETIC"}
+# that is the Worker version before it (00915ef); the version just deployed (0c11ea8) has the range [36,36]. The script stopped waiting
+# at the first "ok":true. Two calls after the run (10:52:06 and 10:52:24 UTC) answered schema head 36, range [36,36], bindings ok; they
+# do not change the result. Cause by the builder's analysis: the script, not the rollback. Correction: wait_healthz in qa_run.sh
+# (tests/test_wp01_qa_script.py). The block is copied here unchanged. Builder evidence, not Owner-run and not independent verification.
+TFAI-QA-ROLLBACK-REHEARSAL v2
+{"commit":"00915ef","base":"0c11ea8","base_schema_head":36,"run":"20261222T104939Z","rollback_rehearsal":"FAIL","checks":{"upgraded_to_release_head":true,"restore_point_made_under_the_fence":true,"restored_equals_base":true,"restored_schema_head":true,"restored_mode_normal":true,"binding_kept":true,"base_tool_call_authorized":true,"base_worker_healthz":false,"upgraded_database_preserved":true},"history_window_used":false}

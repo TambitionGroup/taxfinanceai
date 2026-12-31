@@ -1,0 +1,22 @@
+# Owner rollback rehearsal at the release commit 1a101a5 (release check finding REL-R1-REV-006; deployment plan rev 0.3
+# gate A-5, rollback R-2) on the QA Neon project (child branch qa-rr of the QA branch) and the QA Worker.
+# Owner-run 2026-12-21 20:05-20:15 UTC in the WSL Ubuntu-24.04 terminal: release/qa/qa_run.sh 1a101a5 --rollback-rehearsal
+# from the detached worktree ~/tfai-qa-src at 1a101a5 (release/qa/README.md section 7). The three Neon CLI steps were run
+# by the Owner in a second terminal (neonctl, signed in with `npx neonctl auth`), with their outputs pasted into the
+# project thread (branch names and states only):
+#   1. branches create --name rr-pre-12212006 --parent qa-rr --no-compute       -> rr-pre-12212006 created 20:07:52Z
+#   2. (upgrade by release/upgrade.sh to schema head 34, printed by the run)
+#      branches restore qa-rr rr-pre-12212006 --preserve-under-name rr-upgraded-12212006
+#                                                                                -> qa-rr restored, last reset 20:10:58Z;
+#      branches list afterwards: qa-rr, rr-pre-12212006, rr-upgraded-12212006 (created 19:45:35Z = qa-rr's own
+#      creation: the preserved pre-restore state), main
+#   3. branches add-compute rr-upgraded-12212006 --type read_write; host typed into the run (not recorded)
+# Neon accepted the restore of the parent from its own child with --preserve-under-name on the Free plan (known risk
+# named on PR #66). No history window was used.
+# An earlier attempt (run 20261221T195009Z) was stopped by the Owner with Ctrl-C after its upgrade, because Enter had
+# been pressed at the first pause before the retained branch was made; it reached no check and is not a result. Its
+# upgraded test database stays on the qa-rr branches until their clean-up.
+# The block below was pasted into the project thread at 20:15 UTC and is copied here by the builder unchanged. Builder
+# evidence relayed from the Owner's terminal, not independent verification.
+TFAI-QA-ROLLBACK-REHEARSAL v1
+{"commit":"1a101a5","run":"20261221T200548Z","rollback_rehearsal":"PASS","checks":{"upgraded_to_release_head":true,"restored_equals_r0_world":true,"restored_schema_head_4":true,"restored_mode_normal":true,"binding_kept":true,"r0_tool_call_authorized":true,"r0_worker_healthz":true,"upgraded_database_preserved":true},"history_window_used":false}

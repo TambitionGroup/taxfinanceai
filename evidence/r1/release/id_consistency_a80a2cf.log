@@ -1,0 +1,16 @@
+# ID consistency at a80a2cfee777d6191acbf2411866e3d93a62ba02
+$ tools/id_consistency.py
+ID_CONSISTENCY PASS
+exit 0
+$ tools/id_consistency.py --pre-deployment R1a
+ID_CONSISTENCY PASS
+exit 0
+$ tools/id_consistency.py --pre-deployment R1b --work-packet WP-04
+ID_CONSISTENCY PASS
+exit 0
+$ tools/id_consistency.py --pre-deployment R1b --work-packet WP-05
+ID_CONSISTENCY PASS
+exit 0
+$ tools/id_consistency.py --pre-deployment R1b --work-packet WP-06
+ID_CONSISTENCY PASS
+exit 0

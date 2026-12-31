@@ -1,0 +1,11 @@
+# Rollback rehearsal at the release commit 0c11ea8 (REL-R1-REV-006, REL-R1-VER-004; deployment plan rev 0.7 gate A-4,
+# rollback R-2) on the QA Neon project (child branch qa-rr) and the QA Worker, 2026-12-22 01:09:14 to 01:11:10 UTC.
+# Executed by Claude (builder) on the Owner's workstation (WSL Ubuntu-24.04, the Owner's signed-in Neon CLI and wrangler)
+# through a Remote Control session, under the Owner's choice of 2026-12-22 00:39 UTC (project thread):
+# release/qa/qa_run.sh 0c11ea8 --rollback-rehearsal from the detached worktree ~/tfai-qa-src at 0c11ea8, in a tmux terminal,
+# one attempt, exit 0. The three Neon CLI steps (create the retained branch rr-pre-12220109 under the fence; restore qa-rr
+# from it, preserving the upgraded state as rr-upgraded-12220109; add a compute to that branch) were run in a second shell,
+# each confirmed before the run went on. No history window was used. The block is copied here unchanged. Builder evidence,
+# not Owner-run and not independent verification.
+TFAI-QA-ROLLBACK-REHEARSAL v1
+{"commit":"0c11ea8","run":"20261222T010916Z","rollback_rehearsal":"PASS","checks":{"upgraded_to_release_head":true,"restore_point_made_under_the_fence":true,"restored_equals_r0_world":true,"restored_schema_head_4":true,"restored_mode_normal":true,"binding_kept":true,"r0_tool_call_authorized":true,"r0_worker_healthz":true,"upgraded_database_preserved":true},"history_window_used":false}

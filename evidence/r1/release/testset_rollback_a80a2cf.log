@@ -1,0 +1,9 @@
+# Test set ROLLBACK at a80a2cfee777d6191acbf2411866e3d93a62ba02
+# Scope: R0 to release upgrade on the local cluster: clean upgrade, second-user refusal, kill inside the migration, failure after commit restored into a new database with the R0 code.
+# Source: the full builder suite at a80a2cf (evidence/r1/release/full_suite_a80a2cf.log: 1214 passed, 3 skipped,
+# 0 failed; ops/run_tests.sh -q -p no:cacheprovider -rfEs --junitxml, local PostgreSQL 17.12 cluster), results of
+# the files of this set read from its JUnit report.
+
+tests/test_wp00_upgrade.py: 8 passed, 0 failed, 0 skipped
+
+TOTAL 8 passed, 0 failed, 0 skipped

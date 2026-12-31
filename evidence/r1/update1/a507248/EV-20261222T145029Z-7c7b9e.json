@@ -1,0 +1,36 @@
+{
+ "actual": "1 passed, 0 failed, 0 skipped",
+ "command": "ops/run_tests.sh -v -p no:cacheprovider -rfEs tests/test_rel_r1_previous_release.py (test at release/r1-first 87490ae; product code of a507248)",
+ "commit": "a5072483992940d2e077fb5d1f36ece43e6bac60",
+ "created_at": "2026-12-22T14:50:29Z",
+ "environment": {
+  "kind": "LOCAL_CLUSTER",
+  "versions": {
+   "node": "22.23.5",
+   "postgresql": "17",
+   "python": "3.12.3"
+  }
+ },
+ "executor": {
+  "name": "Claude (builder)",
+  "role": "BUILDER"
+ },
+ "expected": "0c11ea8 with backup key, backup agent, intake agent, first set and compliance decision upgrades to a507248 with those rows unchanged; the next night releases the set; the copy taken before the upgrade runs a backup night under the code of 0c11ea8",
+ "issue_links": [],
+ "output": {
+  "path": "evidence/r1/update1/a507248/previous_release_0c11ea8_to_a507248.log",
+  "sha256": "4da16ee7135c290213b53453e29ebcb27951993b1cb77dc1bdf0f1859840f1ad"
+ },
+ "reason": null,
+ "record_id": "EV-20261222T145029Z-7c7b9e",
+ "requirement_ids": [
+  "OPS-007",
+  "OPS-009"
+ ],
+ "retest_of": null,
+ "schema": "tfai-evidence-record/1",
+ "status": "PASS",
+ "step": null,
+ "test_set": "UPGRADE_MIGRATION",
+ "work_packet": "WP-00"
+}
