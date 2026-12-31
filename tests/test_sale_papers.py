@@ -370,7 +370,7 @@ def test_a_foreign_invoice_is_booked_at_the_rate_of_its_day_and_waits_without_on
     # no rate yet: the draft waits, and an own rate with its source lets it go
     e = invoice(sw, customer(sw, "Euro Buyer GmbH", currency="EUR", taxes=["GST_ZERO"]), row("Export", "200"))
     assert says(seen(sw, e)["missing"]) == {"rate": "There is no rate for this day. Enter one with its source."}
-    inst.ok(sw["bk"].owner, "fx_rate_set", company_id=sw["bk"].cid, currency="EUR", day="2026-07-10", rate="1.6", reason="Rate agreed with the customer", source="Contract of 2026-07-01")
+    web(sw, "fx_rate_set", currency="EUR", day="2026-07-10", rate="1.6", reason="Rate agreed with the customer", source="Contract of 2026-07-01")
     s = seen(sw, leave(sw, e))
     assert entry(sw, s["entry_no"])[0][:2] == ("Customers owe us", 32000) and s["paper"]["sale"]["cad"]["source"] == "Own rate"
     # a day after today has no rate yet

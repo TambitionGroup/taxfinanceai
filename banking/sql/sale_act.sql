@@ -428,7 +428,7 @@ BEGIN
         SELECT 10::numeric ^ x.exponent, x.exponent INTO v_unit, v_dec FROM public.tfai_currency x WHERE x.code = r.currency;
         v_ready := '[]'; v_amount := v_left;
         IF v_action = 'CREDIT' AND btrim(coalesce(p ->> 'amount', '')) <> '' THEN
-          v_amount := public.tfai_sale_number(p ->> 'amount', v_dec) * v_unit;
+          v_amount := round(public.tfai_sale_number(p ->> 'amount', v_dec) * v_unit);
           IF v_amount IS NULL OR v_amount = 0 THEN v_ready := v_ready || public.tfai_trade_fault('amount', 'F-492', 'Enter an amount above 0.00.');
           ELSIF v_amount > v_left THEN v_ready := v_ready || public.tfai_trade_fault('amount', 'F-492', 'Only ' || public.tfai_sale_money(v_left, r.currency) || ' of this invoice can still be credited.'); END IF;
         END IF;

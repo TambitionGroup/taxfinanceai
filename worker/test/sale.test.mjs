@@ -338,7 +338,7 @@ const counted = (html) => JSON.parse(back(html.match(/<body data-count="([^"]*)"
 test('the paper beside the form is drawn from what is typed; nothing is stored, and its figures and faults come with it', async () => {
   const form = sent(formOf(draft('invoices').body, 'save'));
   form.delete('line'); form.append('line', 'k2'); form.append('line', 'k1');
-  const answer = countAnswer('INVOICE', { faults: [{ field: 'lines_1_price', says: 'Enter a price. 0.00 is possible.' }], missing: [{ field: 'company', says: 'The company has no address. Add it to the company settings.' }], at: [2], figures: { ...FIGURES, lines: [{ amount: '100.00' }] } });
+  const answer = countAnswer('INVOICE', { faults: [{ field: 'lines_1_price', says: 'Enter a price. 0.00 is possible.' }], missing: [{ field: 'company', says: 'The company has no address. Add it to the company settings.' }], at: [2], figures: { ...FIGURES, lines: ['100.00'] } });
   const k = recorder(answer);
   const r = await salePreview(form, CID, { call: k.call });
   assert.deepEqual(k.calls.map((c) => [c[0], c[1].kind, c[1].id, c[1].company_id]), [['sale_count', 'INVOICE', id(5), CID]]);

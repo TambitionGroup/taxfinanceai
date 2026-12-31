@@ -129,7 +129,7 @@ BEGIN
     -- the income account; without one the line counts under sales and services
     IF p_fill AND NOT x ? 'account' THEN t := CASE WHEN r #>> '{content,income_account}' = ANY (v_accounts) THEN r #>> '{content,income_account}' WHEN p_customer ->> 'account' = ANY (v_accounts) THEN p_customer ->> 'account' END;
     ELSE t := lower(nullif(btrim(coalesce(x ->> 'account', '')), ''));
-      IF t <> ALL (v_accounts) THEN faults := faults || public.tfai_trade_fault(b || 'account', 'F-488', 'Choose an income account.'); t := NULL; END IF;
+      IF t IS NOT NULL AND t <> ALL (v_accounts) THEN faults := faults || public.tfai_trade_fault(b || 'account', 'F-488', 'Choose an income account.'); t := NULL; END IF;
     END IF;
     IF t IS NOT NULL THEN l := l || jsonb_build_object('account', t); END IF;
     v := v || jsonb_build_array(l); at := at || to_jsonb(n);
