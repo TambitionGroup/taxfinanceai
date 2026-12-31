@@ -195,7 +195,8 @@ def test_only_the_part_of_the_company_is_cost_and_only_a_complete_paper_gives_th
     # 40 percent of 113.00 are the company's: 40.00 cost and 5.20 HST; the other 67.80 the owner owes
     src, a = booked(bil, "Mixed Goods Co.", "113.00", "2026-06-08", "MG-1", net="100.00", tax="13.00")
     doc = bil["inst"].sql("SELECT id::text FROM tfai_supplier_document WHERE company_id = %s AND source_id = %s ORDER BY seq DESC LIMIT 1", [bil["bk"].cid, src])[0][0]
-    web(bil, "invoice_answer", fiscal_year=2026, side="EXPENSE", answers=[{"subject": "DOC:" + doc, "question": "COST", "answer": "MIXED", "percent": "40"}])
+    web(bil, "invoice_reconcile", fiscal_year=2026, side="EXPENSE")
+    web(bil, "invoice_answer", fiscal_year=2026, side="EXPENSE", answers=[{"subject": "DOC:" + doc, "question": "COST", "answer": "MIXED", "percent": "40", "reason": "Partly for the household"}])
     assert booked_lines(bil, a) == [("Office", 4000, 0, None), ("HST", 520, 0, "ITC"), ("Company owes the owner", 6780, 0, None), (OWED, 0, 11300, None)]
     assert (record(bil, a)["owner"], stand(bil, a)) == ("67.80", ("OPEN", "113.00"))
     # tax of 13.00 or more on a paper that does not name the supplier's number: all of it is cost
@@ -264,7 +265,7 @@ def test_a_computer_is_accepted_only_with_its_class_and_its_first_day_of_use(bil
     a = press(bil, src, asset={"class": "50", "in_service": "2026-06-15", "name": "Laptop of the shop"})["bill"]
     assert booked_lines(bil, a) == [("Computers", 200000, 0, None), ("HST", 26000, 0, "ITC"), (OWED, 0, 226000, None)]
     c, = register(bil, "ASSET")
-    assert (c["name"], c["category"], c["cost"], c["acquired"], c["in_service"], c["tax_class"], c["supplier"], c["account"], c["how"]) == ("Laptop of the shop", "COMPUTER", "2000.00", "2026-06-12", "2026-06-15", "50", "Quarry Computers", "Computers", "PURCHASE")
+    assert (c["name"], c["category"], c["cost"], c["acquired"], c["in_service"], c["tax_class"], c["supplier"], c["account"], c["how"]) == ("Laptop of the shop", "COMPUTER", 200000, "2026-06-12", "2026-06-15", "50", "Quarry Computers", "Computers", "PURCHASE")
     i, = shown(bil, a)["items"]
     assert (i["line"], i["kind"], i["name"], i["class"], i["in_service"]) == (1, "ASSET", "Laptop of the shop", "50", "2026-06-15")
     # the same item of the register follows the bill, and goes when the bill goes
@@ -278,8 +279,9 @@ def test_a_computer_is_accepted_only_with_its_class_and_its_first_day_of_use(bil
 def test_a_list_accepts_the_invoice_and_its_entry_waits_for_the_answer(bil):
     w = firm(bil, "BLA")
     (one, r1), (two, r2) = read(w, "Quarry Desks", "1130.00", "2026-06-12", "QD-1", "Furniture", net="1000.00", tax="130.00", due_date="2026-07-12", lines=[("Office furniture", "1000.00")]), read(w, "Cedar Paper Co.", "20.00", "2026-06-13", "CP-2")
-    r = web(w, "invoice_mark", invoices=[{"source_id": one, "record_id": r1}, {"source_id": two, "record_id": r2}], mark="ACCEPTED", reason="Looked at together")
-    assert (r["accepted"], r["left"], kinds(w)) == (2, [], ["BILL"])
+    # the desk is a matter of its own in the list (asset or expense?), the paper is not
+    a, b = web(w, "invoice_mark", invoices=[{"source_id": one, "record_id": r1}], mark="ACCEPTED", finding="ASSET_OR_EXPENSE"), web(w, "invoice_mark", invoices=[{"source_id": two, "record_id": r2}], mark="ACCEPTED")
+    assert (a["accepted"], a["left"], b["accepted"], b["left"], kinds(w)) == (1, [], 1, [], ["BILL"])
     waits = web(w, "bill_list", view="WAITS")
     assert (waits["count"], waits["ready"], [(x["source_id"], x["state"], x["why"], x["customer"], x["total"]) for x in waits["rows"]]) == (1, 0, [(one, "WAIT", "ASSET", "Quarry Desks", "1,130.00")])
     home = lambda: w["inst"].sql("SELECT tfai_home_waits(%s)", [w["bk"].cid])[0][0].get("bills_wait") or 0
@@ -301,7 +303,7 @@ def test_a_cost_of_several_months_goes_into_the_register_with_its_plan(bil):
     l = {"account": acc(bil, "Insurance"), "amount": "1200.00", "from": "2026-07-01", "to": "2027-06-30"}
     did(do(bil, a, "CHANGE", version_no=1, values={"lines": [l]}, reason="It covers a year"))
     c, = register(bil, "DEFERRAL")
-    assert (c["type"], c["party"], c["amount"], c["from"], c["to"], c["booked"], c["account"]) == ("PREPAID", "Granite Insurance", "1200.00", "2026-07-01", "2027-06-30", "2026-06-15", "Insurance")
+    assert (c["type"], c["party"], c["amount"], c["from"], c["to"], c["booked"], c["account"]) == ("PREPAID", "Granite Insurance", 120000, "2026-07-01", "2027-06-30", "2026-06-15", "Insurance")
     assert booked_lines(bil, a) == [("Insurance", 120000, 0, None), (OWED, 0, 120000, None)]  # the share of the next year is booked with the year-end entries
     assert [(i["kind"], i["from"], i["to"]) for i in shown(bil, a)["items"]] == [("DEFERRAL", "2026-07-01", "2027-06-30")]
     did(do(bil, a, "CHANGE", version_no=2, values={"auto": "YES"}, reason="It covers June only"))
@@ -473,7 +475,7 @@ def test_a_payment_to_a_supplier_closes_its_bills_and_may_hold_a_fee_or_money_pa
     f = web(bil, "settle_list", view="FORM", kind="PAYMENT", side="EXPENSE", values={**v, "amount": "500.00"})
     assert [(i["id"], i.get("share")) for i in f["invoices"]] == [(a["id"], "400.00"), (b["id"], "100.00")]  # the oldest bill first
     p = settle(bil, "PAYMENT", {**v, "amount": "500.00", "shares": share(a, "400.00") + share(b, "100.00")}, side="EXPENSE")
-    assert (p["side"], sorted(booked_lines(bil, p)), stand(bil, a), stand(bil, b)) == ("EXPENSE", [("Chequing", 0, 50000, None), (OWED, 50000, 0, None)], ("PAID", "0.00"), ("PARTLY_PAID", "200.00"))
+    assert (p["side"], sorted(booked_lines(bil, p)), stand(bil, a), stand(bil, b)) == ("EXPENSE", [("Chequing", 0, 50000, None), (OWED, 10000, 0, None), (OWED, 40000, 0, None)], ("PAID", "0.00"), ("PARTLY_PAID", "200.00"))
     # 203.00 left the bank for 200.00: the fee of the transfer
     v = {**v, "day": "2026-06-20", "amount": "203.00", "shares": share(b, "200.00")}
     f = web(bil, "settle_list", view="FORM", kind="PAYMENT", side="EXPENSE", values=v)
@@ -606,7 +608,7 @@ def test_a_purchase_without_an_invoice_is_a_cost_without_tax_until_its_receipt_a
     assert x["lines"][0]["marked"] is True
     r = pressed(w, pick(x), year=2026)
     assert (r["confirmed"], r["left"], sorted(kinds(w))) == (1, [], ["BILL", "COST", "PAYMENT"])
-    assert (balance(w, "Repairs"), balance(w, "HST"), balance(w, OWED), balance(w, "Chequing"), balance(w, "Office"), last(w, no)[2]) == (5000, 650, 0, -5650 - 2000, 2000, [("Chequing", 0, 5650, None), (OWED, 5650, 0, None)])
+    assert (balance(w, "Repairs"), balance(w, "HST"), balance(w, OWED), balance(w, "Chequing"), balance(w, "Office"), sorted(last(w, no)[2])) == (5000, 650, 0, -5650 - 2000, 2000, [("Chequing", 0, 5650, None), (OWED, 5650, 0, None)])
     assert lst(w, 2026)["no_invoice"] == {"count": 1, "sums": [{"currency": "CAD", "total": "20.00"}]}
     # 16.65: the paper of another name is added to its purchase; in a closed year neither the paper nor the mark moves
     read(w, "Sagebrush Retail", "20.00", "2026-05-19", "SR-1", net="17.70", tax="2.30")
@@ -628,7 +630,7 @@ def test_the_press_asks_for_the_first_day_of_use_before_it_books_anything(bil):
     w = firm(bil, "BLK")
     st = bank(w, "2026-05-01", "2026-05-31", [("2026-05-20", "QUARRY COMPUTERS QC-10", "-2260.00")], "0.00")
     src, _ = read(w, "Quarry Computers", "2260.00", "2026-05-12", "QC-10", "Computers", net="2000.00", tax="260.00", due_date="2026-06-12", lines=[("Laptop computer", "2000.00")])
-    x = rows(lst(w, 2026), "MATCHED")["Quarry Computers"]
+    x = rows(lst(w, 2026), "QUESTION")["Quarry Computers"]
     r = pressed(w, pick(x), year=2026)
     assert (r["outcome"], left(r), kinds(w), form(w, source=src)["why"]) == ("UNCHANGED", {x["key"]: "E-BILL-ASSET"}, [], "REVIEW")
     a = press(w, src, asset={"class": "50", "in_service": "2026-05-13"})["bill"]

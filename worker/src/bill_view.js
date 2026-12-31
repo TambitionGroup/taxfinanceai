@@ -132,7 +132,7 @@ function lineHtml(ctx, t, r, k, i, many) {
   const hst = many && r.figures?.gst ? t.choose(f('hst'), 'GST/HST on this line', [['YES', 'Yes'], ['NO', 'No']], { first: 'YES' }) : '';
   const shown = l.amount ? money(cur, l.amount) : '';
   return `<fieldset class="line" id="line-${k}"${ctx.keep.fresh_line?.[0] === k ? ' data-fresh' : ''}><legend class="vh">Line</legend>${hidden('line', k)}${many ? `<div class="line-top"><b translate="no">${e(shown)}</b><span class="tools"><button class="quiet tool" name="drop" value="${k}" formaction="/app/bills/${ctx.kind}/check" formnovalidate data-live aria-label="Take the line away" title="Take the line away">${icon('no')}</button></span></div>` : ''}`
-    + `<div class="fields">${t.choose(f('account'), ctx.w.account, [['', first], ...r.choices.accounts.map((a) => [a.id, accountName(a, ctx.lang), true])], r.paper ? {} : { check: 'NEED:cost' })}${amount}${hst}${t.line(f('note'), 'What it is', 300)}${t.line(f('tag'), 'Tag', 60, { hint: 'For the company only, for example a project' })}${asset}${spread}</div></fieldset>`;
+    + `<div class="fields" id="fields-${k}">${t.choose(f('account'), ctx.w.account, [['', first], ...r.choices.accounts.map((a) => [a.id, accountName(a, ctx.lang), true])], r.paper ? {} : { check: 'NEED:cost' })}${amount}${hst}${t.line(f('note'), 'What it is', 300)}${t.line(f('tag'), 'Tag', 60, { hint: 'For the company only, for example a project' })}${asset}${spread}</div></fieldset>`;
 }
 function linesHtml(ctx, t, r) {
   const keys = t.all('line');
@@ -351,8 +351,10 @@ async function step(kind, form, typed, cid, call) {
   const keys = typed.line ?? ['k1'];
   const next = Math.max(0, ...keys.map((x) => Number(String(x).replace(/^k/, '')) || 0)) + 1;
   if (get(form, 'add') && keys.length < 200) { typed.line = [...keys, `k${next}`]; typed.fresh_line = [`k${next}`]; }
-  if (get(form, 'drop') && keys.length > 1) typed.line = keys.filter((k) => k !== get(form, 'drop'));
-  if (typed.line?.length === 1) typed[`${typed.line[0]}.amount`] = [''];  // the only line takes the whole amount
+  if (get(form, 'drop') && keys.length > 1) {
+    typed.line = keys.filter((k) => k !== get(form, 'drop'));
+    if (typed.line.length === 1) typed[`${typed.line[0]}.amount`] = [''];  // the only line takes the whole amount
+  }
   if (get(form, 'read') && kind === 'paper') {
     const r = await call('bill_list', { company_id: cid, ...askFor(form, typed, true) });
     if (r.ok && r.paper_lines?.length) {

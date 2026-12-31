@@ -188,7 +188,7 @@ BEGIN
   v_auto := NOT p_given ? 'lines' OR coalesce(p_given ->> 'auto', '') = 'true'; v_lines := NULL;
   IF NOT v_auto THEN
     SELECT z.lines, z.faults INTO v_lines, x FROM public.tfai_bill_lines(p_company, p_side, p_given -> 'lines', v_cur, v_total - v_tax - v_other, false) z; faults := faults || x;
-  ELSIF p_old.content ->> 'lines_by' = 'PERSON' AND NOT p_given ?| '{account,lines}' THEN
+  ELSIF p_old.content ->> 'lines_by' = 'PERSON' AND NOT p_given ?| '{account,lines}' AND coalesce(p_given ->> 'auto', '') <> 'true' THEN
     SELECT z.lines, z.faults INTO v_lines, x FROM public.tfai_bill_lines(p_company, p_side, CASE WHEN jsonb_array_length(p_old.content -> 'lines') = 1 THEN jsonb_build_array((p_old.content #> '{lines,0}') - 'amount') ELSE p_old.content -> 'lines' END, v_cur, v_total - v_tax - v_other, false) z;
     IF x = '[]'::jsonb THEN v_auto := false; ELSE v_lines := NULL; END IF;
   END IF;
@@ -895,6 +895,12 @@ BEGIN PERFORM public.tfai_require('EDIT_DRAFT'); RETURN public.tfai_bill_act_do(
 
 -- ---- functions that were there before
 DO $do$ DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
+  -- the reason of a change is read before the entry is written: inside the statement it was asked of a new entry as well, because the planner works out a call with constant arguments first
+  ['public.tfai_entry_write(uuid,bigint,jsonb)', $a$  o public.tfai_entry;$a$, $a$  o public.tfai_entry;
+  v_reason text;$a$],
+  ['public.tfai_entry_write(uuid,bigint,jsonb)', $a$  INSERT INTO public.tfai_entry (company_id, entry_no,$a$, $a$  IF o.id IS NOT NULL THEN v_reason := public.tfai_note_text(p, 'reason', 400); END IF;
+  INSERT INTO public.tfai_entry (company_id, entry_no,$a$],
+  ['public.tfai_entry_write(uuid,bigint,jsonb)', $a$CASE WHEN o.id IS NOT NULL THEN public.tfai_note_text(p, 'reason', 400) END,$a$, $a$v_reason,$a$],
   -- the decision on an invoice and its entry are one step
   ['public.tfai_invoice_decide_do(uuid,bigint,jsonb)', $a$  v_other date;
 BEGIN$a$, $a$  v_other date;
