@@ -22,7 +22,7 @@ const PROBLEM = {
 };
 // the words of a value that a list offers; every value K3 allows has its entry (a Node test checks it)
 const WORD = {
-  COMPUTER: 'Computer', EQUIPMENT: 'Equipment', FURNITURE: 'Furniture', VEHICLE: 'Vehicle', SOFTWARE: 'Software', LEASEHOLD: 'Improvement of a rented place', OTHER: 'Other', PURCHASE: 'Bought by the company', OWNER_PAID: 'Paid by the owner', CONTRIBUTION: 'Brought in by the owner',
+  COMPUTER: 'Computer', EQUIPMENT: 'Equipment', FURNITURE: 'Furniture', VEHICLE: 'Motor vehicle', SOFTWARE: 'Software', LEASEHOLD: 'Improvement of a rented place', OTHER: 'Other', PURCHASE: 'Bought by the company', OWNER_PAID: 'Paid by the owner', CONTRIBUTION: 'Brought in by the owner',
   RELATED_PARTY: 'From a related person or company', STRAIGHT_LINE: 'Straight line', DECLINING: 'Declining balance', NONE: 'None', SOLD: 'Sold', SCRAPPED: 'Scrapped', LOST: 'Lost', TO_OWNER: 'Taken over by the owner', PREPAID: 'Paid in advance', ACCRUED_COST: 'Cost not billed yet',
   DEFERRED_INCOME: 'Income received in advance', ACCRUED_INCOME: 'Income not billed yet', GIC: 'GIC', TERM_DEPOSIT: 'Term deposit', SAVINGS: 'Savings account', SHARES: 'Shares', FUND: 'Fund', BOND: 'Bond', LINKED_NOTE: 'Linked note', AT_MATURITY: 'At maturity', YEARLY: 'Yearly',
   HALF_YEARLY: 'Half-yearly', MONTHLY: 'Monthly', LOAN: 'Loan', LEASE: 'Lease', CREDIT_LINE: 'Credit line', LENT: 'Money lent by the company', MONTH: 'Each month', QUARTER: 'Each quarter', YEAR: 'Each year', SHAREHOLDER: 'Shareholder', SPOUSE: 'Spouse', RELATED_PERSON: 'Related person',

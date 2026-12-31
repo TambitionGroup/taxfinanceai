@@ -11,6 +11,7 @@ import { KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml } 
 import { UPLOAD_CSP, lostHtml, storeNotice, uploadHtml } from './upload_view.js';
 import { outlookPanel } from './outlook_view.js';
 import { greyFields } from './role_view.js';
+import { billSays } from './bill_codes.js';
 
 const STATE = { WAITING: 'Waiting for review', ACCEPTED: 'Accepted', REJECTED: 'Rejected', CORRECTION: 'Correction requested', REMOVED: 'Taken out' };
 const CLASS = { WAITING: 'waiting', ACCEPTED: 'accepted' };
@@ -28,7 +29,7 @@ const CODES = {
 const FINDING = { DUPLICATE: 'The same content is already there', YEAR: 'The year does not agree', KIND: 'The kind does not agree', COMPANY: 'The document names another company', LEGIBLE: 'The document cannot be read' };
 export function filesRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
-  return reasonRefusal(r) ?? (CODES[code] ? `${CODES[code]}${r.name ? `: ${r.name}` : ''}` : intakeRefusal(r));
+  return reasonRefusal(r) ?? billSays(r) ?? (CODES[code] ? `${CODES[code]}${r.name ? `: ${r.name}` : ''}` : intakeRefusal(r));
 }
 export const filesLabels = () => [STATE, COPY, MAIL, SHARE, { SHARE_FAILED }, CODES, FINDING, KIND_TEXT, Object.fromEntries(FILTER)].flatMap((x) => Object.values(x));
 

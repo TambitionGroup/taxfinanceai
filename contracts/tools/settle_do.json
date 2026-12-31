@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:settle_do",
  "title": "settle_do",
- "description": "Only for a person in the web app: record what a customer settled, change it or take it out with a reason, join it with its line of the bank statement, write an invoice off, and make the PDF of a receipt or a statement of account.",
+ "description": "Only for a person in the web app: record what a customer settled, or with side EXPENSE what the company settled with a supplier, change it or take it out with a reason, join it with its line of the bank statement, write an invoice off, and make the PDF of a receipt or a statement of account.",
  "x-read-only": false,
  "type": "object",
  "properties": {
@@ -22,6 +22,9 @@
    "type": "string"
   },
   "seen": {
+   "type": "string"
+  },
+  "side": {
    "type": "string"
   },
   "view": {

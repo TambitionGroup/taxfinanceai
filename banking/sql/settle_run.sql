@@ -1,4 +1,5 @@
--- Step 7, block 7.3 (TFAI-DEC-NEXT-007, R-258 to R-261): what customers pay, their credit, refunds, write-offs, and the bank lines that prove them.
+-- Step 7, blocks 7.3 and 7.4 (TFAI-DEC-NEXT-007, R-258 to R-262): what customers pay, their credit, refunds, write-offs, what suppliers are paid, and the bank lines that prove them.
+-- Both sides are one calculation. It is written for customers; for suppliers (side EXPENSE) the entry has the same lines with debit and credit exchanged, and the names "customer" and "invoice" in a form mean the supplier and the bill.
 -- A payment and its entry are one step under the lock of the ledger. The shares of the invoices stand in the links of the entry; open amounts are counted from there.
 GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
@@ -6,15 +7,42 @@ SET LOCAL ROLE tfai_svc;
 CREATE FUNCTION public.tfai_settle_now(p_company uuid) RETURNS SETOF public.tfai_payment LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT DISTINCT ON (x.id) x.* FROM public.tfai_payment x WHERE x.company_id = p_company ORDER BY x.id, x.version_no DESC
 $fn$;
--- What a customer paid ahead or got back as a credit, movement by movement: the lines on the deposit accounts of the payments and credit notes of this customer. Above zero the credit grows.
+CREATE FUNCTION public.tfai_settle_in(p_side text, p_kind text) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$ SELECT (p_kind = 'PAYMENT') = (p_side = 'INCOME') $fn$;  -- money comes in
+CREATE FUNCTION public.tfai_settle_who(p_side text) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$ SELECT CASE p_side WHEN 'EXPENSE' THEN 'SUPPLIER' ELSE 'CUSTOMER' END $fn$;
+-- the name as an entry may carry it: one that holds a number of a person stays out of the ledger
+CREATE FUNCTION public.tfai_settle_name(p_side text, p_name text) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT CASE WHEN coalesce(p_name, '') = '' OR public.tfai_text_has_sin(p_name) THEN CASE p_side WHEN 'EXPENSE' THEN 'Supplier' ELSE 'Customer' END ELSE left(public.tfai_note_mask(p_name), 200) END
+$fn$;
+CREATE FUNCTION public.tfai_bill_now(p_company uuid) RETURNS SETOF public.tfai_bill LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT DISTINCT ON (x.id) x.* FROM public.tfai_bill x WHERE x.company_id = p_company ORDER BY x.id, x.version_no DESC
+$fn$;
+CREATE FUNCTION public.tfai_bill_number(p_no int, p_number text) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$ SELECT coalesce(nullif(p_number, ''), 'B-' || CASE WHEN p_no < 10000 THEN lpad(p_no::text, 4, '0') ELSE p_no::text END) $fn$;
+-- The bills and the invoices that came as files, with what was settled on each, as tfai_sale_rows gives it for the invoices made here. One that a person or the cash box paid is not open.
+CREATE FUNCTION public.tfai_bill_rows(p_company uuid, p_side text, p_party uuid, p_id uuid) RETURNS TABLE (id uuid, side text, kind text, no int, number text, customer_id uuid, customer text, doc_date date, end_date date, currency text, total_minor bigint, entry_no bigint, version_no int, source_id uuid, origin text, content jsonb, figures jsonb, reason text,
+    set_by_id bigint, set_at timestamptz, paid_minor bigint, credited_minor bigint, written_minor bigint, open_minor bigint, paid_on date, state text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  WITH b AS MATERIALIZED (SELECT x.* FROM public.tfai_bill_now(p_company) x WHERE (p_side IS NULL OR x.side = p_side) AND (p_party IS NULL OR x.party_id = p_party) AND (p_id IS NULL OR x.id = p_id)),
+  k AS MATERIALIZED (SELECT x.target_no, sum(x.minor) AS closed, coalesce(sum(x.minor) FILTER (WHERE x.kind = 'PAYMENT'), 0) AS paid, coalesce(sum(x.minor) FILTER (WHERE x.kind = 'CREDIT_NOTE'), 0) AS credited, coalesce(sum(x.minor) FILTER (WHERE x.kind = 'WRITE_OFF'), 0) AS written,
+      max(x.day) FILTER (WHERE x.kind = 'PAYMENT') AS paid_on, max(x.entry_no) FILTER (WHERE x.kind = 'WRITE_OFF') AS off_no FROM public.tfai_book_links(p_company, NULL) x GROUP BY 1),
+  q AS (SELECT b.*, coalesce(k.paid, 0) + coalesce(w.closed, 0) AS paid, coalesce(k.credited, 0) AS credited, coalesce(k.written, 0) - coalesce(w.closed, 0) AS written, greatest(k.paid_on, w.paid_on) AS last_on,
+               CASE WHEN b.state = 'VOID' OR b.kind = 'CREDIT' OR b.content ? 'payer' THEN 0 ELSE b.total_minor - coalesce(k.closed, 0) END AS open
+          FROM b LEFT JOIN k ON k.target_no = b.entry_no LEFT JOIN k w ON w.target_no = k.off_no)
+  SELECT q.id, q.side, q.kind, q.no, public.tfai_bill_number(q.no, q.number), q.party_id, n.name, q.day, q.due, q.currency, q.total_minor, q.entry_no, q.version_no, q.source_id, q.origin, q.content, q.figures, q.reason, q.set_by_id::bigint, q.set_at, q.paid::bigint, q.credited::bigint, q.written::bigint, q.open::bigint,
+         CASE WHEN q.open <= 0 THEN CASE WHEN q.content ? 'payer' THEN q.day ELSE q.last_on END END,
+         CASE WHEN q.state = 'VOID' THEN 'VOID' WHEN q.kind = 'CREDIT' THEN 'CREDIT' WHEN q.content ? 'payer' THEN 'PAID' WHEN q.credited >= q.total_minor THEN 'CREDITED' WHEN q.open <= 0 THEN CASE WHEN q.written > 0 THEN 'WRITTEN_OFF' ELSE 'PAID' END
+              WHEN q.due < public.tfai_today() THEN 'OVERDUE' WHEN q.paid > 0 THEN 'PARTLY_PAID' ELSE 'OPEN' END
+    FROM q LEFT JOIN public.tfai_trade_now(p_company, NULL) n ON n.id = q.party_id
+$fn$;
+-- What was paid ahead or stands as a credit, movement by movement: the lines on the accounts for it, of the payments and credit notes of this customer or supplier. Above zero the credit grows.
 CREATE FUNCTION public.tfai_settle_moves(p_company uuid, p_party uuid) RETURNS TABLE (party_id uuid, day date, entry_no bigint, currency text, minor bigint, cad bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  WITH n AS MATERIALIZED (SELECT s.entry_no, s.party_id FROM public.tfai_settle_now(p_company) s WHERE s.state = 'POSTED' AND s.side = 'INCOME' AND (p_party IS NULL OR s.party_id = p_party)
+  WITH n AS MATERIALIZED (SELECT s.entry_no, s.party_id FROM public.tfai_settle_now(p_company) s WHERE s.state = 'POSTED' AND (p_party IS NULL OR s.party_id = p_party)
+    UNION SELECT b.entry_no, b.party_id FROM public.tfai_bill_now(p_company) b WHERE b.state = 'POSTED' AND b.kind = 'CREDIT' AND (p_party IS NULL OR b.party_id = p_party)
     UNION SELECT (e.data ->> 'entry_no')::bigint, v.customer_id FROM public.tfai_sale_document d JOIN public.tfai_sale_event e ON e.company_id = d.company_id AND e.document_id = d.id AND e.event = 'ISSUED'
         CROSS JOIN LATERAL (SELECT z.customer_id FROM public.tfai_sale_version z WHERE z.company_id = d.company_id AND z.document_id = d.id ORDER BY z.version_no DESC LIMIT 1) v
-       WHERE d.company_id = p_company AND d.kind = 'CREDIT_NOTE' AND (p_party IS NULL OR v.customer_id = p_party))
-  SELECT n.party_id, e.entry_date, e.entry_no, coalesce(l.currency, 'CAD'), CASE WHEN l.credit_minor > 0 THEN coalesce(l.foreign_minor, l.credit_minor) ELSE -coalesce(l.foreign_minor, l.debit_minor) END, l.credit_minor - l.debit_minor
+       WHERE d.company_id = p_company AND d.kind = 'CREDIT_NOTE' AND (p_party IS NULL OR v.customer_id = p_party)),
+  a AS MATERIALIZED (SELECT x AS id, 1 AS s FROM public.tfai_book_deposits(p_company) x UNION ALL SELECT x, -1 FROM public.tfai_book_ahead(p_company) x)
+  SELECT n.party_id, e.entry_date, e.entry_no, coalesce(l.currency, 'CAD'), a.s * CASE WHEN l.credit_minor > 0 THEN coalesce(l.foreign_minor, l.credit_minor) ELSE -coalesce(l.foreign_minor, l.debit_minor) END, a.s * (l.credit_minor - l.debit_minor)
     FROM n JOIN public.tfai_entry e ON e.company_id = p_company AND e.entry_no = n.entry_no AND e.state = 'POSTED' AND NOT EXISTS (SELECT 1 FROM public.tfai_entry x WHERE x.company_id = e.company_id AND x.entry_no = e.entry_no AND x.version_no > e.version_no)
-    JOIN public.tfai_entry_line l ON l.company_id = e.company_id AND l.entry_id = e.id WHERE l.account_id IN (SELECT public.tfai_book_deposits(p_company))
+    JOIN public.tfai_entry_line l ON l.company_id = e.company_id AND l.entry_id = e.id JOIN a ON a.id = l.account_id
 $fn$;
 CREATE FUNCTION public.tfai_settle_credit(p_company uuid, p_party uuid) RETURNS TABLE (party_id uuid, currency text, minor bigint, cad bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT m.party_id, m.currency, sum(m.minor)::bigint, sum(m.cad)::bigint FROM public.tfai_settle_moves(p_company, p_party) m GROUP BY 1, 2 HAVING sum(m.minor) <> 0
@@ -33,17 +61,19 @@ BEGIN
   IF FOUND THEN PERFORM public.tfai_refuse('E-SETTLE-CREDIT', jsonb_build_object('day', r.day, 'left', r.currency || ' ' || public.tfai_sale_money(-r.balance, r.currency))); END IF;
 END $fn$;
 
--- The invoices a payment can go to, with what is open in their own currency and in the ledger. An invoice that was written off is open again for what comes in after all; its target is then the write-off.
--- p_except is the entry that is being changed: its own shares count as open.
-CREATE FUNCTION public.tfai_settle_invoices(p_company uuid, p_party uuid, p_except bigint) RETURNS TABLE (id uuid, no int, number text, customer_id uuid, customer text, doc_date date, end_date date, currency text, total_minor bigint, entry_no bigint, figures jsonb, left_minor bigint, left_cad bigint, target_no bigint, back boolean)
+-- The invoices or bills a payment can go to, with what is open in their own currency and in the ledger. An invoice that was written off is open again for what comes in after all; its target is then the write-off.
+-- p_except is the entry that is being changed: its own shares count as open. paper: it came as a file, or it is a bill; money can be older than such a paper.
+CREATE FUNCTION public.tfai_settle_open(p_company uuid, p_side text, p_party uuid, p_except bigint) RETURNS TABLE (id uuid, no int, number text, customer_id uuid, customer text, doc_date date, end_date date, currency text, total_minor bigint, entry_no bigint, figures jsonb, left_minor bigint, left_cad bigint, target_no bigint, back boolean, paper boolean)
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  WITH r AS MATERIALIZED (SELECT x.* FROM public.tfai_sale_rows(p_company, '{INVOICE}', NULL) x WHERE x.number IS NOT NULL AND (p_party IS NULL OR x.customer_id = p_party)),
+  WITH r AS MATERIALIZED (
+    SELECT x.id, x.no, x.number, x.customer_id, x.customer, x.doc_date, x.end_date, x.currency, x.total_minor, x.entry_no, x.figures, x.written_minor, x.open_minor, false AS paper FROM public.tfai_sale_rows(p_company, '{INVOICE}', NULL) x WHERE p_side = 'INCOME' AND x.number IS NOT NULL AND (p_party IS NULL OR x.customer_id = p_party)
+    UNION ALL SELECT x.id, x.no, x.number, x.customer_id, x.customer, x.doc_date, x.end_date, x.currency, x.total_minor, x.entry_no, x.figures, x.written_minor, x.open_minor, true FROM public.tfai_bill_rows(p_company, p_side, p_party, NULL) x WHERE x.kind = 'BILL' AND x.state <> 'VOID' AND NOT x.content ? 'payer'),
   k AS MATERIALIZED (SELECT x.* FROM public.tfai_book_links(p_company, NULL) x WHERE x.kind = 'WRITE_OFF' OR x.entry_no = p_except),
   w AS (SELECT r.*, o.entry_no AS off_no FROM r LEFT JOIN LATERAL (SELECT k.entry_no FROM k WHERE k.kind = 'WRITE_OFF' AND k.target_no = r.entry_no LIMIT 1) o ON true),
   t AS (SELECT w.*, coalesce(w.off_no, w.entry_no) AS target, coalesce(own.minor, 0) AS own, coalesce(own.cad, 0) AS own_cad FROM w LEFT JOIN LATERAL (SELECT sum(k.minor) AS minor, sum(k.cad) AS cad FROM k WHERE k.entry_no = p_except AND k.target_no = coalesce(w.off_no, w.entry_no)) own ON true
          WHERE w.open_minor > 0 OR w.off_no IS NOT NULL OR own.minor > 0)
   SELECT t.id, t.no, t.number, t.customer_id, t.customer, t.doc_date, t.end_date, t.currency, t.total_minor, t.entry_no, t.figures, (CASE WHEN t.off_no IS NULL THEN t.open_minor ELSE t.written_minor END + t.own)::bigint,
-         (greatest(0, coalesce(public.tfai_entry_open(p_company, t.target, '9999-12-31'), 0)) + t.own_cad)::bigint, t.target, t.off_no IS NOT NULL
+         (greatest(0, coalesce(public.tfai_entry_open(p_company, t.target, '9999-12-31'), 0)) + t.own_cad)::bigint, t.target, t.off_no IS NOT NULL, t.paper
     FROM t WHERE CASE WHEN t.off_no IS NULL THEN t.open_minor ELSE t.written_minor END + t.own > 0
 $fn$;
 -- the rate of an invoice as its lines of the ledger carry it; an empty object for a Canadian one
@@ -98,11 +128,11 @@ CREATE FUNCTION public.tfai_settle_fields() RETURNS TABLE (n int, field text, ki
 $fn$;
 
 -- The whole check of a payment, a use of credit, a refund or a write-off: values, figures, every fault, and the lines and links of the entry. It stores nothing. p_old is the version that is changed, p_line the bank line that proves it.
-CREATE FUNCTION public.tfai_settle_check(p_company uuid, p_kind text, p_given jsonb, p_old public.tfai_payment, p_line uuid, OUT content jsonb, OUT figures jsonb, OUT faults jsonb, OUT entry jsonb) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_settle_check(p_company uuid, p_side text, p_kind text, p_given jsonb, p_old public.tfai_payment, p_line uuid, OUT content jsonb, OUT figures jsonb, OUT faults jsonb, OUT entry jsonb) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   f record; z record; g record; c record; v jsonb; x jsonb; v_inv jsonb := '{}'; v_shares jsonb := '[]'; v_done jsonb := '[]'; v_lines jsonb := '[]'; v_links jsonb := '[]'; v_rate jsonb := '{}'; v_own jsonb; v_old public.tfai_payment; t text;
   v_today date := public.tfai_today(); v_day date; v_party uuid; v_note uuid; v_name text; v_cur text; v_icur text; v_dec int := 2; v_idec int := 2; v_minor bigint; v_cad bigint; v_sum bigint := 0; v_sum_cad bigint := 0; v_fee bigint := 0; v_fee_cad bigint := 0;
-  v_rest bigint := 0; v_rest_cad bigint := 0; v_over bigint; v_amount numeric; v_share bigint; v_share_cad bigint; v_hst bigint; v_hst_all bigint := 0; v_differs bigint; v_credit bigint; v_carry bigint; v_more jsonb; v_tax numeric; v_total numeric; v_count int;
+  v_rest bigint := 0; v_rest_cad bigint := 0; v_over bigint; v_amount numeric; v_share bigint; v_share_cad bigint; v_hst bigint; v_hst_all bigint := 0; v_differs bigint; v_credit bigint; v_carry bigint; v_more jsonb; v_tax numeric; v_total numeric; v_count int; v_out boolean := p_side = 'EXPENSE';
 BEGIN
   faults := '[]'; content := '{}'; figures := '{}'; entry := '{}';
   FOR f IN SELECT q.* FROM public.tfai_settle_fields() q WHERE p_kind = ANY (q.kinds) AND q.spec <> 'SHARES' ORDER BY q.n LOOP
@@ -111,6 +141,7 @@ BEGIN
     IF v IS NOT NULL THEN content := content || jsonb_build_object(f.field, v);
     ELSIF f.says IS NOT NULL AND x = '[]'::jsonb THEN faults := faults || public.tfai_trade_fault(f.field, f.rule, f.says); END IF;
   END LOOP;
+  IF v_out THEN faults := replace(faults::text, 'Choose a customer.', 'Choose a supplier.')::jsonb; END IF;
   IF length(content ->> 'why') < 3 THEN faults := faults || public.tfai_trade_fault('why', 'F-499', 'Enter the reason, at least 3 characters.'); END IF;
   v_day := (content ->> 'day')::date;
   IF v_day > v_today THEN faults := faults || public.tfai_trade_fault('day', 'F-496', CASE p_kind WHEN 'WRITE_OFF' THEN 'A write-off cannot be in the future.' ELSE 'A payment cannot be in the future.' END);
@@ -120,13 +151,14 @@ BEGIN
   END IF;
   IF p_kind <> 'WRITE_OFF' AND content ? 'customer' THEN
     v_party := (content ->> 'customer')::uuid;
-    SELECT q.name INTO v_name FROM public.tfai_trade_now(p_company, 'CUSTOMER') q WHERE q.id = v_party;
-    IF v_name IS NULL THEN faults := faults || public.tfai_trade_fault('customer', 'F-479', 'Choose a customer.'); v_party := NULL; END IF;
+    SELECT q.name INTO v_name FROM public.tfai_trade_now(p_company, public.tfai_settle_who(p_side)) q WHERE q.id = v_party;
+    IF v_name IS NULL THEN faults := faults || public.tfai_trade_fault('customer', 'F-479', CASE WHEN v_out THEN 'Choose a supplier.' ELSE 'Choose a customer.' END); v_party := NULL; END IF;
+    v_name := public.tfai_settle_name(p_side, v_name);
   END IF;
   -- the account of the money and the amount in its currency
   IF p_kind IN ('PAYMENT', 'REFUND') AND content ? 'account' THEN
     SELECT a.id, a.currency, k.exponent INTO z FROM public.tfai_chart_account a JOIN public.tfai_currency k ON k.code = a.currency WHERE a.company_id = p_company AND a.id = public.tfai_uuid(content ->> 'account') AND a.special IN ('BANK', 'CARD', 'CASH') AND (a.state = 'ACTIVE' OR a.id = p_old.account_id);
-    IF NOT FOUND THEN faults := faults || public.tfai_trade_fault('account', 'F-498', CASE p_kind WHEN 'PAYMENT' THEN 'Choose the account that received the money.' ELSE 'Choose the account that the money left.' END);
+    IF NOT FOUND THEN faults := faults || public.tfai_trade_fault('account', 'F-498', CASE WHEN public.tfai_settle_in(p_side, p_kind) THEN 'Choose the account that received the money.' ELSE 'Choose the account that the money left.' END);
     ELSE
       v_cur := z.currency; v_dec := z.exponent;
       IF content ? 'amount' THEN
@@ -145,28 +177,28 @@ BEGIN
   END IF;
 
   IF p_kind IN ('PAYMENT', 'CREDIT_USE') THEN
-    IF v_party IS NOT NULL THEN SELECT coalesce(jsonb_object_agg(q.id, to_jsonb(q)), '{}'::jsonb) INTO v_inv FROM public.tfai_settle_invoices(p_company, v_party, p_old.entry_no) q WHERE p_kind = 'PAYMENT' OR NOT q.back; END IF;
+    IF v_party IS NOT NULL THEN SELECT coalesce(jsonb_object_agg(q.id, to_jsonb(q)), '{}'::jsonb) INTO v_inv FROM public.tfai_settle_open(p_company, p_side, v_party, p_old.entry_no) q WHERE p_kind = 'PAYMENT' OR NOT q.back; END IF;
     v := CASE WHEN p_given ? 'shares' THEN p_given -> 'shares' ELSE p_old.content -> 'shares' END;
     IF v IS NOT NULL AND (jsonb_typeof(v) <> 'array' OR jsonb_array_length(v) > 1000 OR EXISTS (SELECT 1 FROM jsonb_array_elements(v) q WHERE jsonb_typeof(q.value) <> 'object')) THEN faults := faults || public.tfai_trade_fault('shares', 'F-497', 'A list is expected.'); v := NULL; END IF;
     FOR z IN SELECT lower(q.value ->> 'invoice') AS id, public.tfai_clean_line(q.value ->> 'amount') AS says FROM jsonb_array_elements(coalesce(v, '[]'::jsonb)) WITH ORDINALITY q (value, n) ORDER BY q.n LOOP
       CONTINUE WHEN coalesce(z.says, '') ~ '^[0.,]*$';
       x := v_inv -> z.id;
-      IF x IS NULL THEN faults := faults || public.tfai_trade_fault('shares', 'F-497', 'An invoice of the list is no longer open. Open this page again.'); CONTINUE; END IF;
-      IF v_shares @> jsonb_build_array(jsonb_build_object('id', z.id)) THEN faults := faults || public.tfai_trade_fault('share.' || z.id, 'F-497', 'This invoice stands twice in the list.'); CONTINUE; END IF;
+      IF x IS NULL THEN faults := faults || public.tfai_trade_fault('shares', 'F-497', CASE WHEN v_out THEN 'A bill of the list is no longer open. Open this page again.' ELSE 'An invoice of the list is no longer open. Open this page again.' END); CONTINUE; END IF;
+      IF v_shares @> jsonb_build_array(jsonb_build_object('id', z.id)) THEN faults := faults || public.tfai_trade_fault('share.' || z.id, 'F-497', CASE WHEN v_out THEN 'This bill stands twice in the list.' ELSE 'This invoice stands twice in the list.' END); CONTINUE; END IF;
       IF v_icur IS NULL THEN v_icur := x ->> 'currency'; SELECT k.exponent INTO v_idec FROM public.tfai_currency k WHERE k.code = v_icur; END IF;
       v_amount := public.tfai_sale_number(z.says, v_idec) * 10::numeric ^ v_idec;
-      IF v_icur <> x ->> 'currency' THEN faults := faults || public.tfai_trade_fault('share.' || z.id, 'F-497', 'One payment goes to invoices of one currency.');
+      IF v_icur <> x ->> 'currency' THEN faults := faults || public.tfai_trade_fault('share.' || z.id, 'F-497', CASE WHEN v_out THEN 'One payment goes to bills of one currency.' ELSE 'One payment goes to invoices of one currency.' END);
       ELSIF v_amount IS NULL OR v_amount <= 0 THEN faults := faults || public.tfai_trade_fault('share.' || z.id, 'F-497', 'Enter an amount above 0.00.');
       ELSIF v_amount > (x ->> 'left_minor')::bigint THEN faults := faults || public.tfai_trade_fault('share.' || z.id, 'F-497', 'Only ' || public.tfai_sale_money((x ->> 'left_minor')::bigint, v_icur) || ' is open.');
-      ELSIF v_day < (x ->> 'doc_date')::date THEN faults := faults || public.tfai_trade_fault('share.' || z.id, 'F-497', 'This invoice is of ' || (x ->> 'doc_date') || ', after the day of the payment.');
+      ELSIF NOT (x ->> 'paper')::boolean AND v_day < (x ->> 'doc_date')::date THEN faults := faults || public.tfai_trade_fault('share.' || z.id, 'F-497', 'This invoice is of ' || (x ->> 'doc_date') || ', after the day of the payment.');
       ELSE v_shares := v_shares || jsonb_build_array((x - 'figures') || jsonb_build_object('share', v_amount::bigint, 'own', public.tfai_settle_own_rate(x -> 'figures'))); v_sum := v_sum + v_amount::bigint; END IF;
     END LOOP;
-    IF jsonb_array_length(v_shares) > 90 THEN faults := faults || public.tfai_trade_fault('shares', 'F-497', 'One payment goes to at most 90 invoices.'); END IF;
+    IF jsonb_array_length(v_shares) > 90 THEN faults := faults || public.tfai_trade_fault('shares', 'F-497', CASE WHEN v_out THEN 'One payment goes to at most 90 bills.' ELSE 'One payment goes to at most 90 invoices.' END); END IF;
     IF p_kind = 'CREDIT_USE' THEN
       v_cur := coalesce(content ->> 'currency', v_icur, (SELECT min(q.currency) FROM public.tfai_settle_credit(p_company, v_party) q WHERE q.minor > 0), 'CAD'); content := content || jsonb_build_object('currency', v_cur); v_minor := v_sum;
       SELECT k.exponent INTO v_dec FROM public.tfai_currency k WHERE k.code = v_cur;
-      IF v_icur <> v_cur THEN faults := faults || public.tfai_trade_fault('currency', 'F-497', 'The credit is in ' || v_cur || ', the invoices are in ' || v_icur || '.');
-      ELSIF v_sum = 0 AND faults = '[]'::jsonb THEN faults := faults || public.tfai_trade_fault('shares', 'F-497', 'Enter how much of the credit goes to which invoice.'); END IF;
+      IF v_icur <> v_cur THEN faults := faults || public.tfai_trade_fault('currency', 'F-497', 'The credit is in ' || v_cur || CASE WHEN v_out THEN ', the bills are in ' ELSE ', the invoices are in ' END || v_icur || '.');
+      ELSIF v_sum = 0 AND faults = '[]'::jsonb THEN faults := faults || public.tfai_trade_fault('shares', 'F-497', CASE WHEN v_out THEN 'Enter how much of the credit goes to which bill.' ELSE 'Enter how much of the credit goes to which invoice.' END); END IF;
       IF v_party IS NOT NULL AND v_day IS NOT NULL THEN
         SELECT * INTO g FROM public.tfai_settle_free(p_company, v_party, v_cur, v_day, p_old.entry_no);
         IF v_sum > g.minor THEN faults := faults || public.tfai_trade_fault('shares', 'F-497', 'On this day only ' || public.tfai_sale_money(g.minor, v_cur) || ' of the credit is there.'); END IF;
@@ -179,7 +211,7 @@ BEGIN
         v_over := v_sum - v_minor;
         IF v_over > 0 THEN
           figures := figures || jsonb_build_object('ask', 'DIFFERENCE', 'over', v_over);
-          IF content ->> 'difference' = 'FEE' THEN
+          IF content ->> 'difference' = 'FEE' AND NOT v_out THEN
             IF v_over > greatest(100 * 10::numeric ^ v_dec, v_minor / 10.0) THEN faults := faults || public.tfai_trade_fault('difference', 'F-497', 'A bank fee of ' || public.tfai_sale_money(v_over, v_cur) || ' is too high for this payment. Lower a share.'); ELSE v_fee := v_over; END IF;
           ELSIF content ->> 'difference' = 'OPEN' THEN  -- the last invoice of the list stays open in part
             WHILE v_over > 0 LOOP
@@ -189,9 +221,15 @@ BEGIN
             v_sum := v_minor;
           ELSE faults := faults || public.tfai_trade_fault('difference', 'F-497', 'The shares add up to ' || public.tfai_sale_money(v_sum, v_cur) || ', the payment is ' || public.tfai_sale_money(v_minor, v_cur) || '.'); END IF;
         ELSE
-          content := content - 'difference'; v_rest := -v_over;
+          v_rest := -v_over;
+          IF v_out AND v_rest > 0 AND v_sum > 0 THEN  -- more went out than the bills: a fee of the bank on top, or money paid ahead
+            figures := figures || jsonb_build_object('ask', 'REST');
+            IF content ->> 'difference' = 'FEE' THEN
+              IF v_rest > greatest(100 * 10::numeric ^ v_dec, v_minor / 10.0) THEN faults := faults || public.tfai_trade_fault('difference', 'F-497', 'A bank fee of ' || public.tfai_sale_money(v_rest, v_cur) || ' is too high for this payment. Raise a share.'); ELSE v_fee := v_rest; v_rest := 0; END IF;
+            ELSE content := content - 'difference'; END IF;
+          ELSE content := content - 'difference'; END IF;
           IF v_sum = 0 AND content ->> 'deposit' IS DISTINCT FROM 'YES' AND v_inv <> '{}'::jsonb AND faults = '[]'::jsonb THEN
-            faults := faults || public.tfai_trade_fault('shares', 'F-497', 'Enter which invoices are paid, or mark the money as paid ahead.'); figures := figures || '{"ask": "SHARES"}'::jsonb;
+            faults := faults || public.tfai_trade_fault('shares', 'F-497', CASE WHEN v_out THEN 'Enter which bills are paid, or mark the money as paid ahead.' ELSE 'Enter which invoices are paid, or mark the money as paid ahead.' END); figures := figures || '{"ask": "SHARES"}'::jsonb;
           END IF;
         END IF;
       ELSE content := content - 'difference'; END IF;
@@ -214,7 +252,7 @@ BEGIN
         v_hst_all := v_hst_all + v_hst;
         v_lines := v_lines || public.tfai_settle_line('BAD_DEBT', 'credit_minor', v_share_cad - v_hst, NULL, '{}', v_more) || public.tfai_settle_line('HST', 'credit_minor', v_hst, NULL, '{}', v_more || '{"tax_code": "BAD_DEBT"}'::jsonb);
       ELSE v_lines := v_lines || public.tfai_settle_line('RECEIVABLE', 'credit_minor', v_share_cad, v_share, z.s -> 'own', v_more); END IF;
-      v_links := v_links || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('entry_no', z.s -> 'target_no', 'amount_minor', v_share_cad, 'foreign_minor', CASE WHEN v_icur <> 'CAD' THEN v_share END, 'date', v_day)));
+      v_links := v_links || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('entry_no', z.s -> 'target_no', 'amount_minor', v_share_cad, 'foreign_minor', CASE WHEN v_icur <> 'CAD' THEN v_share END, 'date', greatest(v_day, (z.s ->> 'doc_date')::date))));  -- a bill can be paid before its day
       v_done := v_done || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('invoice', z.s -> 'id', 'number', z.s -> 'number', 'target_no', z.s -> 'target_no', 'minor', v_share, 'cad', v_share_cad, 'back', CASE WHEN (z.s ->> 'back')::boolean THEN true END, 'hst', nullif(v_hst, 0))));
       v_sum_cad := v_sum_cad + v_share_cad;
     END LOOP;
@@ -223,23 +261,24 @@ BEGIN
       v_more := jsonb_build_object('party', v_name);
       IF v_rest > 0 THEN v_rest_cad := greatest(1, round(v_cad * v_rest::numeric / v_minor)); END IF;
       IF v_fee > 0 THEN v_fee_cad := greatest(1, round(v_cad * v_fee::numeric / v_minor)); END IF;
-      v_differs := v_cad + v_fee_cad - v_sum_cad - v_rest_cad;  -- the rate of the invoice and that of the payment are two rates
+      v_differs := v_cad + CASE WHEN v_out THEN -v_fee_cad ELSE v_fee_cad END - v_sum_cad - v_rest_cad;  -- the rate of the invoice and that of the payment are two rates
       IF p_kind = 'PAYMENT' AND v_icur <> v_cur THEN
         SELECT sum((public.tfai_settle_value(p_company, NULL, v_icur, v_day, (q.value ->> 'minor')::bigint) ->> 'cad')::bigint) INTO v_count FROM jsonb_array_elements(v_done) q;
         IF abs(v_cad - v_count) > v_count / 10.0 THEN faults := faults || public.tfai_trade_fault('amount', 'F-497', 'The payment is worth ' || public.tfai_sale_money(v_cad, 'CAD') || ' CAD, the shares ' || public.tfai_sale_money(v_count, 'CAD') || ' CAD on this day. Change a share or the amount.'); END IF;
       END IF;
-      v_lines := CASE p_kind WHEN 'PAYMENT' THEN public.tfai_settle_line(content ->> 'account', 'debit_minor', v_cad, v_minor, v_rate, v_more) || public.tfai_settle_line('BANK_FEE', 'debit_minor', v_fee_cad, v_fee, v_rate, v_more)
+      v_lines := CASE p_kind WHEN 'PAYMENT' THEN public.tfai_settle_line(content ->> 'account', 'debit_minor', v_cad, v_minor, v_rate, v_more) || public.tfai_settle_line('BANK_FEE', CASE WHEN v_out THEN 'credit_minor' ELSE 'debit_minor' END, v_fee_cad, v_fee, v_rate, v_more)
                               ELSE public.tfai_settle_line('DEPOSIT', 'debit_minor', v_cad, v_minor, v_rate, v_more) END || v_lines || public.tfai_settle_line('DEPOSIT', 'credit_minor', v_rest_cad, v_rest, v_rate, v_more)
         || public.tfai_settle_line('EXCHANGE', CASE WHEN v_differs > 0 THEN 'credit_minor' ELSE 'debit_minor' END, abs(v_differs), NULL, '{}', v_more);
-      figures := figures || jsonb_strip_nulls(jsonb_build_object('cad', v_cad, 'rest', nullif(v_rest, 0), 'rest_cad', nullif(v_rest_cad, 0), 'fee', nullif(v_fee, 0), 'fee_cad', nullif(v_fee_cad, 0), 'exchange', nullif(v_differs, 0), 'hst', nullif(v_hst_all, 0), 'hst_day', CASE WHEN v_hst_all > 0 THEN public.tfai_settle_gst_day(p_company, v_day) END));
+      figures := figures || jsonb_strip_nulls(jsonb_build_object('cad', v_cad, 'rest', nullif(v_rest, 0), 'rest_cad', nullif(v_rest_cad, 0), 'fee', nullif(v_fee, 0), 'fee_cad', nullif(v_fee_cad, 0), 'exchange', nullif(CASE WHEN v_out THEN -v_differs ELSE v_differs END, 0), 'hst', nullif(v_hst_all, 0), 'hst_day', CASE WHEN v_hst_all > 0 THEN public.tfai_settle_gst_day(p_company, v_day) END));
     END IF;
-    t := CASE p_kind WHEN 'PAYMENT' THEN 'Payment from ' || v_name ELSE 'Credit of ' || v_name || ' used' END;
+    t := CASE WHEN p_kind = 'CREDIT_USE' THEN CASE WHEN v_out THEN 'Credit with ' ELSE 'Credit of ' END || v_name || ' used' WHEN v_out THEN 'Payment to ' || v_name ELSE 'Payment from ' || v_name END;
 
   ELSIF p_kind = 'REFUND' AND v_party IS NOT NULL THEN
     IF content ? 'credit_note' THEN
       v_note := public.tfai_uuid(content ->> 'credit_note');
-      SELECT q.id, q.currency, q.number, q.entry_no INTO c FROM public.tfai_sale_rows(p_company, '{CREDIT_NOTE}', v_note) q WHERE q.id = v_note AND q.number IS NOT NULL AND q.customer_id = v_party;
-      IF NOT FOUND THEN faults := faults || public.tfai_trade_fault('credit_note', 'F-497', 'This credit note does not belong to the customer.'); END IF;
+      SELECT q.* INTO c FROM (SELECT x.id, x.currency, x.number, x.entry_no FROM public.tfai_sale_rows(p_company, '{CREDIT_NOTE}', v_note) x WHERE NOT v_out AND x.id = v_note AND x.number IS NOT NULL AND x.customer_id = v_party
+        UNION ALL SELECT x.id, x.currency, x.number, x.entry_no FROM public.tfai_bill_rows(p_company, p_side, v_party, v_note) x WHERE x.id = v_note AND x.kind = 'CREDIT' AND x.state <> 'VOID') q;
+      IF NOT FOUND THEN faults := faults || public.tfai_trade_fault('credit_note', 'F-497', CASE WHEN v_out THEN 'This credit note does not belong to the supplier.' ELSE 'This credit note does not belong to the customer.' END); END IF;
     ELSE SELECT NULL::uuid AS id, NULL::text AS currency, NULL::text AS number, NULL::bigint AS entry_no INTO c; END IF;
     v_icur := coalesce(content ->> 'currency', c.currency, (SELECT q.currency FROM public.tfai_settle_credit(p_company, v_party) q WHERE q.minor > 0 ORDER BY q.currency IS DISTINCT FROM v_cur, q.currency LIMIT 1), v_cur);
     IF v_icur IS NOT NULL THEN content := content || jsonb_build_object('currency', v_icur); SELECT k.exponent INTO v_idec FROM public.tfai_currency k WHERE k.code = v_icur; END IF;
@@ -264,18 +303,20 @@ BEGIN
         v_share := least(v_credit, v_rest); v_share_cad := CASE WHEN v_share = v_rest THEN v_rest_cad WHEN v_rest > 0 THEN round(v_rest_cad * v_share::numeric / v_rest) END; v_share_cad := least(v_share_cad, greatest(v_cad, v_carry));
         IF v_share > 0 AND v_share_cad > 0 THEN v_links := jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('entry_no', c.entry_no, 'amount_minor', v_share_cad, 'foreign_minor', CASE WHEN v_icur <> 'CAD' THEN v_share END, 'date', v_day))); END IF;
       END IF;
-      figures := figures || jsonb_strip_nulls(jsonb_build_object('cad', v_cad, 'exchange', nullif(-v_differs, 0), 'credit_note', c.number));
+      figures := figures || jsonb_strip_nulls(jsonb_build_object('cad', v_cad, 'exchange', nullif(CASE WHEN v_out THEN v_differs ELSE -v_differs END, 0), 'credit_note', c.number));
     END IF;
-    t := 'Refund to ' || v_name;
+    t := CASE WHEN v_out THEN 'Refund from ' ELSE 'Refund to ' END || v_name;
 
   ELSIF p_kind = 'WRITE_OFF' AND content ? 'invoice' THEN
-    SELECT * INTO z FROM public.tfai_settle_invoices(p_company, NULL, NULL) q WHERE q.id = public.tfai_uuid(content ->> 'invoice') AND NOT q.back;
+    SELECT * INTO z FROM public.tfai_settle_open(p_company, 'INCOME', NULL, NULL) q WHERE q.id = public.tfai_uuid(content ->> 'invoice') AND NOT q.back;
     IF NOT FOUND THEN faults := faults || public.tfai_trade_fault('invoice', 'F-499', 'This invoice is not open.');
     ELSE
       v_party := z.customer_id; v_name := z.customer; v_cur := z.currency; v_minor := z.left_minor; v_cad := z.left_cad;
       IF v_day < z.doc_date THEN faults := faults || public.tfai_trade_fault('day', 'F-496', 'The invoice is of ' || z.doc_date || '.'); END IF;
       -- GST/HST taken back = tax of the sale x what is not paid / the sale with its taxes (CRA, line 107); credit notes lower tax and sale
-      SELECT coalesce(sum(public.tfai_sale_in_cad(q.figures, (q.figures ->> 'gst')::numeric)), 0) AS tax, coalesce(sum(public.tfai_sale_in_cad(q.figures, q.total_minor)), 0) AS total INTO c FROM public.tfai_sale_rows(p_company, '{CREDIT_NOTE}', NULL) q WHERE q.from_id = z.id AND q.number IS NOT NULL;
+      SELECT coalesce(sum(public.tfai_sale_in_cad(q.figures, (q.figures ->> 'gst')::numeric)), 0) AS tax, coalesce(sum(public.tfai_sale_in_cad(q.figures, q.total_minor)), 0) AS total INTO c
+        FROM (SELECT x.figures, x.total_minor FROM public.tfai_sale_rows(p_company, '{CREDIT_NOTE}', NULL) x WHERE x.from_id = z.id AND x.number IS NOT NULL
+              UNION ALL SELECT x.figures, x.total_minor FROM public.tfai_bill_now(p_company) x WHERE x.side = 'INCOME' AND x.kind = 'CREDIT' AND x.state = 'POSTED' AND x.content ->> 'from' = z.id::text) q;
       v_tax := public.tfai_sale_in_cad(z.figures, (z.figures ->> 'gst')::numeric) - c.tax; v_total := public.tfai_sale_in_cad(z.figures, z.total_minor) - c.total;
       figures := jsonb_build_object('currency', v_cur, 'amount', v_minor, 'cad', v_cad, 'invoice', z.id, 'number', z.number, 'method', coalesce((public.tfai_gst_method_on(p_company, coalesce(v_day, v_today))).method, 'REGULAR'));
       IF v_tax > 0 AND v_total > 0 AND figures ->> 'method' = 'REGULAR' THEN
@@ -291,12 +332,16 @@ BEGIN
     END IF;
   END IF;
   IF faults = '[]'::jsonb THEN
+    IF v_out THEN  -- the same lines with debit and credit exchanged, on the accounts for suppliers
+      SELECT jsonb_agg((q.value - '{debit_minor,credit_minor,account}'::text[]) || jsonb_strip_nulls(jsonb_build_object('debit_minor', q.value -> 'credit_minor', 'credit_minor', q.value -> 'debit_minor',
+               'account', CASE q.value ->> 'account' WHEN 'RECEIVABLE' THEN 'PAYABLE' WHEN 'DEPOSIT' THEN 'SUPPLIER_CREDIT' ELSE q.value ->> 'account' END)) ORDER BY q.value ? 'debit_minor', q.n) INTO v_lines FROM jsonb_array_elements(v_lines) WITH ORDINALITY q (value, n);
+    END IF;
     entry := jsonb_build_object('kind', CASE p_kind WHEN 'CREDIT_USE' THEN 'PAYMENT' ELSE p_kind END, 'date', v_day, 'description', t, 'lines', v_lines, 'links', v_links, 'party', v_party, 'currency', v_cur, 'amount', v_minor);
   END IF;
 END $fn$;
 
 -- Writes what was checked: the entry, and the payment beside it. p_entry is the entry of the bank line that becomes this payment.
-CREATE FUNCTION public.tfai_settle_write(p_company uuid, p_user bigint, p_kind text, p_id uuid, p_old public.tfai_payment, p_content jsonb, p_figures jsonb, p_entry jsonb, p_reason text, p_origin text, p_line uuid, p_entry_no bigint) RETURNS public.tfai_payment LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_settle_write(p_company uuid, p_user bigint, p_side text, p_kind text, p_id uuid, p_old public.tfai_payment, p_content jsonb, p_figures jsonb, p_entry jsonb, p_reason text, p_origin text, p_line uuid, p_entry_no bigint) RETURNS public.tfai_payment LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE y public.tfai_payment; e jsonb; v_no bigint := coalesce(p_old.entry_no, p_entry_no);
 BEGIN
   e := jsonb_strip_nulls(jsonb_build_object('kind', p_entry -> 'kind', 'date', p_entry -> 'date', 'description', left(p_entry ->> 'description', 400), 'links', p_entry -> 'links', 'origin', CASE p_origin WHEN 'BANK' THEN 'PROGRAM' ELSE 'PERSON' END,
@@ -305,11 +350,11 @@ BEGIN
     || CASE WHEN v_no IS NOT NULL THEN jsonb_build_object('entry_no', v_no, 'version_no', (SELECT max(x.version_no) FROM public.tfai_entry x WHERE x.company_id = p_company AND x.entry_no = v_no), 'reason', coalesce(p_reason, 'The bank line is this payment.')) ELSE '{}'::jsonb END;
   e := public.tfai_entry_write(p_company, p_user, e);
   INSERT INTO public.tfai_payment (company_id, id, version_no, no, side, kind, state, party_id, day, account_id, currency, amount_minor, content, figures, entry_no, origin, reason, set_by_id, set_at)
-  VALUES (p_company, coalesce(p_old.id, p_id), coalesce(p_old.version_no, 0) + 1, coalesce(p_old.no, (SELECT coalesce(max(x.no), 0) + 1 FROM public.tfai_payment x WHERE x.company_id = p_company)), 'INCOME', p_kind, 'POSTED', (p_entry ->> 'party')::uuid, (p_entry ->> 'date')::date, public.tfai_uuid(p_content ->> 'account'),
+  VALUES (p_company, coalesce(p_old.id, p_id), coalesce(p_old.version_no, 0) + 1, coalesce(p_old.no, (SELECT coalesce(max(x.no), 0) + 1 FROM public.tfai_payment x WHERE x.company_id = p_company)), p_side, p_kind, 'POSTED', (p_entry ->> 'party')::uuid, (p_entry ->> 'date')::date, public.tfai_uuid(p_content ->> 'account'),
           p_entry ->> 'currency', (p_entry ->> 'amount')::bigint, p_content, p_figures, (e ->> 'entry_no')::bigint, coalesce(p_old.origin, p_origin), CASE WHEN p_old.id IS NOT NULL THEN p_reason END, p_user, public.tfai_clock()) RETURNING * INTO y;
   PERFORM public.tfai_settle_credit_ok(p_company, y.party_id);
   IF p_old.party_id <> y.party_id THEN PERFORM public.tfai_settle_credit_ok(p_company, p_old.party_id); END IF;
-  PERFORM public.tfai_audit(p_company, p_user, 'SETTLED', 'settlement:' || y.id, jsonb_strip_nulls(jsonb_build_object('kind', y.kind, 'no', y.no, 'version_no', y.version_no, 'entry_no', y.entry_no, 'origin', y.origin)));
+  PERFORM public.tfai_audit(p_company, p_user, 'SETTLED', 'settlement:' || y.id, jsonb_strip_nulls(jsonb_build_object('kind', y.kind, 'side', CASE WHEN y.side <> 'INCOME' THEN y.side END, 'no', y.no, 'version_no', y.version_no, 'entry_no', y.entry_no, 'origin', y.origin)));
   RETURN y;
 END $fn$;
 
@@ -326,19 +371,20 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
     LEFT JOIN LATERAL (SELECT x.entry_no, x.version_no, x.state, x.kind FROM public.tfai_entry x WHERE x.company_id = q.company_id AND x.entry_no = q.entry_no ORDER BY x.version_no DESC LIMIT 1) e ON true
    WHERE t.company_id = p_company AND t.duplicate_of_id IS NULL AND (p_lines IS NULL OR t.id = ANY (p_lines)) AND (e.entry_no IS NULL OR e.state = 'VOID' OR e.kind = 'CLARIFY')
 $fn$;
--- What a waiting line could be. P: a payment or refund a person recorded by hand, same account, direction and amount, within ten days. I: an open invoice of exactly that amount; its number or the customer in the text decides between several.
+-- What a waiting line could be. P: a payment or refund a person recorded by hand, same account, direction and amount, within ten days. I: an open invoice of exactly that amount, B: an open bill, or an invoice of a customer that came as a file; the number or the name in the text decides between several.
 -- code is there only when the pair is the only one on both sides; several that fit are for a person to decide.
 CREATE FUNCTION public.tfai_settle_offers(p_company uuid) RETURNS TABLE (line_id uuid, code text, kind text, id uuid, no int, number text, customer_id uuid, customer text, day date) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH l AS MATERIALIZED (SELECT x.* FROM public.tfai_bank_lines(p_company, NULL) x),
   h AS MATERIALIZED (SELECT s.* FROM public.tfai_settle_now(p_company) s WHERE s.state = 'POSTED' AND s.kind IN ('PAYMENT', 'REFUND') AND NOT EXISTS (SELECT 1 FROM public.tfai_entry_source q WHERE q.company_id = p_company AND q.entry_no = s.entry_no AND q.source_kind = 'STATEMENT_LINE')),
-  p AS MATERIALIZED (SELECT l.line_id, h.id, h.no, h.kind, h.party_id, h.day, count(*) OVER (PARTITION BY l.line_id) AS nl, count(*) OVER (PARTITION BY h.id) AS nh FROM l JOIN h ON h.account_id = l.account_id AND h.amount_minor = l.minor AND (h.kind = 'PAYMENT') = l.incoming AND l.day BETWEEN h.day - 10 AND h.day + 10),
-  v AS MATERIALIZED (SELECT r.id, r.no, r.number, r.customer_id, r.customer, r.doc_date, r.currency, r.open_minor FROM public.tfai_sale_rows(p_company, '{INVOICE}', NULL) r WHERE r.open_minor > 0),
+  p AS MATERIALIZED (SELECT l.line_id, h.id, h.no, h.kind, h.party_id, h.day, count(*) OVER (PARTITION BY l.line_id) AS nl, count(*) OVER (PARTITION BY h.id) AS nh FROM l JOIN h ON h.account_id = l.account_id AND h.amount_minor = l.minor AND public.tfai_settle_in(h.side, h.kind) = l.incoming AND l.day BETWEEN h.day - 10 AND h.day + 10),
+  v AS MATERIALIZED (SELECT r.id, r.no, r.number, r.customer_id, r.customer, r.doc_date, r.currency, r.open_minor, 'I' AS mark, 'INVOICE' AS kind, true AS incoming FROM public.tfai_sale_rows(p_company, '{INVOICE}', NULL) r WHERE r.open_minor > 0
+    UNION ALL SELECT r.id, r.no, r.number, r.customer_id, r.customer, r.doc_date, r.currency, r.open_minor, 'B', CASE r.side WHEN 'INCOME' THEN 'INVOICE' ELSE 'BILL' END, r.side = 'INCOME' FROM public.tfai_bill_rows(p_company, NULL, NULL, NULL) r WHERE r.kind = 'BILL' AND r.open_minor > 0),
   i AS MATERIALIZED (SELECT l.line_id, v.*, CASE WHEN public.tfai_number_in(upper(regexp_replace(v.number, '[^0-9A-Za-z]', '', 'g')), v.customer, l.says) THEN 2 ELSE 0 END + CASE WHEN public.tfai_party_in(v.customer, l.says) THEN 1 ELSE 0 END AS score
-      FROM l JOIN v ON l.incoming AND v.currency = l.currency AND v.open_minor = l.minor AND v.doc_date <= l.day WHERE NOT EXISTS (SELECT 1 FROM p WHERE p.line_id = l.line_id) AND coalesce(public.tfai_line_used(p_company, l.line_id), 'EXCHANGE_RATE') = 'EXCHANGE_RATE'),
+      FROM l JOIN v ON v.incoming = l.incoming AND v.currency = l.currency AND v.open_minor = l.minor AND v.doc_date <= l.day + CASE v.mark WHEN 'I' THEN 0 ELSE 10 END WHERE NOT EXISTS (SELECT 1 FROM p WHERE p.line_id = l.line_id) AND coalesce(public.tfai_line_used(p_company, l.line_id), 'EXCHANGE_RATE') = 'EXCHANGE_RATE'),
   b AS (SELECT i.*, rank() OVER (PARTITION BY i.line_id ORDER BY i.score DESC) AS rl, rank() OVER (PARTITION BY i.id ORDER BY i.score DESC) AS ri FROM i),
   u AS (SELECT b.*, count(*) OVER (PARTITION BY b.line_id) AS nl, count(*) OVER (PARTITION BY b.id) AS ni FROM b WHERE b.rl = 1 AND b.ri = 1)
-  SELECT p.line_id, CASE WHEN p.nl = 1 AND p.nh = 1 THEN 'P' || p.no END, p.kind, p.id, p.no, NULL::text, p.party_id, c.name, p.day FROM p LEFT JOIN public.tfai_trade_now(p_company, 'CUSTOMER') c ON c.id = p.party_id
-  UNION ALL SELECT u.line_id, 'I' || u.no, 'INVOICE', u.id, u.no, u.number, u.customer_id, u.customer, u.doc_date FROM u WHERE u.nl = 1 AND u.ni = 1
+  SELECT p.line_id, CASE WHEN p.nl = 1 AND p.nh = 1 THEN 'P' || p.no END, p.kind, p.id, p.no, NULL::text, p.party_id, c.name, p.day FROM p LEFT JOIN public.tfai_trade_now(p_company, NULL) c ON c.id = p.party_id
+  UNION ALL SELECT u.line_id, u.mark || u.no, u.kind, u.id, u.no, u.number, u.customer_id, u.customer, u.doc_date FROM u WHERE u.nl = 1 AND u.ni = 1
 $fn$;
 -- the words of a bank line as an entry may carry them
 CREATE FUNCTION public.tfai_bank_says(p_text text) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -357,7 +403,7 @@ CREATE FUNCTION public.tfai_settle_prove(p_company uuid, p_user bigint, y public
 DECLARE l record; e public.tfai_entry; v_lines jsonb; v_links jsonb; v jsonb;
 BEGIN
   SELECT * INTO l FROM public.tfai_bank_lines(p_company, ARRAY[p_line]) x;
-  IF NOT FOUND OR (l.account_id, l.minor, l.incoming) IS DISTINCT FROM (y.account_id, y.amount_minor, y.kind = 'PAYMENT') THEN PERFORM public.tfai_refuse('E-SETTLE-LINE', jsonb_build_object('reason', 'OTHER_LINE', 'line', p_line)); END IF;
+  IF NOT FOUND OR (l.account_id, l.minor, l.incoming) IS DISTINCT FROM (y.account_id, y.amount_minor, public.tfai_settle_in(y.side, y.kind)) THEN PERFORM public.tfai_refuse('E-SETTLE-LINE', jsonb_build_object('reason', 'OTHER_LINE', 'line', p_line)); END IF;
   IF NOT l.counts THEN PERFORM public.tfai_refuse('E-LINE-UNCONFIRMED', '{"field": "line"}'); END IF;
   SELECT x.* INTO e FROM public.tfai_entry x WHERE x.company_id = p_company AND x.entry_no = y.entry_no ORDER BY x.version_no DESC LIMIT 1;
   IF l.entry_no IS NULL THEN
@@ -380,22 +426,22 @@ DECLARE v_user bigint := coalesce(p_user, public.tfai_holder(p_company)); r reco
 BEGIN
   IF v_user IS NULL OR NOT EXISTS (SELECT 1 FROM public.tfai_book_years(p_company)) THEN RETURN 0; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-book:' || p_company, 0));
-  IF NOT EXISTS (SELECT 1 FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.counts AND l.entry_state IS DISTINCT FROM 'POSTED') THEN RETURN 0; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.counts AND l.entry_state IS DISTINCT FROM 'POSTED') THEN RETURN public.tfai_line_costs(p_company, p_user, p_lines); END IF;
   IF EXISTS (SELECT 1 FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.counts AND l.account_id IS NULL) THEN PERFORM public.tfai_chart_open(p_company, v_user); END IF;
   IF p_take IS NOT NULL AND p_take <> '{}'::jsonb THEN
     FOR r IN SELECT o.line_id, o.kind, o.id, o.customer_id, l.account_id, l.day, l.currency, l.minor, l.entry_no FROM public.tfai_settle_offers(p_company) o JOIN public.tfai_bank_lines(p_company, p_lines) l ON l.line_id = o.line_id WHERE l.counts AND o.code = p_take ->> o.line_id::text LOOP
-      IF r.kind <> 'INVOICE' THEN
+      IF r.kind NOT IN ('INVOICE', 'BILL') THEN
         SELECT * INTO y FROM public.tfai_settle_now(p_company) x WHERE x.id = r.id;
         PERFORM public.tfai_settle_prove(p_company, v_user, y, r.line_id); n := n + 1;
       ELSE
         y := NULL;
-        SELECT * INTO c FROM public.tfai_settle_check(p_company, 'PAYMENT', jsonb_build_object('customer', r.customer_id, 'day', r.day, 'account', r.account_id, 'amount', public.tfai_minor_decimal(r.minor, r.currency), 'shares', jsonb_build_array(jsonb_build_object('invoice', r.id, 'amount', public.tfai_minor_decimal(r.minor, r.currency)))), y, r.line_id);
+        SELECT * INTO c FROM public.tfai_settle_check(p_company, CASE r.kind WHEN 'BILL' THEN 'EXPENSE' ELSE 'INCOME' END, 'PAYMENT', jsonb_build_object('customer', r.customer_id, 'day', r.day, 'account', r.account_id, 'amount', public.tfai_minor_decimal(r.minor, r.currency), 'shares', jsonb_build_array(jsonb_build_object('invoice', r.id, 'amount', public.tfai_minor_decimal(r.minor, r.currency)))), y, r.line_id);
         CONTINUE WHEN c.faults <> '[]'::jsonb;  -- it waits as "To be clarified", and the page says what is missing
-        PERFORM public.tfai_settle_write(p_company, v_user, 'PAYMENT', gen_random_uuid(), y, c.content, c.figures, c.entry, NULL, 'BANK', r.line_id, r.entry_no); n := n + 1;
+        PERFORM public.tfai_settle_write(p_company, v_user, CASE r.kind WHEN 'BILL' THEN 'EXPENSE' ELSE 'INCOME' END, 'PAYMENT', gen_random_uuid(), y, c.content, c.figures, c.entry, NULL, 'BANK', r.line_id, r.entry_no); n := n + 1;
       END IF;
     END LOOP;
   END IF;
-  v_ask := ARRAY(SELECT DISTINCT o.line_id FROM public.tfai_settle_offers(p_company) o WHERE o.kind <> 'INVOICE' AND NOT (p_seen AND o.code IS NOT NULL));
+  v_ask := ARRAY(SELECT DISTINCT o.line_id FROM public.tfai_settle_offers(p_company) o WHERE o.kind NOT IN ('INVOICE', 'BILL') AND NOT (p_seen AND o.code IS NOT NULL));
   FOR r IN SELECT l.*, public.tfai_settle_value(p_company, l.line_id, l.currency, l.day, l.minor) AS value FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.counts AND l.entry_state = 'VOID' AND l.account_id IS NOT NULL AND NOT l.line_id = ANY (v_ask) LOOP  -- a line that was corrected and confirmed again
     CONTINUE WHEN r.value IS NULL;
     PERFORM public.tfai_entry_write(p_company, v_user, public.tfai_bank_waits(p_company, v_user, r, r.value) || jsonb_build_object('entry_no', r.entry_no, 'version_no', r.entry_version, 'reason', 'The bank line was confirmed again.')); n := n + 1;
@@ -418,7 +464,7 @@ BEGIN
     n := n + jsonb_array_length(v_rows);
     PERFORM public.tfai_audit(p_company, v_user, 'BANK_LINES_BOOKED', 'book', jsonb_build_object('lines', jsonb_array_length(v_rows), 'number', v_next + 1, 'until', v_next + jsonb_array_length(v_rows)));
   END IF;
-  RETURN n;
+  RETURN n + public.tfai_line_costs(p_company, p_user, p_lines);
 END $fn$;
 -- a line that was corrected no longer counts: its waiting entry leaves the books until the line is confirmed again
 CREATE FUNCTION public.tfai_bank_unbook(p_company uuid, p_user bigint, p_lines uuid[]) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$

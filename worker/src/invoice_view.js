@@ -5,6 +5,7 @@
 import { UUID_RE, escapeHtml as e, fileUrl } from './util.js';
 import { icon, unknown, when, words } from './look.js';
 import { yearFields, yearOf } from './years.js';
+import { billSays } from './bill_codes.js';
 
 export const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
 export const data = (v) => `<span translate="no">${e(v)}</span>`;  // never put into the language of the page
@@ -65,7 +66,7 @@ const CODES = {
 const FIELD = { account: 'cost or income account', other_account: 'account on the other side', tax_account: 'GST/HST account', shareholder_account: 'shareholder account', reason: 'reason', percent: 'percent', names: 'names', kinds: 'kinds of the accounts' };
 export function invoiceRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
-  return `${CODES[code] ?? unknown(code)}${FIELD[r?.field] ? `: ${FIELD[r.field]}` : ''}`;
+  return billSays(r) ?? `${CODES[code] ?? unknown(code)}${FIELD[r?.field] ? `: ${FIELD[r.field]}` : ''}`;
 }
 // every label a page can show by a code; a Node test checks that each one has its Chinese entry
 export const invoiceLabels = () => [PROBLEM, MILEAGE, DIFF, LEDGER, PAYMENT, CLASS, SIDE, CODES, FIELD, ...[KINDS, COST, STATUS, USE].map(Object.fromEntries)].flatMap((x) => Object.values(x));

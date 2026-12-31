@@ -49,6 +49,7 @@ test('the address names the area, one record, an empty form, the names found or 
   assert.deepEqual(q(`?kind=taxes&file=${id(9)}`), { kind: 'taxes' });
   assert.deepEqual(reads('?kind=suppliers&q=ab&from=50'), [['trade', 'catalog_list', { kind: 'SUPPLIER', q: 'ab', offset: 50 }]]);
   assert.deepEqual(reads(`?kind=customers&id=${id(4)}`), [['trade', 'catalog_list', { kind: 'CUSTOMER' }], ['record', 'catalog_list', { kind: 'CUSTOMER', id: id(4) }], ['account', 'settle_list', { view: 'CUSTOMER', customer: id(4) }]]);
+  assert.deepEqual(reads(`?kind=suppliers&id=${id(4)}`)[2], ['account', 'settle_list', { view: 'CUSTOMER', side: 'EXPENSE', customer: id(4) }]);
   assert.deepEqual(reads('?kind=taxes&new=1')[1], ['record', 'catalog_list', { kind: 'TAX', view: 'FORM' }]);
   assert.deepEqual(reads(`?kind=customers&file=${id(9)}&c1=name&from=100`), [['trade', 'catalog_list', { kind: 'CUSTOMER', view: 'FILE', id: id(9), map: { name: [1] }, offset: 100 }]]);
   assert.deepEqual([tradePart('suppliers'), tradePart('look'), tradeTitle('taxes')], ['EXPENSE', 'INCOME', 'Sales taxes']);
@@ -58,7 +59,7 @@ test('the areas of one side stand in one row, and the open one is marked', () =>
   const sales = partsHtml(CID, 'INCOME', 'products');
   assert.deepEqual([...sales.matchAll(/<a href="([^"]+)"( aria-current="page")?>([^<]+)/g)].map((m) => [m[1].split('/').at(-1), !!m[2], m[3]]),
     [['sales', false, 'Invoices'], ['sales?kind=quotes', false, 'Quotes'], ['sales?kind=plans', false, 'Recurring invoices'], ['payments', false, 'Payments received'], ['invoices?side=INCOME', false, 'Invoices from files'], ['records?kind=customers', false, 'Customers'], ['records?kind=products', true, 'Products and services'], ['records?kind=taxes', false, 'Sales taxes'], ['records?kind=look', false, 'Look and texts']]);
-  assert.deepEqual([...partsHtml(CID, 'EXPENSE', 'invoices').matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ['Bills and invoices', 'Suppliers']);
+  assert.deepEqual([...partsHtml(CID, 'EXPENSE', 'invoices').matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ['Invoices from files', 'Bills', 'To pay', 'Payments made', 'Suppliers']);
 });
 
 test('a form sends back exactly what the record holds: no field is lost or changed when a person only presses Save', () => {
@@ -172,13 +173,15 @@ test('each value is checked while it is typed with the words of the database', (
     ['GSTNO', ['', '123456782RT0001', '123456782 rt 0001'], { '123456782': 'gst', '123456782RP0001': 'gst', '12345678RT0001': 'gst' }],
     ['COLOUR', ['1F4E79', '#000000', '767676'], { FFFFFF: 'colour', 777777: 'colour', '12345': 'hex', GGGGGG: 'hex' }],
     ['DAYS', ['', '7', '-3, 7, 14', '-60 180'], { 181: 'days', '-61': 'days', '1,2,3,4,5,6,7': 'days', 'a': 'days', 1.5: 'days' }],
-    ['RATE', ['0', '13', '9.975', '100', '8 %'], { 101: 'rate', '9.97555': 'rate', '-1': 'rate', x: 'rate' }]]) {
+    ['RATE', ['0', '13', '9.975', '100', '8 %'], { 101: 'rate', '9.97555': 'rate', '-1': 'rate', x: 'rate' }],
+    ['PART', ['', '0', '120.00', '1,250.5', '-20.00', '$ 12.10'], { ten: 'part', '1,2': 'part', '1234567890': 'part', '--5': 'part' }],
+    ['CLASS', ['', '8', '50', '14.1'], { 150: 'cls', '14.10': 'cls', computers: 'cls' }]]) {
     for (const v of right) assert.equal(says(spec, v), '', `${spec} ${v}`);
     for (const [v, k] of Object.entries(wrong)) assert.equal(says(spec, v), k, `${spec} ${v}`);
   }
   assert.deepEqual([checkField('INT:0:365', '365', SAYS), checkField('INT:0:365', '366', SAYS), checkField('INT:0:365', '1.5', SAYS)], ['', 'Enter 0 to 365 days.', 'Enter 0 to 365 days.']);
   assert.deepEqual([says('POSTAL', 'm5v2t6', 'CA'), says('POSTAL', 'M5V', 'CA'), says('POSTAL', '10001', 'US'), says('POSTAL', 'D1A 1A1', 'CA')], ['', 'postal', '', 'postal']);
-  const sql = ['trade_run', 'sale_run', 'sale_act', 'settle_run'].map((f) => readFileSync(new URL(`../../banking/sql/${f}.sql`, import.meta.url), 'utf8')).join('');
+  const sql = ['trade_run', 'sale_run', 'sale_act', 'settle_run', 'bill_run'].map((f) => readFileSync(new URL(`../../banking/sql/${f}.sql`, import.meta.url), 'utf8')).join('');
   for (const [k, t] of Object.entries(SAYS)) if (!['big', 'csv'].includes(k)) assert.ok(sql.includes(`'${t}'`), `the database says it with other words: ${t}`);
   const checks = new Set(Object.keys(KINDS).flatMap((kind) => [...page(kind, undefined).body.matchAll(/data-check="([^"]+)"/g)].flatMap((m) => m[1].split(' '))));
   assert.deepEqual([...checks].map((c) => c.split(':')[0]).filter((c, i, a) => a.indexOf(c) === i).sort(), ['COLOUR', 'DAYS', 'EMAIL', 'GSTNO', 'INT', 'NEED', 'PHONE', 'POSTAL', 'PRICE', 'RATE', 'URL']);

@@ -1,6 +1,7 @@
 // The answers of settle_list and customer_statement for a synthetic company, as banking/sql/settle_act.sql gives them: for worker/test/settle.test.mjs and for the
 // pages that a real browser opens (worker/test/step7_browser.mjs). Synthetic values only.
 import { id } from './trade_world.mjs';
+import { MAPLE, rowOf as billOf } from './bill_world.mjs';
 
 export const BIRCH = 'Synthetic Birch & Co <b>';
 const head = (view, over) => ({ ok: true, view, today: '2026-07-10', may: true, own_books: true, ...over });
@@ -70,3 +71,28 @@ export const receiptOf = (over = {}) => spec('Receipt 0001', { kind: 'RECEIPT', 
 export const accountPaper = (view, over = {}) => spec('Statement of account', { kind: 'STATEMENT', ...(view === 'OPEN' ? { date: 'July 10, 2026', table: { columns: columns('invoice', 'date', 'due', 'TOTAL', 'left'), rows: [['Syn-Y26-0002', '2026-06-01', '2026-07-01', '300.00', '100.00']] }, sums: [{ key: 'D30', value: '100.00' }, { key: 'CREDIT', value: '-35.00' }, { key: 'BALANCE', value: '65.00' }] }
   : { period: 'June 1, 2026 - July 10, 2026', table: { columns: columns('date', 'what', 'amount', 'balance'), rows: [['2026-06-01', { key: 'OPENING' }, '', '20.00'], ['2026-06-01', { key: 'INVOICE', text: 'Syn-Y26-0002' }, '300.00', '320.00'], ['2026-06-20', { key: 'CREDIT_NOTE', text: 'Syn-Y26-0009' }, '-113.00', '207.00'], ['2026-07-05', { key: 'RECEIVED', text: '0001' }, '-255.00', '-48.00'], ['2026-07-07', { key: 'REFUND', text: '0003' }, '113.00', '65.00']] },
     sums: [{ key: 'CLOSING', value: '65.00' }] }), ...over });
+
+// ---- the other side: what the company has paid to a supplier (R-262). The same tools with side EXPENSE
+const TO = { side: 'EXPENSE', customer: MAPLE, customer_id: id(5) };
+export const SM = [{ id: id(101), number: 'SM-1007', date: '2026-06-20', due: '2026-07-20', currency: 'CAD', total: '339.00', left: '339.00', back: false, share: '339.00' }, { id: id(105), number: 'SM-1005', date: '2026-06-01', currency: 'CAD', total: '113.00', left: '56.50', back: false }];
+const PAID = {
+  PAYMENT: { ...ROW.PAYMENT, ...TO, id: id(180), no: 5, method: 'CHEQUE', amount: '339.00', shares: [{ invoice: id(101), number: 'SM-1007', amount: '339.00' }] },
+  CREDIT_USE: { ...ROW.CREDIT_USE, ...TO, id: id(181), no: 6, amount: '56.50', shares: [{ invoice: id(105), number: 'SM-1005', amount: '56.50' }] },
+  REFUND: { ...ROW.REFUND, ...TO, id: id(182), no: 7, amount: '20.00', credit: '20.00', credit_note: undefined },
+};
+export const paidOf = (kind, over = {}) => ({ ...PAID[kind], ...over });
+const out = (r) => ({ ...r, side: 'EXPENSE', ...(r.choices ? { choices: { customers: [{ id: id(5), name: MAPLE }, { id: id(6), name: 'Synthetic Oak Inc' }], accounts: ACCOUNTS } } : {}) });
+const PAID_FORM = {
+  PAYMENT: { values: { customer: id(5), day: '2026-07-05', account: id(70), amount: '339.00', method: 'CHEQUE' }, figures: { currency: 'CAD', amount: '339.00' }, proposed: true, invoices: SM },
+  CREDIT_USE: { values: { customer: id(5), day: '2026-07-06', currency: 'CAD' }, figures: { currency: 'CAD', amount: '56.50', free: '56.50' }, proposed: true, invoices: [{ ...SM[1], share: '56.50' }], credits: [{ currency: 'CAD', amount: '56.50' }] },
+  REFUND: { values: { customer: id(5), day: '2026-07-07', account: id(70), amount: '20.00', currency: 'CAD' }, figures: { currency: 'CAD', amount: '20.00', credit: '20.00', credit_currency: 'CAD', free: '56.50' }, invoices: [], credits: [{ currency: 'CAD', amount: '56.50' }] },
+};
+export const PAID_FIELDS = Object.fromEntries(Object.entries(PAID_FORM).map(([k, v]) => [k, v.values]));
+export const paidForm = (kind, over = {}) => out(formAnswer(kind, { ...PAID_FORM[kind], ...over }));
+export const paidEmpty = (kind, over = {}) => out(emptyAnswer(kind, { faults: [{ field: 'customer', rule: 'F-479', says: 'Choose a supplier.' }], ...over }));
+export const paidChange = (kind, row = {}, over = {}) => { const x = paidOf(kind, row); return paidForm(kind, { id: x.id, version_no: x.version_no, proved: !!x.proved, record: x, proposed: false, ...over }); };
+export const paidList = (rows, over = {}) => out(listAnswer(rows, { sums: { received: '339.00', credit: '56.50', unproved: 1, lines: 0 }, ...over }));
+export const paidShown = (kind, row = {}, over = {}) => { const { output, mail: text, ...r } = shownAnswer(kind); const x = paidOf(kind, row); return out({ ...r, record: x, history: r.history.map((y) => ({ ...y, state: 'POSTED', amount: x.amount, shares: x.shares })), ...over }); };
+export const BILLS = { BILL: { code: 'B7', kind: 'BILL', id: id(101), no: 7, number: 'SM-1007', customer: MAPLE, day: '2026-06-20' }, PAYMENT: { code: 'P5', kind: 'PAYMENT', id: id(180), no: 5, customer: MAPLE, day: '2026-07-05' }, REFUND: { code: 'P7', kind: 'REFUND', id: id(182), no: 7, customer: MAPLE, day: '2026-07-07' } };
+export const paidLines = (rows, over = {}) => out(linesAnswer(rows, over));
+export const supplierAnswer = (over = {}) => out(head('CUSTOMER', { customer: { id: id(5), name: MAPLE, state: 'ACTIVE' }, sums: [{ currency: 'CAD', open: '565.00', overdue: '0.00', paid: '339.00', credit: '56.50' }], papers: [billOf('PAPER'), billOf('HAND'), billOf('CREDIT')], papers_all: 3, rows: [paidOf('PAYMENT')], rows_all: 1, ...over }));

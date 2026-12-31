@@ -14,11 +14,11 @@
 | Block | Content | State |
 |---|---|---|
 | 7.0 | Corrections before anything new | In the code |
-| 7.0a | One press that matches the invoices of the Inbox; purchases without an invoice; Outlook | In the code; the booking in own books joins with block 7.4 |
+| 7.0a | One press that matches the invoices of the Inbox; purchases without an invoice; Outlook | In the code; the entries in own books came with block 7.4 (section 11) |
 | 7.1 | Customers, suppliers, products, sales tax, look and texts, lists as CSV | In the code (section 8) |
 | 7.2 | Quotes, invoices, recurring invoices, credit notes | In the code (section 9) |
 | 7.3 | Payments, deposits, credits, refunds, receipts, statements of account, write-off | In the code (section 10) |
-| 7.4 | Bills, bank lines, posting | Not begun |
+| 7.4 | Bills, bank lines, posting | In work. In the code: bills, what is to be paid, payments to suppliers (section 11). To come: the list of transactions, entries by hand, accounts, reconciliation, more kinds of statement files |
 | 7.5 | Year-end, change to own books | Not begun |
 | 7.6 | The 15 reports | Not begun |
 | 7.7 | Internal reports, dividend plan | Not begun |
@@ -155,26 +155,31 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 16.40 | Opening balance, movements and closing balance add up; the closing balance is what the ledger says the customer owes | Different sums on two papers | `test_settle_papers`: the receipt and both statements; `settle.test.mjs` |
 | 16.41 | Without the conditions the cost is 565.00; with them the cost is 500.00 and 65.00 stands in the next return; a later payment turns both around | HST comes back without a confirmed condition | `test_settle_papers`: a write-off with the conditions; without a confirmed condition; `settle.test.mjs` |
 | 16.42 | Nothing on day 6, a prepared reminder on Home on day 7, gone when the invoice is paid | A mail leaves the system | `test_settle_papers`: the reminder stands on Home |
+| 16.43 | A bill of 339.00 without tax takes three lines with their accounts; the entry has three costs and one tax | 330.00 is stored; the program changes an amount in silence | `test_bill_papers`: a bill with three lines; `bill.test.mjs`, `step7_browser.mjs` |
+| 16.44 | 226.00 is owed from its day and stands on the list of missing papers; the paper of 226.00 joins it and brings the tax; a paper of 236.00 waits for a person | Tax without the paper; a second bill | `test_bill_papers`: a bill whose paper follows; a paper that differs; another number and a similar name; `bill.test.mjs` |
+| 16.45 | Six open bills by week with their sums, the bank balance beside them; one recorded as paid waits for its bank line | A payment is ordered anywhere | `test_bill_papers`: what is to be paid by week; `bill.test.mjs`, `step7_browser.mjs` |
+| 16.46 | A computer of 2,000.00 asks for the first day of use and the class; then bill, entry and register in one step | The entry without the register | `test_bill_papers`: a computer; a list leaves the invoice that needs an answer; the press asks for the first day of use; `bill.test.mjs`, `match.test.mjs` |
+| 16.47 | A credit of 56.50 for an open bill of 113.00 leaves 56.50 | A negative bill; a credit that is lost | `test_bill_papers`: a credit note lowers the open bill; the rest is a credit and is paid back; `bill.test.mjs`, `settle.test.mjs` |
 | 16.48 | The groups cover every file of the year; only what the program found is marked | A file is missing in the sum; a question is marked | `test_match_invoices`: fifteen files; a wrong call; `match.test.mjs` |
 | 16.49 | One line pays three invoices, two lines pay one | A bank line is used twice | `test_match_invoices`: one line pays three invoices; `match.test.mjs` |
 | 16.50 | The marked rows have number, file name and confirmed bank lines | The row without a mark changes | `test_match_invoices`: twelve of thirteen; `match.test.mjs` |
 | 16.51 | The next press holds what is left and what is new | A decided paper comes back; a number or a name changes | `test_match_invoices`: the next press; the press takes in new invoice files; `match.test.mjs` |
 | 16.52 | One acceptance and one number; the second device hears it | Two numbers | `test_match_invoices`: two devices |
 | 16.53, 16.54 | The five forms of the name; a correction and a rejection change it | The original gets another name | `test_match_invoices`: the name is number, sign and amount |
-| 16.55, 16.57 | Own books: an open bill, an open invoice, and what is owed to a person | A payment is made up | Block 7.4. `test_match_invoices`: cash and a person holds the part without own books |
-| 16.56 | A later payment comes without a second number | The cost counts twice | `test_match_invoices`: the payment of an earlier bill; the entry in own books with block 7.4 |
+| 16.55, 16.57 | Own books: an open bill, an open invoice, and what is owed to the owner, a shareholder or an employee | A payment is made up | `test_bill_papers`: one press enters what is open; an invoice and its line together; a shareholder who paid; the part without own books: `test_match_invoices`, cash and a person |
+| 16.56 | A later payment comes without a second number | The cost counts twice | `test_match_invoices`: the payment of an earlier bill; `test_bill_papers`: the next press only the payment |
 | 16.58 | What Wave lacks stands on the list of entries to make there | An entry in own books; anything is sent to Wave | `test_match_invoices`: what Wave lacks; `match.test.mjs` |
 | 16.59 | The AI is refused, the user sees it grey and is refused, the CPA confirms | An AI or a user confirms | `test_match_invoices`: an AI only looks; a user of a CPA; `match.test.mjs` |
 | 16.60 | Old and new names first, then the press | A name changes without it | `test_match_invoices`: the copies of an earlier version; `match.test.mjs` |
-| 16.61 | A paid purchase without GST/HST in the list of the CPA; its paper is not asked for | Tax without a paper; a transfer or a fee is offered | `test_match_invoices`: a purchase without an invoice; the next line of the same shop; `match.test.mjs` |
-| 16.62, 16.65 | The paper that comes later joins the purchase, with its tax | A second purchase; the cost counts twice | `test_match_invoices`: the receipt that arrives later; a paper with another party name; `match.test.mjs` |
+| 16.61 | A paid purchase without GST/HST in the list of the CPA; its paper is not asked for | Tax without a paper; a transfer or a fee is offered | `test_match_invoices`: a purchase without an invoice; the next line of the same shop; `match.test.mjs`; the entry in own books: `test_bill_papers` |
+| 16.62, 16.65 | The paper that comes later joins the purchase, with its tax | A second purchase; the cost counts twice | `test_match_invoices`: the receipt that arrives later; a paper with another party name; `match.test.mjs`; the entry in own books: `test_bill_papers` |
 | 16.63 | Gmail: two files, each once; the message without the label is not opened | The mailbox changes | `k4_desk.test.mjs`: only the messages with the label; a message is saved once |
 | 16.64 | Outlook: two files, each once, in both ways; after Disconnect nothing is asked | The third message is opened; the permission is seen; another user connects | `test_outlook`; `outlook.test.mjs`, `platform_mail.test.mjs`, `k4_desk.test.mjs`. The real connection: NOT_EXECUTED |
 | 16.66 | A permission that is too wide is refused at the sign-in and at the renewal; only known reading calls are made | Something is read with it; another method or address | `outlook.test.mjs`, `egress.test.mjs` |
 
 ## 5. Rollback
 
-0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`, no record of a customer, supplier, product, sales tax or look, no list as CSV, no logo, no quote, invoice or recurring invoice made here, and no payment, credit, refund or write-off. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
+0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`, no record of a customer, supplier, product, sales tax or look, no list as CSV, no logo, no quote, invoice or recurring invoice made here, no payment, credit, refund or write-off, and no bill in the books. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
 
 ## 6. What the go-live needs (only with the Owner's separate consent)
 
@@ -196,6 +201,9 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 8. The entry of an invoice can still be made void by hand in the ledger. Block 7.5 refuses that and points to the credit note.
 9. A credit in another currency is carried at the average rate of its receipts.
 10. A payment for an invoice that was written off later can be changed only after the write-off was taken back. An invoice that was credited in full and whose payment is then taken out stays "Credited" with an open amount; a new payment closes it.
+11. Bills (block 7.4): the lines that a person entered win over an account that the review of the invoice gets later; the person changes the lines. A credit note asks for no class and changes no entry of the register of assets; the CPA enters the return of an asset.
+12. A payment of a bill may be dated before the bill. When a year ends between the two days, "We owe suppliers" shows an amount on the other side at that year-end.
+13. A bill in another currency takes a credit note only as a credit of the supplier, not as a share of the bill.
 
 ## 8. Customers, suppliers, products, sales tax, look and texts (block 7.1)
 
@@ -270,3 +278,35 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | Table, links of the entries | `trade_base.sql`, `sale_book.sql` | – |
 | Check, entry, bank lines and their proposals | `settle_run.sql` | `settle_view.js`, `settle_script.js`, `bookkeeping_view.js` |
 | Steps, proposal, receipt, statement, invoice check, GST/HST | `settle_act.sql` | `settle_view.js`, `paper_view.js`, `trade_view.js`, `sale_view.js`, `gst_view.js`, `web.js`; `agent/k4/desk.js` |
+
+## 11. Bills, what is to be paid, payments to suppliers (block 7.4, first part)
+
+**The acceptance is the entry.** In a company that keeps its books here an accepted invoice gets its entry in the same step: both are stored, or neither. This holds for one invoice, for a list, for the press "Match invoices" and for an answer that changes the invoice. Every entry is made once, however often a call is sent. An AI connection can cause none. A bill is a version in one table, `tfai_bill`; it points to its paper, its supplier and its entry. Invoices of customers that come as a file use the same table with the other side.
+
+**Lines.** A paper has one line with the account of the review until a person gives it more. Up to 200 lines hold the amount without GST/HST, each with its account, tag and note; one line may take the rest. If the lines do not add up, nothing is stored and the difference is named. The GST/HST follows the check of the paper: without the number of the supplier, for example, no tax is claimed and the whole amount is a cost, and the page says why.
+
+**Who paid.** A bill that is open is owed to the supplier. A cost that the owner, a shareholder or an employee paid is owed to that person, only with the part that belongs to the company; a purely private cost gets no entry. Cash is paid at once.
+
+**What waits.** A paper without a rate for its day, in a closed year, with something that is used for years and no first day of use, or with a bill by hand that may be the same, is accepted and has its number, but waits for its entry. The page "Waiting" and Home name the reason. When the reason is gone, the daily run or a press enters it.
+
+**Paper will follow.** A bill by hand holds supplier, day, amount and account. It is owed from its day and stands on the list of missing papers. Its GST/HST waits on the tax account and is not in a return before the paper is there. When the paper comes with the same supplier and amount and nothing else fits, the two join by themselves; in every other case a person decides whether they are the same.
+
+**Things for years, costs for months.** A line on an account for computers, equipment, furniture, vehicles or leasehold improvements asks for the first day of use and the class; the class is a proposal, the CPA decides it. The register of assets gets its entry in the same step, with the bill as its source. A cost or an income can be spread over months; the register of costs paid in advance keeps the plan, and the year-end entries of block 7.5 move the share of the next year.
+
+**Credit notes of suppliers.** They lower the bill that the person names, or the only open one. What is left is a credit of the supplier in "Supplier credits and money paid ahead". It can be used for the next bill or be paid back.
+
+**To pay.** All open bills by their due day, with a sum for each week and the balances of the bank, cash and card accounts beside them. The page only shows. "Paid" records a payment that was made elsewhere; its bank line proves it later. Payments to suppliers use the table, the form and the rules of block 7.3 with the sides exchanged. Money above the bills is paid ahead, or a bank fee when the person says so.
+
+**A purchase without an invoice.** The bank line leaves "To be clarified" and goes to its cost account in the same entry, without GST/HST. When the paper arrives later, the line becomes the payment of the bill, and the cost counts once, with its tax.
+
+**Taking back.** An invoice that is no longer accepted, or is found as a second copy, takes its entry back with the reason; the entry stays readable. A bill that a payment closes is not taken back; the refusal names the payment. A bill in a closed year is refused.
+
+**Who may do what.** Bills, their payments and everything on the page "Waiting" are for the owner and the CPA. The user of a CPA reads them; the controls are grey and the server refuses. A company with its books in Wave sees the pages with the note where its books are kept.
+
+**Differences from the private design,** each inside its rules: products are not chosen on the line of a bill, the account and the note say what was bought; the bills have one table for papers and for bills by hand, so that joining keeps the number and the history; the balances beside the bills are those of the ledger, because the entries of the bank lines keep them equal to the bank.
+
+| Part | SQL | Worker |
+|---|---|---|
+| Table | `trade_base.sql` | – |
+| Bills, papers, entries, registers, the press, purchases without an invoice, tools | `bill_run.sql` | `bill_view.js`, `bill_codes.js`, `invoice_review_view.js`, `match_view.js`, `home_view.js`, `web.js` |
+| Payments to suppliers, credits, refunds | `settle_run.sql`, `settle_act.sql` | `settle_view.js`, `settle_script.js`, `trade_view.js` |

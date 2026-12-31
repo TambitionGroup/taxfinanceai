@@ -5,6 +5,9 @@ export const SALE_STEPS = { invoices: ['save', 'issue', 'sent', 'remind', 'credi
 // the steps of a payment, a use of credit, a refund, a write-off, a bank line and a statement of account (R-258 to R-261). A user of a CPA records payments and
 // uses a credit; paying back and writing off are for the owner and the CPA
 export const SETTLE_STEPS = { payment: ['record', 'check', 'change', 'void', 'back', 'prove', 'paper'], credit: ['record', 'check', 'change', 'void'], refund: ['record', 'check', 'change', 'void', 'back', 'prove'], writeoff: ['record', 'check', 'void'], line: ['aside'], statement: ['paper'] };
+// the same for payments to suppliers and for bills (R-262). None of it stands in ALLOWED: who may not confirm bank lines reads these pages and sees their buttons grey
+export const PAID_STEPS = { payment: ['record', 'check', 'change', 'void', 'back', 'prove'], credit: ['record', 'check', 'change', 'void'], refund: ['record', 'check', 'change', 'void', 'back', 'prove'], line: ['aside'] };
+export const BILL_STEPS = { hand: ['record', 'check', 'change', 'void', 'join'], paper: ['book', 'check', 'change', 'join', 'apart'], all: ['book'] };
 const ALLOWED = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area', '/app/lines/answer', '/app/upload/begin',
   '/app/messages/add', '/app/leave/begin', '/app/leave/confirm', '/app/people/change', '/app/people/stay',
   // step 7 (section 16 of the design): a user of a CPA keeps customers, products and the look of the papers, not suppliers and taxes

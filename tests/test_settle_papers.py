@@ -479,16 +479,18 @@ def test_the_receipt_and_both_statements_of_a_customer_add_up_to_the_same_balanc
         assert faults(call(pay, "customer_statement", customer=c["id"], view="PERIOD", **p)) == want
     # the papers: ordered once, however often the button is pressed
     name, period = f"Receipt-{r['no']:04d}", f"Statement-{c['no']}-2026-06-01-2026-07-10-CAD"
+    n = lambda like: pay["inst"].sql("SELECT count(*) FROM tfai_output WHERE company_id = %s AND name LIKE %s", [pay["bk"].cid, like + "%"])[0][0]
+    agent = Agent(pay)
     for _ in range(2):
         assert do(pay, r, "PAPER")["state"] == "REQUESTED"
-        assert call(pay, "settle_do", action="STATEMENT", customer=c["id"], view="PERIOD", **{"from": "2026-06-01", "to": "2026-07-10"})["state"] == "REQUESTED"
-    n = lambda like: pay["inst"].sql("SELECT count(*) FROM tfai_output WHERE company_id = %s AND name LIKE %s", [pay["bk"].cid, like + "%"])[0][0]
-    assert (n(name), n(period), one(pay, r)["output"]["state"]) == (1, 1, "REQUESTED")
-    agent = Agent(pay)
+    assert (n(name), one(pay, r)["output"]["state"]) == (1, "REQUESTED")
     x, spec = (lambda o: (o, json.loads(o["spec"])))(agent.order(name))
     assert (x["formats"], x["path"], spec["title"], spec["sheets"][0]["rows"]) == (["PDF"], "50-Corp-Reports/2026/Receipts", f"Receipt {r['no']:04d}", [[a["number"], "2026-05-04", 113000, 13000, 50000]])
     assert (spec["sale"]["table"]["rows"], spec["sale"]["sums"]) == ([[a["number"], "2026-05-04", "1,130.00", "130.00", "500.00"]], [{"key": "RECEIVED", "value": "130.00"}])
     agent.write(x)
+    for _ in range(2):
+        assert call(pay, "settle_do", action="STATEMENT", customer=c["id"], view="PERIOD", **{"from": "2026-06-01", "to": "2026-07-10"})["state"] == "REQUESTED"
+    assert n(period) == 1
     x, spec = (lambda o: (o, json.loads(o["spec"])))(agent.order(period))
     assert (x["path"], [y[3:] for y in spec["sheets"][0]["rows"]], spec["sale"]["sums"]) == ("50-Corp-Reports/2026/Statements", [[22600, 85600], [-13000, 72600]], [{"key": "CLOSING", "value": "726.00"}])
     agent.write(x)

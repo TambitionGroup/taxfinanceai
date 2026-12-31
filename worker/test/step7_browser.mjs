@@ -1,7 +1,7 @@
 // Writes one page to be opened in a real browser (tests/test_step7_browser.py): the pages of step 7 in windows of 1,440, 1,100, 390 and 360 pixels and in the three
 // languages, and forms with their script, on which a person's steps are played: a wrong value, its correction, Save with a fault, Save without a connection, a large
 // logo; the lines of an invoice are added, moved and copied, and its figures come back from an invented database; a payment is spread over the open invoices while its
-// amount is typed. What was seen stands in the element "result".
+// amount is typed; a bill is divided into lines, and a line asks for the first day of use. What was seen stands in the element "result".
 // Synthetic values only.
 import { formsScript, localize } from '../src/lang.js';
 import { frame, lookAsset } from '../src/look.js';
@@ -9,9 +9,11 @@ import { formScript } from '../src/form_script.js';
 import { tradeHtml } from '../src/trade_view.js';
 import { saleFile, saleHtml, salePreview } from '../src/sale_view.js';
 import { accountHtml, settleHtml, settleLive } from '../src/settle_view.js';
+import { billHtml, billLive } from '../src/bill_view.js';
 import { CID, FILE, VALUES, formAnswer, id, listAnswer, recordOf } from './trade_world.mjs';
 import * as sold from './sale_world.mjs';
 import * as paid from './settle_world.mjs';
+import * as due from './bill_world.mjs';
 
 const LONG = 'Synthetic Company With A Very Long Name That Goes On For Quite A While Incorporated';
 const records = (k) => Array.from({ length: 9 }, (_, i) => recordOf(k, { id: id(i + 1), no: i + 1, name: i === 2 ? LONG : `${VALUES[k].name} ${i + 1}` }));
@@ -25,6 +27,13 @@ const KINDS = ['PAYMENT', 'CREDIT_USE', 'REFUND', 'WRITE_OFF'];
 const PAYMENTS = Array.from({ length: 9 }, (_, i) => paid.rowOf(KINDS[i % 4], { id: id(i + 80), no: i + 1, ...(i === 4 ? { customer: LONG } : {}), ...(i === 8 ? { state: 'VOID' } : {}) }));
 const pays = (q, got) => (lang) => settleHtml(got, 'c', CID, q, { lang }).body;
 const pay = (fresh, over = {}) => pays({ fresh }, { record: paid.formAnswer({ payment: 'PAYMENT', credit: 'CREDIT_USE', refund: 'REFUND', writeoff: 'WRITE_OFF' }[fresh], over) });
+// bills of suppliers, what is to be paid, the papers that wait, and the payments made
+const bill = (q, got) => (lang) => billHtml(got, 'c', CID, q, { lang }).body;
+const BILLS = Array.from({ length: 9 }, (_, i) => due.rowOf(['PAPER', 'HAND', 'CREDIT'][i % 3], { id: id(i + 401), no: i + 1, ...(i === 4 ? { customer: LONG } : {}), ...(i === 6 ? { state: 'PAID', open: '0.00' } : {}), ...(i === 7 ? { state: 'VOID', missing: false } : {}) }));
+const bills = { bills: due.listAnswer(BILLS) };
+const OFFICE = { n: 1, account: id(51), account_name: due.OFFICE, amount: '200.00', money: '200.00' };
+const TWO = { left: '0.00', lines: [{ ...OFFICE, amount: '50.00', money: '50.00' }, { n: 2, amount: '150.00' }] };
+const USED = { state: 'WAIT', why: 'ASSET', left: '0.00', lines: [TWO.lines[0], { n: 2, account: id(53), account_name: due.COMPUTERS, amount: '150.00', money: '150.00', asks: { category: 'COMPUTER', class: '50', needs_class: true } }] };
 const OVER = { ask: 'DIFFERENCE', proposed: false, invoices: [paid.OPEN[0], { ...paid.OPEN[1], share: '215.00' }], values: { ...paid.FIELDS.PAYMENT, note: 'Synthetic other' }, figures: { currency: 'CAD', amount: '600.00', share_currency: 'CAD', over: '15.00' } };
 const PAGES = {
   'customers list': trade('customers', 'CUSTOMER'), 'customer open': trade('customers', 'CUSTOMER', recordOf('CUSTOMER', { name: LONG })), 'customer new': trade('customers', 'CUSTOMER', null), 'supplier open': trade('suppliers', 'SUPPLIER', recordOf('SUPPLIER')),
@@ -40,6 +49,11 @@ const PAGES = {
   'payment open': pays({ id: id(80) }, { settle: paid.listAnswer(PAYMENTS), record: paid.shownAnswer('PAYMENT', { customer: LONG }) }), 'refund new': pay('refund'), 'write-off new': pay('writeoff'),
   'bank lines': pays({ lines: true }, { settle: paid.linesAnswer([paid.waitOf({ offer: paid.OFFER.INVOICE }), paid.waitOf({ id: id(91), says: LONG, several: [paid.OFFER.INVOICE, paid.OFFER.PAYMENT] }), paid.waitOf({ id: id(92), incoming: false, booked: 21 })]) }),
   'statement open': pays({ statement: true, customer: id(1), as: 'open' }, { statement: paid.statementAnswer('OPEN') }), 'statement period': pays({ statement: true, customer: id(1), as: 'period' }, { statement: paid.statementAnswer('PERIOD', { currencies: ['CAD', 'USD'] }) }),
+  'bills list': bill({}, bills), 'to pay': bill({ view: 'pay' }, { bills: due.payAnswer() }), 'papers waiting': bill({ view: 'waits' }, { bills: due.waitsAnswer([...due.WAITS, { ...due.WAITS[1], customer: LONG }]) }),
+  'bill empty': bill({ fresh: true }, { record: due.formAnswer('EMPTY') }), 'bill by hand': bill({ fresh: true }, { record: due.formAnswer('HAND') }), 'bill with lines': bill({ source: id(201) }, { record: due.formAnswer('LINES', { customer: LONG }) }),
+  'bill of a computer': bill({ source: id(201) }, { record: due.formAnswer('ASSET', { faults: [{ field: 'lines_1_in_service', rule: 'F-520', says: 'Enter the first day of use.' }] }) }), 'bill twice': bill({ source: id(201) }, { record: due.formAnswer('JOIN') }),
+  'bill open': bill({ id: id(401) }, { ...bills, record: due.shownAnswer('PAPER', { id: id(401), customer: LONG }) }),
+  'payments made': pays({ side: 'EXPENSE' }, { settle: paid.paidList([paid.paidOf('PAYMENT'), paid.paidOf('CREDIT_USE', { customer: LONG }), paid.paidOf('REFUND')]) }), 'payment made new': pays({ side: 'EXPENSE', fresh: 'payment' }, { record: paid.paidForm('PAYMENT') }),
 };
 const attr = (t) => t.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 const PAPER = {};
@@ -65,9 +79,18 @@ const desk = async (lang) => `<script>window.asked = []; window.answer = 'more';
   more: await spread(lang, { values: { ...paid.FIELDS.PAYMENT, amount: '650.00' }, figures: { currency: 'CAD', amount: '650.00', share_currency: 'CAD' }, invoices: [paid.OPEN[0], { ...paid.OPEN[1], share: '250.00' }] }),
   over: await spread(lang, OVER), fee: await spread(lang, { ...OVER, values: { ...OVER.values, difference: 'FEE' }, figures: { ...OVER.figures, fee: '15.00' } }) }).replaceAll('<', '\\u003c')};
 window.fetch = async (path, sent) => { window.asked.push([path, String(sent.body)]); const now = window.answer; await window.hold; if (now === 'gone') throw new TypeError('no connection'); return { ok: now !== 'refused', text: async () => window.answers[now] }; };</script>`;
+// the form of a bill by hand: its script gets the whole form back as well (billLive), here with what the steps below have typed and pressed
+const typed = async (lang, given, over) => {
+  const form = new FormData();
+  for (const [k, v] of Object.entries({ new_id: id(9), supplier: id(5), day: '2026-07-01', amount: '226.00', tax: '26.00', currency: 'CAD', 'k1.account': id(51), ...given })) for (const x of [v].flat()) form.append(k, x);
+  return localize((await billLive('hand', form, CID, 'c', { call: async () => due.formAnswer('HAND', over), lang })).html, lang);
+};
+const counter = async (lang) => `<script>window.asked = []; window.answer = 'filled'; window.answers = ${JSON.stringify({ filled: await typed(lang, { line: 'k1' }, {}), two: await typed(lang, { line: 'k1', add: '1' }, { left: '0.00', lines: [OFFICE, { n: 2 }] }),
+  parts: await typed(lang, { line: ['k1', 'k2'], 'k2.account': '', 'k2.amount': '150.00' }, TWO), computer: await typed(lang, { line: ['k1', 'k2'], 'k2.account': id(53), 'k2.amount': '150.00' }, USED) }).replaceAll('<', '\\u003c')};
+window.fetch = async (path, sent) => { window.asked.push([path, String(sent.body)]); return { ok: true, text: async () => window.answers[window.answer] }; };</script>`;
 const css = await lookAsset('/app/assets/look.css').text();
 async function whole(name, lang, width, live) {
-  const sales = !live ? '' : ['invoice draft', 'plan draft'].includes(name) ? await server(name, lang) : name === 'payment new' ? await desk(lang) : '';
+  const sales = !live ? '' : ['invoice draft', 'plan draft'].includes(name) ? await server(name, lang) : name === 'payment new' ? await desk(lang) : name === 'bill empty' ? await counter(lang) : '';
   const page = localize(frame('Synthetic page', PAGES[name](lang), { csrf: 'c', lang, view: 'invoices', part: 'INCOME', here: '/app/', look: '1', company: { id: CID, name: 'CO-A Synthetic', code: 'COA' } }), lang)
     .replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${css}${width < 700 ? 'html{scrollbar-width:none}' : ''}</style>`)
     .replace(/<script[^>]*src="([^"]*)"[^>]*><\/script>/g, (_, src) => (!live ? '' : src.endsWith('/form.js') ? `<script type="module">${formScript()}</script>` : /\/zht?\.js$/.test(src) ? `<script type="module">${formsScript(lang)}</script>` : ''))
@@ -77,7 +100,7 @@ async function whole(name, lang, width, live) {
 }
 const windows = [];
 for (const name of Object.keys(PAGES)) for (const lang of ['en', 'zh', 'zht']) for (const width of [1440, 1100, 390, 360]) if (lang !== 'zht' || width === 390) windows.push(await whole(name, lang, width, false));
-for (const [name, lang, width] of [['customer new', 'en', 1100], ['customer new', 'zh', 1100], ['product open', 'en', 390], ['look', 'en', 1100], ['invoice draft', 'en', 1440], ['invoice draft', 'zh', 1440], ['plan draft', 'en', 390], ['payment new', 'en', 1100], ['payment new', 'zh', 390]]) windows.push(await whole(name, lang, width, true));
+for (const [name, lang, width] of [['customer new', 'en', 1100], ['customer new', 'zh', 1100], ['product open', 'en', 390], ['look', 'en', 1100], ['invoice draft', 'en', 1440], ['invoice draft', 'zh', 1440], ['plan draft', 'en', 390], ['payment new', 'en', 1100], ['payment new', 'zh', 390], ['bill empty', 'en', 1100], ['bill empty', 'zh', 390]]) windows.push(await whole(name, lang, width, true));
 
 // what one window shows without any step of a person
 function measure(f) {
@@ -92,7 +115,7 @@ function measure(f) {
   const record = doc.querySelector('.split>.record');
   const save = [...doc.querySelectorAll('.record .save button')].find(shown);
   const form = save?.closest('form').getBoundingClientRect();
-  if (form?.top > f.contentWindow.innerHeight / 2) f.contentWindow.scrollBy(0, form.top - 100);  // the account of a customer stands above the form: the button belongs to the form in view
+  if (form?.top > f.contentWindow.innerHeight / 2) f.contentWindow.scrollBy({ top: form.top - 100, behavior: 'instant' });  // the account of a customer stands above the form: the button belongs to the form in view
   const at = save?.getBoundingClientRect();
   const bar = [...doc.querySelectorAll('.tabs')].find(shown)?.getBoundingClientRect();
   const [write, aside] = [':is(.sale,.settle)>.write', ':is(.sale,.settle)>.beside'].map((x) => doc.querySelector(x)?.getBoundingClientRect());
@@ -117,7 +140,7 @@ async function play(frames) {
     return { win, doc, el, form, sent, msg: (n) => el(n).closest('.field').querySelector('.msg')?.textContent ?? '', bad: (n) => el(n).closest('.field').classList.contains('bad') && el(n).getAttribute('aria-invalid') === 'true',
       put: (n, v, ...events) => { el(n).value = v; for (const k of events) el(n).dispatchEvent(new win.Event(k, { bubbles: true })); }, press: () => { form.requestSubmit(form.querySelector('.save button')); return sent.at(-1); } };
   };
-  const [c, z, p, l, s, h, r, m, n] = frames.map(tools);
+  const [c, z, p, l, s, h, r, m, n, b, y] = frames.map(tools);
   c.put('email', 'name@', 'input'); out.while_typing = c.msg('email');
   c.put('email', 'name@', 'change'); out.after = [c.msg('email'), c.bad('email')];
   c.put('email', 'name@company.ca', 'input'); out.corrected = [c.msg('email'), c.el('email').closest('.field').classList.contains('bad')];
@@ -273,6 +296,39 @@ async function play(frames) {
   n.win.answer = 'gone';
   n.put('amount', '0', 'change'); await some();
   pay.chinese = [says(n, '#difference h3'), n.msg('amount'), ...texts(n, '#difference label')];
+
+  // the form of a bill by hand: its figures follow, it is divided into lines, and a line on an account of things that are used for years asks for the first day of use
+  const own = {};
+  out.bill = own;
+  const lines = () => [...b.form.querySelectorAll('fieldset.line')].map((x) => x.id);
+  const now = () => b.doc.activeElement.name;
+  const button = (name) => b.form.querySelector(`button[data-live][name="${name}"]`);
+  own.empty = [b.press(), b.msg('supplier'), now(), lines(), b.win.asked.length];
+  b.put('supplier', b.el('supplier').options[1].value, 'input'); b.put('day', '2026-07-01', 'input'); b.put('tax', '26.00', 'input'); b.put('amount', '0', 'input', 'change');
+  own.nothing = [b.press(), b.msg('amount'), now()];
+  b.put('amount', '226.00', 'input', 'change');
+  own.filled = [await until(() => texts(b, '.beside .sums>dd').includes('CAD 226.00')), b.el('k1.account').value === b.el('k1.account').options[1].value, b.msg('supplier'), b.win.asked.at(-1)[0], b.press()];
+  b.win.answer = 'two';
+  button('add').click();
+  own.two = [await until(() => lines().length === 2), lines(), now(), new b.win.URLSearchParams(b.win.asked.at(-1)[1]).get('add')];
+  b.win.answer = 'parts';
+  b.put('k2.amount', 'ten', 'change');
+  own.part = b.msg('k2.amount');
+  b.put('k2.amount', '150.00', 'input', 'change');
+  own.parts = [await until(() => texts(b, '.beside .sums>dd').includes('CAD 50.00')), b.el('k1.amount').placeholder, b.press(), b.msg('k2.account'), now()];
+  b.win.answer = 'computer';
+  b.el('k2.account').focus();
+  b.put('k2.account', b.el('k2.account').options[3].value, 'input', 'change');
+  own.computer = [await until(() => one(b, '#asset-k2') !== null), now(), b.el('k2.class').value, b.press(), b.msg('k2.in_service'), now()];
+  b.put('k2.class', 'x', 'input'); b.put('k2.in_service', '2026-07-01', 'input');
+  own.class = [b.press(), b.msg('k2.class'), now()];
+  b.put('k2.class', '50', 'input'); own.right = b.press();
+  b.win.answer = 'filled';
+  b.form.querySelector('button[name="drop"][value="k2"]').click();
+  own.dropped = [await until(() => lines().length === 1), lines(), one(b, '#asset-k2') === null, new b.win.URLSearchParams(b.win.asked.at(-1)[1]).get('drop')];
+  y.win.answer = 'none';
+  y.press(); y.put('tax', 'ten', 'change'); await soon();
+  own.chinese = [y.msg('supplier'), y.msg('tax')];
   return out;
 }
 process.stdout.write(`<!doctype html><meta charset="utf-8"><pre id="result"></pre>${windows.map((w) => `<iframe width="${w.width}" height="900" data-name="${w.name}" data-lang="${w.lang}"${w.live ? ' data-live' : ''} srcdoc="${attr(w.page)}"></iframe>`).join('')}`

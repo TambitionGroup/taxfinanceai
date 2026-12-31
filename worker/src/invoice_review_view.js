@@ -12,6 +12,7 @@ import { REASONS, reasonOf, reasonSelect } from './reason_view.js';
 import { driveLink } from './review_view.js';
 import { rateText } from './rates_view.js';
 import { yearFields } from './years.js';
+import { CATEGORY } from './bill_view.js';
 
 export const REVIEW_STATE = { WAITING: 'Waits for your review', ACCEPTED: 'Accepted', REJECTED: 'Rejected, does not count', REPLACE: 'Correction requested', NOT_INVOICE: 'Not an invoice' };
 export const REVIEW_CLASS = { WAITING: 'waiting', ACCEPTED: 'accepted', REJECTED: 'rejected', REPLACE: 'rejected', NOT_INVOICE: 'rejected' };
@@ -34,7 +35,7 @@ const CODES = { 'E-INVOICE-CHECK': 'a check does not pass; correct the marked fi
   'E-SERIES-USED': 'numbers with this beginning were given already, so it stays', 'E-SERIES-SAME': 'the two beginnings must differ, also when capital and small letters are not told apart', 'E-CONFIRM-PERSON': 'only the owner or the CPA decides on an invoice, in the web application',
   'E-VALUE-UNCONFIRMED': 'a value was rejected on the page Confirmation; enter the right one', 'E-CURRENCY': 'this currency is not known', 'E-INPUT-DATE': 'this day is not right', 'E-INPUT-AMOUNT': 'this amount is not right', 'E-FIELD-RULE': 'this entry has not the right form', 'E-NOT-FOUND': 'this invoice was read again or is no longer there' };
 // why an invoice of the list was left as it was
-const LEFT = { 'E-STATE-TRANSITION': 'it is decided already', 'E-INVOICE-REASON': 'there is a question about it now; open it and decide', 'E-NOT-FOUND': 'it changed since you opened the list; open it and decide', 'E-YEAR-LOCKED': 'its fiscal year is closed' };
+const LEFT = { 'E-BILL-ASSET': 'it holds something that is used for years; open it and enter the first day of use', 'E-STATE-TRANSITION': 'it is decided already', 'E-INVOICE-REASON': 'there is a question about it now; open it and decide', 'E-NOT-FOUND': 'it changed since you opened the list; open it and decide', 'E-YEAR-LOCKED': 'its fiscal year is closed' };
 const OTHERS = 'there is another question about it; open it and decide';
 export const reviewLabels = () => [REVIEW_STATE, CARRIED, AI, FINDING, ASKED, FIELD, COST, OTHER, CODES, LEFT, [OTHERS]].flatMap((x) => Object.values(x));
 const lineLabel = (key) => { const m = key.match(/^line\.(\d+)\.(amount|description)$/); return m ? (m[2] === 'amount' ? `Amount of line ${Number(m[1])}` : `Description of line ${Number(m[1])}`) : null; };
@@ -118,6 +119,11 @@ function invoiceHtml(d, ctx, typed, refusal) {
   const more = [mark('side', select('side', FIELD.side, choose('side', SIDE, side))),
     accounts.length ? mark('account', select('account', FIELD.account, `<option value="">Not chosen</option>${accounts.map((a) => `<option translate="no" value="${e(a.account)}"${a.account === account ? ' selected' : ''}>${e(`${a.account} ${a.name}`)}</option>`).join('')}`, '', true)) : '',
     d.side === 'EXPENSE' ? (cost === 'MIXED' ? `<div class="field"><span>${FIELD.cost}</span><span class="fixed">${COST.MIXED}</span></div>` : mark('cost', select('cost', FIELD.cost, choose('cost', { COMPANY: COST.COMPANY, PERSONAL: COST.PERSONAL }, cost), 'A private cost does not count as a cost of the company'))) : ''].join('');
+  // R-266: an account of things that are used for years asks for what the register of assets needs. The invoice and the register get their entries in the same step
+  const thing = refusal?.code === 'E-BILL-ASSET' ? refusal.lines?.[0] ?? {} : null;
+  const was = (k, first = '') => String(typed?.get(`asset_${k}`) ?? first);
+  const asset = thing || typed?.has('asset_in_service') ? `<section class="question" id="asset"><h3>This is used for years</h3><p>It goes into the register of assets with its class and its first day of use. The CPA counts the depreciation from there.</p><div class="fields">${text('asset_in_service', 'First day of use', { value: was('in_service'), max: 10, pattern: '[0-9]{4}-[0-9]{2}-[0-9]{2}', hint: HINT('x_date') })}`
+    + `${thing?.needs_class === false ? '' : text('asset_class', 'Class for the tax (CCA)', { value: was('class') || (thing?.class ?? ''), max: 6, pattern: '[0-9]{1,2}([.][0-9])?', hint: 'For example 50 for computers, 8 for furniture, 10 for vehicles' })}${select('asset_category', 'Kind', choose('category', CATEGORY, was('category') || (thing?.category ?? 'OTHER')))}${text('asset_name', 'Name in the register', { value: was('name'), max: 120, optional: true, hint: 'If left empty, the name of the supplier' })}</div></section>` : '';
   const decided = d.state !== 'WAITING';
   const ask = decided || !ai || ['REJECT', 'NOT_INVOICE'].includes(ai.result) || (d.findings ?? []).some((f) => !f.accepted && f.weight === 'REASON') || ['E-INVOICE-REASON', 'E-REASON-MISSING'].includes(refusal?.code);
   const first = [...by.keys()].find((k) => ORDER.includes(k)) ?? 'total';
@@ -128,7 +134,7 @@ function invoiceHtml(d, ctx, typed, refusal) {
     + `${lines.length ? `<details${lines.some((k) => by.has(k)) || d.difference?.lines !== undefined ? ' open' : ''}><summary>Lines</summary><div class="fields">${lines.map(box).join('')}</div></details>` : ''}`
     + `${d.currency !== 'CAD' ? `<p><span>Exchange rate</span>: ${rateText(d.rate)} <a href="/app/c/${e(ctx.cid)}/rates">Exchange rates</a></p>` : ''}`
     + `${ask ? `<div class="fields">${field('Reason', (id) => `<input type="text" id="${id}" name="reason" maxlength="400" value="${e(typed?.get('reason') ?? '')}">`, decided ? 'Why the decision changes' : 'Why it is accepted although something was noticed', decided)}${decided ? `<div class="field"><span>${reasonSelect(typed?.get('reason_code') ?? '')}</span></div>` : ''}</div>` : ''}`
-    + `${refusal?.code === 'E-NUMBER-TAKEN' ? `<p><label><input type="checkbox" name="next_number" value="yes">Give it the next number of the series</label></p>` : ''}`
+    + `${asset}${refusal?.code === 'E-NUMBER-TAKEN' ? `<p><label><input type="checkbox" name="next_number" value="yes">Give it the next number of the series</label></p>` : ''}`
     + `<div class="row"><button data-key="a">${icon('yes')}${decided ? 'Accept with this change' : 'Accept'}<kbd>A</kbd></button><label class="button quiet" data-key="c" for="correct">${icon('edit')}Correct<kbd>C</kbd></label><label class="button quiet" data-key="r" for="why">${icon('no')}Reject<kbd>R</kbd></label></div></form>`;
   const reject = `<form method="post" action="/app/review/decide" class="decide">${head}<div class="field"><label for="why">Reason for a rejection or a request</label><input type="text" id="why" name="note" maxlength="400" required></div><div class="row"><button name="mark" value="REJECTED" class="quiet">${icon('no')}Reject it</button><button name="mark" value="REPLACE" class="quiet">${icon('edit')}Request a corrected invoice</button></div></form>`
     + `<details${ai?.result === 'NOT_INVOICE' && !decided ? ' open' : ''}><summary>It is not an invoice</summary><form method="post" action="/app/review/decide" class="decide">${head}${hidden('mark', 'NOT_INVOICE')}<div class="fields">${select('document_kind', 'What it is', Object.entries(OTHER).map(([k, t]) => `<option value="${k}"${k === ai?.document_kind ? ' selected' : ''}>${e(t)}</option>`).join(''))}`
@@ -241,7 +247,8 @@ export async function reviewPost(action, f, cid, { call }) {
     const values = Object.fromEntries([...f].filter(([k]) => /^v_[a-z0-9_.]{1,60}$/.test(k)).map(([k, x]) => [k.slice(2), k === 'v_currency' ? String(x).trim().toUpperCase() : String(x).trim()]));
     const side = get(f, 'side');
     input = { ...input, values, ...(side ? { side } : {}), ...(get(f, 'account') ? { account: get(f, 'account') } : {}), ...(side === 'EXPENSE' && get(f, 'cost') ? { cost: get(f, 'cost') } : {}),
-      ...(get(f, 'reason') ? { reason: get(f, 'reason') } : {}), ...(get(f, 'next_number') === 'yes' ? { next_number: true } : {}) };
+      ...(get(f, 'reason') ? { reason: get(f, 'reason') } : {}), ...(get(f, 'next_number') === 'yes' ? { next_number: true } : {}),
+      ...(f.has('asset_in_service') ? { asset: Object.fromEntries(['in_service', 'class', 'category', 'name'].map((k) => [k, get(f, `asset_${k}`)]).filter(([, x]) => x)) } : {}) };
   } else {
     input = { ...input, ...(get(f, 'note') ? { note: get(f, 'note') } : {}), ...(mark === 'NOT_INVOICE' ? { document_kind: get(f, 'document_kind') } : {}) };
   }

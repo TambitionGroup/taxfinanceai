@@ -8,6 +8,7 @@ import { facts, icon, unknown, when, wordOf, words } from './look.js';
 import { labelOf } from './register_view.js';
 import { original } from './invoice_view.js';
 import { findYear } from './years.js';
+import { billSays } from './bill_codes.js';
 
 export function decisionRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
@@ -19,7 +20,7 @@ export function decisionRefusal(r) {
     'E-USER-ACTION-REQUIRED': 'only you can do this, in this web application',
     'E-NOT-FOUND': 'not found in this company',
   }[code];
-  return text ?? unknown(code);
+  return text ?? billSays(r) ?? unknown(code);
 }
 
 const json = (v) => `<pre>${e(JSON.stringify(v ?? null, null, 2))}</pre>`;
@@ -88,7 +89,7 @@ const TOOL_NAMES = {
   gst_method_set: { category: 'Goods or services' },
   adjustment_place_set: { adjustment_id: 'CPA entry', report_id: 'Ledger report' },
   inbox_decide: { reason: 'Note' },
-  invoice_mark: { finding: 'Question of the review' },
+  invoice_mark: { finding: 'Question of the review', asset: 'This is used for years', in_service: 'First day of use', class: 'CCA class' },
   invoice_answer: { code: 'Question code', period_end: 'Year to' },
   invoice_settings_set: { kinds: 'Account kinds', names: 'Other names of the company' },
   letter_text_set: { code: 'Letter' },

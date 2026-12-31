@@ -5,13 +5,16 @@ SET LOCAL ROLE tfai_svc;
 
 DO $do$
 DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
+    ['public.tfai_chart_standard()', $a$'ASSET', NULL, 'CLARIFY', false),$a$, $a$'ASSET', NULL, 'CLARIFY', false),
+    (121, 'Supplier credits and money paid ahead', '供应商余额和预付款', '供應商餘額和預付款', 'ASSET', '1484', NULL, true),$a$],
     ['public.tfai_chart_standard()', $a$'LIABILITY', '3140', NULL, false),$a$, $a$'LIABILITY', '3140', NULL, false),
     (209, 'Customer deposits and credits', '客户预付款和余额', '客戶預付款和餘額', 'LIABILITY', '2961', NULL, true),
     (210, 'Wages owed', '应付工资', '應付薪資', 'LIABILITY', '2624', NULL, true),
     (211, 'HST', 'HST', 'HST', 'LIABILITY', '2680', 'TAX', true),
     (212, 'Payroll deductions owed', '应付工资代扣款', '應付薪資代扣款', 'LIABILITY', '2680', NULL, true),
     (213, 'Income tax owed', '应付所得税', '應付所得稅', 'LIABILITY', '2680', NULL, true),
-    (214, 'Other taxes on sales owed', '其他应付销售税', '其他應付銷售稅', 'LIABILITY', '2680', NULL, true),$a$],
+    (214, 'Other taxes on sales owed', '其他应付销售税', '其他應付銷售稅', 'LIABILITY', '2680', NULL, true),
+    (215, 'Company owes employees', '公司欠员工', '公司欠員工', 'LIABILITY', '2620', NULL, true),$a$],
     ['public.tfai_chart_standard()', $a$'匯兌差額', 'INCOME', '8231', NULL, true),$a$, $a$'匯兌差額', 'INCOME', '8231', NULL, true),
     (408, 'Discounts given', '给予的折扣', '給予的折扣', 'INCOME', '8000', NULL, true),$a$]];
 BEGIN
@@ -35,7 +38,7 @@ CREATE FUNCTION public.tfai_book_purposes() RETURNS TABLE (purpose text, name te
     ('OTHER_TAX', 'Other taxes on sales owed', 'HST and payroll deductions owed'), ('DEPOSIT', 'Customer deposits and credits', NULL), ('WAGES_OWED', 'Wages owed', NULL), ('WAGES', 'Wages', NULL),
     ('BENEFITS', 'Benefits', NULL), ('BAD_DEBT', 'Bad debts', NULL), ('EXCHANGE', 'Exchange differences', NULL), ('OTHER_INCOME', 'Other income', NULL), ('DIVIDEND', 'Dividends', NULL),
     ('DIVIDEND_OWED', 'Dividends declared, not yet paid', NULL), ('OWNER', 'Company owes the owner', NULL), ('CLARIFY', 'To be clarified', NULL), ('INCOME_TAX', 'Income tax', NULL),
-    ('BANK_FEE', 'Bank fees and interest', NULL), ('CASH', 'Cash', NULL)
+    ('BANK_FEE', 'Bank fees and interest', NULL), ('CASH', 'Cash', NULL), ('SUPPLIER_CREDIT', 'Supplier credits and money paid ahead', NULL), ('STAFF', 'Company owes employees', NULL)
 $fn$;
 
 -- The account for a purpose: the one that has it, else the one with the standard name, else (customers, suppliers, to be clarified) the one with that place in the books, else a new one.
@@ -59,6 +62,10 @@ END $fn$;
 -- The accounts that hold what customers paid ahead: the one with the purpose, and one of the same name that a person made before it had one.
 CREATE FUNCTION public.tfai_book_deposits(p_company uuid) RETURNS SETOF uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT a.id FROM public.tfai_chart_account a WHERE a.company_id = p_company AND a.grp = 'LIABILITY' AND (a.purpose = 'DEPOSIT' OR (a.purpose IS NULL AND lower(a.name) = 'customer deposits and credits'))
+$fn$;
+-- The same for suppliers: what the company paid ahead or has as a credit there.
+CREATE FUNCTION public.tfai_book_ahead(p_company uuid) RETURNS SETOF uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT a.id FROM public.tfai_chart_account a WHERE a.company_id = p_company AND a.grp = 'ASSET' AND (a.purpose = 'SUPPLIER_CREDIT' OR (a.purpose IS NULL AND lower(a.name) = 'supplier credits and money paid ahead'))
 $fn$;
 
 DO $do$
@@ -84,12 +91,14 @@ DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
 BEGIN$a$, $a$  n int := 0;
   v_rows int;
 BEGIN$a$],
-    -- the bank line of an entry can be taken from the payment it was given to; it is then to be clarified again
-    ['public.tfai_entry_guard()', $a$o.kind NOT IN (NEW.kind, 'CLARIFY')$a$, $a$o.kind NOT IN (NEW.kind, 'CLARIFY') AND NOT (NEW.kind = 'CLARIFY' AND EXISTS (SELECT 1 FROM public.tfai_entry_source s WHERE s.company_id = NEW.company_id AND s.entry_no = NEW.entry_no AND s.source_kind = 'STATEMENT_LINE'))$a$],
+    -- money paid ahead to a supplier is no purchase
+    ['public.tfai_book_accounts(uuid)', $a$WHEN c.special IN ('CLARIFY', 'RETAINED') THEN 'OTHER'$a$, $a$WHEN c.special IN ('CLARIFY', 'RETAINED') OR c.purpose = 'SUPPLIER_CREDIT' THEN 'OTHER'$a$],
+    -- what a bank line is for can be said again: the entry keeps its number and its line, and changes its kind
+    ['public.tfai_entry_guard()', $a$o.kind NOT IN (NEW.kind, 'CLARIFY')$a$, $a$o.kind NOT IN (NEW.kind, 'CLARIFY') AND NOT (EXISTS (SELECT 1 FROM public.tfai_entry_source s WHERE s.company_id = NEW.company_id AND s.entry_no = NEW.entry_no AND s.source_kind = 'STATEMENT_LINE'))$a$],
     ['public.tfai_entry_json(public.tfai_entry)', $a$'amount_minor', k.amount_minor, 'date', k.link_date$a$, $a$'amount_minor', k.amount_minor, 'foreign_minor', k.foreign_minor, 'date', k.link_date$a$],
-    -- of a credit note and of a payment the part is open that the customer has as a credit, not the whole entry
+    -- of a credit note and of a payment the part is open that stands as a credit, not the whole entry
     ['public.tfai_entry_open(uuid, bigint, date)', $a$THEN 0 ELSE coalesce($a$, $a$THEN 0 ELSE coalesce(CASE WHEN e.kind IN ('CREDIT_NOTE', 'PAYMENT') THEN
-           (SELECT nullif(abs(sum(l.debit_minor - l.credit_minor)), 0) FROM public.tfai_entry_line l WHERE l.company_id = p_company AND l.entry_id = e.id AND l.account_id IN (SELECT public.tfai_book_deposits(p_company))) END,$a$],
+           (SELECT nullif(abs(sum(l.debit_minor - l.credit_minor)), 0) FROM public.tfai_entry_line l WHERE l.company_id = p_company AND l.entry_id = e.id AND l.account_id IN (SELECT public.tfai_book_deposits(p_company) UNION ALL SELECT public.tfai_book_ahead(p_company))) END,$a$],
     -- an entry that only says "to be clarified" does not hold its line, and neither does one that was taken out
     ['public.tfai_line_used(uuid, uuid)', $a$AND s.source_kind = 'STATEMENT_LINE' AND s.source_id = p_line::text) THEN 'BOOKED'$a$, $a$AND s.source_kind = 'STATEMENT_LINE' AND s.source_id = p_line::text
                               AND EXISTS (SELECT 1 FROM public.tfai_entry e WHERE e.company_id = s.company_id AND e.entry_no = s.entry_no AND e.state = 'POSTED' AND e.kind <> 'CLARIFY'
@@ -134,7 +143,7 @@ CREATE FUNCTION public.tfai_book_links(p_company uuid, p_targets bigint[]) RETUR
 $fn$;
 
 DO $own$ DECLARE f regprocedure; BEGIN
-  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^tfai_(book_purposes|book_account|book_deposits|book_links|entry_write)$' LOOP
+  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^tfai_(book_purposes|book_account|book_deposits|book_ahead|book_links|entry_write)$' LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
   END LOOP;
 END $own$;

@@ -67,7 +67,7 @@ export function tradeReads(url) {
   if (q.file) return [['trade', 'catalog_list', { kind, view: 'FILE', id: q.file, ...(q.map ? { map: q.map } : {}), ...(q.from ? { offset: q.from } : {}) }]];
   if (q.found) return [['trade', 'catalog_list', { kind, view: 'FOUND' }]];
   return [['trade', 'catalog_list', { kind, ...(q.archived ? { state: 'ARCHIVED' } : {}), ...(q.q ? { q: q.q } : {}), ...(q.from ? { offset: q.from } : {}) }],
-    ...(q.id ? [['record', 'catalog_list', { kind, id: q.id }], ...(q.kind === 'customers' ? [['account', 'settle_list', { view: 'CUSTOMER', customer: q.id }]] : [])] : q.fresh ? [['record', 'catalog_list', { kind, view: 'FORM' }]] : [])];
+    ...(q.id ? [['record', 'catalog_list', { kind, id: q.id }], ...(['customers', 'suppliers'].includes(q.kind) ? [['account', 'settle_list', { view: 'CUSTOMER', ...(q.kind === 'suppliers' ? { side: 'EXPENSE' } : {}), customer: q.id }]] : [])] : q.fresh ? [['record', 'catalog_list', { kind, view: 'FORM' }]] : [])];
 }
 
 // ------------------------------------------------------------------------------------------------------ parts of the page
@@ -75,7 +75,7 @@ export function tradeReads(url) {
 export function partsHtml(cid, side, on) {
   const base = `/app/c/${e(cid)}`;
   const records = (kinds) => kinds.map((k) => [k, TITLE[k], `${base}/records?kind=${k}`]);
-  const list = side === 'EXPENSE' ? [['invoices', 'Bills and invoices', `${base}/invoices?side=EXPENSE`], ...records(['suppliers'])]
+  const list = side === 'EXPENSE' ? [['invoices', 'Invoices from files', `${base}/invoices?side=EXPENSE`], ['bills', 'Bills', `${base}/bills`], ['pay', 'To pay', `${base}/bills?view=pay`], ['payments', 'Payments made', `${base}/payments?side=EXPENSE`], ...records(['suppliers'])]
     : [['made', 'Invoices', `${base}/sales`], ['quotes', 'Quotes', `${base}/sales?kind=quotes`], ['plans', 'Recurring invoices', `${base}/sales?kind=plans`], ['payments', 'Payments received', `${base}/payments`], ['invoices', 'Invoices from files', `${base}/invoices?side=INCOME`], ...records(['customers', 'products', 'taxes', 'look'])];
   return `<nav class="parts" aria-label="Areas of this page">${list.map(([k, t, href]) => `<a href="${href}"${k === on ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 }

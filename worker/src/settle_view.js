@@ -1,24 +1,43 @@
 // Payments of customers, credits and refunds, invoices that are written off, the bank lines that wait for their invoice, and the statement of account
-// (TFAI-DEC-NEXT-007; R-258 to R-261; F-496 to F-499). The page records what happened to money; it never moves any. Every figure, proposal, rule and check
+// (TFAI-DEC-NEXT-007; R-258 to R-261; F-496 to F-499); for the side EXPENSE the payments to suppliers, their credits and refunds (R-262). The page records what happened to money; it never moves any. Every figure, proposal, rule and check
 // is the database's: the form asks for them again while a person types (settleLive) and never counts itself.
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, unknown, when, words } from './look.js';
 import { data, get, hidden } from './invoice_view.js';
-import { SETTLE_STEPS } from './role_view.js';
+import { PAID_STEPS, SETTLE_STEPS } from './role_view.js';
 import { accountName, formTools, kept, link, partsHtml } from './trade_view.js';
 import { OFFLINE, dateField, mailHtml, noMail, pdfHtml, press, sumsHtml } from './paper_view.js';
 import { chip } from './sale_view.js';
+import { reasonText } from './bill_codes.js';
 
 const KINDS = { payment: 'PAYMENT', credit: 'CREDIT_USE', refund: 'REFUND', writeoff: 'WRITE_OFF' };
 const PAGE = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [v, k]));
 const TITLE = 'Payments received';
 const NEW = { payment: 'Record a payment', credit: 'Use the credit of a customer', refund: 'Record a refund', writeoff: 'Write off an invoice' };
-const CHANGE = { payment: 'Change the payment', credit: 'Change the use of the credit', refund: 'Change the refund' };
-const NAME = { PAYMENT: 'Payment received', CREDIT_USE: 'Credit used', REFUND: 'Refund', WRITE_OFF: 'Write-off' };
-const SAYS = {
-  payment: 'This records money that has arrived. It moves no money.', credit: 'What the customer has paid too much or in advance pays open invoices. No money moves.',
-  refund: 'This records money that was paid back to a customer. It moves no money.', writeoff: 'The invoice will not be paid. What is still open is taken out of what customers owe and becomes a cost.',
+// what the page says of a customer and of an invoice, and what it says of a supplier and of a bill
+const WORDS = {
+  INCOME: {
+    title: TITLE, figures: 'The figures stand here as soon as customer and amount are there.', fresh: NEW, name: { PAYMENT: 'Payment received', REFUND: 'Refund' }, who: 'Customer', choose: 'Choose a customer', into: { payment: 'Account that received the money', refund: 'Account that the money left' },
+    says: { payment: 'This records money that has arrived. It moves no money.', credit: 'What the customer has paid too much or in advance pays open invoices. No money moves.', refund: 'This records money that was paid back to a customer. It moves no money.' },
+    pays: 'Invoices that it pays', credits: 'Invoices that the credit pays', none: 'This customer has no open invoice. The money stays as credit and is offered with the next invoice.', bare: 'This customer has no open invoice.', which: 'Several open invoices have this amount. Choose which one is paid.',
+    ahead: 'Paid in advance: it belongs to no invoice yet and stays as credit of the customer', poor: 'This customer has no credit.', amount: 'Amount received', credit: 'Credit of the customer', rest: 'Stays as credit of the customer', open: 'The last invoice of the list stays open for this amount.', month: 'Received in 30 days', credit_all: 'Credit of customers',
+    line: 'One confirmed bank line has no invoice yet.', lines: (n) => `${n} confirmed bank lines have no invoice yet.`, only: 'Shown for one customer:', all: 'Show all customers', first: 'No payment is recorded yet. When a customer pays, record it here or give the line of the bank statement to its invoice.', find: 'Customer, invoice, amount', other: 'Give it to another invoice',
+    aside: 'These lines are confirmed and belong to nothing yet. Say what each one is; a line that has nothing to do with a customer is put aside.',
+  },
+  EXPENSE: {
+    title: 'Payments made', figures: 'The figures stand here as soon as supplier and amount are there.', fresh: { payment: 'Record a payment to a supplier', credit: 'Use the credit at a supplier', refund: 'Record a refund of a supplier' }, name: { PAYMENT: 'Payment made', REFUND: 'Refund of a supplier' }, who: 'Supplier', choose: 'Choose a supplier', into: { payment: 'Account that the money left', refund: 'Account that received the money' },
+    says: { payment: 'This records money that has left the company. It moves no money.', credit: 'What was paid to the supplier too much or in advance pays open bills. No money moves.', refund: 'This records money that a supplier has paid back. It moves no money.' },
+    pays: 'Bills that it pays', credits: 'Bills that the credit pays', none: 'This supplier has no open bill. The money stands as paid ahead and is offered with the next bill.', bare: 'This supplier has no open bill.', which: 'Several open bills have this amount. Choose which one is paid.',
+    ahead: 'Paid in advance: it belongs to no bill yet and stays as credit at the supplier', poor: 'There is no credit at this supplier.', amount: 'Amount paid', credit: 'Credit at the supplier', rest: 'Stays as credit at the supplier', open: 'The last bill of the list stays open for this amount.', month: 'Paid in 30 days', credit_all: 'Credit at suppliers',
+    line: 'One confirmed bank line has no bill yet.', lines: (n) => `${n} confirmed bank lines have no bill yet.`, only: 'Shown for one supplier:', all: 'Show all suppliers', first: 'No payment is recorded yet. When a bill is paid, record it here or give the line of the bank statement to its bill.', find: 'Supplier, bill, amount', other: 'Give it to another bill',
+    aside: 'These lines are confirmed and belong to nothing yet. Say what each one is; a line that has nothing to do with a supplier is put aside.',
+  },
 };
+const wordsOf = (side) => WORDS[side === 'EXPENSE' ? 'EXPENSE' : 'INCOME'];
+const CHANGE = { payment: 'Change the payment', credit: 'Change the use of the credit', refund: 'Change the refund' };
+const NAME = { CREDIT_USE: 'Credit used', WRITE_OFF: 'Write-off' };
+export const paidName = (kind, side) => wordsOf(side).name[kind] ?? NAME[kind];
+const WRITTEN = 'The invoice will not be paid. What is still open is taken out of what customers owe and becomes a cost.';
 const BUTTON = { payment: 'Record the payment', credit: 'Use the credit', refund: 'Record the refund', writeoff: 'Write off' };
 const METHOD = { ETRANSFER: 'E-transfer', TRANSFER: 'Bank transfer', CHEQUE: 'Cheque', CASH: 'Cash', CARD: 'Card', OTHER: 'Other' };
 const TABS = [['', 'All'], ['payment', 'Payments'], ['unproved', 'Not yet checked'], ['credit_use', 'Credit used'], ['refund', 'Refunds'], ['write_off', 'Written off'], ['void', 'Taken out']];
@@ -46,8 +65,14 @@ const COUNTED = {
   'E-SETTLE-LINE': (r) => LINE[r.reason] ?? LINE.GONE, 'E-SETTLE-STATE': (r) => (r.state === 'VOID' ? 'it is taken out already' : 'a write-off is not changed. Take it out and record it again'), 'E-SETTLE-LATER': (r) => `invoice ${r.number} has a later write-off or payment that builds on this. Take that out first`,
   'E-SETTLE-FILED': (r) => `its GST/HST stands in the return that was filed up to ${r.day}`, 'E-SETTLE-CREDIT': (r) => `the credit of the customer is used already. On ${r.day} it would be ${r.left}`, 'E-SALE-CHANGED': (r) => `the open amount is now ${r.next}. Look at it and press again`,
 };
-export const settleRefusal = (r) => COUNTED[r?.code]?.(r) ?? CODES[r?.code] ?? unknown(String(r?.code ?? 'E-UNAVAILABLE'));
-export const settleLabels = () => [NEW, CHANGE, NAME, SAYS, BUTTON, METHOD, MOVES, AGES, QUESTIONS, DONE, LINE, CODES].flatMap((x) => Object.values(x)).concat(TITLE, ANEW, TABS.map((x) => x[1]), ['E-SETTLE-STATE', 'E-SETTLE-LATER', 'E-SETTLE-FILED', 'E-SETTLE-CREDIT', 'E-SALE-CHANGED'].map((code) => settleRefusal({ code, number: '1001', day: '2026-05-01', left: 'CAD -35.00', next: 'CAD 35.00' })));
+// the same refusal for a payment to a supplier
+const PAID = {
+  'E-SETTLE-PROVED': () => 'the bank statement proves it, so it cannot be taken out. It can be given to another bill, or the bank line is set free first', 'E-SETTLE-LATER': (r) => `bill ${r.number} has a later payment that builds on this. Take that out first`,
+  'E-SETTLE-CREDIT': (r) => `the credit at the supplier is used already. On ${r.day} it would be ${r.left}`,
+};
+export const settleRefusal = (r, side = 'INCOME') => (side === 'EXPENSE' ? PAID[r?.code]?.(r) : null) ?? COUNTED[r?.code]?.(r) ?? CODES[r?.code] ?? unknown(String(r?.code ?? 'E-UNAVAILABLE'));
+const both = (f) => Object.values(WORDS).flatMap(f);
+export const settleLabels = () => [NEW, CHANGE, NAME, BUTTON, METHOD, MOVES, AGES, QUESTIONS, DONE, LINE, CODES, ...both((w) => [w.fresh, w.name, w.into, w.says, w])].flatMap((x) => Object.values(x)).filter((x) => typeof x === 'string').concat(WRITTEN, ANEW, both((w) => w.lines(3)), Object.keys(PAID).map((code) => settleRefusal({ code, number: 'B-0001', day: '2026-05-01', left: 'CAD -35.00' }, 'EXPENSE')), TABS.map((x) => x[1]), ['E-SETTLE-STATE', 'E-SETTLE-LATER', 'E-SETTLE-FILED', 'E-SETTLE-CREDIT', 'E-SALE-CHANGED'].map((code) => settleRefusal({ code, number: '1001', day: '2026-05-01', left: 'CAD -35.00', next: 'CAD 35.00' })));
 const noOf = (n) => String(n).padStart(4, '0');
 const worth = (n) => Number(String(n ?? '0').replaceAll(',', ''));
 
@@ -58,29 +83,34 @@ export function settleQuery(url) {
   const v = (k) => url.searchParams.get(k) ?? '';
   const id = (k) => (UUID_RE.test(v(k)) ? { [k]: v(k).toLowerCase() } : {});
   const from = /^[1-9][0-9]{0,5}$/.test(v('from')) ? Number(v('from')) : 0;
+  const out = v('side') === 'EXPENSE';
+  const side = out ? { side: 'EXPENSE' } : {};
   const near = { ...id('customer'), ...id('invoice'), ...id('note'), ...id('line') };
-  if (Object.hasOwn(KINDS, v('new'))) return { fresh: v('new'), ...near };
-  if (v('statement') === '1' && near.customer) return { statement: true, customer: near.customer, as: v('as') === 'period' ? 'period' : 'open', ...(/^[A-Z]{3}$/.test(v('currency')) ? { currency: v('currency') } : {}), ...(v('first') ? { first: v('first').slice(0, 10) } : {}), ...(v('last') ? { last: v('last').slice(0, 10) } : {}) };
+  if (Object.hasOwn(KINDS, v('new')) && !(out && v('new') === 'writeoff')) return { ...side, fresh: v('new'), ...near };
+  if (!out && v('statement') === '1' && near.customer) return { statement: true, customer: near.customer, as: v('as') === 'period' ? 'period' : 'open', ...(/^[A-Z]{3}$/.test(v('currency')) ? { currency: v('currency') } : {}), ...(v('first') ? { first: v('first').slice(0, 10) } : {}), ...(v('last') ? { last: v('last').slice(0, 10) } : {}) };
   const words_ = { ...(v('q').trim() ? { q: v('q').trim().slice(0, 120) } : {}), ...(from ? { from } : {}) };
-  if (v('show') === 'lines') return { lines: true, ...words_ };
-  return { ...id('id'), ...(UUID_RE.test(v('id')) && v('edit') === '1' ? { edit: true } : {}), ...(near.customer ? { customer: near.customer } : {}), ...(TABS.some(([k]) => k && k === v('state')) ? { state: v('state') } : {}), ...words_ };
+  if (v('show') === 'lines') return { ...side, lines: true, ...words_ };
+  return { ...side, ...id('id'), ...(UUID_RE.test(v('id')) && v('edit') === '1' ? { edit: true } : {}), ...(near.customer ? { customer: near.customer } : {}), ...(TABS.some(([k]) => k && k === v('state')) ? { state: v('state') } : {}), ...words_ };
 }
-const address = (q) => { const p = new URLSearchParams(Object.entries({ new: q.fresh, id: q.id, edit: q.edit && '1', show: q.lines && 'lines', statement: q.statement && '1', customer: q.customer, invoice: q.invoice, note: q.note, line: q.line, as: q.as, currency: q.currency, first: q.first, last: q.last, state: q.state, q: q.q, from: q.from || '' }).filter(([, x]) => x)).toString(); return p ? `?${p}` : ''; };
+const address = (q) => { const p = new URLSearchParams(Object.entries({ side: q.side === 'EXPENSE' && 'EXPENSE', new: q.fresh, id: q.id, edit: q.edit && '1', show: q.lines && 'lines', statement: q.statement && '1', customer: q.customer, invoice: q.invoice, note: q.note, line: q.line, as: q.as, currency: q.currency, first: q.first, last: q.last, state: q.state, q: q.q, from: q.from || '' }).filter(([, x]) => x)).toString(); return p ? `?${p}` : ''; };
 export const settleLink = (base, q) => `${base}/payments${address(q)}`;
 const statementOf = (q) => ({ customer: q.customer, view: q.as === 'period' ? 'PERIOD' : 'OPEN', ...(q.currency ? { currency: q.currency } : {}), ...(q.as === 'period' && q.first ? { from: q.first } : {}), ...(q.as === 'period' && q.last ? { to: q.last } : {}) });
 // what the page asks the database: a form alone, the statement alone, the waiting bank lines, or the list and beside it the open payment
 export function settleReads(url) {
   const q = settleQuery(url);
-  if (q.fresh) return [['record', 'settle_list', { view: 'FORM', kind: KINDS[q.fresh], ...(q.customer ? { customer: q.customer } : {}), ...(q.invoice ? { invoice: q.invoice } : {}), ...(q.note ? { credit_note: q.note } : {}), ...(q.line ? { line: q.line } : {}) }]];
+  const side = q.side ? { side: q.side } : {};
+  if (q.fresh) return [['record', 'settle_list', { ...side, view: 'FORM', kind: KINDS[q.fresh], ...(q.customer ? { customer: q.customer } : {}), ...(q.invoice ? { invoice: q.invoice } : {}), ...(q.note ? { credit_note: q.note } : {}), ...(q.line ? { line: q.line } : {}) }]];
   if (q.statement) return [['statement', 'customer_statement', statementOf(q)]];
-  if (q.lines) return [['settle', 'settle_list', { view: 'LINES', ...(q.q ? { q: q.q } : {}), ...(q.from ? { offset: q.from } : {}) }]];
+  if (q.lines) return [['settle', 'settle_list', { ...side, view: 'LINES', ...(q.q ? { q: q.q } : {}), ...(q.from ? { offset: q.from } : {}) }]];
   if (q.edit) return [['record', 'settle_list', { view: 'FORM', id: q.id }]];
-  return [['settle', 'settle_list', { ...(q.state ? { state: q.state.toUpperCase() } : {}), ...(q.customer ? { customer: q.customer } : {}), ...(q.q ? { q: q.q } : {}), ...(q.from ? { offset: q.from } : {}) }], ...(q.id ? [['record', 'settle_list', { id: q.id }]] : [])];
+  return [['settle', 'settle_list', { ...side, ...(q.state ? { state: q.state.toUpperCase() } : {}), ...(q.customer ? { customer: q.customer } : {}), ...(q.q ? { q: q.q } : {}), ...(q.from ? { offset: q.from } : {}) }], ...(q.id ? [['record', 'settle_list', { id: q.id }]] : [])];
 }
-export const settleTitle = (q) => (q.statement ? 'Statement of account' : q.lines ? 'Bank lines that wait' : q.fresh ? NEW[q.fresh] : TITLE);
+export const settleTitle = (q) => (q.statement ? 'Statement of account' : q.lines ? 'Bank lines that wait' : q.fresh ? wordsOf(q.side).fresh[q.fresh] : wordsOf(q.side).title);
 
 // ------------------------------------------------------------------------------------------------------ the form
-const formOf = (ctx, kind, action, body, more = '') => `<form method="post" action="/app/payments/${kind}/${action}"${more}>${hidden('csrf', ctx.csrf)}${hidden('company_id', ctx.cid)}${body}</form>`;
+// what the company has paid has a path of its own: only who may confirm bank lines records it (role_view.js)
+const pathOf = (side) => (side === 'EXPENSE' ? '/app/paid' : '/app/payments');
+const formOf = (ctx, kind, action, body, more = '') => `<form method="post" action="${pathOf(ctx.side)}/${kind}/${action}"${more}>${hidden('csrf', ctx.csrf)}${hidden('company_id', ctx.cid)}${body}</form>`;
 const money = (cur, v) => `${cur} ${v}`;
 const facts = (rows, cls = '') => `<dl${cls ? ` class="${cls}"` : ''}>${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 const sharesText = (rows) => rows.map((x) => `${x.invoice}=${x.amount}`).join(' ');
@@ -97,38 +127,43 @@ function proofHtml(ctx, r) {
 function moneyFields(ctx, t, r) {
   const into = ctx.kind === 'payment';
   const accounts = r.choices.accounts.map((a) => [a.id, `${accountName(a, ctx.lang)}${a.currency === 'CAD' ? '' : ` (${a.currency})`}`, true]);
-  return dateField(t, 'day', into ? 'Day of the payment' : 'Day of the refund', { check: 'NEED:day' }) + t.line('amount', 'Amount', 24, { check: 'AMOUNT:above', mode: 'decimal' }) + t.choose('account', into ? 'Account that received the money' : 'Account that the money left', [['', 'Choose a bank, card or cash account'], ...accounts], { check: 'NEED:account' });
+  return dateField(t, 'day', into ? 'Day of the payment' : 'Day of the refund', { check: 'NEED:day' }) + t.line('amount', 'Amount', 24, { check: 'AMOUNT:above', mode: 'decimal' }) + t.choose('account', ctx.w.into[ctx.kind], [['', 'Choose a bank, card or cash account'], ...accounts], { check: 'NEED:account' });
 }
 const methodField = (t) => t.choose('method', 'Payment method', [['', 'Not stated'], ...Object.entries(METHOD)]);
 function customerField(ctx, t, r) {
   const list = r.choices.customers;
-  return t.wrap('customer', 'Customer', `<select ${t.attrs('customer', { check: 'NEED:customer' })}><option value="">Choose a customer</option>${list.map((c) => `<option value="${e(c.id)}" translate="no"${c.id === t.was('customer') ? ' selected' : ''}>${e(c.name)}</option>`).join('')}</select>`, { wide: true });
+  return t.wrap('customer', ctx.w.who, `<select ${t.attrs('customer', { check: 'NEED:customer' })}><option value="">${ctx.w.choose}</option>${list.map((c) => `<option value="${e(c.id)}" translate="no"${c.id === t.was('customer') ? ' selected' : ''}>${e(c.name)}</option>`).join('')}</select>`, { wide: true });
 }
 // the open invoices of the customer with the part that each one gets; the oldest one is proposed first
 function sharesHtml(ctx, t, r) {
   if (!t.was('customer')) return '';
   const list = r.invoices;
-  const head = ctx.kind === 'credit' ? 'Invoices that the credit pays' : 'Invoices that it pays';
-  if (!list.length) return `<section class="part" id="shares"><h3>${head}</h3><p>${ctx.kind === 'credit' ? 'This customer has no open invoice.' : 'This customer has no open invoice. The money stays as credit and is offered with the next invoice.'}</p></section>`;
+  const head = ctx.kind === 'credit' ? ctx.w.credits : ctx.w.pays;
+  if (!list.length) return `<section class="part" id="shares"><h3>${head}</h3><p>${ctx.kind === 'credit' ? ctx.w.bare : ctx.w.none}</p></section>`;
   const row = (i) => {
     const name = `share.${i.id}`;
     const bad = t.fault.has(name);
     return `<li class="share${bad ? ' bad' : ''}"><label for="t-${name}"><b translate="no">${e(i.number)}</b>${i.back ? ' <span class="state">Written off</span>' : ''}<small><span class="nowrap">${e(i.date)}</span>${i.due ? ` <span>Due ${e(i.due)}</span>` : ''}</small></label><span class="open"><small>Open amount</small> <span translate="no">${e(money(i.currency, i.left))}</span></span>`
       + `<input type="text" id="t-${name}" name="${name}" data-check="AMOUNT" inputmode="decimal" maxlength="24" autocomplete="off" placeholder="0.00" value="${e(i.share ?? '')}"${bad ? ` aria-invalid="true" aria-describedby="m-${name}"` : ''}>${bad ? `<span class="msg" id="m-${name}">${e(t.fault.get(name))}</span>` : ''}</li>`;
   };
-  const which = r.ask === 'WHICH' ? '<p class="notice warn">Several open invoices have this amount. Choose which one is paid.</p>' : '';
-  return `<section class="part" id="shares"><h3>${head}</h3>${which}<ul class="shares">${list.map(row).join('')}</ul>${faultText(t, 'shares')}${ctx.kind === 'payment' ? tick('deposit', t.was('deposit') === 'YES', 'Paid in advance: it belongs to no invoice yet and stays as credit of the customer') : ''}</section>`;
+  const which = r.ask === 'WHICH' ? `<p class="notice warn">${ctx.w.which}</p>` : '';
+  return `<section class="part" id="shares"><h3>${head}</h3>${which}<ul class="shares">${list.map(row).join('')}</ul>${faultText(t, 'shares')}${ctx.kind === 'payment' ? tick('deposit', t.was('deposit') === 'YES', ctx.w.ahead) : ''}</section>`;
 }
-function differenceHtml(t, r) {
-  if (r.ask !== 'DIFFERENCE' || !r.figures?.over) return '';
-  const pick = (v, label, says) => `<label class="tick"><input type="radio" name="difference" value="${v}"${t.was('difference') === v ? ' checked' : ''}><span>${label}</span></label><p class="hint">${says}</p>`;
+function differenceHtml(ctx, t, r) {
+  const f = r.figures ?? {};
+  const now = t.was('difference');
+  const pick = (v, label, says, on = now === v) => `<label class="tick"><input type="radio" name="difference" value="${v}"${on ? ' checked' : ''}><span>${label}</span></label><p class="hint">${says}</p>`;
+  // more money left the company than the bills ask for
+  if (r.ask === 'REST' && (f.rest || f.fee)) return `<fieldset class="part question" id="difference"><legend><h3>What is the rest?</h3></legend><p><span>Paid beyond the bills:</span> <b translate="no">${e(money(f.currency, f.rest ?? f.fee))}</b></p>${faultText(t, 'difference')}`
+    + `${pick('OPEN', 'It is paid ahead', 'It stays as credit at the supplier and pays the next bill.', now !== 'FEE')}${pick('FEE', 'It is a fee of the bank', 'The fee is a cost.')}</fieldset>`;
+  if (r.ask !== 'DIFFERENCE' || !f.over) return '';
   return `<fieldset class="part question" id="difference"><legend><h3>What is the difference?</h3></legend><p><span>Not covered by the payment:</span> <b translate="no">${e(money(r.figures.currency, r.figures.over))}</b></p>${faultText(t, 'difference')}`
-    + `${pick('FEE', 'The bank kept it as a fee', 'The invoices are paid in full and the fee is a cost.')}${pick('OPEN', 'It is not paid yet', 'The last invoice of the list stays open for this amount.')}</fieldset>`;
+    + `${ctx.side === 'EXPENSE' ? '' : pick('FEE', 'The bank kept it as a fee', 'The invoices are paid in full and the fee is a cost.')}${pick('OPEN', 'It is not paid yet', ctx.w.open)}</fieldset>`;
 }
 // the same money may stand here already: recorded by hand before its bank line came, or as a bank line that waits
 function sameHtml(ctx, t, r) {
   const other = (label) => tick('separate', ctx.keep.separate?.[0] === 'YES', label);
-  if (r.offers?.length) return `<div class="notice warn same" id="settle-same"><p>This amount is recorded already and waits for its proof by the bank. Is it the same money?</p>${r.offers.map((o) => `<p class="row"><button class="quiet" name="prove" value="${e(o.id)}" formaction="/app/payments/${ctx.kind}/prove" formnovalidate>${icon('yes')}This is it</button><span translate="no">${e(noOf(o.no))} · ${e(o.day)} · ${e(o.customer ?? '')}</span></p>`).join('')}${other('No, this is other money')}</div>`;
+  if (r.offers?.length) return `<div class="notice warn same" id="settle-same"><p>This amount is recorded already and waits for its proof by the bank. Is it the same money?</p>${r.offers.map((o) => `<p class="row"><button class="quiet" name="prove" value="${e(o.id)}" formaction="${pathOf(ctx.side)}/${ctx.kind}/prove" formnovalidate>${icon('yes')}This is it</button><span translate="no">${e(noOf(o.no))} · ${e(o.day)} · ${e(o.customer ?? '')}</span></p>`).join('')}${other('No, this is other money')}</div>`;
   if (r.fits?.length && !r.id) return `<div class="notice warn same" id="settle-same"><p>The bank statement shows this amount already. Take the bank line, then the payment is proved at once.</p>${r.fits.map((l) => `<p class="row">${link(ctx.at({ fresh: ctx.kind, line: l.line, ...(ctx.keep.first?.[0] ? { invoice: ctx.keep.first[0] } : {}) }), 'Take this bank line', 'yes')}<span translate="no">${e(l.day)} · ${e(l.amount)} · ${e(l.says ?? '')}</span></p>`).join('')}${other('No, this is other money')}</div>`;
   return '';
 }
@@ -154,9 +189,9 @@ function figureRows(ctx, r) {
   const back = f.hst && ctx.kind !== 'writeoff' ? [['GST/HST owed again', `CAD ${f.hst}`], ['Counts on', f.hst_day, 'soft']] : [];
   const row = (label, v, cur = f.currency) => (v ? [[label, money(cur, v)]] : []);
   return (ctx.kind === 'writeoff' ? [...row('Written off', f.amount), ...cad, ...row('Cost', f.cost, 'CAD'), ...(f.hst ? [['GST/HST taken back', `CAD ${f.hst}`], ['Counts on', f.hst_day, 'soft']] : [])]
-    : ctx.kind === 'credit' ? [...row('Credit of the customer', f.free), ...(f.amount && worth(f.amount) ? row('Used now', f.amount) : [])]
-      : ctx.kind === 'refund' ? [...row('Credit of the customer', f.free, f.credit_currency), ...row('Paid back', f.amount), ...(f.credit && f.credit_currency !== f.currency ? row('Lowers the credit by', f.credit, f.credit_currency) : []), ...cad, ...row('Exchange difference', f.exchange, 'CAD')]
-        : [...row('Amount received', f.amount), ...row('Bank fee', f.fee), ...row('Stays as credit of the customer', f.rest), ...cad, ...row('Exchange difference', f.exchange, 'CAD'), ...back]).map((x) => [x[0], x[1], x[2] ?? '']);
+    : ctx.kind === 'credit' ? [...row(ctx.w.credit, f.free), ...(f.amount && worth(f.amount) ? row('Used now', f.amount) : [])]
+      : ctx.kind === 'refund' ? [...row(ctx.w.credit, f.free, f.credit_currency), ...row('Paid back', f.amount), ...(f.credit && f.credit_currency !== f.currency ? row('Lowers the credit by', f.credit, f.credit_currency) : []), ...cad, ...row('Exchange difference', f.exchange, 'CAD')]
+        : [...row(ctx.w.amount, f.amount), ...row('Bank fee', f.fee), ...row(ctx.w.rest, f.rest), ...cad, ...row('Exchange difference', f.exchange, 'CAD'), ...back]).map((x) => [x[0], x[1], x[2] ?? '']);
 }
 // what a proposal was made for: when one of them is another now, the proposal is made anew before anything is saved
 const basisOf = (was) => ['customer', 'amount', 'account'].map((k) => was(k)).join(' ');
@@ -178,20 +213,20 @@ function formHtml(ctx, r, { live = false } = {}) {
     ? `<section class="part"><h3>Invoice</h3>${hidden('invoice', r.values?.invoice ?? '')}${facts([['Number', f.number ? data(f.number) : ''], ['Open amount', f.amount ? data(money(f.currency, f.amount)) : '']])}${faultText(t, 'invoice')}</section>${hidden('seen', f.amount ? money(f.currency, f.amount) : '')}${writeoffHtml(ctx, t, r)}`
     : `${proved ? proofHtml(ctx, r) : ''}<section class="part" id="settle-entry"><div class="fields">${customerField(ctx, t, r)}${proved ? '' : ctx.kind === 'credit' ? dateField(t, 'day', 'Day', { check: 'NEED:day' }) : moneyFields(ctx, t, r)}`
       + `${ctx.kind === 'credit' ? '' : methodField(t)}${ctx.kind === 'refund' ? refundFields(ctx, t, r) : ''}${ctx.kind === 'credit' && (r.credits ?? []).length > 1 ? t.choose('currency', 'Credit in', r.credits.map((c) => [c.currency, money(c.currency, c.amount), true])) : ctx.kind === 'credit' ? hidden('currency', t.was('currency')) : ''}`
-      + `${t.line('note', 'Note', 400, { wide: true, hint: 'For your own records. It stands on no paper.' })}</div>${faultText(t, 'credit_note')}</section>${sameHtml(ctx, t, r)}${ctx.kind === 'refund' ? '' : sharesHtml(ctx, t, r)}${differenceHtml(t, r)}`;
-  const none = ctx.kind !== 'payment' && ctx.kind !== 'writeoff' && t.was('customer') && !(r.credits ?? []).length && !r.id ? '<p class="notice" id="settle-none">This customer has no credit.</p>' : '';
+      + `${t.line('note', 'Note', 400, { wide: true, hint: 'For your own records. It stands on no paper.' })}</div>${faultText(t, 'credit_note')}</section>${sameHtml(ctx, t, r)}${ctx.kind === 'refund' ? '' : sharesHtml(ctx, t, r)}${differenceHtml(ctx, t, r)}`;
+  const none = ctx.kind !== 'payment' && ctx.kind !== 'writeoff' && t.was('customer') && !(r.credits ?? []).length && !r.id ? `<p class="notice" id="settle-none">${ctx.w.poor}</p>` : '';
   const reason = r.id ? `<section class="part"><h3>Why it is changed</h3><div class="fields">${t.wrap('reason', 'Reason', `<input type="text" ${t.attrs('reason', { check: 'NEED:why' })} maxlength="400" autocomplete="off" value="${e(ctx.keep.reason?.[0] ?? '')}">`, { wide: true })}</div></section>` : '';
   const rows = figureRows(ctx, r);
   const shut = r.own_books ? '' : ' disabled';
   const back = r.id ? ctx.at({ id: r.id }) : f.invoice ? `${ctx.base}/sales?kind=invoices&id=${f.invoice}` : ctx.q.line ? ctx.at({ lines: true }) : ctx.at({});
   return formOf(ctx, ctx.kind, r.id ? 'change' : 'record', `<button class="vh" tabindex="-1" aria-hidden="true"${shut}>Save</button>${edit}${whose}${proposed}`
-    + `<div class="settle" id="settle"><div class="write" id="settle-write">${OFFLINE}${none}${base}${reason}</div><aside class="beside"><section class="panel"><h3>What is recorded</h3>${rows.length ? `<dl class="sums">${sumsHtml(rows)}</dl>` : '<p class="hint">The figures stand here as soon as customer and amount are there.</p>'}<p class="hint">${SAYS[ctx.kind]}</p></section></aside></div>`
-    + `<div class="save"><button${shut}>${icon('save')}${r.id ? 'Save the change' : BUTTON[ctx.kind]}</button><button class="quiet" data-count formaction="/app/payments/${ctx.kind}/check" formnovalidate>${icon('refresh')}Count anew</button>${link(back, 'Close', 'no')}</div>`,
+    + `<div class="settle" id="settle"><div class="write" id="settle-write">${OFFLINE}${none}${base}${reason}</div><aside class="beside"><section class="panel"><h3>What is recorded</h3>${rows.length ? `<dl class="sums">${sumsHtml(rows)}</dl>` : `<p class="hint">${ctx.w.figures}</p>`}<p class="hint">${ctx.w.says[ctx.kind] ?? WRITTEN}</p></section></aside></div>`
+    + `<div class="save"><button${shut}>${icon('save')}${r.id ? 'Save the change' : BUTTON[ctx.kind]}</button><button class="quiet" data-count formaction="${pathOf(ctx.side)}/${ctx.kind}/check" formnovalidate>${icon('refresh')}Count anew</button>${link(back, 'Close', 'no')}</div>`,
   ` data-form data-settle autocomplete="off" novalidate`);
 }
-const booksHtml = (ctx) => `<p class="notice"><span>The books of this company are kept in another program. Payments are recorded there.</span> <a href="${ctx.base}/invoices?side=INCOME">Invoices from files</a></p>`;
+const booksHtml = (ctx) => `<p class="notice"><span>The books of this company are kept in another program. Payments are recorded there.</span> <a href="${ctx.base}/invoices?side=${ctx.side}">Invoices from files</a></p>`;
 function editHtml(ctx, r) {
-  const title = r.id ? `${CHANGE[ctx.kind]} <span translate="no">${e(noOf(r.record.no))}</span>` : NEW[ctx.kind];
+  const title = r.id ? `${CHANGE[ctx.kind]} <span translate="no">${e(noOf(r.record.no))}</span>` : ctx.w.fresh[ctx.kind];
   // a write-off begins at its invoice
   const which = ctx.kind === 'writeoff' && !r.values?.invoice ? `<p class="lead">Open the invoice that will not be paid and press "Write off" there.</p><p class="row">${link(`${ctx.base}/sales?kind=invoices&state=overdue`, 'Overdue invoices', 'link')}</p>` : '';
   return `<section class="record"><h2>${title}</h2>${r.own_books ? '' : booksHtml(ctx)}${which || formHtml(ctx, r)}</section>`;
@@ -203,41 +238,43 @@ function chipOf(x) {
   return `<span class="state${c ? ` ${c}` : ''}">${t}</span>`;
 }
 const paysFor = (x) => (x.kind === 'WRITE_OFF' ? data(x.number ?? '') : x.shares?.length ? data(x.shares.map((s) => s.number).join(', ')) : x.credit_note ? data(x.credit_note) : x.kind === 'PAYMENT' ? '<span>Paid in advance</span>' : '');
-const rowOf = (ctx, x) => `<li><a href="${e(ctx.at({ ...ctx.q, edit: false, id: x.id }))}"${ctx.q.id === x.id ? ' aria-current="true"' : ''}><b translate="no">${e(x.customer ?? '')}</b><span class="sum" translate="no">${x.kind === 'REFUND' ? '-' : ''}${e(money(x.currency, x.amount))}</span>`
-  + `<small class="what"><span class="no"><span>${NAME[x.kind]}</span> <span translate="no">${e(noOf(x.no))}</span></span><span class="day">${e(x.day)}</span><span class="end">${paysFor(x)}</span></small><span class="how">${chipOf(x)}</span></a></li>`;
+export const paidRow = (ctx, x) => `<li><a href="${e(ctx.at({ ...ctx.q, edit: false, id: x.id }))}"${ctx.q.id === x.id ? ' aria-current="true"' : ''}><b translate="no">${e(x.customer ?? '')}</b><span class="sum" translate="no">${x.kind === 'REFUND' ? '-' : ''}${e(money(x.currency, x.amount))}</span>`
+  + `<small class="what"><span class="no"><span>${paidName(x.kind, x.side)}</span> <span translate="no">${e(noOf(x.no))}</span></span><span class="day">${e(x.day)}</span><span class="end">${paysFor(x)}</span></small><span class="how">${chipOf(x)}</span></a></li>`;
 const pagesOf = (ctx, r) => {
   const total = Number(r.count);
   const from = ctx.q.from ?? 0;
   return total > SHOWN || from ? `<p class="row"><span>${from + 1} to ${from + r.rows.length} of ${total}</span>${from ? link(ctx.at({ ...ctx.q, from: Math.max(from - SHOWN, 0) }), 'Rows before', 'back') : ''}${from + r.rows.length < total ? link(ctx.at({ ...ctx.q, from: from + SHOWN }), 'Next rows', 'link') : ''}</p>` : '';
 };
-const searchOf = (ctx, keep, place) => `<form method="get" action="${ctx.base}/payments" role="search" class="look-for">${keep}<input type="search" name="q" aria-label="Search this list" placeholder="${place}" maxlength="120" value="${e(ctx.q.q ?? '')}"><button class="quiet">${icon('search')}Search</button></form>`;
+const searchOf = (ctx, keep, place) => `<form method="get" action="${ctx.base}/payments" role="search" class="look-for">${ctx.side === 'EXPENSE' ? hidden('side', 'EXPENSE') : ''}${keep}<input type="search" name="q" aria-label="Search this list" placeholder="${place}" maxlength="120" value="${e(ctx.q.q ?? '')}"><button class="quiet">${icon('search')}Search</button></form>`;
 function listHtml(ctx, r) {
   const { q } = ctx;
   const s = r.sums;
   const wait = Number(s?.lines ?? 0);
   const many = (k) => Number(r.states?.[k.toUpperCase()] ?? 0);
   const tabs = TABS.filter(([k]) => !k || many(k) || q.state === k).map(([k, t]) => `<a href="${e(ctx.at({ state: k, customer: q.customer }))}"${(q.state ?? '') === k ? ' aria-current="true"' : ''}>${t}${k ? ` <small>${many(k)}</small>` : ''}</a>`).join('');
-  const sums = s && Number(r.all) && !q.id && !q.customer ? `<dl class="tally money">${[['Received in 30 days', s.received], ['Credit of customers', s.credit]].map(([k, y]) => `<dt>${k}</dt><dd translate="no"><b>${e(y)}</b> CAD</dd>`).join('')}</dl>` : '';
-  const lines = wait ? `<p class="notice"><span>${wait === 1 ? 'One confirmed bank line has no invoice yet.' : `${wait} confirmed bank lines have no invoice yet.`}</span> <a href="${e(ctx.at({ lines: true }))}">Look at them</a></p>` : '';
-  const only = r.customer ? `<p class="notice"><span>Shown for one customer:</span> ${data(r.customer.name)} <a href="${e(ctx.at({}))}">Show all customers</a></p>` : '';
-  const none = q.q ? '<p>Nothing in this list fits your words.</p>' : q.state || q.customer ? '<p>Nothing is in this state.</p>' : '<p class="lead">No payment is recorded yet. When a customer pays, record it here or give the line of the bank statement to its invoice.</p>';
-  const head = ['Number', 'Customer', 'Day', 'Pays', 'State', 'Amount'];
-  return `<section class="list" id="list"><div class="row">${link(ctx.at({ fresh: 'payment', customer: q.customer }), NEW.payment, 'edit', false)}</div>${r.own_books ? '' : booksHtml(ctx)}${lines}${sums}${only}${Number(r.all) > 7 || q.q ? searchOf(ctx, `${q.state ? hidden('state', q.state) : ''}${q.customer ? hidden('customer', q.customer) : ''}`, 'Customer, invoice, amount') : ''}${Number(r.all) ? `<p class="parts small">${tabs}</p>` : ''}`
-    + `${r.rows.length ? `<div class="papers${q.id ? '' : ' wide'}"><p class="heads" aria-hidden="true">${head.map((h) => `<span>${h}</span>`).join('')}</p><ul class="records">${r.rows.map((x) => rowOf(ctx, x)).join('')}</ul></div>` : none}${pagesOf(ctx, r)}</section>`;
+  const sums = s && Number(r.all) && !q.id && !q.customer ? `<dl class="tally money">${[[ctx.w.month, s.received], [ctx.w.credit_all, s.credit]].map(([k, y]) => `<dt>${k}</dt><dd translate="no"><b>${e(y)}</b> CAD</dd>`).join('')}</dl>` : '';
+  const lines = wait ? `<p class="notice"><span>${wait === 1 ? ctx.w.line : ctx.w.lines(wait)}</span> <a href="${e(ctx.at({ lines: true }))}">Look at them</a></p>` : '';
+  const only = r.customer ? `<p class="notice"><span>${ctx.w.only}</span> ${data(r.customer.name)} <a href="${e(ctx.at({}))}">${ctx.w.all}</a></p>` : '';
+  const none = q.q ? '<p>Nothing in this list fits your words.</p>' : q.state || q.customer ? '<p>Nothing is in this state.</p>' : `<p class="lead">${ctx.w.first}</p>`;
+  const head = ['Number', ctx.w.who, 'Day', 'Pays', 'State', 'Amount'];
+  return `<section class="list" id="list"><div class="row">${link(ctx.at({ fresh: 'payment', customer: q.customer }), ctx.w.fresh.payment, 'edit', false)}</div>${r.own_books ? '' : booksHtml(ctx)}${lines}${sums}${only}${Number(r.all) > 7 || q.q ? searchOf(ctx, `${q.state ? hidden('state', q.state) : ''}${q.customer ? hidden('customer', q.customer) : ''}`, ctx.w.find) : ''}${Number(r.all) ? `<p class="parts small">${tabs}</p>` : ''}`
+    + `${r.rows.length ? `<div class="papers${q.id ? '' : ' wide'}"><p class="heads" aria-hidden="true">${head.map((h) => `<span>${h}</span>`).join('')}</p><ul class="records">${r.rows.map((x) => paidRow(ctx, x)).join('')}</ul></div>` : none}${pagesOf(ctx, r)}</section>`;
 }
 
 // ------------------------------------------------------------------------------------------------------ the bank lines that wait
-export const offerText = (o) => (o.kind === 'INVOICE' ? `<span>Invoice</span> <span translate="no">${e(o.number ?? '')}</span>` : `<span>${NAME[o.kind]}</span> <span translate="no">${e(noOf(o.no))}</span>`) + (o.customer ? ` <span translate="no">${e(o.customer)}</span>` : '');
+// incoming: the direction of the bank line says whose payment or refund it is
+const sideOf = (o, incoming) => (o.kind === 'BILL' || o.kind === 'INVOICE' || o.kind === 'PAYMENT' ? incoming : !incoming) ? 'INCOME' : 'EXPENSE';
+export const paysIt = (o) => o.kind === 'INVOICE' || o.kind === 'BILL';
+export const offerText = (o, incoming = true) => (paysIt(o) ? `<span>${o.kind === 'BILL' && !incoming ? 'Bill' : 'Invoice'}</span> <span translate="no">${e(o.number ?? '')}</span>` : `<span>${paidName(o.kind, sideOf(o, incoming))}</span> <span translate="no">${e(noOf(o.no))}</span>`) + (o.customer ? ` <span translate="no">${e(o.customer)}</span>` : '');
 function lineHtml(ctx, l) {
-  const kind = l.incoming ? 'payment' : 'refund';
-  const step = (o) => (o.kind === 'INVOICE' ? link(ctx.at({ fresh: 'payment', line: l.id, invoice: o.id }), 'It pays this invoice', 'yes') : formOf(ctx, PAGE[o.kind], 'prove', `${hidden('id', o.id)}${hidden('line', l.id)}${press('It is this one', 'yes')}`));
+  const step = (o) => (paysIt(o) ? link(ctx.at({ side: sideOf(o, l.incoming), fresh: 'payment', line: l.id, invoice: o.id }), l.incoming ? 'It pays this invoice' : 'It pays this bill', 'yes') : formOf({ ...ctx, side: sideOf(o, l.incoming) }, PAGE[o.kind], 'prove', `${hidden('id', o.id)}${hidden('line', l.id)}${press('It is this one', 'yes')}`));
   const offers = l.offer ? [l.offer] : l.several ?? [];
   return `<li class="wait-line"><div class="line-top"><b translate="no">${e(l.says)}</b><span class="sum" translate="no">${l.incoming ? '' : '-'}${e(money(l.currency, l.amount))}</span></div><p class="hint"><span>${e(l.day)}</span> <span translate="no">${e(l.account)}</span></p>`
-    + `${offers.length ? `${l.several ? '<p>Several fit. Choose the right one.</p>' : ''}${offers.map((o) => `<div class="row">${step(o)}<span>${offerText(o)}</span></div>`).join('')}` : ''}`
-    + `<div class="row">${link(ctx.at({ fresh: kind, line: l.id }), l.incoming ? 'Payment of a customer' : 'Refund to a customer', 'link')}${l.booked ? '<span class="hint">It stands under "To be clarified" in the books.</span>' : formOf(ctx, 'line', 'aside', `${hidden('line', l.id)}${press('Something else', 'no')}`)}</div></li>`;
+    + `${offers.length ? `${l.several ? '<p>Several fit. Choose the right one.</p>' : ''}${offers.map((o) => `<div class="row">${step(o)}<span>${offerText(o, l.incoming)}</span></div>`).join('')}` : ''}`
+    + `<div class="row">${(l.incoming ? [['INCOME', 'payment', 'Payment of a customer'], ['EXPENSE', 'refund', 'Refund of a supplier']] : [['EXPENSE', 'payment', 'Payment to a supplier'], ['INCOME', 'refund', 'Refund to a customer']]).map(([side, fresh, label]) => link(ctx.at({ side, fresh, line: l.id }), label, 'link')).join('')}${l.booked ? '<span class="hint">It stands under "To be clarified" in the books.</span>' : formOf(ctx, 'line', 'aside', `${hidden('line', l.id)}${press('Something else', 'no')}`)}</div></li>`;
 }
 function linesHtml(ctx, r) {
-  return `<section class="list" id="list"><p class="back">${link(ctx.at({}), 'Back to the list', 'back')}</p><h2>Bank lines that wait</h2><p>These lines are confirmed and belong to nothing yet. Say what each one is; a line that has nothing to do with a customer is put aside.</p>`
+  return `<section class="list" id="list"><p class="back">${link(ctx.at({}), 'Back to the list', 'back')}</p><h2>Bank lines that wait</h2><p>${ctx.w.aside}</p>`
     + `${Number(r.all) > 7 || ctx.q.q ? searchOf(ctx, hidden('show', 'lines'), 'Text, account, amount') : ''}${r.rows.length ? `<ul class="wait-lines">${r.rows.map((l) => lineHtml(ctx, l)).join('')}</ul>` : ctx.q.q ? '<p>Nothing in this list fits your words.</p>' : '<p class="lead">No bank line waits.</p>'}${pagesOf(ctx, r)}</section>`;
 }
 
@@ -248,25 +285,27 @@ function actHtml(ctx, r, action, title, says, label, ic) {
   const t = formTools(mine, {}, `${action}-`);
   return `<details class="part"${mine ? ' open' : ''}><summary><h3>${title}</h3></summary><p>${says}</p>${formOf(ctx, PAGE[r.record.kind], action, `${OFFLINE}${hidden('id', r.record.id)}${hidden('version_no', r.record.version_no)}<div class="fields">${t.line('reason', 'Reason', 400, { check: 'NEED:why', wide: true })}</div><div class="row">${press(label, ic)}</div>`, ' data-form novalidate')}</details>`;
 }
-const invoiceLink = (ctx, id, number) => (id ? `<a href="${e(`${ctx.base}/sales?kind=invoices&id=${id}`)}" translate="no">${e(number)}</a>` : data(number ?? ''));
+// files: the invoices among them that came as a file; they stand with the bills
+const invoiceLink = (ctx, id, number, files = []) => (id ? `<a href="${e(ctx.side === 'EXPENSE' ? `${ctx.base}/bills?id=${id}` : files.includes(id) ? `${ctx.base}/bills?side=INCOME&id=${id}` : `${ctx.base}/sales?kind=invoices&id=${id}`)}" translate="no">${e(number)}</a>` : data(number ?? ''));
 function shownHtml(ctx, r) {
   const x = r.record;
   const kind = PAGE[x.kind];
   const posted = x.state === 'POSTED';
-  const shares = (x.shares ?? []).map((s) => `<li>${invoiceLink(ctx, s.invoice, s.number)} <span translate="no">${e(money(x.share_currency ?? x.currency, s.amount))}</span>${s.back ? ' <span class="state">Paid after the write-off</span>' : ''}</li>`).join('');
-  const rows = facts([['Customer', x.customer ? `<a href="${e(`${ctx.base}/records?kind=customers&id=${x.customer_id}`)}" translate="no">${e(x.customer)}</a>` : ''], ['Day', e(x.day)], ['Amount', data(money(x.currency, x.amount))], ['Value in CAD', x.cad ? data(`${x.cad}${x.rate ? ` (${x.rate})` : ''}`) : ''], ['Account', x.account ? data(x.account) : ''],
-    ['Payment method', x.method ? METHOD[x.method] ?? e(words(x.method)) : ''], ['Invoice', x.kind === 'WRITE_OFF' ? invoiceLink(ctx, x.invoice, x.number) : ''], ['Credit note', x.credit_note ? data(x.credit_note) : ''], ['Pays', shares ? `<ul class="plain">${shares}</ul>` : x.kind === 'PAYMENT' ? 'Paid in advance' : ''],
+  const shares = (x.shares ?? []).map((s) => `<li>${invoiceLink(ctx, s.invoice, s.number, r.files)} <span translate="no">${e(money(x.share_currency ?? x.currency, s.amount))}</span>${s.back ? ' <span class="state">Paid after the write-off</span>' : ''}</li>`).join('');
+  const rows = facts([[ctx.w.who, x.customer ? `<a href="${e(`${ctx.base}/records?kind=${ctx.side === 'EXPENSE' ? 'suppliers' : 'customers'}&id=${x.customer_id}`)}" translate="no">${e(x.customer)}</a>` : ''], ['Day', e(x.day)], ['Amount', data(money(x.currency, x.amount))], ['Value in CAD', x.cad ? data(`${x.cad}${x.rate ? ` (${x.rate})` : ''}`) : ''], ['Account', x.account ? data(x.account) : ''],
+    ['Payment method', x.method ? METHOD[x.method] ?? e(words(x.method)) : ''], ['Invoice', x.kind === 'WRITE_OFF' ? invoiceLink(ctx, x.invoice, x.number, r.files) : ''], ['Credit note', x.credit_note ? data(x.credit_note) : ''], ['Pays', shares ? `<ul class="plain">${shares}</ul>` : x.kind === 'PAYMENT' ? 'Paid in advance' : ''],
     ['Bank fee', x.fee ? data(money(x.currency, x.fee)) : ''], ['Stays as credit', x.rest ? data(money(x.currency, x.rest)) : ''], ['Credit paid back', x.credit && x.credit_currency !== x.currency ? data(money(x.credit_currency, x.credit)) : ''], ['Exchange difference', x.exchange ? data(`CAD ${x.exchange}`) : ''],
     ['Cost', x.kind === 'WRITE_OFF' && x.cost ? data(`CAD ${x.cost}`) : ''], [x.kind === 'WRITE_OFF' ? 'GST/HST taken back' : 'GST/HST owed again', x.hst ? data(`CAD ${x.hst}`) : ''], ['Counts on', x.hst ? e(x.hst_day ?? '') : ''], ['Reason', x.why ? data(x.why) : ''], ['Note', x.note ? data(x.note) : ''],
     ['Bank line', x.line ? data(`${x.line.day} · ${x.line.says ?? ''}`) : ''], ['Entry in the books', x.entry_no ? data(x.entry_no) : '']], 'facts-of');
-  const pdf = x.kind === 'PAYMENT' && posted ? pdfHtml(r, ctx.at({ id: x.id }), { again: formOf(ctx, kind, 'paper', `${hidden('id', x.id)}${press('Make the PDF again', 'refresh')}`), none: formOf(ctx, kind, 'paper', `${hidden('id', x.id)}${press('Make the receipt', 'file')}`), follow: 'The receipt follows as soon as this is settled. The payment is recorded and stays.', wait: 'The receipt is being made. The payment is recorded and stays.' }) : '';
+  const mine = ctx.side !== 'EXPENSE';  // a receipt is given only for what the company received
+  const pdf = x.kind === 'PAYMENT' && posted && mine ? pdfHtml(r, ctx.at({ id: x.id }), { again: formOf(ctx, kind, 'paper', `${hidden('id', x.id)}${press('Make the PDF again', 'refresh')}`), none: formOf(ctx, kind, 'paper', `${hidden('id', x.id)}${press('Make the receipt', 'file')}`), follow: 'The receipt follows as soon as this is settled. The payment is recorded and stays.', wait: 'The receipt is being made. The payment is recorded and stays.' }) : '';
   const fits = posted && r.fits?.length ? `<section class="notice same"><p>The bank statement shows this amount. Is it the same money?</p>${r.fits.map((l) => `<div class="row">${formOf(ctx, kind, 'prove', `${hidden('id', x.id)}${hidden('line', l.line)}${press('It is this one', 'yes')}`)}<span translate="no">${e(l.day)} · ${e(l.amount)} · ${e(l.says ?? '')}</span></div>`).join('')}</section>` : '';
-  const buttons = !posted ? '' : x.kind === 'WRITE_OFF' ? link(ctx.at({ fresh: 'payment', invoice: x.invoice }), 'Paid after all', 'yes') : link(ctx.at({ id: x.id, edit: true }), x.proved && x.kind === 'PAYMENT' ? 'Give it to another invoice' : 'Change', 'edit');
+  const buttons = !posted ? '' : x.kind === 'WRITE_OFF' ? link(ctx.at({ fresh: 'payment', invoice: x.invoice }), 'Paid after all', 'yes') : link(ctx.at({ id: x.id, edit: true }), x.proved && x.kind === 'PAYMENT' ? ctx.w.other : 'Change', 'edit');
   const acts = !posted ? '' : (x.proved ? actHtml(ctx, r, 'back', 'Set the bank line free', 'The payment is taken out, and its bank line stands under "To be clarified" until it is given to something else.', 'Set the bank line free', 'reset')
     : actHtml(ctx, r, 'void', 'Take out', 'It no longer counts, and what it had settled is open again. The history keeps it.', 'Take out', 'no'));
-  const mail = r.mail ? mailHtml(r.mail, 'receipt-mail', 'Write the mail with the receipt') : posted && x.kind === 'PAYMENT' && !r.may && shares ? noMail : '';
-  const log = (r.history ?? []).map((y, i, all) => `<li><b>${y.state === 'VOID' ? 'Taken out' : i === all.length - 1 ? 'Recorded' : 'Changed'}</b> <small>${e(when(y.at))} ${data(y.by ?? '')}</small> <span translate="no">${e([y.day, money(y.currency, y.amount), ...(y.shares ?? []).map((s) => `${s.number}: ${s.amount}`)].join(' · '))}</span>${y.reason ? ` ${data(y.reason)}` : ''}</li>`).join('');
-  return `<section class="record" id="record"><p class="back">${link(ctx.at({ ...ctx.q, id: '' }), 'Back to the list', 'back')}</p><h2><span>${NAME[x.kind]}</span> <span translate="no">${e(noOf(x.no))}</span> ${chipOf(x)}</h2>${pdf}${rows}${fits}<div class="row acts">${buttons}</div>${mail}${acts}<details class="part"><summary>What happened</summary><ul class="log">${log}</ul></details></section>`;
+  const mail = r.mail ? mailHtml(r.mail, 'receipt-mail', 'Write the mail with the receipt') : posted && mine && x.kind === 'PAYMENT' && !r.may && shares ? noMail : '';
+  const log = (r.history ?? []).map((y, i, all) => `<li><b>${y.state === 'VOID' ? 'Taken out' : i === all.length - 1 ? 'Recorded' : 'Changed'}</b> <small>${e(when(y.at))} ${data(y.by ?? '')}</small> <span translate="no">${e([y.day, money(y.currency, y.amount), ...(y.shares ?? []).map((s) => `${s.number}: ${s.amount}`)].join(' · '))}</span>${y.reason ? ` ${reasonText(y.reason)}` : ''}</li>`).join('');
+  return `<section class="record" id="record"><p class="back">${link(ctx.at({ ...ctx.q, id: '' }), 'Back to the list', 'back')}</p><h2><span>${paidName(x.kind, ctx.side)}</span> <span translate="no">${e(noOf(x.no))}</span> ${chipOf(x)}</h2>${pdf}${rows}${fits}<div class="row acts">${buttons}</div>${mail}${acts}<details class="part"><summary>What happened</summary><ul class="log">${log}</ul></details></section>`;
 }
 
 // ------------------------------------------------------------------------------------------------------ the statement of account
@@ -296,24 +335,36 @@ export function settledHtml(ctx, r) {
   const at = (q) => settleLink(ctx.base, q);
   const open = worth(x.open) > 0;
   const off = x.state === 'WRITTEN_OFF';
-  const list = s.rows.length ? `<ul class="records">${s.rows.map((p) => `<li><a href="${e(at({ id: p.id }))}"><b><span>${NAME[p.kind]}</span> <span translate="no">${e(noOf(p.no))}</span></b><span class="sum" translate="no">${e(money(s.currency, p.share ?? p.credit ?? p.amount))}</span><small><span>${e(p.day)}</span> ${chipOf(p)}</small></a></li>`).join('')}</ul>` : '';
+  const list = s.rows.length ? `<ul class="records">${s.rows.map((p) => `<li><a href="${e(at({ id: p.id }))}"><b><span>${paidName(p.kind, p.side)}</span> <span translate="no">${e(noOf(p.no))}</span></b><span class="sum" translate="no">${e(money(s.currency, p.share ?? p.credit ?? p.amount))}</span><small><span>${e(p.day)}</span> ${chipOf(p)}</small></a></li>`).join('')}</ul>` : '';
   const credit = s.credit ? `<p class="notice"><span>Credit of this customer:</span> <b translate="no">${e(money(s.currency, s.credit))}</b> ${open ? `<a href="${e(at({ fresh: 'credit', invoice: x.id }))}">Use it for this invoice</a>` : x.kind === 'CREDIT_NOTE' ? `<a href="${e(at({ fresh: 'credit', customer: x.customer_id }))}">Use it for open invoices</a>` : ''}</p>` : '';
   const go = (q, label, ic, may = true) => (may ? link(at(q), label, ic) : `<button class="quiet" disabled>${icon(ic)}${label}</button>`);
   const buttons = x.kind === 'CREDIT_NOTE' ? (s.credit ? go({ fresh: 'refund', note: x.id }, 'Record a refund', 'edit', r.may) : '') : off ? go({ fresh: 'payment', invoice: x.id }, 'Paid after all', 'yes') : open ? go({ fresh: 'payment', invoice: x.id }, 'Record a payment', 'yes') + go({ fresh: 'writeoff', invoice: x.id }, 'Write off', 'no', r.may) : '';
   return list || credit || buttons ? `<section class="related" id="payments"><h3>${x.kind === 'CREDIT_NOTE' ? 'Refunds' : 'Payments'}</h3>${list}${credit}${buttons ? `<div class="row">${buttons}</div>` : ''}</section>` : '';
 }
-// the account of a customer on the page of the customer: what is open, what was paid, the credit, the papers and the payments
+// a bill of a supplier, or an invoice of a customer that came as a file, as one row of a list
+export const billRow = (base, x) => `<li><a href="${e(`${base}/bills?${x.side === 'INCOME' ? 'side=INCOME&' : ''}id=${x.id}`)}"><b><span>${x.kind === 'CREDIT' ? 'Credit note' : x.side === 'INCOME' ? 'Invoice' : 'Bill'}</span> <span translate="no">${e(x.number ?? x.ref ?? '')}</span></b><span class="sum" translate="no">${e(money(x.currency, x.total))}</span><small><span>${e(x.date ?? '')}</span> ${chip({ ...x, kind: x.kind === 'CREDIT' ? 'CREDIT_NOTE' : 'INVOICE' })}</small></a></li>`;
+const moreOf = (all, shown, href) => (Number(all) > shown ? `<p class="row"><a href="${e(href)}">All of them</a></p>` : '');
+// the account of a customer or a supplier on the page of the record: what is open, what was paid, the credit, the papers and the payments
 export function accountHtml(r, cid) {
   if (!r?.ok || !r.customer) return '';
   const base = `/app/c/${e(cid)}`;
-  const ctx = { base, q: {}, at: (q) => settleLink(base, q) };
+  const out = r.side === 'EXPENSE';
+  const side = out ? { side: 'EXPENSE' } : {};
+  const ctx = { base, q: {}, side: r.side, at: (q) => settleLink(base, { ...side, ...q }) };
   const who = r.customer.id;
   const many = r.sums.length > 1;
   const sums = r.sums.map((s) => `${many ? `<h4 translate="no">${e(s.currency)}</h4>` : ''}<dl class="tally money">${[['Open', s.open], ['Overdue', s.overdue], ['Paid in 12 months', s.paid], ['Credit left', s.credit]].map(([k, v]) => `<dt>${k}</dt><dd translate="no"><b>${e(v ?? '0.00')}</b> ${e(s.currency)}</dd>`).join('')}</dl>`).join('');
-  const papers = r.papers.length ? `<h4>Quotes and invoices</h4><ul class="records">${r.papers.map((x) => `<li><a href="${e(`${base}/sales?kind=${{ QUOTE: 'quotes', PLAN: 'plans' }[x.kind] ?? 'invoices'}&id=${x.id}`)}"><b><span>${{ QUOTE: 'Quote', CREDIT_NOTE: 'Credit note', PLAN: 'Recurring invoice' }[x.kind] ?? 'Invoice'}</span> <span translate="no">${e(x.number ?? '')}</span></b><span class="sum" translate="no">${e(money(x.currency, x.total))}</span><small><span>${e(x.date ?? '')}</span> ${chip(x)}</small></a></li>`).join('')}</ul>${Number(r.papers_all) > r.papers.length ? `<p class="row"><a href="${base}/sales?q=${encodeURIComponent(r.customer.name)}">All of them</a></p>` : ''}` : '';
-  const rows = r.rows.length ? `<h4>Payments</h4><ul class="records">${r.rows.map((x) => rowOf(ctx, x)).join('')}</ul>${Number(r.rows_all) > r.rows.length ? `<p class="row"><a href="${e(ctx.at({ customer: who }))}">All of them</a></p>` : ''}` : '';
-  const acts = `${r.own_books ? link(ctx.at({ fresh: 'payment', customer: who }), NEW.payment, 'edit') : ''}${r.own_books && r.sums.some((s) => worth(s.credit) > 0) ? link(ctx.at({ fresh: 'credit', customer: who }), 'Use the credit', 'yes') + (r.may ? link(ctx.at({ fresh: 'refund', customer: who }), NEW.refund, 'edit') : '') : ''}${r.papers.length || r.rows.length ? link(ctx.at({ statement: true, customer: who, as: 'open' }), 'Statement of account', 'file') : ''}`;
-  return `<section class="related" id="account"><h3>Account of the customer</h3>${sums}${acts ? `<div class="row">${acts}</div>` : ''}${papers || rows ? `<details class="part"><summary>Papers and payments</summary>${papers}${rows}</details>` : ''}</section>`;
+  const papers = out ? (r.papers.length ? `<h4>Bills</h4><ul class="records">${r.papers.map((x) => billRow(base, x)).join('')}</ul>${moreOf(r.papers_all, r.papers.length, `${base}/bills?customer=${who}`)}` : '') : r.papers.length ? `<h4>Quotes and invoices</h4><ul class="records">${r.papers.map((x) => `<li><a href="${e(`${base}/sales?kind=${{ QUOTE: 'quotes', PLAN: 'plans' }[x.kind] ?? 'invoices'}&id=${x.id}`)}"><b><span>${{ QUOTE: 'Quote', CREDIT_NOTE: 'Credit note', PLAN: 'Recurring invoice' }[x.kind] ?? 'Invoice'}</span> <span translate="no">${e(x.number ?? '')}</span></b><span class="sum" translate="no">${e(money(x.currency, x.total))}</span><small><span>${e(x.date ?? '')}</span> ${chip(x)}</small></a></li>`).join('')}</ul>${moreOf(r.papers_all, r.papers.length, `${base}/sales?q=${encodeURIComponent(r.customer.name)}`)}` : '';
+  const files = r.files?.length ? `<h4>Invoices from files</h4><ul class="records">${r.files.map((x) => billRow(base, x)).join('')}</ul>${moreOf(r.files_all, r.files.length, `${base}/bills?side=INCOME&customer=${who}`)}` : '';
+  const rows = r.rows.length ? `<h4>Payments</h4><ul class="records">${r.rows.map((x) => paidRow(ctx, x)).join('')}</ul>${moreOf(r.rows_all, r.rows.length, ctx.at({ customer: who }))}` : '';
+  const credit = r.sums.some((s) => worth(s.credit) > 0);
+  if (out) {
+    const go = (href, label, ic) => (r.may ? link(href, label, ic) : `<button class="quiet" disabled>${icon(ic)}${label}</button>`);
+    const steps = r.own_books ? go(`${base}/bills?new=1&supplier=${who}`, 'Enter a bill', 'edit') + go(ctx.at({ fresh: 'payment', customer: who }), 'Record a payment', 'yes') + (credit ? go(ctx.at({ fresh: 'credit', customer: who }), 'Use the credit', 'yes') + go(ctx.at({ fresh: 'refund', customer: who }), WORDS.EXPENSE.fresh.refund, 'edit') : '') : '';
+    return `<section class="related" id="account"><h3>Account of the supplier</h3>${sums}${steps ? `<div class="row">${steps}</div>` : ''}${papers || rows ? `<details class="part"><summary>Bills and payments</summary>${papers}${rows}</details>` : ''}</section>`;
+  }
+  const acts = `${r.own_books ? link(ctx.at({ fresh: 'payment', customer: who }), NEW.payment, 'edit') : ''}${r.own_books && credit ? link(ctx.at({ fresh: 'credit', customer: who }), 'Use the credit', 'yes') + (r.may ? link(ctx.at({ fresh: 'refund', customer: who }), NEW.refund, 'edit') : '') : ''}${r.papers.length || r.rows.length ? link(ctx.at({ statement: true, customer: who, as: 'open' }), 'Statement of account', 'file') : ''}`;
+  return `<section class="related" id="account"><h3>Account of the customer</h3>${sums}${acts ? `<div class="row">${acts}</div>` : ''}${papers || files || rows ? `<details class="part"><summary>Papers and payments</summary>${papers}${files}${rows}</details>` : ''}</section>`;
 }
 
 // got: the answers of settleReads; typed: { form, values } of a small form, or { answer, keep, pressed } of the form of a payment
@@ -321,10 +372,11 @@ export function settleHtml({ settle, record, statement }, csrf, cid, q, { lang =
   const base = `/app/c/${e(cid)}`;
   const shown = typed?.answer ?? record;
   const keep = typed?.keep ?? (q.invoice ? { first: [q.invoice] } : {});
-  const ctx = { csrf, cid, q, lang, typed, base, keep, kind: q.fresh ?? PAGE[shown?.kind] ?? 'payment', at: (x) => settleLink(base, x) };
-  const parts = partsHtml(cid, 'INCOME', 'payments');
+  const side = shown?.side ?? q.side ?? 'INCOME';
+  const ctx = { csrf, cid, q, lang, typed, base, keep, side, w: wordsOf(side), kind: q.fresh ?? PAGE[shown?.kind ?? shown?.record?.kind] ?? 'payment', at: (x) => settleLink(base, { side, ...x }) };
+  const parts = partsHtml(cid, side, 'payments');
   const scripts = '<script type="module" src="/app/assets/form.js"></script><script type="module" src="/app/assets/home.js"></script>';
-  const no = (x, back = ctx.at({}), label = 'Back to the list') => ({ status: 409, body: `${parts}<p class="notice warn">${e(settleRefusal(x))}</p><p class="row">${link(back, label, 'back')}</p>` });
+  const no = (x, back = ctx.at({}), label = 'Back to the list') => ({ status: 409, body: `${parts}<p class="notice warn">${e(settleRefusal(x, side))}</p><p class="row">${link(back, label, 'back')}</p>` });
   if (q.fresh || q.edit) return shown?.ok ? { status: 200, body: `${parts}${editHtml(ctx, shown)}${scripts}` } : no(shown, q.line ? ctx.at({ lines: true }) : ctx.at({}));
   if (q.statement) {
     if (statement?.ok) return { status: 200, body: `${parts}${statementHtml(ctx, statement)}${scripts}` };
@@ -362,25 +414,30 @@ function valuesOf(kind, form, count = false) {
   return count && (other || untouched(form)) ? v : { ...v, shares };
 }
 const idOf = (form, k) => (UUID_RE.test(get(form, k)) ? get(form, k).toLowerCase() : '');
-const askFor = (kind, form, values) => {
+const askFor = (kind, form, values, side) => {
   const line = idOf(form, 'line');
   const customer = idOf(form, 'customer');
   const first = moved(form) ? '' : idOf(form, 'first');
-  return { view: 'FORM', ...(idOf(form, 'id') ? { id: idOf(form, 'id') } : { kind: KINDS[kind], ...(line ? { line } : {}), ...(customer ? { customer } : {}), ...(first ? { invoice: first } : {}) }), values };
+  return { ...(side === 'EXPENSE' ? { side } : {}), view: 'FORM', ...(idOf(form, 'id') ? { id: idOf(form, 'id') } : { kind: KINDS[kind], ...(line ? { line } : {}), ...(customer ? { customer } : {}), ...(first ? { invoice: first } : {}) }), values };
 };
 
+// the steps that the page of a side has for a kind of payment
+const stepsOf = (side, kind) => { const steps = side === 'EXPENSE' ? PAID_STEPS : SETTLE_STEPS; return Object.hasOwn(steps, kind) ? steps[kind] : []; };
+
 // The answer to what is typed: the same form with its figures, its proposal and what is wrong. Nothing is stored
-export async function settleLive(kind, form, cid, csrf, { call, lang = 'en' }) {
-  if (!Object.hasOwn(KINDS, kind)) return null;
-  const r = await call('settle_list', { company_id: cid, ...askFor(kind, form, valuesOf(kind, form, true)) });
+export async function settleLive(kind, form, cid, csrf, { call, lang = 'en', side = 'INCOME' }) {
+  if (!stepsOf(side, kind).includes('check')) return null;
+  const r = await call('settle_list', { company_id: cid, ...askFor(kind, form, valuesOf(kind, form, true), side) });
   if (!r.ok) return { ok: false, html: '' };  // the form stays as it is; the press gives the reason
   const base = `/app/c/${e(cid)}`;
-  return { ok: true, html: formHtml({ csrf, cid, q: { line: idOf(form, 'line') }, lang, base, keep: kept(form), kind, at: (x) => settleLink(base, x) }, r, { live: true }) };
+  return { ok: true, html: formHtml({ csrf, cid, q: { line: idOf(form, 'line') }, lang, base, keep: kept(form), side, w: wordsOf(side), kind, at: (x) => settleLink(base, { side, ...x }) }, r, { live: true }) };
 }
 
 // deps.call: one tool of K3. The answer names the page that follows, with what was typed when a field needs a correction
-export async function settlePost(kind, action, form, cid, { call }) {
-  if (!Object.hasOwn(SETTLE_STEPS, kind) || !SETTLE_STEPS[kind].includes(action)) return null;
+export async function settlePost(kind, action, form, cid, { call, side = 'INCOME' }) {
+  if (!stepsOf(side, kind).includes(action)) return null;
+  const to = (q) => address({ side, ...q });
+  const why = (r) => settleRefusal(r, side);
   const id = idOf(form, 'prove') || idOf(form, 'id');
   const line = idOf(form, 'line');
   const act = (p) => call('settle_do', { company_id: cid, ...p });
@@ -388,38 +445,38 @@ export async function settlePost(kind, action, form, cid, { call }) {
   if (kind === 'statement') {
     const q = { statement: true, customer: idOf(form, 'customer'), as: get(form, 'view') === 'PERIOD' ? 'period' : 'open', currency: get(form, 'currency'), first: get(form, 'from'), last: get(form, 'to') };
     const r = await act({ action: 'STATEMENT', ...statementOf(q) });
-    return { ok: r.ok, text: r.ok ? DONE.statement : `Nothing was done: ${settleRefusal(r)}.`, view: address(q) };
+    return { ok: r.ok, text: r.ok ? DONE.statement : `Nothing was done: ${why(r)}.`, view: to(q) };
   }
   if (kind === 'line') {
     const r = await act({ action: 'ASIDE', line });
-    return { ok: r.ok, text: r.ok ? DONE.aside : `Nothing was done: ${settleRefusal(r)}.`, view: address({ lines: true }) };
+    return { ok: r.ok, text: r.ok ? DONE.aside : `Nothing was done: ${why(r)}.`, view: to({ lines: true }) };
   }
   const own = action === 'change' || (action === 'check' && idOf(form, 'id'));
-  const again = own ? address({ id: idOf(form, 'id'), edit: true }) : address({ fresh: kind, line, ...(kind === 'writeoff' ? { invoice: idOf(form, 'invoice') } : {}) });
+  const again = own ? to({ id: idOf(form, 'id'), edit: true }) : to({ fresh: kind, line, ...(kind === 'writeoff' ? { invoice: idOf(form, 'invoice') } : {}) });
   if (action === 'check' || (['record', 'change'].includes(action) && outdated(form))) {
-    const answer = await call('settle_list', { company_id: cid, ...askFor(kind, form, valuesOf(kind, form, true)) });
-    if (!answer.ok) return { ok: false, text: `Nothing was done: ${settleRefusal(answer)}.`, view: address({}) };
+    const answer = await call('settle_list', { company_id: cid, ...askFor(kind, form, valuesOf(kind, form, true), side) });
+    if (!answer.ok) return { ok: false, text: `Nothing was done: ${why(answer)}.`, view: to({}) };
     if (action !== 'check') return { ok: false, text: ANEW, view: again, typed: { answer, keep: kept(form) } };
     return { ok: !answer.faults?.length, text: answer.faults?.length ? 'Some fields need a correction; the reason stands beside each.' : 'The figures are counted anew. Nothing is saved yet.', view: again, typed: { answer, keep: kept(form), pressed: true } };
   }
   if (action === 'record' || action === 'change') {
     const values = valuesOf(kind, form);
     const r = await act(action === 'change' ? { action: 'CHANGE', id, ...version, values, reason: get(form, 'reason') }
-      : { action: 'RECORD', kind: KINDS[kind], ...(idOf(form, 'new_id') ? { new_id: idOf(form, 'new_id') } : {}), ...(line ? { line } : {}), ...(get(form, 'separate') === 'YES' ? { separate: 'YES' } : {}), ...(kind === 'writeoff' ? { seen: get(form, 'seen') } : {}), values });
+      : { action: 'RECORD', ...(side === 'EXPENSE' ? { side } : {}), kind: KINDS[kind], ...(idOf(form, 'new_id') ? { new_id: idOf(form, 'new_id') } : {}), ...(line ? { line } : {}), ...(get(form, 'separate') === 'YES' ? { separate: 'YES' } : {}), ...(kind === 'writeoff' ? { seen: get(form, 'seen') } : {}), values });
     if (r.ok) {
       const twice = r.outcome === 'UNCHANGED';
-      return { ok: true, text: action === 'change' ? (twice ? 'Nothing was changed.' : DONE.change) : twice ? (r.by ? `This was done already, by ${r.by} at ${when(r.at)}.` : `This was done already at ${when(r.at)}.`) : DONE[`${kind}.record`], view: address({ id: r.record.id }) };
+      return { ok: true, text: action === 'change' ? (twice ? 'Nothing was changed.' : DONE.change) : twice ? (r.by ? `This was done already, by ${r.by} at ${when(r.at)}.` : `This was done already at ${when(r.at)}.`) : DONE[`${kind}.record`], view: to({ id: r.record.id }) };
     }
-    const text = `Nothing was saved: ${settleRefusal(r)}.`;
-    if (r.code === 'E-NOT-FOUND' && own) return { ok: false, text, view: address({}) };
-    const now = await call('settle_list', { company_id: cid, ...askFor(kind, form, values) });
-    if (!now.ok) return { ok: false, text, view: address({}) };
+    const text = `Nothing was saved: ${why(r)}.`;
+    if (r.code === 'E-NOT-FOUND' && own) return { ok: false, text, view: to({}) };
+    const now = await call('settle_list', { company_id: cid, ...askFor(kind, form, values, side) });
+    if (!now.ok) return { ok: false, text, view: to({}) };
     const answer = { ...now, faults: [...(now.faults ?? []), ...(r.faults ?? []).filter((x) => x.field === 'reason')] };
     const fixed = r.code === 'E-FIELDS' && !answer.faults.length;  // the database fills the empty shares: the person looks at them first
     return { ok: false, text: fixed ? ANEW : text, view: again, typed: { answer, keep: kept(form), pressed: true } };
   }
   const reason = ['void', 'back'].includes(action) ? { reason: get(form, 'reason') } : {};
   const r = await act({ action: action.toUpperCase(), id, ...(action === 'prove' ? { line } : {}), ...version, ...reason });
-  if (r.ok) return { ok: true, text: r.outcome === 'UNCHANGED' && action !== 'paper' ? 'Nothing was changed.' : DONE[action], view: address({ id: r.record?.id ?? id }) };
-  return { ok: false, text: `Nothing was done: ${settleRefusal(r)}.`, view: r.code === 'E-NOT-FOUND' ? address({}) : address({ id }), typed: { form: action, values: kept(form), faults: r.faults ?? [] } };
+  if (r.ok) return { ok: true, text: r.outcome === 'UNCHANGED' && action !== 'paper' ? 'Nothing was changed.' : DONE[action], view: to({ id: r.record?.id ?? id }) };
+  return { ok: false, text: `Nothing was done: ${why(r)}.`, view: r.code === 'E-NOT-FOUND' ? to({}) : to({ id }), typed: { form: action, values: kept(form), faults: r.faults ?? [] } };
 }

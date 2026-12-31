@@ -1,5 +1,5 @@
-// The script of the form of a payment, a credit, a refund or a write-off (R-258, R-261). When a field was changed it asks the server for the same form with its
-// figures, its proposal and what is wrong, and changes only what is different, so that the cursor stays where the person is. It counts nothing itself and stores
+// The script of the form of a payment, a credit, a refund, a write-off or a bill (R-258, R-261, R-262). When a field was changed it asks the server for the same form with
+// its figures, its proposal and what is wrong, and changes only what is different, so that the cursor stays where the person is. A line more or less comes the same way. It counts nothing itself and stores
 // nothing: without it the button "Count anew" does the same. Self-contained: the text of the function goes to the browser (form_script.js). No company data.
 export function bindSettle(doc, win) {
   // an element is known by its id, or by the field that it holds; without one it is known by its place
@@ -32,7 +32,7 @@ export function bindSettle(doc, win) {
       if (now.checked !== checked) now.checked = checked;
     }
   };
-  const QUIET = new Set(['note', 'method', 'why', 'reason', 'separate']);  // nothing is counted from these
+  const QUIET = new Set(['note', 'method', 'why', 'reason', 'separate', 'tag', 'name', 'apart']);  // nothing is counted from these, also not in a line
   for (const form of doc.querySelectorAll('form[data-settle]')) {
     if (form.querySelector('.save button').disabled) continue;  // the person reads it only
     form.parentElement.classList.add('live');
@@ -41,12 +41,13 @@ export function bindSettle(doc, win) {
     let turn = 0;
     let late = false;  // an answer came for something that was typed on meanwhile
     let timer = null;
-    const ask = async () => {
+    const ask = async (step = null) => {
       turn += 1;
       const mine = turn;
       const was = print();
       const body = new win.URLSearchParams(was);
       body.set('live', '1');
+      if (step) body.set(step.name, step.value);
       form.querySelector('.beside').setAttribute('aria-busy', 'true');
       let page = '';
       try {
@@ -59,12 +60,21 @@ export function bindSettle(doc, win) {
       form.querySelector('.beside').removeAttribute('aria-busy');
       const next = page ? new win.DOMParser().parseFromString(page, 'text/html').querySelector('form[data-settle]') : null;
       late = print() !== was;
+      if (next && late && step) { ask(step); return; }  // the step is done with what was typed meanwhile
       if (next && !late) turnInto(form, next);
+      if (next && step) form.querySelector('[data-fresh] select, [data-fresh] input:not([type="hidden"])')?.focus();
     };
-    form.addEventListener('change', (event) => {
-      if (QUIET.has(event.target.name) && !late) return;
+    form.addEventListener('click', (event) => {
+      const step = event.target.closest('button[data-live]');
+      if (!step) return;
+      event.preventDefault();
       win.clearTimeout(timer);
-      timer = win.setTimeout(ask, 120);
+      ask({ name: step.name, value: step.value });
+    });
+    form.addEventListener('change', (event) => {
+      if (QUIET.has(event.target.name.split('.').pop()) && !late) return;
+      win.clearTimeout(timer);
+      timer = win.setTimeout(() => ask(), 120);
     });
   }
 }

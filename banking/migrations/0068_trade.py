@@ -8,8 +8,9 @@ trade_run.sql holds customers, suppliers, products, sales taxes, the look of the
 sale_book.sql gives the accounts that the program itself books to a purpose, and splits the one door to the ledger.
 sale_run.sql is the form of quotes, invoices and plans with its check, the one calculation and the paper;
 sale_act.sql is what happens to them: number, entry, credit note, rhythm of a plan, lists and tools.
-settle_run.sql is what customers pay, their credit, refunds and write-offs with their entries, and the bank lines that prove
-them; settle_act.sql shows them and holds the receipt, the statement of a customer, the tools and the patches.
+settle_run.sql is what customers pay and what suppliers are paid, credit, refunds and write-offs with their entries, and the
+bank lines that prove them; settle_act.sql shows them and holds the receipt, the statement of a customer, the tools and the patches.
+bill_run.sql enters the accepted invoices in the company's own ledger: lines, assets, costs paid ahead, bills whose paper follows.
 """
 import hashlib
 import json
@@ -27,6 +28,7 @@ SALE = (Path(__file__).resolve().parent.parent / "sql" / "sale_run.sql").read_te
 SALE_ACT = (Path(__file__).resolve().parent.parent / "sql" / "sale_act.sql").read_text(encoding="utf-8")
 SETTLE = (Path(__file__).resolve().parent.parent / "sql" / "settle_run.sql").read_text(encoding="utf-8")
 SETTLE_ACT = (Path(__file__).resolve().parent.parent / "sql" / "settle_act.sql").read_text(encoding="utf-8")
+BILL = (Path(__file__).resolve().parent.parent / "sql" / "bill_run.sql").read_text(encoding="utf-8")
 OUT = (Path(__file__).resolve().parent.parent / "sql" / "trade_out.sql").read_text(encoding="utf-8")
 REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "trade_reverse.sql").read_text(encoding="utf-8")
 
@@ -49,5 +51,5 @@ class Migration(migrations.Migration):
     dependencies = [("banking", "0067_platform_store")]
 
     operations = [migrations.RunSQL(sql=[FIRST, BASE, PRESS, MAIL, TRADE, SALE_BOOK, SALE, SALE_ACT, SETTLE,
-                                         SETTLE_ACT, OUT], reverse_sql=[REVERSE]),
+                                         SETTLE_ACT, BILL, OUT], reverse_sql=[REVERSE]),
                   migrations.RunPython(add_package, migrations.RunPython.noop)]

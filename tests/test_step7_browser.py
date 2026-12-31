@@ -1,7 +1,7 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
-"""Next version, step 7: its pages in a real browser (R-250, R-251, R-253, R-254, R-256, R-258, R-260, R-261;
-criteria 16.13, 16.19, 16.26, 16.33 and 16.37; section 4 of the design). The runner of GitHub has the browser; the pages are
+"""Next version, step 7: its pages in a real browser (R-250, R-251, R-253, R-254, R-256, R-258, R-260 to R-262;
+criteria 16.13, 16.19, 16.26, 16.33, 16.37, 16.43 and 16.46; section 4 of the design). The runner of GitHub has the browser; the pages are
 made by the views, the style sheet and the script of the Worker (worker/test/step7_browser.mjs), with invented values and without a server."""
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def where(w):
 
 
 def test_no_page_goes_sideways_and_no_field_lies_over_another(seen):
-    assert len(seen["windows"]) == 26 * 9 + 9
+    assert len(seen["windows"]) == 37 * 9 + 11
     assert [(where(w), w["sideways"], w["over"]) for w in seen["windows"] if w["sideways"] > 0] == []
     assert [(where(w), w["twice"]) for w in seen["windows"] if w["twice"]] == []
     assert [(where(w), w["small"]) for w in seen["windows"] if w["small"]] == []  # 16 pixels in every field of a form, so that a phone does not zoom into it
@@ -44,21 +44,22 @@ def test_no_page_goes_sideways_and_no_field_lies_over_another(seen):
 
 def test_the_list_stands_beside_the_record_on_a_wide_screen_and_makes_room_on_a_phone(seen):
     both = [w for w in seen["windows"] if w["beside"]]
-    assert {w["name"] for w in both} == {"customer open", "customer new", "supplier open", "product open", "tax open", "invoice issued", "quote open", "plan active", "customer account", "payment open"}
+    assert {w["name"] for w in both} == {"customer open", "customer new", "supplier open", "product open", "tax open", "invoice issued", "quote open", "plan active", "customer account", "payment open", "bill open"}
     for w in both:
         assert w["beside"]["list"] is (w["width"] >= 1100) and (w["width"] < 1100 or w["beside"]["left"]), where(w)
 
 
 def test_the_paper_stands_beside_the_form_on_a_wide_screen_and_below_it_on_a_phone(seen):
     both = [w for w in seen["windows"] if w["paper"]]
-    assert {w["name"] for w in both} == {"invoice new", "invoice draft", "plan draft", "payment new", "payment asked", "refund new", "write-off new"}
+    assert {w["name"] for w in both} == {"invoice new", "invoice draft", "plan draft", "payment new", "payment asked", "refund new", "write-off new",
+                                         "payment made new", "bill empty", "bill by hand", "bill with lines", "bill of a computer", "bill twice"}
     for w in both:
         assert w["paper"] == {"beside": w["width"] >= 1100, "below": w["width"] < 1100}, where(w)
 
 
 def test_the_button_save_stays_in_view_and_above_the_bar_of_a_phone(seen):
     forms = [w for w in seen["windows"] if w["save"]]
-    assert len({w["name"] for w in forms}) == 14
+    assert len({w["name"] for w in forms}) == 20
     for w in forms:
         assert 0 <= w["save"]["top"] and w["save"]["bottom"] <= 900, (where(w), w["save"])
         if w["width"] < 700:
@@ -140,3 +141,20 @@ def test_a_payment_form_without_an_answer_keeps_everything_and_says_what_is_wron
     assert s["share"] == ["Enter an amount from 0.00 to 999,999,999.99.", False, True] and s["share_right"] == ["", False]
     assert s["nothing"] == [[False, "Enter an amount above 0.00.", "amount"]] * 2 and s["right"] == [True, ""]
     assert len(s["chinese"]) == 4 and all(re.search(r"[\u4e00-\u9fff]", x) for x in s["chinese"]), s["chinese"]
+
+
+# criteria 16.43 and 16.46: the figures follow what is typed, the bill is divided into lines, and a thing that is used for years asks for its first day of use
+def test_a_bill_by_hand_is_divided_into_lines_and_a_computer_asks_for_its_first_day_of_use(seen):
+    s = seen.get("steps")
+    assert s and "failed" not in seen, seen.get("failed")
+    s = s["bill"]
+    assert s["empty"] == [False, "Choose a supplier.", "supplier", ["line-k1"], 0]
+    assert s["nothing"] == [False, "Enter the amount of the bill.", "amount"]
+    assert s["filled"] == [True, True, "", "/app/bills/hand/check", True]  # the usual account of the supplier stands in the line
+    assert s["two"] == [True, ["line-k1", "line-k2"], "k2.account", "1"]
+    assert s["part"] == "Enter an amount, for example 120.00."
+    assert s["parts"] == [True, "50.00", False, "Choose an account.", "k2.account"]  # the first line takes the rest
+    assert s["computer"] == [True, "k2.account", "50", False, "Enter the first day of use.", "k2.in_service"]
+    assert s["class"] == [False, "Enter the class as a number, for example 50 or 14.1.", "k2.class"] and s["right"] is True
+    assert s["dropped"] == [True, ["line-k1"], True, "k2"]
+    assert len(s["chinese"]) == 2 and all(re.search(r"[\u4e00-\u9fff]", x) for x in s["chinese"]), s["chinese"]

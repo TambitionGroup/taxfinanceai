@@ -1,5 +1,5 @@
-// Next version, step 7, block 7.3: payments of customers, credits, refunds, write-offs, the bank lines that wait, receipts and statements of account (settle_view.js,
-// paper_view.js, bookkeeping_view.js, store_write.js; R-258 to R-261; criteria 16.33 to 16.42 as far as a page has a part in them). What each page shows, what each
+// Next version, step 7, blocks 7.3 and 7.4: payments of customers and to suppliers, credits, refunds, write-offs, the bank lines that wait, receipts and statements of account
+// (settle_view.js, paper_view.js, bookkeeping_view.js, store_write.js; R-258 to R-262; criteria 16.33 to 16.42 and 16.47 as far as a page has a part in them). What each page shows, what each
 // button sends, and what is said after a refusal. The rules and the figures of the database have their tests in tests/test_settle_papers.py; the script of the
 // form is tried in a real browser in tests/test_step7_browser.py. Synthetic data only.
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import { gstHtml } from '../src/gst_view.js';
 import { saleHtml } from '../src/sale_view.js';
 import { tradeHtml } from '../src/trade_view.js';
 import { salePage } from '../src/store_write.js';
-import { SETTLE_STEPS, clientMay, forClient, forRights } from '../src/role_view.js';
+import { PAID_STEPS, SETTLE_STEPS, clientMay, forClient, forRights } from '../src/role_view.js';
 import { SAYS, checkField, formScript } from '../src/form_script.js';
 import { bindSettle } from '../src/settle_script.js';
 import { icon } from '../src/look.js';
@@ -20,7 +20,8 @@ import { ZH } from '../src/zh.js';
 import { untranslated } from './chinese.mjs';
 import { CID, formAnswer as tradeForm, id, listAnswer as tradeList, recordOf as tradeRecord } from './trade_world.mjs';
 import { listAnswer as saleList, rowOf as saleRow, shownAnswer as saleShown } from './sale_world.mjs';
-import { BIRCH, FIELDS, LINE, OFFER, OPEN, PDF, PROVED, accountPaper, changeAnswer, customerAnswer, emptyAnswer, formAnswer, linesAnswer, listAnswer, receiptOf, rowOf, shownAnswer, statementAnswer, waitOf } from './settle_world.mjs';
+import { MAPLE } from './bill_world.mjs';
+import { BILLS, BIRCH, FIELDS, LINE, OFFER, OPEN, PAID_FIELDS, PDF, PROVED, SM, accountPaper, changeAnswer, customerAnswer, emptyAnswer, formAnswer, linesAnswer, listAnswer, paidChange, paidEmpty, paidForm, paidLines, paidList, paidOf, paidShown, receiptOf, rowOf, shownAnswer, statementAnswer, supplierAnswer, waitOf } from './settle_world.mjs';
 
 const KIND = { payment: 'PAYMENT', credit: 'CREDIT_USE', refund: 'REFUND', writeoff: 'WRITE_OFF' };
 const BASE = `/app/c/${CID}`;
@@ -53,6 +54,16 @@ const shown = (kind, row = {}, over = {}, opts = {}) => page({ settle: listAnswe
 const waits = (rows, over = {}, query = {}) => page({ settle: linesAnswer(rows, over) }, { lines: true, ...query }).body;
 const statement = (view, over = {}, query = {}) => page({ statement: statementAnswer(view, over) }, { statement: true, customer: id(1), as: view === 'PERIOD' ? 'period' : 'open', ...query });
 const FORMS = Object.keys(KIND);
+// the pages of the payments to suppliers: the same functions with side EXPENSE
+const PAYS = ['payment', 'credit', 'refund'];
+const paidIn = (html, action) => html.match(new RegExp(`<form method="post" action="/app/paid/${action}"[^>]*>[^]*?</form>`))?.[0];
+const paidActions = (html) => [...html.matchAll(/<form method="post" action="\/app\/paid\/([a-z]+\/[a-z]+)"/g)].map((m) => m[1]).sort();
+const outgo = (k) => ({ ...k, side: 'EXPENSE' });
+const freshOut = (kind, answer = paidForm(KIND[kind]), query = {}, opts = {}) => page({ record: answer }, { side: 'EXPENSE', fresh: kind, ...query }, opts);
+const changeOut = (kind, row = {}, over = {}, opts = {}) => page({ record: paidChange(KIND[kind], row, over) }, { id: paidOf(KIND[kind]).id, edit: true }, opts);
+const listOut = (rows, over = {}, query = {}) => page({ settle: paidList(rows, over) }, { side: 'EXPENSE', ...query }).body;
+const shownOut = (kind, row = {}, over = {}, opts = {}) => page({ settle: paidList([paidOf(KIND[kind], row)]), record: paidShown(KIND[kind], row, over) }, { side: 'EXPENSE', id: paidOf(KIND[kind]).id }, opts).body;
+const waitsOut = (rows, over = {}) => page({ settle: paidLines(rows, over) }, { side: 'EXPENSE', lines: true }).body;
 const contract = (tool) => JSON.parse(readFileSync(new URL(`../../contracts/tools/${tool}.json`, import.meta.url), 'utf8'));
 const has = (t, ...words) => { for (const w of words.flat()) assert.ok(t.includes(w), `${w} is missing in: ${t}`); };
 
@@ -492,6 +503,149 @@ test('the return names every bad debt in it and opens its record', () => {
   assert.ok(!gst({ bad_debts: undefined }).includes('Bad debts'));
 });
 
+test('payments to suppliers have pages of their own; a write-off and a statement of account are not among them (R-262)', () => {
+  assert.deepEqual([q(`?side=EXPENSE&new=payment&customer=${id(5)}`), q('?side=EXPENSE&new=writeoff'), q(`?side=EXPENSE&statement=1&customer=${id(5)}`), q('?side=constructor')], [{ side: 'EXPENSE', fresh: 'payment', customer: id(5) }, { side: 'EXPENSE' }, { side: 'EXPENSE', customer: id(5) }, {}]);
+  for (const s of [`?side=EXPENSE&new=refund&customer=${id(5)}`, `?side=EXPENSE&id=${id(180)}&edit=1`, '?side=EXPENSE&show=lines&q=ab', `?side=EXPENSE&state=refund&customer=${id(5)}&from=50`]) assert.deepEqual(settleQuery(new URL(settleLink(`https://tfai.test${BASE}`, q(s)))), q(s), s);
+  assert.deepEqual([{ side: 'EXPENSE', fresh: 'payment' }, { side: 'EXPENSE', fresh: 'credit' }, { side: 'EXPENSE', fresh: 'refund' }, { side: 'EXPENSE' }].map(settleTitle), ['Record a payment to a supplier', 'Use the credit at a supplier', 'Record a refund of a supplier', 'Payments made']);
+  assert.deepEqual([reads('?side=EXPENSE'), reads('?side=EXPENSE&show=lines'), reads(`?side=EXPENSE&new=payment&invoice=${id(101)}&line=${id(90)}`)], [[['settle', 'settle_list', { side: 'EXPENSE' }]], [['settle', 'settle_list', { side: 'EXPENSE', view: 'LINES' }]], [['record', 'settle_list', { side: 'EXPENSE', view: 'FORM', kind: 'PAYMENT', invoice: id(101), line: id(90) }]]]);
+  assert.deepEqual(reads(`?side=EXPENSE&id=${id(180)}`), [['settle', 'settle_list', { side: 'EXPENSE' }], ['record', 'settle_list', { id: id(180) }]]);
+  for (const tool of ['settle_list', 'settle_do']) assert.ok('side' in contract(tool).properties);
+  const none = plain(listOut([]));
+  has(none, 'No payment is recorded yet. When a bill is paid, record it here or give the line of the bank statement to its bill.', 'Record a payment to a supplier');
+  assert.deepEqual(actions(listOut([]) + shownOut('payment') + waitsOut([waitOf({ incoming: false })])), [], 'nothing of these pages goes to the payments of customers');
+});
+
+test('a payment to a supplier: the press sends its bills and its side, and moves no money (R-262)', async () => {
+  const known = contract('settle_do').properties;
+  const expected = { payment: { ...PAID_FIELDS.PAYMENT, note: null, difference: null, deposit: null, shares: [{ invoice: id(101), amount: '339.00' }] }, credit: { ...PAID_FIELDS.CREDIT_USE, note: null, shares: [{ invoice: id(105), amount: '56.50' }] }, refund: { ...PAID_FIELDS.REFUND, method: null, note: null } };
+  const words = { payment: ['Bills that it pays', 'SM-1007', 'Open amount CAD 339.00', 'Account that the money left', 'Amount paid CAD 339.00', 'This records money that has left the company. It moves no money.'], credit: ['Bills that the credit pays', 'Credit at the supplier CAD 56.50', 'Used now CAD 56.50'], refund: ['Record a refund of a supplier', 'Account that received the money', 'Credit at the supplier CAD 56.50', 'Paid back CAD 20.00'] };
+  for (const kind of PAYS) {
+    const { status, body } = freshOut(kind);
+    has(plain(body), 'Supplier', MAPLE, words[kind]);
+    assert.ok(!/customer|invoice/i.test(plain(paidIn(body, `${kind}/record`))), 'the words of the other side');
+    const k = recorder({ ok: true, outcome: 'RECORDED', record: paidOf(KIND[kind]) });
+    const r = await settlePost(kind, 'record', sent(paidIn(body, `${kind}/record`)), CID, outgo(k));
+    const { values, new_id: number, ...rest } = k.calls[0][1];
+    assert.deepEqual([status, k.calls.length, rest, values], [200, 1, { company_id: CID, action: 'RECORD', side: 'EXPENSE', kind: KIND[kind] }, expected[kind]], kind);
+    assert.ok(/^[0-9a-f-]{36}$/.test(number) && Object.keys(k.calls[0][1]).every((p) => p in known));
+    assert.deepEqual([r.ok, r.view], [true, `?side=EXPENSE&id=${paidOf(KIND[kind]).id}`]);
+  }
+  const form = sent(paidIn(freshOut('payment').body, 'payment/record'));
+  // counted anew, and while a person types: the same side is asked, and the form that comes back goes to the same place
+  const k = recorder(paidForm('PAYMENT'));
+  const r = await settlePost('payment', 'check', form, CID, outgo(k));
+  assert.deepEqual([k.calls[0], r.view], [['settle_list', { company_id: CID, side: 'EXPENSE', view: 'FORM', kind: 'PAYMENT', customer: id(5), values: { ...PAID_FIELDS.PAYMENT, note: null, difference: null, deposit: null } }], '?side=EXPENSE&new=payment']);
+  const live = await settleLive('payment', form, CID, 't', outgo(k));
+  assert.match(live.html, /^<form method="post" action="\/app\/paid\/payment\/record"[^>]* data-settle/);
+  assert.deepEqual([k.calls[1][1].side, sent(live.html).get('new_id')], ['EXPENSE', form.get('new_id')]);
+  for (const [kind, action] of [['writeoff', 'record'], ['statement', 'paper'], ['payment', 'paper'], ['constructor', 'record']]) assert.equal(await settlePost(kind, action, form, CID, outgo(k)), null, `${kind}/${action}`);
+  assert.equal(k.calls.length, 2, 'what these pages do not have asks nothing');
+  has(plain(freshOut('payment', paidForm('PAYMENT', { invoices: [], proposed: false })).body), 'This supplier has no open bill. The money stands as paid ahead and is offered with the next bill.');
+  has(plain(freshOut('credit', paidForm('CREDIT_USE', { credits: [], invoices: [], figures: {} })).body), 'There is no credit at this supplier.', 'This supplier has no open bill.');
+  has(plain(freshOut('payment', paidForm('PAYMENT', { ask: 'WHICH', proposed: false })).body), 'Several open bills have this amount. Choose which one is paid.');
+});
+
+test('more than the bills ask for: paid ahead, or a fee of the bank; less than the bills: they stay open (R-262)', async () => {
+  const ask = (values, figures) => freshOut('payment', paidForm('PAYMENT', { ask: 'REST', values: { ...PAID_FIELDS.PAYMENT, amount: '344.00', ...values }, figures: { currency: 'CAD', amount: '344.00', ...figures } })).body;
+  const ahead = ask({}, { rest: '5.00' });
+  has(plain(ahead), 'What is the rest?', 'Paid beyond the bills: CAD 5.00', 'It is paid ahead', 'It stays as credit at the supplier and pays the next bill.', 'It is a fee of the bank', 'The fee is a cost.', 'Stays as credit at the supplier CAD 5.00');
+  const fee = ask({ difference: 'FEE' }, { fee: '5.00' });
+  has(plain(fee), 'Paid beyond the bills: CAD 5.00', 'Bank fee CAD 5.00');
+  for (const [html, v] of [[ahead, 'OPEN'], [fee, 'FEE']]) {
+    const k = recorder({ ok: true, outcome: 'RECORDED', record: paidOf('PAYMENT') });
+    await settlePost('payment', 'record', sent(paidIn(html, 'payment/record')), CID, outgo(k));
+    assert.equal(k.calls[0][1].values.difference, v);
+  }
+  const less = freshOut('payment', paidForm('PAYMENT', { ask: 'DIFFERENCE', values: { ...PAID_FIELDS.PAYMENT, amount: '300.00' }, figures: { currency: 'CAD', amount: '300.00', over: '39.00' } })).body;
+  has(plain(less), 'What is the difference?', 'Not covered by the payment: CAD 39.00', 'It is not paid yet', 'The last bill of the list stays open for this amount.');
+  assert.ok(!plain(less).includes('kept it as a fee') && sent(less).get('difference') === null, 'a bank does not keep a fee out of what the company pays, and nothing is chosen for the person');
+});
+
+test('one payment to a supplier: its bills, no receipt, and the steps that fit its state; the refusals speak of bills', async () => {
+  const html = shownOut('payment');
+  has(plain(html), 'Payment made 0005 Not yet checked', `Supplier ${MAPLE}`, 'Pays SM-1007 CAD 339.00', 'Payment method Cheque', 'Entry in the books 12', 'Synthetic correction');
+  assert.ok(!html.includes('Co <b>') && !/receipt|Open the PDF|customer/i.test(plain(html)), 'the supplier gives the receipt');
+  for (const l of [`${BASE}/bills?id=${id(101)}`, `${BASE}/records?kind=suppliers&id=${id(5)}`, `${BASE}/payments?side=EXPENSE&id=${id(180)}&edit=1`]) assert.ok(links(html).includes(l), l);
+  assert.deepEqual([paidActions(html), paidActions(shownOut('payment', PROVED)), paidActions(shownOut('payment', { state: 'VOID' })), paidActions(shownOut('refund'))], [['payment/void'], ['payment/back'], [], ['refund/void']]);
+  has(plain(shownOut('payment', PROVED)), 'Checked', 'Give it to another bill');
+  has(plain(shownOut('refund')), 'Refund of a supplier 0007');
+  const k = recorder({ ok: true, outcome: 'RECORDED', record: paidOf('PAYMENT', { state: 'VOID' }) });
+  const r = await settlePost('payment', 'void', withValues(sent(paidIn(html, 'payment/void')), { reason: 'Synthetic reason' }), CID, outgo(k));
+  assert.deepEqual([k.calls, r.view], [[['settle_do', { company_id: CID, action: 'VOID', id: id(180), version_no: 1, reason: 'Synthetic reason' }]], `?side=EXPENSE&id=${id(180)}`]);
+  const changed = recorder({ ok: true, outcome: 'RECORDED', record: paidOf('PAYMENT') });
+  await settlePost('payment', 'change', withValues(sent(paidIn(changeOut('payment').body, 'payment/change')), { reason: 'Synthetic reason' }), CID, outgo(changed));
+  assert.deepEqual([changed.calls[0][1].action, changed.calls[0][1].id, 'side' in changed.calls[0][1], changed.calls[0][1].values.shares], ['CHANGE', id(180), false, [{ invoice: id(101), amount: '339.00' }]], 'the record knows its side');
+  const no = async (code, more = {}) => (await settlePost('payment', 'void', sent(paidIn(html, 'payment/void')), CID, outgo(recorder({ ok: false, code, ...more })))).text;
+  assert.deepEqual([await no('E-SETTLE-CREDIT', { day: '2026-07-08', left: 'CAD -35.00' }), await no('E-SETTLE-LATER', { number: 'SM-1007' })], ['Nothing was done: the credit at the supplier is used already. On 2026-07-08 it would be CAD -35.00.', 'Nothing was done: bill SM-1007 has a later payment that builds on this. Take that out first.']);
+  assert.match(await no('E-SETTLE-PROVED'), /It can be given to another bill, or the bank line is set free first\.$/);
+  assert.equal(await no('E-YEAR-LOCKED'), 'Nothing was done: the fiscal year is closed and takes no change.', 'what is the same on both sides is said once');
+});
+
+test('the list of the payments made, and the lines of the bank that left the account (16.56)', async () => {
+  const html = listOut(PAYS.map((k) => paidOf(KIND[k])));
+  has(plain(html), `${MAPLE} CAD 339.00 Payment made 0005 2026-07-05 SM-1007 Not yet checked`, 'Credit used 0006', '-CAD 20.00 Refund of a supplier 0007', 'Paid in 30 days 339.00 CAD', 'Credit at suppliers 56.50 CAD');
+  assert.ok(links(html).filter((l) => l.includes('/payments?')).every((l) => l.includes('side=EXPENSE')), links(html).join(' '));
+  const some = listOut([paidOf('PAYMENT')], { all: 60, count: 60, customer: { id: id(5), name: MAPLE }, sums: { received: '0.00', credit: '0.00', unproved: 0, lines: 2 } }, { customer: id(5) });
+  has(plain(some), `Shown for one supplier: ${MAPLE} Show all suppliers`, '2 confirmed bank lines have no bill yet. Look at them');
+  assert.match(some, /<form method="get"[^>]*><input type="hidden" name="side" value="EXPENSE">/);
+  const rows = [waitOf({ amount: '339.00', incoming: false, offer: BILLS.BILL }), waitOf({ id: id(91), amount: '339.00', incoming: false, offer: BILLS.PAYMENT }), waitOf({ id: id(92), amount: '10.00', incoming: false })];
+  const items = waitsOut(rows).match(/<li class="wait-line">[^]*?<\/li>/g);
+  has(plain(items[0]), '-CAD 339.00', 'It pays this bill', `Bill SM-1007 ${MAPLE}`, 'Payment to a supplier', 'Refund to a customer', 'Something else');
+  assert.ok(links(items[0]).includes(`${BASE}/payments?side=EXPENSE&new=payment&invoice=${id(101)}&line=${id(90)}`));
+  has(plain(items[1]), 'It is this one', `Payment made 0005 ${MAPLE}`);
+  assert.deepEqual([...sent(paidIn(items[1], 'payment/prove')).entries()].filter(([k]) => ['id', 'line'].includes(k)), [['id', id(180)], ['line', id(91)]]);
+  assert.deepEqual(links(items[2]).map((l) => l.split('?')[1]), [`side=EXPENSE&new=payment&line=${id(92)}`, `new=refund&line=${id(92)}`]);
+  const k = recorder({ ok: true, outcome: 'RECORDED' });
+  const r = await settlePost('line', 'aside', sent(paidIn(items[2], 'line/aside')), CID, outgo(k));
+  assert.deepEqual([k.calls[0][1], r.view], [{ company_id: CID, action: 'ASIDE', line: id(92) }, '?side=EXPENSE&show=lines']);
+  // money that came in can be the refund of a supplier: it stands with the lines of the customers and goes to the supplier
+  const came = waits([waitOf({ amount: '20.00', offer: BILLS.REFUND })]);
+  has(plain(came), `Refund of a supplier 0007 ${MAPLE}`);
+  assert.ok(paidIn(came, 'refund/prove') && links(came).includes(`${BASE}/payments?side=EXPENSE&new=refund&line=${id(90)}`));
+});
+
+test('the confirmation of bank lines pays bills too, and names the lines of each direction that several papers fit (16.56)', async () => {
+  const line = (n, over = {}) => ({ line_id: id(90 + n), statement_id: id(100), line_no: n, date: '2026-07-06', description: 'SYNTHETIC', out_minor: 33900, currency: 'CAD', class: 'OPERATING_EXPENSE', mark: `${n}.1.0`, ...over });
+  const show = (offers, lines = [line(1), line(2), line(3)]) => bookkeepingHtml({ ok: true, accounts: [{ account_id: id(70), account: 'Chequing', kind: 'BANK', currency: 'CAD' }], waiting: [{ account_id: id(70), account: 'Chequing', kind: 'BANK', currency: 'CAD', statements: 1, lines: lines.length, in_minor: 0, out_minor: 101700, to_clarify: 0 }],
+    statements: [{ statement_id: id(100), account_id: id(70), from: '2026-07-01', to: '2026-07-31', currency: 'CAD', lines: lines.length, waiting: lines.length }], lines, offers }, 't', CID, { line: '', statement: '', account: '', month: '', all: false, question: false }, { y: { name: '2026', year: 2026, start: '2026-01-01', end: '2026-12-31' } }).body.match(/<form method="post" action="\/app\/lines\/confirm"[^>]*>[^]*?<\/form>/)[0];
+  const form = show({ [id(91)]: BILLS.BILL, [id(92)]: BILLS.PAYMENT, [id(93)]: { several: 2 } });
+  has(plain(form), '-339.00 CAD It pays Bill SM-1007', '-339.00 CAD It proves Payment made 0005');
+  assert.deepEqual(links(form), [`${BASE}/payments?side=EXPENSE&show=lines`]);
+  const k = recorder({ ok: true, outcome: 'RECORDED', lines: 3, statements: 1, to_clarify: 1 });
+  const done = await linesPost('confirm', sent(form), CID, k);
+  assert.deepEqual(k.calls[0][1].statements, [{ statement_id: id(100), lines: '1.1.0.B7 2.1.0.P5 3.1.0' }]);
+  has(plain(done.more), 'Payments recorded or proved with it: 2.', 'Payments received', 'Payments made');
+  const both = show({ [id(91)]: { several: 2 }, [id(92)]: { several: 3 } }, [line(1), line(2, { out_minor: null, in_minor: 100 })]);
+  assert.deepEqual(links(both), [`${BASE}/payments?show=lines`, `${BASE}/payments?side=EXPENSE&show=lines`]);
+  has(plain(both), 'Money received', 'Money paid');
+});
+
+test('the page of a supplier shows the account: what is open, what was paid, the credit, and the next steps', () => {
+  const html = accountHtml(supplierAnswer(), CID);
+  has(plain(html), 'Account of the supplier', 'Open 565.00 CAD', 'Overdue 0.00 CAD', 'Paid in 12 months 339.00 CAD', 'Credit left 56.50 CAD', 'Bills and payments', 'Bill SM-1007 CAD 339.00', 'Bill B-0008 CAD 226.00', 'Credit note SM-C12', 'Payment made 0005');
+  const at = links(html);
+  for (const l of [`${BASE}/bills?new=1&supplier=${id(5)}`, ...PAYS.map((k) => `${BASE}/payments?side=EXPENSE&new=${k}&customer=${id(5)}`), `${BASE}/bills?id=${id(101)}`, `${BASE}/payments?side=EXPENSE&id=${id(180)}`]) assert.ok(at.includes(l), `${l} in ${at.join(' ')}`);
+  assert.ok(!at.some((l) => l.includes('statement=1')), 'the supplier writes the statement of its account');
+  const user = accountHtml(supplierAnswer({ may: false }), CID);
+  assert.ok(!links(user).some((l) => l.includes('new=')) && [...user.matchAll(/<button class="quiet" disabled>/g)].length === 4, 'a user of a CPA reads the page and sees the steps grey');
+  assert.ok(!/new=|<button/.test(accountHtml(supplierAnswer({ own_books: false }), CID)));
+  has(links(accountHtml(supplierAnswer({ papers_all: 60, rows_all: 60 }), CID)).join(' '), `${BASE}/bills?customer=${id(5)}`, `${BASE}/payments?side=EXPENSE&customer=${id(5)}`);
+  const page_ = tradeHtml({ trade: tradeList('SUPPLIER', []), record: tradeForm('SUPPLIER', tradeRecord('SUPPLIER')), account: html }, 't', CID, { kind: 'suppliers', id: id(5) }, {}).body;
+  has(page_, 'id="account"');
+  // a customer whose invoices came as files: they stand in the account and lead to their own page
+  const files = accountHtml(customerAnswer({ files: [{ id: id(104), side: 'INCOME', kind: 'BILL', number: 'OLD-55', state: 'OVERDUE', date: '2026-05-01', currency: 'CAD', total: '565.00', open: '500.00' }], files_all: 1 }), CID);
+  has(plain(files), 'Invoices from files', 'Invoice OLD-55 CAD 565.00');
+  assert.ok(links(files).includes(`${BASE}/bills?side=INCOME&id=${id(104)}`));
+});
+
+test('payments to suppliers are for the owner and the CPA: a user of a CPA sees them grey, and the program refuses the path', () => {
+  assert.deepEqual(Object.entries(PAID_STEPS).flatMap(([k, xs]) => xs.map((x) => `/app/paid/${k}/${x}`)).filter(clientMay), []);
+  for (const kind of PAYS) {
+    const tags = [...paidIn(forClient(freshOut(kind).body), `${kind}/record`).matchAll(/<(?:input|select|button)\b[^>]*>/g)].map((m) => m[0]).filter((t) => !/type="hidden"/.test(t));
+    assert.ok(tags.length > 5 && tags.every((t) => / disabled/.test(t)), kind);
+  }
+});
+
 test('every text of the pages, the answers and the messages of the database has its Chinese text, and every drawing exists', () => {
   const abroad = { currency: 'USD', amount: '100.00', cad: '137.00', rate: '1.3700', fee: '5.00', rest: '10.00', exchange: '-2.00', hst: '13.00', hst_day: '2026-07-05' };
   const pages = [...FORMS.flatMap((k) => [fresh(k).body, fresh(k, emptyAnswer(KIND[k])).body]), ...['payment', 'credit', 'refund'].flatMap((k) => [change(k).body, change(k, PROVED).body]), ...FORMS.flatMap((k) => [shown(k), shown(k, PROVED), shown(k, { state: 'VOID' })]),
@@ -501,7 +655,11 @@ test('every text of the pages, the answers and the messages of the database has 
     list([]), list(FORMS.map((k) => rowOf(KIND[k])), { all: 130, count: 120, own_books: false, customer: { id: id(1), name: BIRCH }, sums: { received: '1.00', credit: '1.00', unproved: 0, lines: 1 } }), list([rowOf('PAYMENT', { shares: [] })], { sums: { received: '1.00', credit: '1.00', unproved: 0, lines: 3 } }), list([], { all: 9 }, { q: 'x' }), list([], { all: 9 }, { state: 'refund' }),
     waits([]), waits([waitOf({ offer: OFFER.INVOICE }), waitOf({ offer: OFFER.PAYMENT }), waitOf({ incoming: false, offer: OFFER.REFUND }), waitOf({ several: [OFFER.INVOICE] }), waitOf({ booked: 21 })], { all: 9 }), waits([], { all: 9 }, { q: 'x' }),
     statement('OPEN').body, statement('OPEN', { rows: [], ages: ['NOT_DUE', 'D30', 'D60', 'D90', 'OLDER'].map((key) => ({ key, value: '1.00' })), output: { state: 'REQUESTED' }, may: false, mail: undefined }).body, statement('OPEN', { rows: [{ ...statementAnswer('OPEN').rows[0], late: 1 }], currencies: ['CAD', 'USD'] }).body,
-    statement('PERIOD', { rows: ['INVOICE', 'CREDIT_NOTE', 'WRITTEN_OFF', 'BACK', 'RECEIVED', 'REFUND'].map((kind) => ({ day: '2026-06-01', kind, number: 'Syn-1', amount: '1.00', balance: '1.00' })), output: PDF }).body, accountHtml(customerAnswer({ papers_all: 60, rows_all: 60, sums: ['CAD', 'USD'].map((currency) => ({ currency, open: '1.00', overdue: '1.00', paid: '1.00', credit: '1.00' })) }), CID)];
+    statement('PERIOD', { rows: ['INVOICE', 'CREDIT_NOTE', 'WRITTEN_OFF', 'BACK', 'RECEIVED', 'REFUND'].map((kind) => ({ day: '2026-06-01', kind, number: 'Syn-1', amount: '1.00', balance: '1.00' })), output: PDF }).body, accountHtml(customerAnswer({ papers_all: 60, rows_all: 60, sums: ['CAD', 'USD'].map((currency) => ({ currency, open: '1.00', overdue: '1.00', paid: '1.00', credit: '1.00' })) }), CID),
+    ...PAYS.flatMap((k) => [freshOut(k).body, freshOut(k, paidEmpty(KIND[k])).body, changeOut(k).body, shownOut(k), shownOut(k, PROVED), shownOut(k, { state: 'VOID' })]), freshOut('payment', paidForm('PAYMENT', { invoices: [], own_books: false })).body, freshOut('credit', paidForm('CREDIT_USE', { invoices: [], credits: [] })).body,
+    ...[{ ask: 'REST', figures: { currency: 'CAD', rest: '5.00' } }, { ask: 'DIFFERENCE', figures: { currency: 'CAD', over: '5.00' } }, { ask: 'WHICH', offers: [BILLS.PAYMENT] }, { fits: [{ line: id(90), day: '2026-07-06', says: 'SYNTHETIC', amount: 'CAD 1.00' }] }].map((x) => freshOut('payment', paidForm('PAYMENT', { invoices: SM, ...x })).body),
+    listOut([]), listOut(PAYS.map((k) => paidOf(KIND[k])), { all: 130, count: 120, own_books: false, customer: { id: id(5), name: MAPLE }, sums: { received: '1.00', credit: '1.00', unproved: 0, lines: 1 } }), listOut([paidOf('PAYMENT', { shares: [] })], { sums: { received: '1.00', credit: '1.00', unproved: 0, lines: 3 } }),
+    waitsOut([]), waitsOut(Object.values(BILLS).map((offer) => waitOf({ incoming: offer.kind === 'REFUND', offer })), { all: 9 }), accountHtml(supplierAnswer({ papers_all: 60, rows_all: 60 }), CID), accountHtml(supplierAnswer({ may: false }), CID)];
   for (const html of pages) {
     assert.deepEqual(untranslated(html), []);
     assert.ok(!/<a class="button[^"]*" href="[^"]*">(?!<svg)/.test(html), 'a button without its drawing');

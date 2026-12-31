@@ -5,6 +5,11 @@ ALTER TABLE public.tfai_invoice_answer DROP CONSTRAINT tfai_invoice_answer_quest
 ALTER TABLE public.tfai_invoice_answer ADD CONSTRAINT tfai_invoice_answer_question_check
   CHECK (question IN ('LEDGER', 'BANK_LINE', 'COST', 'KIND', 'REGISTRY', 'NO_INVOICE', 'STATUS', 'FINDING', 'INSTRUCTION', 'USE', 'TRIP', 'PAYMENT'));
 
+-- Money that came in and has its purpose, but no invoice (interest, a refund of a tax): the counterpart of COST
+ALTER TABLE public.tfai_entry DROP CONSTRAINT tfai_entry_kind_check;
+ALTER TABLE public.tfai_entry ADD CONSTRAINT tfai_entry_kind_check
+  CHECK (kind IN ('INVOICE', 'BILL', 'PAYMENT', 'CREDIT_NOTE', 'REFUND', 'WRITE_OFF', 'EXCHANGE', 'CLARIFY', 'PAYROLL', 'COST', 'INCOME', 'TRANSFER', 'OPENING', 'JOURNAL'));
+
 -- Match invoices: every list that a person confirmed, with its rows. The open list itself is calculated and stored nowhere.
 CREATE TABLE public.tfai_invoice_press (
   company_id uuid NOT NULL REFERENCES public.tfai_company (id),
@@ -240,12 +245,44 @@ CREATE TABLE public.tfai_payment (
   CHECK ((version_no = 1) = (reason IS NULL)));
 CREATE INDEX tfai_payment_party ON public.tfai_payment (company_id, party_id);
 CREATE INDEX tfai_payment_entry ON public.tfai_payment (company_id, entry_no);
+-- A bill or a credit note of a supplier (side EXPENSE), or an invoice or a credit note of a customer that came as a file (side INCOME), as the own books carry it.
+-- One row for each state; source_id is empty while its paper will follow. What stands in it comes from the invoice that a person accepted.
+CREATE TABLE public.tfai_bill (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  version_no int NOT NULL CHECK (version_no >= 1),
+  no int NOT NULL CHECK (no >= 1),
+  side text NOT NULL CHECK (side IN ('INCOME', 'EXPENSE')),
+  kind text NOT NULL CHECK (kind IN ('BILL', 'CREDIT')),
+  state text NOT NULL CHECK (state IN ('POSTED', 'VOID')),
+  source_id uuid,
+  party_id uuid NOT NULL,
+  number text CHECK (length(number) <= 120),
+  day date NOT NULL,
+  due date,
+  currency text NOT NULL REFERENCES public.tfai_currency (code),
+  total_minor bigint NOT NULL CHECK (total_minor > 0),
+  content jsonb NOT NULL CHECK (jsonb_typeof(content) = 'object'),
+  figures jsonb NOT NULL CHECK (jsonb_typeof(figures) = 'object'),
+  entry_no bigint NOT NULL,
+  origin text NOT NULL CHECK (origin IN ('PERSON', 'PAPER')),
+  reason text CHECK (length(reason) BETWEEN 3 AND 400),
+  set_by_id integer NOT NULL REFERENCES public.auth_user (id),
+  set_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, id, version_no),
+  UNIQUE (company_id, no, version_no),
+  FOREIGN KEY (company_id, party_id) REFERENCES public.tfai_trade_record (company_id, id),
+  CHECK ((version_no = 1) = (reason IS NULL)),
+  CHECK (origin = 'PERSON' OR source_id IS NOT NULL));
+CREATE INDEX tfai_bill_party ON public.tfai_bill (company_id, party_id);
+CREATE INDEX tfai_bill_entry ON public.tfai_bill (company_id, entry_no);
+CREATE INDEX tfai_bill_source ON public.tfai_bill (company_id, source_id);
 -- the share of an invoice in its own currency; NULL when that is the Canadian dollar
 ALTER TABLE public.tfai_payment_link ADD COLUMN foreign_minor bigint CHECK (foreign_minor > 0);
 
 DO $rls$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_mail_connection', 'tfai_outlook_look', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file',
-                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment'] LOOP
+                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO tfai_svc USING (true) WITH CHECK (true)', t || '_svc_all', t);
@@ -265,10 +302,10 @@ SET LOCAL ROLE tfai_svc;
 GRANT EXECUTE ON FUNCTION public.tfai_book_no_change() TO tfai_migrator;
 RESET ROLE;
 DO $trg$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.tfai_book_no_change()', t || '_keep_row', t);
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON public.%I FOR EACH ROW WHEN (NOT public.tfai_reset_clearing(OLD.company_id)) EXECUTE FUNCTION public.tfai_book_no_change()', t || '_no_delete', t);
   END LOOP;
 END $trg$;

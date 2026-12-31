@@ -18,6 +18,7 @@ import { tasksReads } from './task_view.js';
 import { tradeReads } from './trade_view.js';
 import { saleReads } from './sale_view.js';
 import { settleReads } from './settle_view.js';
+import { billReads } from './bill_view.js';
 
 const R = (name, tool, input = {}, year = '', ref = null) => ({ name, tool, input, ...(year ? { year } : {}), ...(ref ? { ref } : {}) });
 // what waits for the user in one company, for the menu of every page
@@ -59,7 +60,7 @@ const OF = {
   payroll: (url) => [R('payroll', 'payroll_status', {}, 'PAY'), INTAKE, R('files', 'inbox_list', { kind: 'TIMESHEET' }, 'FOLDER'), R('check', 'check_list', checkQuery('payroll', url), 'FY')],
   period: (url, id) => [R('payroll', 'payroll_status', { period_id: id })],
   invoices: (url) => [R('documents', 'invoice_documents', {}, 'LIST'), R('invoices', 'invoice_list', { side: invoiceQuery(url).side, details: true }, 'FY'), INTAKE, R('files', 'inbox_list', { kind: 'INVOICE' }, 'FOLDER'),
-    R('check', 'check_list', checkQuery('invoices', url), 'FY')],
+    R('check', 'check_list', checkQuery('invoices', url), 'FY'), R('bills', 'bill_list', invoiceQuery(url).side === 'EXPENSE' ? { view: 'TOPAY' } : { side: 'INCOME' })],
   costs: () => [R('costs', 'cost_list', {}, 'FY'), R('areas', 'office_area_list')],
   rates: () => [R('rates', 'fx_rate_list', {}, 'FY')],
   wave: (url) => [R('wave', 'year_import_list', importQuery(url), 'FY')],
@@ -69,6 +70,7 @@ const OF = {
   records: (url) => tradeReads(url).map((x) => R(...x)),
   sales: (url) => saleReads(url).map((x) => R(...x)),
   payments: (url) => settleReads(url).map((x) => R(...x)),
+  bills: (url) => billReads(url).map((x) => R(...x)),
   gst: () => [R('gst', 'gst_list', { details: true }, 'FY')],
   calendar: () => [R('calendar', 'calendar_list', { details: true, all: true })],
   registers: (url) => [R('registers', 'register_list', registerQuery(url).input, 'FY')],

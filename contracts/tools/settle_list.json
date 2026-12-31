@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:settle_list",
  "title": "settle_list",
- "description": "What customers settled: money received, credit used, refunds and write-offs, with the invoices they belong to and whether the bank shows them. view LIST (state, q, customer), LINES (bank lines that wait for a decision), FORM (counts what a person would record and stores nothing; kind as in the list), CUSTOMER (one customer: open, overdue, received, credit, all papers). With id: one of them with its history and its receipt.",
+ "description": "What customers settled (side INCOME) and what the company settled with its suppliers (side EXPENSE): money received or given, credit used, refunds and write-offs, with the invoices they belong to and whether the bank shows them. view LIST (state, q, customer), LINES (bank lines that wait for a decision), FORM (counts what a person would record and stores nothing; kind as in the list), CUSTOMER (one customer or supplier: open, overdue, settled, credit, all papers). With id: one of them with its history and its receipt.",
  "x-read-only": true,
  "type": "object",
  "properties": {
@@ -16,6 +16,9 @@
    "type": "string"
   },
   "line": {
+   "type": "string"
+  },
+  "side": {
    "type": "string"
   },
   "view": {
