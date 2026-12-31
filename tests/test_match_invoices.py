@@ -243,8 +243,9 @@ def test_the_copies_of_an_earlier_version_are_renamed_only_by_the_press(fifteen)
     assert set(names(w).values()) == {f"{k}.pdf" for k in new}  # to look at the names renames nothing
     ids = [x["source_id"] for x in r["files"]]
     assert refused(w, "copy_rename", source_ids=[])[1] == refused(w, "copy_rename", source_ids=["1"])[1] == "source_ids"
-    assert [web(w, "copy_rename", source_ids=ids[:10])[k] for k in ("outcome", "files", "left")] == ["RECORDED", 10, 3]
-    assert [web(w, "copy_rename", source_ids=ids)[k] for k in ("outcome", "files", "left")] == ["RECORDED", 3, 0]
+    for some, files, rest in ((ids[:10], 10, 3), (ids, 3, 0)):
+        r = web(w, "copy_rename", source_ids=some)
+        assert (r["outcome"], r["files"], r["left"]) == ("RECORDED", files, rest)
     assert web(w, "copy_rename", source_ids=ids)["outcome"] == "UNCHANGED" and names(w) == new
     assert inst.sql("SELECT count(*) FROM tfai_copy_name WHERE company_id = %s AND named_at IS NULL", [w["bk"].cid]) == [(13,)]  # the Drive agent has them to do
 
@@ -347,12 +348,13 @@ def test_what_wave_lacks_goes_to_the_entries_to_make_there_and_nothing_is_booked
     assert (r["books"], r["counts"]["payment"], r["counts"]["open"]) == ("WAVE", 2, 1)
     r = confirm(w, *[pick(x) for x in rows(r).values() if x["key"].startswith("SRC:")])
     assert (r["counts"]["invoices"], r["counts"]["lines"], r["entries"], r["entries_left"]) == (3, 2, 2, [])
-    todo = web(w, "ledger_change_list")["requests"]
-    assert len(todo) == 2 and inst.sql("SELECT count(*) FROM tfai_entry WHERE company_id = %s", [w["bk"].cid]) == [(0,)]
+    def todo():
+        return inst.ok(w["bk"].owner, "ledger_change_list", company_id=w["bk"].cid)["requests"]
+    assert len(todo()) == 2 and inst.sql("SELECT count(*) FROM tfai_entry WHERE company_id = %s", [w["bk"].cid]) == [(0,)]
     got, _ = counted(w)
     assert {k: x["ledger"] for k, x in got.items()} == {"U-1": "MATCHED", "V-1": "INSTRUCTED", "W-1": "INSTRUCTED"}
     # the same list once more asks for no second entry
-    assert lst(w)["counts"]["files"] == 0 and len(web(w, "ledger_change_list")["requests"]) == 2
+    assert lst(w)["counts"]["files"] == 0 and len(todo()) == 2
 
 
 # ---------------------------------------------------------------- 5. who may
@@ -448,7 +450,7 @@ def test_the_receipt_that_arrives_later_replaces_the_mark_and_the_cost_counts_on
     src = x["source_id"]
     assert w["inst"].sql("SELECT state, source_id::text FROM tfai_line_no_invoice WHERE company_id = %s AND line_id = %s ORDER BY version_no DESC LIMIT 1", [w["bk"].cid, x["lines"][0]["id"]]) == [("ENDED", src)]
     # the line is used: another paper cannot take it as well
-    paper(w, "Ulex Ropes", "56.50", "2025-07-30", "UX-1")
+    paper(w, "Ulex Ropes", "56.50", "2025-07-30", "UX-1", kind="BILL")
     y = rows(lst(w), "OPEN")["Ulex Ropes"]
     assert left(confirm(w, pick(y, payment="BANK", lines=[token(w, x["lines"][0]["id"])]))) == {y["key"]: "E-PRESS-LINE-USED"}
     assert "TOOLSHED 22" not in {z["text"] for z in lst(w, view="CHOOSE", key=y["key"], side="EXPENSE")["rows"]}

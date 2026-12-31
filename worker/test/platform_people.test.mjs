@@ -120,10 +120,66 @@ test('the pages of the CPA are readable and closed for a user, and hold no recor
   }
   assert.match(plain(await uma.get('/app/admin', 404)), /does not exist/);
   const t = await uma.get(`/app/?company=${FX.k1}`);
-  for (const p of [`href="/app/c/${FX.k1}/banking"`, `href="/app/c/${FX.k1}/cra"`, `href="/app/c/${FX.k1}/slips"`, `href="/app/c/${FX.k1}/reports"`, `href="/app/c/${FX.k1}/invoices?side=INCOME"`, `href="/app/c/${FX.k1}/invoices?side=EXPENSE"`, 'data-find']) assert.ok(t.includes(p), p);
+  for (const p of [`href="/app/c/${FX.k1}/banking"`, `href="/app/c/${FX.k1}/cra"`, `href="/app/c/${FX.k1}/slips"`, `href="/app/c/${FX.k1}/reports"`, `href="/app/c/${FX.k1}/sales"`, `href="/app/c/${FX.k1}/invoices?side=EXPENSE"`, 'data-find']) assert.ok(t.includes(p), p);
   assert.ok(!t.includes('data-k="wave"') && !t.includes('data-k="admin"') && !t.includes(FX.k2));
   assert.ok((await cpa.get(`/app/?company=${FX.k1}`)).includes('data-k="wave"'));
   assert.ok((await admin.get('/app/')).includes('data-k="admin"'));
+});
+
+// Step 7 (R-250, R-253, R-255; 16.21, 16.32): from the first page to the PDF, with the database, the storage and the writer that the platform uses
+test('a user writes a quote for a customer: both sides have the paper and its PDF, the mail is for the CPA, and nobody else sees any of it', async () => {
+  const quotes = (q = '') => at(FX.k1, `sales?kind=quotes${q}`);
+  assert.match(plain(await uma.get(quotes())), /No quote was made here yet\./);
+  let t = await uma.post('/app/records/customers/save', { company_id: FX.k1, name: 'Synthetic Cedar Works', email: 'cedar@synthetic.invalid', bill_line1: '7 Synthetic Road', bill_city: 'Ottawa', bill_province: 'ON', bill_postal: 'K1A 0B1', bill_country: 'CA', currency: 'CAD', language: 'EN' });
+  assert.ok(plain(t).includes('The customer is saved.'), plain(t) + lately());
+  const customer = t.match(/sales\?new=1&(?:amp;)?customer=([0-9a-f-]{36})/)[1];
+  t = await uma.get(quotes(`&new=1&customer=${customer}`));
+  const blank = formOf(t, '/app/sales/quotes/save');
+  // a field that is missing is named beside it, and what was typed stands there again
+  t = await uma.post('/app/sales/quotes/save', { ...blank, customer, 'k1.description': 'Synthetic survey of the roof', 'k1.quantity': '3', 'k1.price': 'forty' }, 409);
+  assert.ok(plain(t).includes('some fields need a correction') && t.includes('value="forty"') && t.includes('Synthetic survey of the roof'), plain(t));
+  t = await uma.post('/app/sales/quotes/save', { ...formOf(t, '/app/sales/quotes/save'), customer, 'k1.description': 'Synthetic survey of the roof', 'k1.quantity': '3', 'k1.price': '40.00' });
+  assert.ok(plain(t).includes('The draft is saved.') && plain(t).includes('120.00'), plain(t) + lately());
+  const open = formOf(t, '/app/sales/quotes/open');
+  const paper = at(FX.k1, `paper/${open.id}?kind=quotes`);
+  t = await uma.get(paper);
+  for (const x of ['CO-RGK Synthetic', 'Synthetic Cedar Works', '7 Synthetic Road', 'Synthetic survey of the roof', '120.00']) assert.ok(plain(t).includes(x), x);
+  // the first step out of the draft gives the number, once
+  t = await uma.post('/app/sales/quotes/open', open);
+  assert.ok(plain(t).includes('The quote is open. Its PDF is being made.'), plain(t) + lately());
+  const number = plain(t).match(/Q-Y\d\d-\d{4}/)[0];
+  assert.match(number, /-0001$/);
+  t = await uma.post('/app/sales/quotes/open', open);
+  assert.ok(plain(t).includes('This was done already, by') && plain(t).includes(number) && !/Q-Y\d\d-0002/.test(t), plain(t));
+  await work();
+  t = await uma.get(quotes(`&id=${open.id}`));
+  const file = t.match(new RegExp(`href="(/app/c/${FX.k1}/file/pf_[0-9a-f]{32})"`))?.[1];
+  assert.ok(file && plain(t).includes('Open the PDF'), plain(t) + lately());
+  for (const u of [uma, cpa]) {
+    const res = await u.raw(file);
+    assert.deepEqual([res.status, res.headers.get('content-type'), new TextDecoder().decode(new Uint8Array(await res.arrayBuffer())).slice(0, 5)], [200, 'application/pdf', '%PDF-']);
+    await settled();
+  }
+  // the mail is written by the CPA from an own mailbox; the user sees the control closed, with the reason
+  assert.ok(plain(t).includes('The owner or the CPA of the company writes the mail.') && !t.includes('Open in Gmail') && !plain(t).includes('cedar@synthetic.invalid'), plain(t));
+  t = await cpa.get(quotes(`&id=${open.id}`));
+  assert.ok(plain(t).includes('Open in Gmail') && plain(t).includes('cedar@synthetic.invalid') && !plain(t).includes('The owner or the CPA of the company writes the mail.'), plain(t));
+  assert.ok(!google.log.some((x) => /\/gmail\/|:send|\/messages/.test(x.url)));  // the server asked no mail service
+  // the user of another company, and the administrator without a permission, get none of it
+  for (const u of [uri, admin]) {
+    for (const p of [quotes(), quotes(`&id=${open.id}`), at(FX.k1, `records?kind=customers&id=${customer}`)]) assert.match(plain(await u.get(p, 404)), NOWHERE, p);
+    for (const p of [paper, file]) assert.match(plain(await u.get(p, 404)), /not there|does not exist/, p);
+    await u.post('/app/sales/quotes/delete', { company_id: FX.k1, id: open.id }, 404);
+  }
+  t = await uri.get(at(FX.k2, `sales?kind=quotes&id=${open.id}`), 409);
+  assert.ok(plain(t).includes('it is no longer there') && !t.includes(number), plain(t));
+  // the customer accepts, and one press makes the invoice; its books are kept in the other program, so it stays a draft and says why
+  t = await uma.post('/app/sales/quotes/accept', { company_id: FX.k1, id: open.id, note: 'Synthetic answer by phone' });
+  assert.ok(plain(t).includes('The quote is marked as accepted.') && plain(t).includes('Synthetic answer by phone'), plain(t));
+  t = await uma.post('/app/sales/quotes/convert', { company_id: FX.k1, id: open.id });
+  assert.ok(plain(t).includes('The invoice draft is ready. Look at it and issue it.') && /The books of \d{4} are not kept here|There is no fiscal year for this day/.test(plain(t)) && t.includes('Synthetic survey of the roof') && plain(t).includes('120.00'), plain(t));
+  t = await uma.post('/app/sales/invoices/issue', formOf(t, '/app/sales/invoices/issue'), 409);
+  assert.ok(plain(t).includes('Nothing was done: something is still needed.') && !/[A-Z][a-z]{2}-Y\d\d-\d{4}/.test(plain(t).replace(number, '')), plain(t));
 });
 
 test('a user takes all files and records along and ends the access; nothing is deleted', async () => {
@@ -299,7 +355,7 @@ test('the former address leads to the same page of the new one, and what is conn
 
 test('every page of the platform stands in each of the three languages', async () => {
   for (const [lang, sign] of [['zh', /[\u4e00-\u9fff]/], ['zht', /[\u4e00-\u9fff]/]]) {
-    for (const [u, pages] of [[uma, [`/app/?company=${FX.k1}`, at(FX.k1, 'messages'), at(FX.k1, 'people'), at(FX.k1, 'leave'), at(FX.k1, 'banking'), at(FX.k1, 'cra'), at(FX.k1, 'slips'), at(FX.k1, 'reports')]], [admin, ['/app/admin', '/app/ai-use', '/app/overview', '/app/clients']]]) {
+    for (const [u, pages] of [[uma, [`/app/?company=${FX.k1}`, at(FX.k1, 'messages'), at(FX.k1, 'people'), at(FX.k1, 'leave'), at(FX.k1, 'banking'), at(FX.k1, 'cra'), at(FX.k1, 'slips'), at(FX.k1, 'reports'), at(FX.k1, 'sales?kind=quotes'), at(FX.k1, 'records?kind=customers')]], [admin, ['/app/admin', '/app/ai-use', '/app/overview', '/app/clients']]]) {
       for (const p of pages) {
         const t = await (await u.raw(p, { more: { '__Host-tfai_g': lang } })).text();
         await settled();

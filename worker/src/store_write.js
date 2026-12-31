@@ -81,6 +81,7 @@ export function orderOf(o, secrets) {
   const totals = w.dkTotals_(spec);
   if (JSON.stringify(totals.map(w.dkTotalKey_)) !== JSON.stringify(o.totals.map(w.dkTotalKey_))) throw w.err_('E-OUTPUT-TOTALS', 'a control total differs');
   w.dkSecrets_(spec, secrets);
+  if (o.logo) spec.logo_data = o.logo;
   return { spec, totals };
 }
 // One file. A page to print is thrown as { code: E-NEEDS-PRINT, html }.
@@ -92,6 +93,8 @@ export function fileOf({ spec, totals }, format, name, kept) {
   if (format === 'ZIP') return w.dkZip_(spec, `${name}.zip`);
   throw w.err_('E-OUTPUT-FORMAT', 'a format this version does not write');
 }
+// step 7: the page of a quote, an invoice or a credit note, the same as in its PDF (the web app shows it beside the form)
+export const salePage = (spec, logo) => writers().dkSale_(spec, logo);
 export const readPdf = (bytes) => {
   const w = writers();
   return { ...w.rdRead_(bytes), version: w.TFAI_RD.VERSION };

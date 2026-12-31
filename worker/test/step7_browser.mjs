@@ -1,33 +1,62 @@
 // Writes one page to be opened in a real browser (tests/test_step7_browser.py): the pages of step 7 in windows of 1,440, 1,100, 390 and 360 pixels and in the three
 // languages, and forms with their script, on which a person's steps are played: a wrong value, its correction, Save with a fault, Save without a connection, a large
-// logo. What was seen stands in the element "result". Synthetic values only.
+// logo; the lines of an invoice are added, moved and copied, and its figures come back from an invented database. What was seen stands in the element "result".
+// Synthetic values only.
 import { formsScript, localize } from '../src/lang.js';
 import { frame, lookAsset } from '../src/look.js';
 import { formScript } from '../src/form_script.js';
 import { tradeHtml } from '../src/trade_view.js';
+import { saleFile, saleHtml, salePreview } from '../src/sale_view.js';
 import { CID, FILE, VALUES, formAnswer, id, listAnswer, recordOf } from './trade_world.mjs';
+import * as sold from './sale_world.mjs';
 
 const LONG = 'Synthetic Company With A Very Long Name That Goes On For Quite A While Incorporated';
 const records = (k) => Array.from({ length: 9 }, (_, i) => recordOf(k, { id: id(i + 1), no: i + 1, name: i === 2 ? LONG : `${VALUES[k].name} ${i + 1}` }));
 const trade = (kind, k, open, over = {}) => (lang) => tradeHtml({ trade: listAnswer(k, records(k)), ...(open === undefined ? {} : { record: formAnswer(k, open || undefined, over) }) }, 'c', CID, { kind, ...(open ? { id: open.id } : open === null ? { fresh: true } : {}) }, { lang }).body;
+// quotes, invoices and recurring invoices: the lists, a new one, a draft, and one that has its number
+const papers = (kind, states) => Array.from({ length: 9 }, (_, i) => sold.rowOf(kind, { id: id(i + 5), no: i + 1, customer: i === 2 ? LONG : `Synthetic Birch ${i + 1}`, total: `${i + 1},152.55`, ...(states[i] ? { state: states[i] } : {}), ...(i === 1 ? { number: undefined, state: 'DRAFT' } : {}) }));
+const LISTS = { invoices: ['INVOICE', papers('INVOICE', ['OVERDUE', '', 'ISSUED', 'CREDITED'])], quotes: ['QUOTE', papers('QUOTE', ['ACCEPTED', '', 'EXPIRED', 'CONVERTED'])], plans: ['PLAN', papers('PLAN', ['PAUSED', '', 'ENDED'])] };
+const sale = (kind, record, q = {}) => (lang) => saleHtml({ sale: sold.listAnswer(...LISTS[kind]), ...(record ? { record } : {}) }, 'c', CID, { kind, ...q }, { lang }).body;
 const PAGES = {
   'customers list': trade('customers', 'CUSTOMER'), 'customer open': trade('customers', 'CUSTOMER', recordOf('CUSTOMER', { name: LONG })), 'customer new': trade('customers', 'CUSTOMER', null), 'supplier open': trade('suppliers', 'SUPPLIER', recordOf('SUPPLIER')),
   'product open': trade('products', 'PRODUCT', recordOf('PRODUCT')), 'taxes list': trade('taxes', 'TAX'), 'tax open': trade('taxes', 'TAX', recordOf('TAX')),
   look: (lang) => tradeHtml({ trade: formAnswer('LOOK', recordOf('LOOK')) }, 'c', CID, { kind: 'look' }, { lang }).body,
   'csv file': (lang) => tradeHtml({ trade: { ok: true, kind: 'CUSTOMER', view: 'FILE', may: true, file: FILE } }, 'c', CID, { kind: 'customers', file: FILE.id }, { lang }).body,
+  'invoices list': sale('invoices'), 'invoice new': sale('invoices', sold.formAnswer('INVOICE'), { fresh: true }), 'invoice draft': sale('invoices', sold.formAnswer('INVOICE', sold.draftOf('INVOICE', { customer: LONG })), { id: id(5), edit: true }),
+  'invoice issued': sale('invoices', sold.shownAnswer('INVOICE', {}, { customer: LONG }), { id: id(5) }), 'quote open': sale('quotes', sold.shownAnswer('QUOTE'), { id: id(5) }),
+  'plan draft': sale('plans', sold.formAnswer('PLAN', sold.draftOf('PLAN')), { id: id(5), edit: true }), 'plan active': sale('plans', sold.shownAnswer('PLAN'), { id: id(5) }),
 };
+const attr = (t) => t.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+const PAPER = {};
+for (const kind of Object.keys(LISTS)) PAPER[kind] = (await saleFile(new URL(`https://app.invalid/app/x?kind=${kind}`), CID, id(5), async () => sold.shownAnswer(LISTS[kind][0]))).html;
+// what the invented database answers to the form that asks for its paper (salePreview), by the keys of the lines in the form
+const answer = async (kind, lang, keys, count) => {
+  const form = new FormData();
+  form.set('kind', kind);
+  for (const k of keys) form.append('line', k);
+  return (await salePreview(form, CID, { call: async () => count, lang })).html;
+};
+const MORE = { ...sold.FIGURES, lines: [{ amount: '120.00' }, { amount: '50.00' }], subtotal: '170.00', discount: '17.00', taxes: [{ code: 'HST_ON', short: 'HST', rate: '13', base: '153.00', tax: '19.89' }], tax: '19.89', total: '172.89' };
+const answers = async (name, lang) => (name === 'plan draft' ? { first: await answer('plans', lang, ['k1', 'k2'], sold.countAnswer('PLAN')) } : {
+  first: await answer('invoices', lang, ['k1', 'k2'], sold.countAnswer('INVOICE', { figures: MORE })),
+  second: await answer('invoices', lang, ['k1', 'k2', 'k3', 'k4'], sold.countAnswer('INVOICE', { faults: [{ field: 'lines_4_price', rule: 'F-486', says: 'The price of this product is in USD. Enter the price in CAD.' }] })),
+  refused: await answer('invoices', lang, ['k1'], { ok: false, code: 'E-COMPANY-FROZEN' }), none: '' });
+// there is no server: the form that asks for its paper gets the answer that the steps have chosen
+const server = async (name, lang) => `<script>window.asked = []; window.answer = 'first'; window.answers = ${JSON.stringify(await answers(name, lang)).replaceAll('<', '\\u003c')};
+HTMLFormElement.prototype.submit = function () { window.asked.push(this.getAttribute('action')); document.getElementsByName(this.getAttribute('target'))[0].srcdoc = window.answers[window.answer]; };</script>`;
 const css = await lookAsset('/app/assets/look.css').text();
-function whole(name, lang, width, live) {
+async function whole(name, lang, width, live) {
+  const sales = live && ['invoice draft', 'plan draft'].includes(name) ? await server(name, lang) : '';
   const page = localize(frame('Synthetic page', PAGES[name](lang), { csrf: 'c', lang, view: 'invoices', part: 'INCOME', here: '/app/', look: '1', company: { id: CID, name: 'CO-A Synthetic', code: 'COA' } }), lang)
     .replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${css}${width < 700 ? 'html{scrollbar-width:none}' : ''}</style>`)
     .replace(/<script[^>]*src="([^"]*)"[^>]*><\/script>/g, (_, src) => (!live ? '' : src.endsWith('/form.js') ? `<script type="module">${formScript()}</script>` : /\/zht?\.js$/.test(src) ? `<script type="module">${formsScript(lang)}</script>` : ''))
+    .replace(/(<iframe title="[^"]*") src="[^"]*paper\/[^"?]*\?kind=([a-z]+)[^"]*"/g, (_, x, kind) => `${x} srcdoc="${attr(PAPER[kind])}"`).replace('</head>', () => `${sales}</head>`)
     .replaceAll('/app/assets/icon-192.png', 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==');
   return { name, lang, width, live, page };
 }
 const windows = [];
-for (const name of Object.keys(PAGES)) for (const lang of ['en', 'zh', 'zht']) for (const width of [1440, 1100, 390, 360]) if (lang !== 'zht' || width === 390) windows.push(whole(name, lang, width, false));
-windows.push(whole('customer new', 'en', 1100, true), whole('customer new', 'zh', 1100, true), whole('product open', 'en', 390, true), whole('look', 'en', 1100, true));
-const attr = (t) => t.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+for (const name of Object.keys(PAGES)) for (const lang of ['en', 'zh', 'zht']) for (const width of [1440, 1100, 390, 360]) if (lang !== 'zht' || width === 390) windows.push(await whole(name, lang, width, false));
+for (const [name, lang, width] of [['customer new', 'en', 1100], ['customer new', 'zh', 1100], ['product open', 'en', 390], ['look', 'en', 1100], ['invoice draft', 'en', 1440], ['invoice draft', 'zh', 1440], ['plan draft', 'en', 390]]) windows.push(await whole(name, lang, width, true));
 
 // what one window shows without any step of a person
 function measure(f) {
@@ -43,11 +72,12 @@ function measure(f) {
   const save = [...doc.querySelectorAll('.record .save button')].find(shown);
   const at = save?.getBoundingClientRect();
   const bar = [...doc.querySelectorAll('.tabs')].find(shown)?.getBoundingClientRect();
+  const [write, aside] = ['.sale>.write', '.sale>.beside'].map((x) => doc.querySelector(x)?.getBoundingClientRect());
   // two fields that lie over one another
   const boxes = [...doc.querySelectorAll('.record .field')].filter(shown).map((x) => [x.querySelector('label,b')?.textContent, x.getBoundingClientRect()]);
   const twice = boxes.flatMap(([a, r], i) => boxes.slice(i + 1).filter(([, s]) => r.left < s.right - 1 && s.left < r.right - 1 && r.top < s.bottom - 1 && s.top < r.bottom - 1).map(([b]) => `${a} / ${b}`));
   return { name: f.dataset.name, lang: f.dataset.lang, width: Number(f.width), sideways, over, small, twice, beside: list && record ? { list: shown(list), left: list.getBoundingClientRect().right <= record.getBoundingClientRect().left } : null,
-    save: at ? { top: at.top, bottom: at.bottom, wide: at.width, bar: bar?.top ?? null } : null };
+    paper: write && aside ? { beside: write.right <= aside.left, below: write.bottom <= aside.top } : null, save: at ? { top: at.top, bottom: at.bottom, wide: at.width, bar: bar?.top ?? null } : null };
 }
 // the steps of a person in the forms with their script
 async function play(frames) {
@@ -64,7 +94,7 @@ async function play(frames) {
     return { win, doc, el, form, sent, msg: (n) => el(n).closest('.field').querySelector('.msg')?.textContent ?? '', bad: (n) => el(n).closest('.field').classList.contains('bad') && el(n).getAttribute('aria-invalid') === 'true',
       put: (n, v, ...events) => { el(n).value = v; for (const k of events) el(n).dispatchEvent(new win.Event(k, { bubbles: true })); }, press: () => { form.requestSubmit(form.querySelector('.save button')); return sent.at(-1); } };
   };
-  const [c, z, p, l] = frames.map(tools);
+  const [c, z, p, l, s, h, r] = frames.map(tools);
   c.put('email', 'name@', 'input'); out.while_typing = c.msg('email');
   c.put('email', 'name@', 'change'); out.after = [c.msg('email'), c.bad('email')];
   c.put('email', 'name@company.ca', 'input'); out.corrected = [c.msg('email'), c.el('email').closest('.field').classList.contains('bad')];
@@ -111,6 +141,53 @@ async function play(frames) {
   out.small = { before: small.size, ...(await choose(new l.win.File([small], 'small.png', { type: 'image/png' }))) };
   out.no_picture = await choose(new l.win.File(['synthetic'], 'x.gif', { type: 'image/gif' }));
   out.broken = await choose(new l.win.File(['synthetic'], 'x.png', { type: 'image/png' }));
+
+  // the form of an invoice: its figures and its paper come from the server while the person types, and its lines are added, moved, copied and taken away
+  const until = async (is) => { for (let i = 0; i < 400; i += 1) { if (is()) return true; await soon(); } return false; };
+  const one = (x, sel) => x.doc.querySelector(sel);
+  const says = (x, sel) => one(x, sel)?.textContent ?? null;
+  const texts = (x, sel) => [...x.doc.querySelectorAll(sel)].map((y) => y.textContent);
+  const values = (name) => new s.win.FormData(s.form).getAll(name).join('|');
+  const line = (k) => Object.fromEntries(['product', 'description', 'quantity', 'unit', 'price', 'taxes', 'account'].map((n) => [n, values(`${k}.${n}`).replaceAll('\r\n', '\n')]));
+  const press = (k, what) => one(s, `[data-line="${k}"] [data-line-do="${what}"]`).click();
+  const start = () => [one(s, '[data-saved]').disabled, one(s, '[data-unsaved]').hidden];
+  const holder = one(s, '[data-paper]');
+  const sale = { ready: start(), tools: texts(s, '[data-line="k1"] [data-line-do]').length && [...s.doc.querySelectorAll('[data-line="k1"] [data-line-do]')].every((b) => !b.hidden) };
+  out.sale = sale;
+  s.put('k1.quantity', '1.5', 'input', 'change');
+  sale.typed = start();
+  sale.counted = [await until(() => says(s, '[data-total]') === 'CAD 172.89'), says(s, '[data-tax]'), says(s, '[data-amount="k1"]'), texts(s, '[data-sums]>*'), s.win.asked.at(-1), s.form.getAttribute('action'), s.form.hasAttribute('target')];
+  sale.paper = [holder.querySelectorAll('iframe').length, holder.querySelector('iframe').contentDocument.body.textContent.includes('Syn-Y26-0001'), holder.clientHeight > 300, Math.abs(holder.querySelector('iframe').getBoundingClientRect().width - holder.clientWidth) < 2];
+  s.win.answer = 'second';
+  s.el('add_product').value = s.el('add_product').options[1].value; one(s, 'button[name="add"]').click();
+  sale.added = [values('line'), line('k3'), says(s, '[data-line="k3"] [data-name]'), s.doc.activeElement.name, s.el('add_product').value];
+  s.el('add_product').value = s.el('add_product').options[2].value; one(s, 'button[name="add"]').click();
+  sale.abroad = [line('k4').price, await until(() => s.msg('k4.price') !== ''), s.msg('k4.price')];
+  s.put('k4.price', '-5', 'input', 'change');
+  sale.below = [s.press(), s.msg('k4.price'), s.doc.activeElement.name];
+  s.put('k4.price', '55.50', 'input', 'change');
+  press('k4', 'up'); sale.up = values('line');
+  press('k3', 'copy'); sale.copied = [values('line'), JSON.stringify(line('k5')) === JSON.stringify(line('k3')), s.doc.activeElement.name];
+  press('k4', 'drop'); sale.dropped = [values('line'), s.doc.activeElement.name];
+  s.el('k2.taxes').value = '';
+  s.put('customer', s.el('customer').options[2].value, 'input', 'change');
+  sale.buyer = [line('k1').taxes, line('k2').taxes, line('k2').account === s.el('customer').selectedOptions[0].dataset.account];
+  sale.saved = s.press();
+  s.win.answer = 'none';
+  s.put('title', 'Synthetic other', 'input', 'change');
+  sale.away = [await until(() => !one(s, '[data-away]').hidden), says(s, '[data-away]'), s.el('title').value, holder.querySelectorAll('iframe:not(.next)').length];
+  s.win.answer = 'refused';
+  s.put('title', 'Synthetic third', 'input', 'change');
+  sale.refused = [await until(() => says(s, '[data-away]').includes(':')), says(s, '[data-away]')];
+  s.win.answer = 'first';
+  s.put('title', 'Synthetic fourth', 'input', 'change');
+  sale.back = await until(() => one(s, '[data-away]').hidden);
+  h.put('k1.quantity', '2', 'input', 'change');
+  await until(() => says(h, '[data-total]') === 'CAD 172.89');
+  h.put('k1.quantity', '0', 'change'); await soon();
+  sale.chinese = [texts(h, '[data-sums]>dt'), h.msg('k1.quantity')];
+  sale.days = [await until(() => !one(r, '[data-days-box]').hidden), says(r, '[data-days]')];
+  sale.end = ['NEVER', 'DAY', 'COUNT'].map((v) => { r.put('end_kind', v, 'change'); return ['end_day', 'end_count'].map((n) => !r.el(n).closest('.field').hidden); });
   return out;
 }
 process.stdout.write(`<!doctype html><meta charset="utf-8"><pre id="result"></pre>${windows.map((w) => `<iframe width="${w.width}" height="900" data-name="${w.name}" data-lang="${w.lang}"${w.live ? ' data-live' : ''} srcdoc="${attr(w.page)}"></iframe>`).join('')}`

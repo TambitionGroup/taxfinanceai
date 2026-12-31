@@ -73,6 +73,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "invoice_press", "invoice_press_confirm", "invoice_collect", "copy_rename",  # TFAI-DEC-NEXT-007 match invoices with one press
     "mail_connection_get", "mail_connection_set", "mail_connection_end", "mail_check", "mail_take", "mail_saved",  # TFAI-DEC-NEXT-007 invoices from the owner's mailbox
     "catalog_list", "catalog_set", "catalog_take", "catalog_csv_add", "catalog_csv_take", "catalog_logo", "catalog_logo_set",  # TFAI-DEC-NEXT-007 customers, suppliers, products, sales taxes, look
+    "sale_list", "sale_count", "sale_set", "sale_do",  # TFAI-DEC-NEXT-007 quotes, invoices, recurring invoices, credit notes
     "dependency_status",  # WP-03 FU-15 dependency state and impact list
     "exception_threshold_set", "exception_disposition", "statement_balance_confirm",  # WP-03 FU-21 exceptions
     "figure_trace",  # WP-03 FU-32 the trace of a workpaper figure and its chain to the source

@@ -1,6 +1,7 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
-"""Next version, step 7: its pages in a real browser (R-250, R-251; criterion 16.13; section 4 of the design). The runner of GitHub has the browser; the pages are
+"""Next version, step 7: its pages in a real browser (R-250, R-251, R-253, R-254, R-256; criteria 16.13, 16.19 and
+16.26; section 4 of the design). The runner of GitHub has the browser; the pages are
 made by the views, the style sheet and the script of the Worker (worker/test/step7_browser.mjs), with invented values and without a server."""
 from __future__ import annotations
 
@@ -35,7 +36,7 @@ def where(w):
 
 
 def test_no_page_goes_sideways_and_no_field_lies_over_another(seen):
-    assert len(seen["windows"]) == 9 * 9 + 4
+    assert len(seen["windows"]) == 16 * 9 + 7
     assert [(where(w), w["sideways"], w["over"]) for w in seen["windows"] if w["sideways"] > 0] == []
     assert [(where(w), w["twice"]) for w in seen["windows"] if w["twice"]] == []
     assert [(where(w), w["small"]) for w in seen["windows"] if w["small"]] == []  # 16 pixels in every field of a form, so that a phone does not zoom into it
@@ -43,14 +44,21 @@ def test_no_page_goes_sideways_and_no_field_lies_over_another(seen):
 
 def test_the_list_stands_beside_the_record_on_a_wide_screen_and_makes_room_on_a_phone(seen):
     both = [w for w in seen["windows"] if w["beside"]]
-    assert {w["name"] for w in both} == {"customer open", "customer new", "supplier open", "product open", "tax open"}
+    assert {w["name"] for w in both} == {"customer open", "customer new", "supplier open", "product open", "tax open", "invoice issued", "quote open", "plan active"}
     for w in both:
         assert w["beside"]["list"] is (w["width"] >= 1100) and (w["width"] < 1100 or w["beside"]["left"]), where(w)
 
 
+def test_the_paper_stands_beside_the_form_on_a_wide_screen_and_below_it_on_a_phone(seen):
+    both = [w for w in seen["windows"] if w["paper"]]
+    assert {w["name"] for w in both} == {"invoice new", "invoice draft", "plan draft"}
+    for w in both:
+        assert w["paper"] == {"beside": w["width"] >= 1100, "below": w["width"] < 1100}, where(w)
+
+
 def test_the_button_save_stays_in_view_and_above_the_bar_of_a_phone(seen):
     forms = [w for w in seen["windows"] if w["save"]]
-    assert len({w["name"] for w in forms}) == 6
+    assert len({w["name"] for w in forms}) == 9
     for w in forms:
         assert 0 <= w["save"]["top"] and w["save"]["bottom"] <= 900, (where(w), w["save"])
         if w["width"] < 700:
@@ -78,3 +86,33 @@ def test_a_large_logo_is_made_smaller_before_it_is_sent(seen):
     assert s["large"]["says"] == "" and s["large"]["width"] <= 1200 and s["large"]["height"] <= 600 and s["large"]["bytes"] <= 524288, s["large"]
     assert (s["small"]["bytes"], s["small"]["width"], s["small"]["height"]) == (s["small"]["before"], 300, 100), s["small"]
     assert s["no_picture"] == {"says": "Choose a picture as PNG or JPG."} and s["broken"] == {"says": "Choose a picture as PNG or JPG."}
+
+
+# criteria 16.19 and 16.26: the figures are the ones of the server, and what stops the person stands beside its field
+def test_an_invoice_is_counted_while_a_person_types_and_its_lines_are_worked_with(seen):
+    s = seen.get("steps")
+    assert s and "failed" not in seen, seen.get("failed")
+    s = s["sale"]
+    assert s["ready"] == [False, True] and s["tools"] is True
+    assert s["typed"] == [True, False]  # "Issue" waits until the change is saved, and says so
+    assert s["counted"] == [True, "19.89", "120.00", ["Subtotal", "170.00", "Discount", "-17.00", "HST 13 %", "19.89", "Total", "CAD 172.89"], "/app/sales/paper", "/app/sales/invoices/save", False]
+    assert s["paper"] == [1, True, True, True]
+    product, account = "33333333-3333-4333-8333-000000000011", "33333333-3333-4333-8333-000000000061"
+    assert s["added"] == ["k1|k2|k3", {"product": product, "description": "Synthetic work\nby the hour", "quantity": "1", "unit": "hour", "price": "80.00", "taxes": "HST_ON|T1", "account": account}, "Synthetic hour", "k3.quantity", ""]
+    assert s["abroad"] == ["", True, "The price of this product is in USD. Enter the price in CAD."]
+    assert s["below"] == [False, "The price is not below 0. Use the discount.", "k4.price"]
+    assert s["up"] == "k1|k2|k4|k3" and s["copied"] == ["k1|k2|k4|k3|k5", True, "k5.description"] and s["dropped"] == ["k1|k2|k3|k5", "k3.description"]
+    assert s["buyer"] == ["HST_ON", "GST_ZERO", True]  # only a line without a tax and an account takes those of the customer
+    assert s["saved"] is True
+
+
+def test_a_paper_that_cannot_be_shown_takes_nothing_away(seen):
+    s = seen.get("steps")
+    assert s and "failed" not in seen, seen.get("failed")
+    s = s["sale"]
+    assert s["away"] == [True, "The paper cannot be shown at present. What you typed stays here.", "Synthetic other", 1]
+    assert s["refused"] == [True, "The paper cannot be shown: a reset, archive or deletion request holds the company."] and s["back"] is True
+    sums, says = s["chinese"]
+    assert len(sums) == 4 and all(re.search(r"[\u4e00-\u9fff]", x) for x in (sums[0], sums[1], sums[3], says)), s["chinese"]
+    assert s["days"] == [True, "2026-07-31, 2026-08-31, 2026-09-30"]
+    assert s["end"] == [[False, False], [True, False], [False, True]]

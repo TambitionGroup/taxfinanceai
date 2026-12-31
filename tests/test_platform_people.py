@@ -16,7 +16,7 @@ from .test_pages import _functions, _head
 from .test_rights import me
 from .test_worker import run_node
 
-NODE_TESTS = 13
+NODE_TESTS = 14
 PART_TESTS = 17
 
 

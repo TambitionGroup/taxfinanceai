@@ -15,8 +15,8 @@
 |---|---|---|
 | 7.0 | Corrections before anything new | In the code |
 | 7.0a | One press that matches the invoices of the Inbox; purchases without an invoice; Outlook | In the code; the booking in own books joins with block 7.4 |
-| 7.1 | Customers, suppliers, products, sales tax, look and texts, lists as CSV | In the code (section 8); what a tax comes to on an invoice joins with block 7.2 |
-| 7.2 | Quotes, invoices, recurring invoices, credit notes | Not begun |
+| 7.1 | Customers, suppliers, products, sales tax, look and texts, lists as CSV | In the code (section 8) |
+| 7.2 | Quotes, invoices, recurring invoices, credit notes | In the code (section 9); what was paid on an invoice joins with block 7.3 |
 | 7.3 | Payments, deposits, statements to customers, write-off | Not begun |
 | 7.4 | Bills, bank lines, posting | Not begun |
 | 7.5 | Year-end, change to own books | Not begun |
@@ -128,7 +128,23 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 16.13 | Three messages beside the three fields; what was typed stays | One general message, or a lost entry | `test_trade_records`: every field; a form with three faults; `trade.test.mjs`, `step7_browser.mjs` |
 | 16.14 | "Open it, or add a second one"; a customer with an invoice offers only Archive | An invoice without a customer | `test_trade_records`: the same name is a question; `trade.test.mjs` |
 | 16.15 | 47 of 50 are taken, three lines come back with their reasons, a name that begins with "=" is text | A formula reaches a later export as a formula | `test_trade_records`: fifty customers from a file; `trade.test.mjs` |
-| 16.16 to 16.18 | The rate of the day, the tax on top, the day of the registration, the price of a product | The rate of today is used for every day | The rates by day and the registration: `test_trade_records`. The amounts on an invoice: block 7.2 |
+| 16.16 | 8.00 on 30 June and 9.00 on 1 July; the tax on top counts on 108.00 and 109.00 | The rate of today is used for both | `test_sale_papers`: an own tax takes the rate of the day; the rates themselves: `test_trade_records` |
+| 16.17 | The invoice of 28 February with HST is refused with the day of the registration | It is stored in any way | `test_sale_papers`: before the day of the registration |
+| 16.18 | Both invoices keep 80.00; a new line takes 90.00 | A stored invoice changes | `test_sale_papers`: a new price of a product; `sale.test.mjs` |
+| 16.19 | 150.00, 15.00, 17.55, 152.55 on the page, on the paper and in the entry | A second calculation somewhere else | `test_sale_papers`: an invoice shows and books the same amounts; `sale.test.mjs`, `step7_browser.mjs` |
+| 16.20 | Tax 0.02, total 0.17 | 0.03 from rounding each line | `test_sale_papers`: the tax is counted once |
+| 16.21 | Number, second version with the first one readable, the file beside the answer, one invoice draft | A second draft; a version is lost | `test_sale_papers`: a quote from the draft to the invoice; an answer counts for the version; `sale.test.mjs`, `platform_people.test.mjs` |
+| 16.22 | "Expired" | An amount in a report or in the books | `test_sale_papers`: a quote past its last day |
+| 16.23 | Number and entry at once, the PDF later from the fixed content | A second number | `test_sale_papers`: the PDF comes later; `sale.test.mjs` |
+| 16.24 | One number, one entry; the second window says who issued it | Two numbers | `test_sale_papers`: two people who issue at once; `sale.test.mjs` |
+| 16.25 | The draft is there, issuing is refused | An invoice of an AI | `test_sale_papers`: an AI prepares |
+| 16.26 | Each draft names what is missing | A number is used | `test_sale_papers`: an invoice names what is missing; `sale.test.mjs`, `step7_browser.mjs` |
+| 16.27 | Refused with the reason and the next day that is possible | An entry in a closed year | `test_sale_papers`: the day of an invoice |
+| 16.28 | 1,400.00 CAD with rate, source and day; without a rate the invoice waits | An amount without a rate | `test_sale_papers`: a foreign invoice; `sale.test.mjs` |
+| 16.29 | 600.00 is refused with 565.00 left; "Correct" credits 565.00 and makes the draft | The invoice itself changes | `test_sale_papers`: a credit note over a part; a whole credit; `sale.test.mjs` |
+| 16.30 | One draft for 28 February and one for 31 March | A month is missing or doubled; something is issued by itself | `test_sale_papers`: a monthly plan; `sale.test.mjs` |
+| 16.31 | Nine papers with everything the CRA asks for; a logo that is too large and a pale colour are refused with the reason | A paper without the tax number | `test_sale_papers`: nine papers; `sale.test.mjs`, `trade.test.mjs`; the look of the finished PDF: go-live trial |
+| 16.32 | The own mailbox opens with address, text and language; for the user of a CPA the control is grey | The server writes to a mail service | `test_sale_papers`: the mail; a user of a CPA; `sale.test.mjs`, `platform_people.test.mjs` |
 | 16.48 | The groups cover every file of the year; only what the program found is marked | A file is missing in the sum; a question is marked | `test_match_invoices`: fifteen files; a wrong call; `match.test.mjs` |
 | 16.49 | One line pays three invoices, two lines pay one | A bank line is used twice | `test_match_invoices`: one line pays three invoices; `match.test.mjs` |
 | 16.50 | The marked rows have number, file name and confirmed bank lines | The row without a mark changes | `test_match_invoices`: twelve of thirteen; `match.test.mjs` |
@@ -148,14 +164,15 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 
 ## 5. Rollback
 
-0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`, no record of a customer, supplier, product, sales tax or look, no list as CSV and no logo. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
+0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`, no record of a customer, supplier, product, sales tax or look, no list as CSV, no logo, and no quote, invoice or recurring invoice made here. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
 
 ## 6. What the go-live needs (only with the Owner's separate consent)
 
 1. The three secrets of the registration at Microsoft and the redirect URI there (runbook, section 3.3). The Owner enters and checks both. Without them everything else works, and **Connect Outlook** stays grey.
-2. The current `agent/k4/desk.js` (version `k4-desk-8`) and `agent/k4/intake.js` in the Apps Script project.
+2. The current `agent/k4/desk.js` (version `k4-desk-9`) and `agent/k4/intake.js` in the Apps Script project.
 3. The task package `MAIL_INTAKE_V1` is switched on for each own company on the page of the AI tasks.
 4. The trial of the real connection (runbook, section 3.3, step 5). Until it has passed, Outlook does not count as working.
+5. The look of the finished PDF, in both kinds of installation: the three layouts, a logo, and a paper in Chinese. Google makes the PDF, so no builder test shows it.
 
 ## 7. Known limits
 
@@ -165,6 +182,8 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 4. Match invoices: with books in Wave the entries to make are written only after one run of the invoice check of that year; before it they come with the next run. An employee who paid is treated like a shareholder in that list.
 5. Outlook: more than 2,000 messages in one folder are not looked through; a link to a file in a cloud store is counted as not taken; the same paper sent in two different messages is found by the check for second copies, not by the mail list.
 6. `MAIL_INTAKE_V1` also stands in the list of packages of a company of a CPA. Its first step is refused there.
+7. An invoice that was issued shows "Not paid" until block 7.3 records payments; "average days until paid" comes with it.
+8. The entry of an invoice can still be made void by hand in the ledger. Block 7.5 refuses that and points to the credit note.
 
 ## 8. Customers, suppliers, products, sales tax, look and texts (block 7.1)
 
@@ -183,3 +202,33 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 **Who may do what.** The user of a CPA keeps customers and products and chooses the look. Suppliers and own taxes belong to the owner or the CPA. An AI assistant may record customers, suppliers and products for them. Taxes, look, logo, files, names from invoices, archiving and deleting are for a person in the web app.
 
 **Differences from the private design,** each inside its rules: one pair of tables instead of one for each kind; the GST/HST number of a supplier is checked for its form only, like the number of the company in the settings; the answer about a T4A slip stays in the register of payees, where the slips look for it, and moves along when the name changes; a text of a mail that equals the text of the program is not stored, so a better text of a later version arrives.
+
+## 9. Quotes, invoices, recurring invoices, credit notes (block 7.2)
+
+**One kind of record, one form.** A quote, an invoice, a credit note and a recurring invoice are papers of one table with their versions and events (`trade_base.sql`). One form writes the first three kinds a person starts, with the finished paper beside it. The same writer draws the paper on the page and for the PDF (`dkSale_` in `agent/k4/desk.js`, ported to the Worker), so a person sees what the customer gets.
+
+**One calculation.** `tfai_sale_check` takes the values of a form and gives back the content, the figures and every fault with its field; `sale_count` asks the same while a person types. The page counts nothing. The discount is spread over the lines with a running rounding, so that the parts add up to it. A tax is counted once on the sum of its lines. An own tax on top counts on the amount with the first tax.
+
+**From the draft to the number.** A draft has no number and no entry. "Issue" checks everything again and does five things in one step: number, entry, fixed paper, order for the PDF, and the place among the income invoices with the mark "accepted". The button sends the version and a seal over what the person saw. If a rate or a price changed since, nothing is issued and the new total is named. A second press answers who did it and when. An AI connection prepares drafts and is refused at every step after that.
+
+**What must be there.** An address of the customer and of the company, at least one line, a total above zero, a rate for the day when the currency is not CAD, and the GST/HST number when GST/HST is charged. A company that is registered on that day also says for each line which GST/HST applies; zero-rated and exempt are answers too. The day lies in an open fiscal year whose books are kept here and at most 31 days ahead.
+
+**The entry.** Debit "Customers owe us" with the total. Credit the income account of each line, or "Sales and services", and each tax on its own account; a discount goes to "Discounts given". In another currency each line holds its amount and the rate. Accounts that are needed for the first time are added to the chart with their CRA code.
+
+**Corrections.** An issued invoice never changes. "Credit a part or all" makes a credit note up to what is left; "Correct" credits the rest and makes a new draft with the same lines. What is credited beyond the open amount goes to "Customer deposits and credits".
+
+**Quotes.** They need no books here, so a company with its books in Wave writes quotes too. An open quote can be changed: it keeps its number, gets a new version and a new PDF with `-v2`, and the earlier paper stays readable. The answer of the customer counts for the version that was open. One press makes the invoice draft, and a second press shows the same draft.
+
+**Recurring invoices.** A plan prepares drafts and issues nothing. The daily run makes each day that is due exactly once, also after a standstill; the 31st becomes the last day of a shorter month. The days of a pause are left out. A change counts for the drafts to come.
+
+**Mail and reminders.** The page writes the text in the language of the customer and opens the mailbox of the person. The server contacts no mail service. A reminder that is due stands on Home until a person notes that it was written.
+
+**Who may do what.** The user of a CPA makes quotes and invoices, credit notes and plans, and takes the PDF; the prepared mail is grey. Everything else follows the state of the paper.
+
+**Differences from the private design,** each inside its rules: a recurring invoice is a paper of the same table, not a table of its own; the PDF of a paper is not held back for the release by the CPA, because the user made it; it is not part of the files for the CPA's year and is never marked as out of date, because its content is fixed; the mail for a credit note has the fixed text of the program; a changed customer leaves currency, language and terms of the paper as they are; an own copy of an issued invoice that comes back through the Inbox is found as a second copy; a link of the invoice review to an invoice made here opens the invoice itself.
+
+| Part | SQL | Worker, agent |
+|---|---|---|
+| Accounts for the entries, one function that writes an entry | `sale_book.sql` | – |
+| Check, figures, paper, reading | `sale_run.sql` | `sale_view.js`, `sale_script.js` |
+| Steps, entry, PDF, plans, list | `sale_act.sql` | `sale_view.js`, `web.js`, `home_view.js`, `store_write.js`; `agent/k4/desk.js` |

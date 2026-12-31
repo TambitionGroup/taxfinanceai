@@ -47,6 +47,7 @@ import { ratesHtml, ratesPost } from './rates_view.js';
 import { reviewHtml, reviewPost, reviewQuery } from './invoice_review_view.js';
 import { matchHtml, matchPanel, matchPost, matchQuery } from './match_view.js';
 import { formScript } from './form_script.js';
+import { saleFile, saleHtml, salePost, salePreview, saleQuery, saleTitle } from './sale_view.js';
 import { partsHtml, tradeFile, tradeHtml, tradePart, tradePost, tradeQuery, tradeTitle } from './trade_view.js';
 import { importHtml, importPost } from './import_view.js';
 import { noticePost, noticesHtml } from './notice_view.js';
@@ -128,7 +129,7 @@ function viewOf(path) {
     rates: path.match(/^\/app\/c\/([^/]+)\/rates$/),
     review: path.match(/^\/app\/c\/([^/]+)\/review$/),
     match: path.match(/^\/app\/c\/([^/]+)\/match$/),
-    records: path.match(/^\/app\/c\/([^/]+)\/records$/),
+    records: path.match(/^\/app\/c\/([^/]+)\/records$/), sales: path.match(/^\/app\/c\/([^/]+)\/sales$/),
     wave: path.match(/^\/app\/c\/([^/]+)\/import$/),
     book: path.match(/^\/app\/c\/([^/]+)\/bookkeeping$/),
     calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
@@ -149,7 +150,7 @@ function viewOf(path) {
   return name && UUID_RE.test(cid) && (id === undefined || UUID_RE.test(id)) ? { name, cid, id } : null;
 }
 // the entry of the menu that a page belongs to, and the pages whose list holds all years or can show only one
-const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', match: 'invoices', records: 'invoices', book: 'bookkeeping', leave: 'people' };
+const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', match: 'invoices', records: 'invoices', sales: 'invoices', book: 'bookkeeping', leave: 'people' };
 const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar', 'banking', 'cra', 'slips', 'reports']);
 const ONE_YEAR = new Set(['ledger', 'book', 'wave', 'payroll', 'invoices', 'review', 'match', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
 
@@ -174,6 +175,9 @@ function fileAnswer(f) {
     'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'", 'x-frame-options': 'SAMEORIGIN',
     'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin' } });
 }
+// Step 7 (R-255): the finished paper for a customer, for a frame of this application. It loads nothing: its logo stands in it
+const paperAnswer = (html, status = 200) => new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store', 'x-frame-options': 'SAMEORIGIN',
+  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin' } });
 const FILE_AWAY = { 'E-FILE-MISSING': 'The original is not available at present. The administrator has been notified. The record and its figures are unchanged.',
   'E-STORE-ENDED': 'The storage of the platform is not available at present: files cannot be uploaded or opened. The administrator has been notified. Nothing is lost.',
   'E-STORE-BUSY': 'The storage does not answer at present. Please try again in a few minutes.' };
@@ -239,7 +243,7 @@ async function companyHome(a, c, n, csrf, { on, ask, foot, client, ai, look }) {
     months: r.slots.map((s) => ({ month: s.end.slice(0, 7), state: s.state })) })) }));
   const d = { client, store: c.store ?? '', unread: c.unread ?? 0, st, n, docs: o.documents, years, year: a.year, all: a.all, accounts: o.accounts, intake, night_backup: o.night_backup, proposals: ps.proposals ?? [],
     // the remittances to the CRA are among the deadlines already
-    deadlines: o.deadlines ?? [], notices: o.notices ?? [], letters: o.letters ?? 0, invoices: (o.invoices ?? []).filter((x) => a.all || x.period_end === a.year?.end), payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
+    deadlines: o.deadlines ?? [], notices: o.notices ?? [], letters: o.letters ?? 0, sales: { drafts: o.sale_drafts ?? 0, reminders: o.sale_reminders ?? 0 }, invoices: (o.invoices ?? []).filter((x) => a.all || x.period_end === a.year?.end), payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
   const list = matters(d);
   const mine = list.filter((m) => m.mine !== false);
   const current = mine.find((m) => m.key === on) ?? mine[0];
@@ -619,6 +623,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       ctx.part = tradePart(q.kind);
       return viewed(tradeTitle(q.kind), tradeHtml({ trade: got('trade'), record: got('record') }, csrf, cid, q, { lang, typed: note.typed }));
     }
+    if (name === 'sales') {  // next version, step 7 (R-253 to R-257): invoices, quotes and recurring invoices that are made here
+      const q = saleQuery(url);
+      ctx.part = 'INCOME';
+      return viewed(saleTitle(q.kind), saleHtml({ sale: got('sale'), record: got('record') }, csrf, cid, q, { lang, typed: note.typed }));
+    }
     if (name === 'match') {  // next version, step 7 (OD-200 to OD-206): the press for the invoices of the Inbox and their list
       const q = matchQuery(url);
       ctx.part = q.side ?? 'EXPENSE';
@@ -631,6 +640,9 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (name === 'gst') return viewed('GST/HST', gstHtml(got('gst'), csrf, cid));  // WP-18 (FU-55 to FU-59)
     if (name === 'review') {  // next version, step 4: the review of the invoices, one after the other
       if (ctx.client) return cpaOnly(name);
+      const { source_id: asked } = reviewQuery(url);
+      // an invoice that was made here (R-254) is not a file to review: its own page opens
+      if (asked && got('review')?.ok && got('review').review?.invoice?.source_id !== asked && (await a.call('sale_list', { company_id: cid, kind: 'INVOICE', id: asked })).ok) return to(`/app/c/${cid}/sales?kind=invoices&id=${asked}`);
       const r = reviewHtml(got('review'), csrf, cid, reviewQuery(url), y, note);
       return viewed('Review of the invoices', { ...r, headers: r.status === 200 ? { 'content-security-policy': CONFIRM_CSP } : {} });
     }
@@ -682,6 +694,13 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (!UUID_RE.test(company_id) || (left && !UUID_RE.test(id))) return show(path);
     const f = await tradeFile(url, company_id, id, call);
     return ['E-WEB-SESSION', 'E-BINDING-MISMATCH'].includes(f.code) ? signIn() : f.bytes ? fileAnswer(f) : show(path);
+  }
+  // Step 7 (R-255): the paper of a quote or an invoice as it is stored, in the frame beside its record
+  const drawn = path.match(/^\/app\/c\/([^/]+)\/paper\/([^/]+)$/);
+  if (request.method === 'GET' && drawn) {
+    if (!UUID_RE.test(drawn[1]) || !UUID_RE.test(drawn[2])) return show(path);
+    const f = await saleFile(url, drawn[1], drawn[2], call);
+    return ['E-WEB-SESSION', 'E-BINDING-MISMATCH'].includes(f.code) ? signIn() : f.ok ? paperAnswer(f.html) : show(path);
   }
   // Step 6 (R-231): one part of everything a company has here. The download is one that this account began itself; the archive is made while it is read
   const taken = path.match(/^\/app\/c\/([^/]+)\/leave\/([^/]+)\/([0-9]{1,4})$/);
@@ -1081,6 +1100,16 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const r = await matchPost(press[1], form, cid, { call });
       if (r?.woke) wakeAfter(r.woke.tool, r.woke.r);
       if (r) return show(at('match'), { text: r.text, more: r.more, typed: r.typed, refusal: { left: r.left }, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // next version, step 7 (R-253 to R-257): the paper of what is typed in the form, which stores nothing, and the steps of a quote or an invoice
+    if (path === '/app/sales/paper') {
+      const r = await salePreview(form, cid, { call, lang });
+      if (r) return paperAnswer(r.html, r.ok ? 200 : 409);
+    }
+    const sale = path.match(/^\/app\/sales\/([a-z]+)\/([a-z]+)$/);
+    if (sale) {
+      const r = await salePost(sale[1], sale[2], form, cid, { call });
+      if (r) return show(at('sales'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
     }
     // next version, step 7 (R-250, R-251): one form of the records of Sales and payments and of Purchases
     const record = path.match(/^\/app\/records\/([a-z]+)\/([a-z]+)$/);

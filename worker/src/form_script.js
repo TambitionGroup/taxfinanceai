@@ -2,11 +2,13 @@
 // and the same words as the database uses (tfai_trade_value); the database decides again when the form arrives. A form keeps what was typed when
 // the connection is gone or a check fails. A logo is made smaller here, because the server takes 0.5 MB only. No company data.
 import { SCRIPT_HEAD } from './look.js';
+import { bindSale } from './sale_script.js';
 
 export const SAYS = { email: 'This is not an e-mail address. It has the form name@domain.', phone: 'A phone number has 7 to 15 digits.', scheme: 'The address begins with https://', url: 'This is not a web address. Example: www.company.ca, with https:// in front',
   need: 'Enter a name.', decimals: 'The price has at most 4 decimals.', price: 'Enter a price from 0.00 to 999,999,999.99.', noprice: 'Enter a price. 0.00 is possible.', gst: 'This is not a GST/HST number. Example: 123456782RT0001',
   hex: 'A colour has six characters from 0 to 9 and A to F. Example: 1F4E79', colour: 'This colour is too light to read on white paper.', days: 'Enter at most six numbers of days from -60 to 180, with commas between them.', postal: 'The postal code has the form A1A 1A1.',
-  rate: 'Enter a rate from 0 to 100 percent with at most 4 decimals.', short: 'Enter the short name that stands on the invoice.',
+  rate: 'Enter a rate from 0 to 100 percent with at most 4 decimals.', customer: 'Choose a customer.', reason: 'Give a reason. It stands on the credit note.', qty4: 'The quantity has at most 4 decimals.', qty0: 'The quantity is above 0. For money back use a credit note.', qty: 'Enter a quantity, for example 1.5.',
+  below: 'The price is not below 0. Use the discount.', amount: 'Enter an amount from 0.00 to 999,999,999.99.', count: 'Enter a number from 1 to 999.', short: 'Enter the short name that stands on the invoice.',
   type: 'Choose a picture as PNG or JPG.', small: 'The picture could not be made smaller here. Choose a picture of at most 0.5 MB.', big: 'At most 5 MB are accepted for one picture.', csv: 'At most 2 MB are accepted for one file.' };
 export const OFFLINE = 'There is no connection at present. What you typed stays here; press the button again when the connection is back.';
 
@@ -25,7 +27,17 @@ export function checkField(spec, value, S, country = '') {
     }
     case 'URL': return !/^https?:\/\//i.test(t) ? S.scheme : /^https?:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}(:[0-9]{1,5})?([/?#][^\s<>"]*)?$/i.test(t) ? '' : S.url;
     case 'INT': return /^[0-9]{1,4}$/.test(t) && Number(t) >= Number(a) && Number(t) <= Number(b) ? '' : `Enter ${a} to ${b} days.`;
+    case 'COUNT': return /^[0-9]{1,3}$/.test(t) && Number(t) >= 1 ? '' : S.count;
+    case 'QTY': {
+      const n = /^[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?$/.test(t) ? t.replaceAll(',', '') : t;
+      return /^[0-9]+\.[0-9]{5,}$/.test(n) ? S.qty4 : /^-/.test(n) || /^0+(\.0*)?$/.test(n) ? S.qty0 : /^[0-9]{1,9}(\.[0-9]{0,4})?$/.test(n) ? '' : S.qty;
+    }
+    case 'AMOUNT': {
+      const m = t.replace(/^(CA|US)?\$ ?/, '').replace(/ ?%$/, '');
+      return /^[0-9]{1,9}(\.[0-9]{0,4})?$/.test(/^[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?$/.test(m) ? m.replaceAll(',', '') : m) ? '' : S.amount;
+    }
     case 'PRICE': {
+      if (a === 'LINE' && t.startsWith('-')) return S.below;
       const m = t.replace(/^(CA|US)?\$ ?/, '');
       const p = /^[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?$/.test(m) ? m.replaceAll(',', '') : m;
       return /^[0-9]+\.[0-9]{5,}$/.test(p) ? S.decimals : /^[0-9]{1,9}(\.[0-9]{0,4})?$/.test(p) ? '' : S.price;
@@ -52,7 +64,7 @@ function bindForms(doc, win, check, S) {
     const box = el.closest('.field');
     if (!box) return;
     let msg = box.querySelector('.msg');
-    if (!msg && text) { msg = doc.createElement('span'); msg.className = 'msg'; msg.id = `m-${el.name}`; box.append(msg); el.setAttribute('aria-describedby', msg.id); }
+    if (!msg && text) { msg = doc.createElement('span'); msg.className = 'msg'; msg.id = `m-${el.id.replace(/^t-/, '')}`; box.append(msg); el.setAttribute('aria-describedby', msg.id); }
     if (msg && msg.textContent !== text) msg.textContent = text;
     box.classList.toggle('bad', Boolean(text));
     if (text) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
@@ -134,5 +146,6 @@ function bindForms(doc, win, check, S) {
       }
     });
   }
+  return { say, wrong };
 }
-export const formScript = () => `${SCRIPT_HEAD}(${bindForms.toString()})(document, window, ${checkField.toString()}, ${JSON.stringify(SAYS)});\n`;
+export const formScript = () => `${SCRIPT_HEAD}(${bindSale.toString()})(document, window, (${bindForms.toString()})(document, window, ${checkField.toString()}, ${JSON.stringify(SAYS)}));\n`;

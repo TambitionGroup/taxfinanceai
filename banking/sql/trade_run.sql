@@ -608,7 +608,8 @@ CREATE FUNCTION public.tfai_trade_logo_do(p_company uuid, p_user bigint, p jsonb
 DECLARE o public.tfai_trade_logo;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
-  o := public.tfai_trade_logo_now(p_company);
+  -- a paper that was issued keeps the logo it had: version_no names it
+  IF p ? 'version_no' THEN SELECT x.* INTO o FROM public.tfai_trade_logo x WHERE x.company_id = p_company AND x.version_no = public.tfai_int_field(p, 'version_no', 1, 1000000); ELSE o := public.tfai_trade_logo_now(p_company); END IF;
   IF o.bytes IS NULL THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "logo"}'); END IF;
   RETURN jsonb_build_object('type', o.type, 'width', o.width, 'height', o.height, 'sha256', o.sha256, 'data', translate(encode(o.bytes, 'base64'), E'\n', ''));
 END $fn$;
@@ -750,4 +751,4 @@ VALUES ('catalog_list', 'tfai_tool_catalog_list', true, 'DENY_CATALOG_LIST', NUL
        ('catalog_csv_add', 'tfai_tool_catalog_csv_add', true, 'DENY_CATALOG_CSV_ADD', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{kind,name,text}', '{}', 'WRITE', 'ANY', 'Read a CSV list of customers, suppliers or products (up to 1,000 lines) and check every line; nothing is recorded yet. In the web app only.'),
        ('catalog_csv_take', 'tfai_tool_catalog_csv_take', true, 'DENY_CATALOG_CSV_TAKE', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{file_id,map}', '{"map": {"type": "object"}}', 'WRITE', 'ANY', 'Take the good lines of the CSV list; the doubtful ones are kept with their reasons. In the web app only.'),
        ('catalog_logo_set', 'tfai_tool_catalog_logo_set', true, 'DENY_CATALOG_LOGO_SET', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{data,remove}', '{"remove": {"type": "boolean"}}', 'WRITE', 'ANY', 'Choose the logo, or take it away, that stands on quotes and invoices. In the web app only.'),
-       ('catalog_logo', 'tfai_tool_catalog_logo', true, 'DENY_CATALOG_LOGO', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{}', '{}', 'READ', 'ANY', 'The logo that stands on quotes and invoices, as a picture.');
+       ('catalog_logo', 'tfai_tool_catalog_logo', true, 'DENY_CATALOG_LOGO', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{version_no}', '{"version_no": {"type": "integer"}}', 'READ', 'ANY', 'The logo that stands on quotes and invoices, as a picture; version_no gives the one of an earlier paper.');

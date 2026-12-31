@@ -316,7 +316,7 @@ export function createWorker(deps = {}) {
             // step 7 (OD-206): the pages get the sign-in at Microsoft and the encrypted permission, not the secret of the registration
             outlook: { ready: outlookReady(workerEnv), ends: outlookEnds(workerEnv), consent: (state) => outlookConsent(workerEnv, origin, state), grant: (code, login) => outlookGrant(workerEnv, origin, code, login, fetchImpl, now()) },
             notifyKey: pushKey(workerEnv[PUSH_SECRET])?.publicKey ?? null });
-          if (request.method === 'POST' && res.status < 400) {
+          if (request.method === 'POST' && res.status < 400 && path !== '/app/sales/paper') {  // the paper beside a form is a reading
             wakers.get(env).desk();
             aiDue(workerEnv, ctx, company);
           }

@@ -2,12 +2,15 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:catalog_logo",
  "title": "catalog_logo",
- "description": "The logo that stands on quotes and invoices, as a picture.",
+ "description": "The logo that stands on quotes and invoices, as a picture; version_no gives the one of an earlier paper.",
  "x-read-only": true,
  "type": "object",
  "properties": {
   "company_id": {
    "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
   }
  },
  "required": [

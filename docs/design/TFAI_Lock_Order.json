@@ -30,6 +30,8 @@
     "ai_cost",
     "root_request",
     "todoist_sync",
+    "trade",
+    "sale",
     "calendar",
     "requirement",
     "intake_file",
@@ -49,6 +51,7 @@
     "cpa_adjustment",
     "cpa_firm",
     "letter_text",
+    "mail_connection",
     "clients",
     "signin",
     "signin_user",
@@ -141,6 +144,14 @@
       "key": "hashtextextended('tfai-todoist-sync', 0)",
       "exclusive_by": "tfai_calendar_step (WP-11, FSD FU-30 (4): BEGIN, PLAN, RESULT and FAILED of a Todoist run; pg_try_advisory_xact_lock, a step that finds it taken answers BUSY and writes nothing; between the steps the lease in tfai_todo_state holds the run)"
     },
+    "trade": {
+      "key": "hashtextextended('tfai-trade:' || company, 0)",
+      "exclusive_by": "tfai_trade_set_do, the archiving and deleting of a record, its files, the logo and the import of a CSV list (TFAI-DEC-NEXT-007: customers, suppliers, products, sales taxes, look and texts of one company; one version after the other); the register entry about the T4A of a supplier follows inside it"
+    },
+    "sale": {
+      "key": "hashtextextended('tfai-sale:' || company, 0)",
+      "exclusive_by": "tfai_sale_lock (TFAI-DEC-NEXT-007: sale_set, sale_do and the daily run of the recurring invoices: quotes, invoices, recurring invoices and credit notes of one company); issuing takes invoice_check, output and book after it, in this order; the daily run takes the companies in the order of their ids"
+    },
     "calendar": {
       "key": "hashtextextended('tfai-calendar:' || company, 0)",
       "exclusive_by": "tfai_calendar_refresh, tfai_calendar_mark_do and the PLAN step of a Todoist run (WP-11: the deadlines of one company); a run over all companies takes them in the order of the company ids"
@@ -205,6 +216,10 @@
     "letter_text": {
       "key": "hashtextextended('tfai-letter-text:' || company, 0)",
       "exclusive_by": "tfai_letter_text_set_do (TFAI-DEC-NEXT-004 letter_text_set: the version number of the text of a letter); no other advisory lock is taken after it"
+    },
+    "mail_connection": {
+      "key": "hashtextextended('tfai-mail-connection:' || user, 0)",
+      "exclusive_by": "tfai_mail_connection_set_do (TFAI-DEC-NEXT-007: one connected Outlook mailbox of one person at a time)"
     },
     "clients": {
       "key": "hashtextextended('tfai-clients', 0)",
@@ -689,6 +704,9 @@
     "TFAI-DEC-NEXT-006 sign-in of an account that a person opened alone (tfai_web_session_open)": ["backup", "signin"],
     "TFAI-DEC-NEXT-006 leaving (tfai_api_call: leave_begin)": ["backup", "company_row", "leave"],
     "TFAI-DEC-NEXT-006 end of the access of a client, another CPA (tfai_api_call: leave_confirm, cpa_change, cpa_change_end)": ["backup", "company_row", "clients"],
+    "TFAI-DEC-NEXT-007 customers, suppliers, products, sales taxes, look and texts (tfai_api_call: catalog_set, catalog_take, catalog_csv_add, catalog_csv_take, catalog_logo_set; tfai_register_set_do inside for a supplier)": ["backup", "company_row", "trade", "register"],
+    "TFAI-DEC-NEXT-007 quotes, invoices, recurring invoices and credit notes (tfai_api_call: sale_set, sale_do; tfai_invoice_number_give, tfai_output_order and tfai_entry_write inside when an invoice or a credit note is issued)": ["backup", "company_row", "sale", "invoice_check", "output", "book"],
+    "TFAI-DEC-NEXT-007 daily run of the recurring invoices (tfai_bk.calendar_step TICK: tfai_sale_due, then the calendars)": ["backup", "sale", "calendar"],
     "TFAI-DEC-NEXT-006 company documents (tfai_api_call: company_document_set)": ["backup", "company_row", "company_document"],
     "TFAI-DEC-NEXT-006 next work of the AI (tfai_bk.ai_step NEXT, the Worker on the backup login)": ["backup", "ai_next"],
     "TFAI-DEC-NEXT-006 cost of the AI (tfai_bk.ai_step RESERVE and SPENT; tfai_api_call: ai_allowance_set, ai_price_set, ai_key_set, ai_call_settle)": ["backup", "ai_cost"]

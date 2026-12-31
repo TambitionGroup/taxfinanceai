@@ -1309,6 +1309,21 @@
   "catalog_logo_set": {
    "effect": "RECORD",
    "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-250): the logo of the company's papers, a PNG or JPEG picture checked by its own bytes; a person only"
+  },
+  "sale_list": {
+   "effect": "READ"
+  },
+  "sale_count": {
+   "effect": "READ",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-253, R-254): counts a form while it is filled in and shows the paper as it would be; nothing is stored"
+  },
+  "sale_set": {
+   "effect": "RECORD",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-253, R-254, R-256): a draft of a quote, an invoice or a recurring invoice; a paper that left the draft is changed only by a person in the web app, an issued invoice never"
+  },
+  "sale_do": {
+   "effect": "DECISION",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-253 to R-257): a person's press in the web app: opens a quote, issues an invoice or a credit note with its number and its entry in the company's own books, starts or pauses a recurring invoice, marks what the person did with a paper; it sends nothing, collects nothing and writes to no outside ledger"
   }
  },
  "worker_routes": {
@@ -1934,6 +1949,22 @@
   "/app/records/{}/{}": {
    "effect": "RECORD",
    "note": "TFAI-DEC-NEXT-007 (R-250, R-251): save, archive, take back, delete, take names from accepted invoices, read and take a CSV list, set or remove the logo (catalog_set, catalog_take, catalog_csv_add, catalog_csv_take, catalog_logo_set); a person's press, the database checks every right"
+  },
+  "/app/c/{}/sales": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-007 (R-253 to R-257): pages Invoices, Quotes and Recurring invoices with the form beside its paper (sale_list)"
+  },
+  "/app/c/{}/paper/{}": {
+   "effect": "EXPORT_TO_USER",
+   "note": "TFAI-DEC-NEXT-007 (R-255): one quote, invoice or credit note as it stands on paper (sale_list)"
+  },
+  "/app/sales/paper": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-007 (R-253, R-254): the paper of a form while it is filled in (sale_count); nothing is stored"
+  },
+  "/app/sales/{}/{}": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-007 (R-253 to R-257): save, open, issue, credit, correct, mark, copy, delete, start, pause and end (sale_set, sale_do); a person's press, the database checks every right; nothing is sent, paid or filed"
   }
  },
  "harness_routes": {
@@ -2816,6 +2847,8 @@
     "`/messages`",
     "`/payroll`",
     "`/payroll`",
+    "`/sales?kind=invoices&amp;state=draft`",
+    "`/sales?kind=invoices&amp;state=remind`",
     "`/settings`",
     "`/settings`"
    ],
@@ -3091,7 +3124,8 @@
     "`/app/c/`",
     "`/invoices?side=`",
     "`/review\">`",
-    "`/review?id=`"
+    "`/review?id=`",
+    "`/sales?kind=invoices&amp;id=`"
    ],
    "names": {
     "export": 2,
@@ -3153,13 +3187,14 @@
     "./match_view.js: matchQuery",
     "./rec_view.js: recQuery",
     "./register_view.js: registerQuery",
+    "./sale_view.js: saleReads",
     "./task_view.js: tasksReads",
     "./trade_view.js: tradeReads"
    ],
    "literals": [],
    "names": {
     "export": 3,
-    "import": 12,
+    "import": 13,
     "searchParams": 4
    },
    "outbound": [],
@@ -3445,14 +3480,16 @@
     "/<form\\b[^>]*>[^]*?<\\/form>/",
     "/<script type=\"module\" src=\"\\/app\\/assets\\/(?:settings|reset|confirm|attest)\\.js\"><\\/script>/",
     "`/`",
+    "`/`",
     "`/app/cpa/`",
     "`/app/match/`",
     "`/app/people/`",
     "`/app/records/`",
-    "`/app/records/look/`"
+    "`/app/records/look/`",
+    "`/app/sales/`"
    ],
    "names": {
-    "export": 5
+    "export": 6
    },
    "outbound": [],
    "path_reads": []
@@ -3706,6 +3743,7 @@
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, chooseInput, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./role_view.js: forClient, forRights",
+    "./sale_view.js: saleFile, saleHtml, salePost, salePreview, saleQuery, saleTitle",
     "./settings_papers_view.js: fillPost, numberPost",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
     "./signup_view.js: SIGNUP_CODES, signupHtml, signupInput, signupRefusal, termsHtml",
@@ -3754,15 +3792,17 @@
     "`/app/?company=`",
     "`/app/c/`",
     "`/app/c/`",
+    "`/app/c/`",
     "`/app/p/`",
     "`/reset\">Reset, archive or delete</a></li>`",
+    "`/sales?kind=invoices&id=`",
     "`/settings`"
    ],
    "names": {
     "email": 4,
     "export": 7,
     "fetchImpl": 3,
-    "import": 57,
+    "import": 58,
     "pathname": 2,
     "searchParams": 10,
     "trace": 2
@@ -3773,6 +3813,7 @@
     "'base-uri 'none'' ; function viewOf ( path ) { if",
     ") && ( viewOf ( path ) || path",
     ") ) : show ( path , { text",
+    ") ) return show ( path ) ; const",
     ") ) return show ( path ) ; const",
     ") ) return show ( path ) ; try",
     ") : await show ( path ) ; for",
@@ -3788,6 +3829,7 @@
     "const v = viewOf ( path ) ; if",
     "f ) : show ( path ) ; }",
     "f ) ; here = path ; return html",
+    "html ) : show ( path ) ; }",
     "r ) return show ( path ) ; return",
     "r ) return show ( path ) ; return",
     "store ) return show ( path ) ; const",
@@ -3894,7 +3936,7 @@
     "/trailer[\\x00\\t\\n\\f\\r ]*<<(?:(?!startxref)[\\s\\S]){0,4000}?\\/Encrypt[\\x00\\t\\n\\f\\r ]/"
    ],
    "names": {
-    "email": 1,
+    "email": 2,
     "export": 1,
     "trace": 1
    },
@@ -3948,7 +3990,7 @@
    ],
    "literals": [],
    "names": {
-    "export": 7,
+    "export": 8,
     "import": 3
    },
    "outbound": [],
@@ -4384,7 +4426,8 @@
   },
   "form_script.js": {
    "imports": [
-    "./look.js: SCRIPT_HEAD"
+    "./look.js: SCRIPT_HEAD",
+    "./sale_script.js: bindSale"
    ],
    "literals": [
     "'The address begins with https://'",
@@ -4397,7 +4440,7 @@
     "addEventListener": 5,
     "email": 2,
     "export": 4,
-    "import": 1
+    "import": 2
    },
    "outbound": [],
    "path_reads": []
@@ -4415,7 +4458,8 @@
     "`/`",
     "`/app/c/`",
     "`/app/c/`",
-    "`/invoices?side=`",
+    "`/invoices?side=EXPENSE`",
+    "`/invoices?side=INCOME`",
     "`/logo?v=`",
     "`/records\" class=\"columns\">`",
     "`/records\" role=\"search\" class=\"look-for\">`",
@@ -4423,12 +4467,65 @@
     "`/records?`",
     "`/records?kind=`",
     "`/records`",
+    "`/sales?kind=plans`",
+    "`/sales?kind=quotes`",
+    "`/sales?new=1&customer=`",
+    "`/sales`",
     "`/settings`"
    ],
    "names": {
     "email": 2,
-    "export": 12,
+    "export": 20,
     "import": 5,
+    "searchParams": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "sale_script.js": {
+   "imports": [],
+   "literals": [
+    "'/app/sales/paper'"
+   ],
+   "names": {
+    "addEventListener": 7,
+    "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "sale_view.js": {
+   "imports": [
+    "./cpa_view.js: BLOCKED",
+    "./invoice_view.js: data, get, hidden",
+    "./lang.js: textIn",
+    "./letter_view.js: mailLinks",
+    "./look.js: icon, poll, unknown, when, words",
+    "./role_view.js: SALE_STEPS",
+    "./store_write.js: salePage",
+    "./trade_view.js: accountName, formTools, kept, link, names, partsHtml, section, taxHint, taxText",
+    "./util.js: UUID_RE, escapeHtml, e, fileUrl"
+   ],
+   "literals": [
+    "`/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/decline\"`",
+    "`/invoices?side=INCOME\">Invoices from files</a></p>`",
+    "`/paper/`",
+    "`/paper/`",
+    "`/rates`",
+    "`/records?kind=customers&amp;id=`",
+    "`/records?kind=customers&amp;new=1\" target=\"_blank\" rel=\"noopener\">Add a customer</a>`",
+    "`/records?kind=customers&id=`",
+    "`/records?kind=customers&new=1`",
+    "`/sales\" role=\"search\" class=\"look-for\">`",
+    "`/sales`",
+    "`/settings`"
+   ],
+   "names": {
+    "export": 10,
+    "import": 9,
     "searchParams": 2
    },
    "outbound": [],

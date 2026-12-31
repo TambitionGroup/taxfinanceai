@@ -134,7 +134,7 @@ def test_every_tool_is_closed_to_the_client_unless_it_is_opened_by_name(cw, clie
     a, inst = cw["cos"]["A"], cw["inst"]
     use_of = dict(inst.sql("SELECT name, client_use FROM tfai_tool"))
     assert sorted(n for n, u in use_of.items() if u == "WRITE") == sorted(["device_set", "inbox_recheck", "line_answer", "office_area_set", "todo_answer", "upload_begin", "upload_finish", "document_open", "message_add", "message_seen", "leave_begin", "leave_confirm", "cpa_change", "cpa_change_end",
-                                                                         "catalog_set", "catalog_take", "catalog_csv_add", "catalog_csv_take", "catalog_logo_set"])
+                                                                         "catalog_set", "catalog_take", "catalog_csv_add", "catalog_csv_take", "catalog_logo_set", "sale_set", "sale_do"])
     assert not {"company_create", "client_list", "client_set", "decision_confirm", "requirement_list", "task_list", "reset_preview", "year_check", "year_files", "settings_submit", "office_area_decide", "year_lock_set"} & {n for n, u in use_of.items() if u != "NO"}
     wrong = []
     for name in sorted(n for n, u in use_of.items() if u == "NO"):

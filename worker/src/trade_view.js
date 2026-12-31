@@ -74,15 +74,16 @@ export function tradeReads(url) {
 // the areas of one side as a line of links; on: the area that is open
 export function partsHtml(cid, side, on) {
   const base = `/app/c/${e(cid)}`;
-  const kinds = side === 'EXPENSE' ? ['suppliers'] : ['customers', 'products', 'taxes', 'look'];
-  const list = [['invoices', side === 'EXPENSE' ? 'Bills and invoices' : 'Invoices', `${base}/invoices?side=${side === 'EXPENSE' ? 'EXPENSE' : 'INCOME'}`], ...kinds.map((k) => [k, TITLE[k], `${base}/records?kind=${k}`])];
+  const records = (kinds) => kinds.map((k) => [k, TITLE[k], `${base}/records?kind=${k}`]);
+  const list = side === 'EXPENSE' ? [['invoices', 'Bills and invoices', `${base}/invoices?side=EXPENSE`], ...records(['suppliers'])]
+    : [['made', 'Invoices', `${base}/sales`], ['quotes', 'Quotes', `${base}/sales?kind=quotes`], ['plans', 'Recurring invoices', `${base}/sales?kind=plans`], ['invoices', 'Invoices from files', `${base}/invoices?side=INCOME`], ...records(['customers', 'products', 'taxes', 'look'])];
   return `<nav class="parts" aria-label="Areas of this page">${list.map(([k, t, href]) => `<a href="${href}"${k === on ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 }
-const link = (href, label, ic, quiet = true) => `<a class="button${quiet ? ' quiet' : ''}" href="${e(href)}">${icon(ic)}${label}</a>`;
+export const link = (href, label, ic, quiet = true) => `<a class="button${quiet ? ' quiet' : ''}" href="${e(href)}">${icon(ic)}${label}</a>`;
 const LOCALE = { zh: 'zh-Hans', zht: 'zh-Hant' };
 // the name of a country or a currency in the language of the page, from the tables of the platform
-const names = (type, lang) => { let n = null; try { n = new Intl.DisplayNames([LOCALE[lang] ?? 'en-CA'], { type }); } catch { /* the code alone */ } return (code) => { try { return n?.of(code) ?? code; } catch { return code; } }; };
-const accountName = (a, lang) => a?.names?.[LOCALE[lang]] ?? a?.name ?? '';
+export const names = (type, lang) => { let n = null; try { n = new Intl.DisplayNames([LOCALE[lang] ?? 'en-CA'], { type }); } catch { /* the code alone */ } return (code) => { try { return n?.of(code) ?? code; } catch { return code; } }; };
+export const accountName = (a, lang) => a?.names?.[LOCALE[lang]] ?? a?.name ?? '';
 const rateNow = (rates, day) => [...(rates ?? [])].filter((r) => r.from <= day).sort((x, y) => (x.from < y.from ? 1 : -1))[0];
 const thousands = (v) => String(v ?? '').replace(/^(-?)([0-9]+)/, (_, sign, n) => sign + n.replace(/\B(?=([0-9]{3})+$)/g, ','));
 const LISTS = { contacts: ['name', 'email', 'phone'], rates: ['from', 'rate'] };
@@ -100,14 +101,14 @@ function flat(kind, values, mail) {
 }
 
 // One form: was(name) is what was typed before a refusal, else what is stored. Each field carries the check that the script of the page runs while it is typed.
-function formTools(ctx, r) {
-  const typed = ctx.typed?.values;
-  const stored = flat(ctx.q.kind, r.record?.values, r.mail);
-  const fault = new Map((ctx.typed?.faults ?? []).map((x) => [x.field, x.says]));
+// last: { values, faults } of the last form; stored: the values of the record under the names of the form; mark: before the ids, when a page has several forms
+export function formTools(last, stored, mark = '') {
+  const typed = last?.values;
+  const fault = new Map((last?.faults ?? []).map((x) => [x.field, x.says]));
   const was = (name, first = '') => String((typed ? typed[name]?.[0] : stored[name]) ?? first);
   const all = (name) => (typed ? typed[name] ?? [] : stored[name] ?? []);
-  const wrap = (name, label, input, { hint = '', wide = false } = {}) => `<div class="field${fault.has(name) ? ' bad' : ''}${wide ? ' wide' : ''}"><label for="t-${name}">${label}</label>${input}${hint ? `<span class="hint">${hint}</span>` : ''}${fault.has(name) ? `<span class="msg" id="m-${name}">${e(fault.get(name))}</span>` : ''}</div>`;
-  const attrs = (name, { check = '', mode = '', follow = '' } = {}) => `id="t-${name}" name="${name}"${check ? ` data-check="${check}"` : ''}${follow ? ` data-with="${follow}"` : ''}${mode ? ` inputmode="${mode}"` : ''}${fault.has(name) ? ` aria-invalid="true" aria-describedby="m-${name}"` : ''}`;
+  const wrap = (name, label, input, { hint = '', wide = false } = {}) => `<div class="field${fault.has(name) ? ' bad' : ''}${wide ? ' wide' : ''}"><label for="t-${mark}${name}">${label}</label>${input}${hint ? `<span class="hint">${hint}</span>` : ''}${fault.has(name) ? `<span class="msg" id="m-${mark}${name}">${e(fault.get(name))}</span>` : ''}</div>`;
+  const attrs = (name, { check = '', mode = '', follow = '' } = {}) => `id="t-${mark}${name}" name="${name}"${check ? ` data-check="${check}"` : ''}${follow ? ` data-with="${follow}"` : ''}${mode ? ` inputmode="${mode}"` : ''}${fault.has(name) ? ` aria-invalid="true" aria-describedby="m-${mark}${name}"` : ''}`;
   const line = (name, label, max, o = {}) => wrap(name, label, `<input type="text" ${attrs(name, o)} maxlength="${max}" autocomplete="off"${o.list ? ` list="${o.list}"` : ''}${o.place ? ` placeholder="${e(o.place)}"` : ''} value="${e(was(name))}">`, o);
   const area = (name, label, max, o = {}) => wrap(name, label, `<textarea ${attrs(name, o)} maxlength="${max}" rows="${o.rows ?? 3}">${e(was(name))}</textarea>`, { wide: true, ...o });
   // options: [value, text, own]; own: the text is data and keeps its language
@@ -115,7 +116,7 @@ function formTools(ctx, r) {
   return { was, all, wrap, attrs, line, area, choose, fault, typed };
 }
 
-const section = (title, body, { open = true, shut = false } = {}) => (shut ? `<details class="part"${open ? ' open' : ''}><summary><h3>${title}</h3></summary><div class="fields">${body}</div></details>` : `<fieldset class="part"><legend><h3>${title}</h3></legend><div class="fields">${body}</div></fieldset>`);
+export const section = (title, body, { open = true, shut = false } = {}) => (shut ? `<details class="part"${open ? ' open' : ''}><summary><h3>${title}</h3></summary><div class="fields">${body}</div></details>` : `<fieldset class="part"><legend><h3>${title}</h3></legend><div class="fields">${body}</div></fieldset>`);
 
 function addressFields(ctx, t, r, a) {
   const country = names('region', ctx.lang);
@@ -126,14 +127,18 @@ function addressFields(ctx, t, r, a) {
     + t.wrap(`${a}_province`, 'Province or state', `<input type="text" ${t.attrs(`${a}_province`)} maxlength="80" autocomplete="off" list="provinces" value="${e(typedOrNamed)}">`)
     + t.line(`${a}_postal`, 'Postal code', 20, { check: 'POSTAL', follow: `${a}_country` }) + t.choose(`${a}_country`, 'Country', [['CA', country('CA'), true], ['US', country('US'), true], ...rest], { first: 'CA' });
 }
-const taxText = (x) => (Number(x.rate) > 0 ? [`${x.name} ${x.rate} %`, true] : [x.name, false]);
+export const taxText = (x) => (Number(x.rate) > 0 ? [`${x.name} ${x.rate} %`, true] : [x.name, false]);
+// why the GST/HST cannot be charged on the day the list was made for; '' when it can
+export function taxHint(taxes) {
+  const why = taxes.find((x) => x.origin === 'CRA' && !x.allowed)?.why;
+  return WHY[why] ?? (/^[0-9]{4}-/.test(why ?? '') ? `The registration for the GST/HST counts from ${why}. An invoice of an earlier day cannot carry it.` : '');
+}
 function taxFields(ctx, t, r) {
   const taxes = r.choices.taxes;
   const now = new Set(t.all('taxes'));
   const cra = taxes.filter((x) => x.origin === 'CRA');
   const own = taxes.filter((x) => x.origin === 'OWN');
-  const why = ctx.q.kind === 'suppliers' ? null : cra.find((x) => !x.allowed)?.why;
-  const hint = WHY[why] ?? (/^[0-9]{4}-/.test(why ?? '') ? `The registration for the GST/HST counts from ${why}. An invoice of an earlier day cannot carry it.` : '');
+  const hint = ctx.q.kind === 'suppliers' ? '' : taxHint(taxes);
   return t.wrap('taxes', 'GST/HST', `<select id="t-taxes" name="taxes">${[['', 'Choose on each invoice'], ...cra.map((x) => [x.code, ...taxText(x)])].map(([v, s, data_]) => `<option value="${e(v)}"${data_ ? ' translate="no"' : ''}${v && now.has(v) ? ' selected' : ''}>${e(s)}</option>`).join('')}</select>`, { hint })
     + (own.length ? `<div class="field"><b>Own taxes</b>${own.map((x) => `<label class="tick"><input type="checkbox" name="taxes" value="${e(x.code)}"${now.has(x.code) ? ' checked' : ''}><span translate="no">${e(x.rate === null || x.rate === undefined ? x.name : taxText(x)[0])}</span></label>`).join('')}</div>` : '');
 }
@@ -217,7 +222,7 @@ function changesHtml(ctx, r) {
 function recordHtml(ctx, r) {
   const { q } = ctx;
   const x = r.record;
-  const t = formTools(ctx, r);
+  const t = formTools(ctx.typed, flat(q.kind, r.record?.values, r.mail));
   const twin = ctx.typed?.exists;
   const ask = twin ? `<div class="notice warn" role="alert"><p>${data(twin.name)} ${x ? 'exists already. Open it, or keep both?' : 'exists already. Open it, or add a second one?'}</p><p class="row">${link(ctx.at({ kind: q.kind, id: twin.id }), 'Open it', 'link')}<button name="second" value="${e(t.was('name'))}">${x ? 'Keep both' : 'Add a second one'}</button></p></div>` : '';
   const archived = x?.state === 'ARCHIVED';
@@ -226,7 +231,8 @@ function recordHtml(ctx, r) {
   const keep = x ? hidden('id', x.id) + hidden('version_no', x.version_no) + hidden('name', x.name ?? '') : '';
   const uses = Number(r.papers ?? 0);
   const [used, many] = q.kind === 'taxes' ? ['It is chosen in 1 record.', `It is chosen in ${uses} records.`] : ['It stands on 1 accepted invoice.', `It stands on ${uses} accepted invoices.`];
-  const acts = !x || q.kind === 'look' ? '' : `<div class="row acts">${uses ? `<span>${uses === 1 ? used : many}</span>` : ''}${archived ? formOf(ctx, 'restore', `${keep}<button class="quiet">${icon('refresh')}Take back into use</button>`) : formOf(ctx, 'archive', `${keep}<button class="quiet">${icon('reset')}Archive</button>`)}`
+  const write = x && q.kind === 'customers' && !archived ? link(`${ctx.base}/sales?new=1&customer=${x.id}`, 'Write an invoice', 'edit') : '';
+  const acts = !x || q.kind === 'look' ? '' : `<div class="row acts">${write}${uses ? `<span>${uses === 1 ? used : many}</span>` : ''}${archived ? formOf(ctx, 'restore', `${keep}<button class="quiet">${icon('refresh')}Take back into use</button>`) : formOf(ctx, 'archive', `${keep}<button class="quiet">${icon('reset')}Archive</button>`)}`
     + `${uses ? '' : `<details><summary>Delete</summary>${formOf(ctx, 'delete', `${keep}<p>It leaves every list, and this cannot be taken back. Its history is kept.</p><button class="quiet">${icon('no')}Delete</button>`)}</details>`}</div>`;
   const head = q.kind === 'look' ? '' : `<p class="back">${link(ctx.at({ ...q, id: undefined, fresh: undefined }), 'Back to the list', 'back')}</p><h2>${x ? data(x.name) : NEW[q.kind]}${archived ? ' <span class="state">Archived</span>' : ''}</h2>${x ? '' : `<p class="lead">${q.kind === 'products' ? 'A name and a price are enough.' : q.kind === 'taxes' ? 'A name, a short name and one rate are enough.' : 'Only the name is required.'}</p>`}`;
   const may = r.may && !archived;
@@ -360,7 +366,7 @@ export function tradeValues(kind, form, mail = {}) {
   }
   return v;
 }
-const kept = (form) => { const out = {}; for (const [k, x] of form.entries()) if (typeof x === 'string' && !['csrf', 'company_id', 'page_year', 'id', 'version_no', 'second'].includes(k)) (out[k] ??= []).push(x); return out; };
+export const kept = (form) => { const out = {}; for (const [k, x] of form.entries()) if (typeof x === 'string' && !['csrf', 'company_id', 'page_year', 'id', 'version_no', 'second'].includes(k)) (out[k] ??= []).push(x); return out; };
 const no = (r, view, more = {}) => ({ ok: false, text: `Nothing was saved: ${tradeRefusal(r)}.`, view, ...more });
 // the bytes of a CSV file as text: UTF-8, or the "Unicode text" of Excel; null when its letters cannot be read
 export function csvText(bytes) {

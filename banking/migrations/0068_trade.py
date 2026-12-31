@@ -5,6 +5,9 @@ press_run.sql is the list "Match invoices" with its one confirmation, and the na
 owner's own Outlook mailbox in two ways, through the server and through the owner's Claude, and connects it.
 The package MAIL_INTAKE_V1 says how the owner's Claude does it; like those of 0044 it is held by its sha256.
 trade_run.sql holds customers, suppliers, products, sales taxes, the look of the invoices and the lists as CSV.
+sale_book.sql gives the accounts that the program itself books to a purpose, and splits the one door to the ledger.
+sale_run.sql is the form of quotes, invoices and plans with its check, the one calculation and the paper;
+sale_act.sql is what happens to them: number, entry, credit note, rhythm of a plan, lists and tools.
 """
 import hashlib
 import json
@@ -17,6 +20,9 @@ BASE = (Path(__file__).resolve().parent.parent / "sql" / "trade_base.sql").read_
 PRESS = (Path(__file__).resolve().parent.parent / "sql" / "press_run.sql").read_text(encoding="utf-8")
 MAIL = (Path(__file__).resolve().parent.parent / "sql" / "mail_run.sql").read_text(encoding="utf-8")
 TRADE = (Path(__file__).resolve().parent.parent / "sql" / "trade_run.sql").read_text(encoding="utf-8")
+SALE_BOOK = (Path(__file__).resolve().parent.parent / "sql" / "sale_book.sql").read_text(encoding="utf-8")
+SALE = (Path(__file__).resolve().parent.parent / "sql" / "sale_run.sql").read_text(encoding="utf-8")
+SALE_ACT = (Path(__file__).resolve().parent.parent / "sql" / "sale_act.sql").read_text(encoding="utf-8")
 OUT = (Path(__file__).resolve().parent.parent / "sql" / "trade_out.sql").read_text(encoding="utf-8")
 REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "trade_reverse.sql").read_text(encoding="utf-8")
 
@@ -38,5 +44,5 @@ def add_package(apps, schema_editor):
 class Migration(migrations.Migration):
     dependencies = [("banking", "0067_platform_store")]
 
-    operations = [migrations.RunSQL(sql=[FIRST, BASE, PRESS, MAIL, TRADE, OUT], reverse_sql=[REVERSE]),
+    operations = [migrations.RunSQL(sql=[FIRST, BASE, PRESS, MAIL, TRADE, SALE_BOOK, SALE, SALE_ACT, OUT], reverse_sql=[REVERSE]),
                   migrations.RunPython(add_package, migrations.RunPython.noop)]

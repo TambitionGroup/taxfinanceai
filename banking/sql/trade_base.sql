@@ -126,7 +126,7 @@ CREATE TABLE public.tfai_trade_file (
   CHECK ((taken_at IS NULL) = (taken IS NULL) AND (taken_at IS NULL) = ("left" IS NULL) AND (taken_at IS NULL) = (taken_by_id IS NULL)),
   CHECK (taken_at IS NULL OR body IS NULL)
 );
--- The logo of the papers. The page makes the picture small before it is sent; only the present one keeps its bytes, because an issued paper holds its own.
+-- The logo of the papers. The page makes the picture small before it is sent; the present one and those on issued papers keep their bytes.
 CREATE TABLE public.tfai_trade_logo (
   company_id uuid NOT NULL REFERENCES public.tfai_company (id),
   version_no int NOT NULL CHECK (version_no >= 1),
@@ -187,7 +187,7 @@ CREATE TABLE public.tfai_sale_event (
   company_id uuid NOT NULL REFERENCES public.tfai_company (id),
   document_id uuid NOT NULL,
   event_no int NOT NULL CHECK (event_no >= 1),
-  event text NOT NULL CHECK (event IN ('OPENED', 'REVISED', 'ISSUED', 'SENT', 'ACCEPTED', 'DECLINED', 'DELETED', 'STARTED', 'PAUSED', 'RESUMED', 'ENDED')),
+  event text NOT NULL CHECK (event IN ('OPENED', 'REVISED', 'ISSUED', 'SENT', 'ACCEPTED', 'DECLINED', 'DELETED', 'STARTED', 'PAUSED', 'RESUMED', 'ENDED', 'REMINDED')),
   version_no int NOT NULL,
   number text CHECK (length(number) BETWEEN 1 AND 40),
   day date,

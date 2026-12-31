@@ -32,7 +32,7 @@ export function lettersToHtml(r) {
     const id = `mail-${l.output_id}`;
     const open = (x, label, cls) => `<a class="button${cls}" href="${e(x.href)}" target="_blank" rel="noopener noreferrer">${icon('send')}${label}</a>`;
     return `<details class="card"><summary><b>${e(l.title)}</b> <small>Version ${e(l.version)}, ${e(when(l.written_at))}</small></summary>`
-      + `<dl><dt>To</dt><dd>${r.gmail ? data(r.gmail) : '<span>No address is on file; enter it in the mail</span>'}</dd><dt>Subject</dt><dd>${data(subject)}</dd></dl><div class="letter" id="${id}" translate="no">${e(body)}</div>`
+      + `<dl><dt>Recipient</dt><dd>${r.gmail ? data(r.gmail) : '<span>No address is on file; enter it in the mail</span>'}</dd><dt>Subject</dt><dd>${data(subject)}</dd></dl><div class="letter" id="${id}" translate="no">${e(body)}</div>`
       + `<div class="row">${open(to.gmail, 'Open in Gmail', '')}<button type="button" class="quiet" data-copy="${id}" hidden>${icon('copy')}<span>Copy</span></button>${open(to.mail, 'Open in another mail program', ' quiet')}</div>`
       + `${to.gmail.whole ? '' : '<p class="hint">This letter is too long to be filled in. Press "Copy" first, open the mail and paste the text there.</p>'}`
       + `${to.gmail.whole && !to.mail.whole ? '<p class="hint">For another mail program press "Copy" first and paste the text there.</p>' : ''}</details>`;

@@ -57,7 +57,7 @@ test('the address names the area, one record, an empty form, the names found or 
 test('the areas of one side stand in one row, and the open one is marked', () => {
   const sales = partsHtml(CID, 'INCOME', 'products');
   assert.deepEqual([...sales.matchAll(/<a href="([^"]+)"( aria-current="page")?>([^<]+)/g)].map((m) => [m[1].split('/').at(-1), !!m[2], m[3]]),
-    [['invoices?side=INCOME', false, 'Invoices'], ['records?kind=customers', false, 'Customers'], ['records?kind=products', true, 'Products and services'], ['records?kind=taxes', false, 'Sales taxes'], ['records?kind=look', false, 'Look and texts']]);
+    [['sales', false, 'Invoices'], ['sales?kind=quotes', false, 'Quotes'], ['sales?kind=plans', false, 'Recurring invoices'], ['invoices?side=INCOME', false, 'Invoices from files'], ['records?kind=customers', false, 'Customers'], ['records?kind=products', true, 'Products and services'], ['records?kind=taxes', false, 'Sales taxes'], ['records?kind=look', false, 'Look and texts']]);
   assert.deepEqual([...partsHtml(CID, 'EXPENSE', 'invoices').matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ['Bills and invoices', 'Suppliers']);
 });
 
