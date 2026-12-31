@@ -621,11 +621,11 @@ CREATE FUNCTION public.tfai_booking_sales(p_company uuid, p_from date, p_to date
 $fn$;
 
 -- ---- a year that a person marked as reviewed, or whose return was filed
--- A change needs a reason there. With p_go the mark "reviewed" ends before the change is written; without it only the fault is told.
+-- A change needs a reason there; a year whose books are kept elsewhere takes no entry, so nothing is asked for it. With p_go the mark "reviewed" ends before the change is written; without it only the fault is told.
 CREATE FUNCTION public.tfai_booking_year(p_company uuid, p_user bigint, p_days date[], p_reason text, p_go boolean) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE per public.tfai_fiscal_period; v_stage text; v_label text;
 BEGIN
-  FOR per IN SELECT f.* FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN' AND public.tfai_year_locked(p_company, f.end_date) IS NULL AND EXISTS (SELECT 1 FROM unnest(p_days) d WHERE d BETWEEN f.start_date AND f.end_date) ORDER BY f.start_date LOOP
+  FOR per IN SELECT f.* FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN' AND f.id IN (SELECT y.period_id FROM public.tfai_book_years(p_company) y) AND public.tfai_year_locked(p_company, f.end_date) IS NULL AND EXISTS (SELECT 1 FROM unnest(p_days) d WHERE d BETWEEN f.start_date AND f.end_date) ORDER BY f.start_date LOOP
     CONTINUE WHEN (public.tfai_year_review_last(p_company, per.id)).act IS DISTINCT FROM 'REVIEWED' AND NOT public.tfai_year_filed(p_company, per);
     v_stage := public.tfai_year_stage(p_company, per); v_label := public.tfai_fiscal_year_no(per)::text;
     CONTINUE WHEN v_stage NOT IN ('REVIEWED', 'FILED');

@@ -200,12 +200,13 @@ def test_only_the_part_of_the_company_is_cost_and_only_a_complete_paper_gives_th
     assert booked_lines(bil, a) == [("Office", 4000, 0, None), ("HST", 520, 0, "ITC"), ("Company owes the owner", 6780, 0, None), (OWED, 0, 11300, None)]
     assert (record(bil, a)["owner"], stand(bil, a)) == ("67.80", ("OPEN", "113.00"))
     # tax of 13.00 or more on a paper that does not name the supplier's number: all of it is cost
-    _, b = booked(bil, "Nameless Tools", "226.00", "2026-06-09", "NT-1", net="200.00", tax="26.00", gst=None)
-    assert booked_lines(bil, b) == [("Office", 22600, 0, None), (OWED, 0, 22600, None)] and (record(bil, b)["gst"], "hst" in record(bil, b)) == ("26.00", False)
+    w = firm(bil, "BNP")
+    _, b = booked(w, "Nameless Tools", "226.00", "2026-06-09", "NT-1", net="200.00", tax="26.00", gst=None)
+    assert booked_lines(w, b) == [("Office", 22600, 0, None), (OWED, 0, 22600, None)] and (record(w, b)["gst"], "hst" in record(w, b)) == ("26.00", False)
     # it needs no entry of its own: it leaves the books
-    doc = bil["inst"].sql("SELECT id::text FROM tfai_supplier_document WHERE company_id = %s AND number_key = 'NT1'", [bil["bk"].cid])[0][0]
-    bil["inst"].dok(bil["bk"].owner, "supplier_document_classify", company_id=bil["bk"].cid, document_id=doc, **{"class": "NO_POSTING_REQUIRED"}, reason="A copy for our files")
-    assert (last(bil, b["entry_no"])[1], stand(bil, b)) == ("VOID", ("VOID", None))
+    doc = w["inst"].sql("SELECT id::text FROM tfai_supplier_document WHERE company_id = %s AND number_key = 'NT1'", [w["bk"].cid])[0][0]
+    w["inst"].dok(w["bk"].owner, "supplier_document_classify", company_id=w["bk"].cid, document_id=doc, **{"class": "NO_POSTING_REQUIRED"}, reason="A copy for our files")
+    assert (last(w, b["entry_no"])[1], stand(w, b)) == ("VOID", ("VOID", None))
 
 
 def test_a_bill_in_another_currency_is_booked_at_the_rate_of_its_day_and_keeps_it(bil):

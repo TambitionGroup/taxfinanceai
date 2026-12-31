@@ -90,7 +90,7 @@ def says(x):
     return {f["field"]: f["says"] for f in x}
 
 
-def part(w, name, amount=None, **more):
+def part(w, name, amount=None, /, **more):
     return {"account": acc(w, name), **({"amount": amount} if amount else {}), **more}
 
 
@@ -117,6 +117,14 @@ def reviewed(w):
 def review(w):
     """The last act of the review of 2026: what it was and its note."""
     return w["inst"].sql("SELECT r.act, r.note FROM tfai_year_review r JOIN tfai_fiscal_period f ON f.company_id = r.company_id AND f.id = r.period_id WHERE r.company_id = %s AND f.end_date = '2026-12-31' ORDER BY r.id DESC LIMIT 1", [w["bk"].cid])[0]
+
+
+def compared(w, st):
+    """The days of two statements overlap: a person compared them and said so; before that no line of the second one can be confirmed."""
+    assert w["inst"].web_call(w["bk"].owner, "line_confirm", company_id=w["bk"].cid, statements=[{"statement_id": st["statement_id"], "lines": "1.1.0"}])["reason"] == "STATEMENT_OVERLAP"
+    for x, in w["inst"].sql("SELECT id::text FROM tfai_exception WHERE company_id = %s AND subject_type = 'STATEMENT' AND subject_id = %s AND status = 'OPEN'", [w["bk"].cid, st["statement_id"]]):
+        w["inst"].ok(w["bk"].owner, "exception_resolve", company_id=w["bk"].cid, exception_id=x, reason="Both statements were compared", evidence="The statements of March and April")
+    return st
 
 
 # ---------------------------------------------------------------- 1. entries by hand (R-263)
@@ -481,14 +489,15 @@ def test_an_entry_by_hand_and_its_bank_line_become_one_and_can_be_parted(txn):
     assert (o["CORNER SHOP"]["code"], o["CORNER SHOP"]["number"], (o.get("KIOSK ONE") or {}).get("code"), (o.get("KIOSK TWO") or {}).get("code"), "KIOSK THREE" in o) == (f"T{a['no']}", "Corner shop", None, None, False)
     confirm(w, st, "CORNER SHOP")
     r = rec(w, a["id"])
-    assert (kinds(w), [p["says"] for p in r["proofs"]], r["day"], r["booking"]["reason"], last(w, a["no"])[0]) == (["COST", "COST", "CLARIFY", "CLARIFY", "CLARIFY"], ["CORNER SHOP"], "2026-06-10", "Found on the bank statement.", 1)
+    # the two lines with an open question wait for the answer; only the third one stands as "To be clarified"
+    assert (kinds(w), [p["says"] for p in r["proofs"]], r["day"], r["booking"]["reason"], last(w, a["no"])[0]) == (["COST", "COST", "CLARIFY"], ["CORNER SHOP"], "2026-06-10", "Found on the bank statement.", 1)
     n = did(act(w, a, "BACK"))
     l = line(w, "CORNER SHOP")
     waits = rec(w, l)
-    assert (n["state"], n.get("proved"), waits["state"], len(kinds(w)), balance(w, "Chequing")) == ("POSTED", None, "CLARIFY", 6, -4000 - 2500 - 2500 - 4000 - 2500 - 1200)
+    assert (n["state"], n.get("proved"), waits["state"], len(kinds(w)), balance(w, "Chequing")) == ("POSTED", None, "CLARIFY", 4, -4000 - 2500 - 1200 - 4000)
     assert [(f["line"], f["amount"]) for f in rec(w, a["id"])["fits"]] == [(l, "40.00")] and [(x["kind"], x["id"]) for x in waits["offers"]] == [("BOOKING", a["id"])]
     n = did(act(w, a, "PROVE", line=l))
-    assert (n["proved"], last(w, waits["no"])[1], len(kinds(w)), act(w, a, "PROVE", line=l)["outcome"]) == (True, "VOID", 5, "UNCHANGED")
+    assert (n["proved"], last(w, waits["no"])[1], len(kinds(w)), act(w, a, "PROVE", line=l)["outcome"]) == (True, "VOID", 3, "UNCHANGED")
     assert w["inst"].sql("SELECT reason FROM tfai_entry WHERE company_id = %s AND entry_no = %s ORDER BY version_no DESC LIMIT 1", [w["bk"].cid, waits["no"]])[0][0] == f"The bank line is transaction {a['number']}."
     # parted once more, the line waits under the number it had
     did(act(w, a, "BACK"))
@@ -509,7 +518,7 @@ def test_an_entry_by_hand_and_its_bank_line_become_one_and_can_be_parted(txn):
 def test_a_line_that_stands_on_two_statements_counts_once(txn):
     w = firm(txn, "TXF")
     confirm(w, bank(w, "2026-03-01", "2026-03-31", [("2026-03-15", "FEE ONE", "-5.00"), ("2026-03-16", "FEE TWO", "-5.00"), ("2026-03-30", "INTERNET MARCH", "-60.00")], "500.00"))
-    confirm(w, bank(w, "2026-03-28", "2026-04-30", [("2026-03-30", "INTERNET AGAIN", "-60.00"), ("2026-04-10", "FEE APRIL", "-5.00")], "490.00"))
+    confirm(w, compared(w, bank(w, "2026-03-28", "2026-04-30", [("2026-03-30", "INTERNET AGAIN", "-60.00"), ("2026-04-10", "FEE APRIL", "-5.00")], "490.00")))
     assert balance(w, WAIT) == 13500 and [(x["what"], x["says"]) for x in rec(w, line(w, "INTERNET MARCH"))["near"]] == [("DOUBLE", "INTERNET AGAIN")]
     for one, other, why in (("FEE ONE", "INTERNET AGAIN", "OTHER_LINE"), ("FEE ONE", "FEE APRIL", "DAYS"), ("FEE ONE", "FEE TWO", "STATEMENT")):
         assert no(both(w, "DOUBLE", one, other)) == ("E-SETTLE-LINE", why), (one, other)
@@ -572,12 +581,12 @@ def test_many_lines_get_their_purpose_at_once_and_the_closed_ones_are_named(txn)
 # 15.18
 def test_the_list_filters_adds_up_and_reads_the_same_in_every_window(txn):
     w = firm(txn, "TXJ")
-    all_, start = [], date(2026, 1, 1)
-    for i in range(240):  # three a day from 1 January to 21 March
+    all_, start = [], date(2026, 1, 2)
+    for i in range(240):  # three a day from 2 January to 22 March
         all_.append(((start + timedelta(days=i // 3)).isoformat(), f"{'DEPOT' if i % 4 == 0 else 'MARKET'} {i:03d}", D(10 + i % 5), "Chequing"))
     for i in range(60):
         all_.append(((start + timedelta(days=i)).isoformat(), f"DEPOT CARD {i:02d}", D(5), "Corporate card"))
-    for a, b in (("01-01", "01-31"), ("02-01", "02-28"), ("03-01", "03-31")):
+    for a, b in (("01-02", "01-31"), ("02-01", "02-28"), ("03-01", "03-31")):
         opening = 9000 - sum(x[2] for x in all_ if x[3] == "Chequing" and x[0] < f"2026-{a}")
         confirm(w, bank(w, f"2026-{a}", f"2026-{b}", [(d, t, f"-{m:.2f}") for d, t, m, o in all_ if o == "Chequing" and f"2026-{a}" <= d <= f"2026-{b}"], f"{opening:.2f}"))
     confirm(w, csv_import(w["bk"], w["card"], "2026-01-01", "2026-03-31", [(d, t, f"-{m:.2f}") for d, t, m, o in all_ if o == "Corporate card"], "0.00", "300.00")[1])
@@ -585,7 +594,7 @@ def test_the_list_filters_adds_up_and_reads_the_same_in_every_window(txn):
     assert (first["count"], first["all"], first["clarify"], len(first["rows"]), first["offset"], first["state"], first["own_books"], first["may"]) == (300, 300, 300, 50, 0, "ACTIVE", True, True)
     assert D(first["sums"]["out"].replace(",", "")) == sum(x[2] for x in all_) and D((first["sums"].get("in") or "0").replace(",", "")) == 0
     days = [r["day"] for r in first["rows"]]
-    assert days == sorted(days, reverse=True) and days[0] == "2026-03-21"
+    assert days == sorted(days, reverse=True) and days[0] == "2026-03-22"
     # account, state, days and a word; the pages together hold each line once and add up to the sum above them
     f = {"account": money(w), "state": "CLARIFY", "from": "2026-01-15", "to": "2026-03-15", "q": "Market"}
     want = [x for x in all_ if x[3] == "Chequing" and "2026-01-15" <= x[0] <= "2026-03-15" and x[1].startswith("MARKET")]

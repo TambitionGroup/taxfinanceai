@@ -4490,4 +4490,5 @@ export const ZH = {
   'Choose the currency of this amount.': '请选择这笔金额的币种。',
   'Choose a supplier or customer of the list.': '请从清单中选择供应商或客户。',
   'Choose two different accounts.': '请选择两个不同的账户。',
+  'Nothing was booked: {w1}.': '没有入账：{w1}。',
 };
