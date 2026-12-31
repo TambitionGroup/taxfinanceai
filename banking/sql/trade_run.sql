@@ -733,9 +733,9 @@ $do$;
 
 -- ---- rights and tools
 DO $own$ DECLARE f regprocedure; BEGIN
-  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^tfai_(trade_|tool_trade_|sale_taxes$|countries$|provinces$|colour_contrast$|picture_size$)' LOOP
+  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^tfai_(trade_|tool_catalog_|sale_taxes$|countries$|provinces$|colour_contrast$|picture_size$)' LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
-    IF f::text ~ '^(public\.)?tfai_(tool_trade_|trade_[a-z_]+_do\()' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO tfai_app', f); END IF;
+    IF f::text ~ '^(public\.)?tfai_(tool_catalog_|trade_[a-z_]+_do\()' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO tfai_app', f); END IF;
   END LOOP;
 END $own$;
 RESET ROLE;

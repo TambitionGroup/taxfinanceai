@@ -29,6 +29,8 @@ def company(w, name, card=False):
     bk = n["bk"]
     n["name"] = f"CO-{name} Synthetic"
     n["card"] = new_account(bk, "5511", kind="CARD", name="Corporate card") if card else None
+    if card:
+        years(n, *JUNE)  # a new account confirms the settings once more, and the years follow them
     export(n, "Chart of Accounts\nExported 2026-06-30\nAccount Number,Account Name,Type,Status\n" + "".join(f"{c},{a},{t},Active\n" for c, a, t in CHART), "CHART_OF_ACCOUNTS",
            {"code": "Account Number", "name": "Account Name", "type": "Type", "active": "Status"})
     n["inst"].dok(bk.owner, "reconciliation_rules_set", company_id=bk.cid, reason="Synthetic reconciliation rules",
@@ -122,7 +124,7 @@ def fifteen(mw):
     for n, (party, total) in enumerate(FOUND, 1):
         paper(w, party, total, f"2025-07-{n:02d}", f"{party[0]}-{n}")
     for n, (party, total) in enumerate(OPEN, 1):
-        paper(w, party, total, f"2025-10-{n:02d}", f"{party[0]}-{n}")
+        paper(w, party, total, f"2025-10-{n:02d}", f"{party[0]}-{n}", kind="BILL")
     paper(w, "Nettle Crafts", "71.70", "2025-10-20", "N-1")
     src = w["inst"].register(w["bk"].usr, w["bk"].cid, b"%PDF-1.4 synthetic, not read yet", "not read yet.pdf", media="application/pdf")
     put_in(w, src, "21-Invoice-Expense/2025")
@@ -197,8 +199,8 @@ def test_twelve_of_thirteen_are_confirmed_and_the_row_without_a_tick_stays(fifte
 def test_the_next_press_holds_only_what_nobody_decided_on(fifteen):
     w = fifteen
     before = names(w)
-    paper(w, "Oak Frames", "81.10", "2026-01-12", "O-1")
-    paper(w, "Pine Stationery", "82.20", "2026-01-13", "P-1")
+    paper(w, "Oak Frames", "81.10", "2026-01-12", "O-1", kind="BILL")
+    paper(w, "Pine Stationery", "82.20", "2026-01-13", "P-1", kind="BILL")
     w["closing"] = bank(w, SPRING, [("2026-01-15", "OAK 0411", "-81.10")], opening=w["closing"])
     r = lst(w)
     assert r["counts"] == {"files": 5, "payment": 1, "open": 2, "question": 1, "read": 1, "booked": 0, "lines": 0}
@@ -274,7 +276,7 @@ def test_one_line_pays_three_invoices_and_two_lines_pay_one(mw):
 # R-284 (16.56, the part without own books): a bill that was confirmed as not paid, and its payment on a later statement
 def test_the_payment_of_an_earlier_bill_comes_without_a_second_number(mw):
     w = company(mw, "MTC")
-    paper(w, "Quarry Stone", "90.40", "2025-12-05", "Q-77")
+    paper(w, "Quarry Stone", "90.40", "2025-12-05", "Q-77", kind="BILL")
     closing = bank(w, HALF, [("2025-12-31", "MONTHLY ACCOUNT FEE", "-12.00")])
     x = rows(lst(w), "OPEN")["Quarry Stone"]
     assert confirm(w, pick(x))["counts"] == {"invoices": 1, "payments": 0, "no_invoice": 0, "undone": 0, "lines": 0}
@@ -338,7 +340,7 @@ def test_what_wave_lacks_goes_to_the_entries_to_make_there_and_nothing_is_booked
     w, inst = company(mw, "MTE"), mw["inst"]
     gl(w, [("2025-07-02", "Umber Tiles U-1", {"5200": "84.10", "1010": "-84.10"}), ("2025-12-31", "Office supplies", {"5200": "9.00", "1010": "-9.00"})], *HALF)
     for party, total, day, number in (("Umber Tiles", "84.10", "2025-07-01", "U-1"), ("Violet Rentals", "85.20", "2025-07-05", "V-1"), ("Willow Garden", "86.30", "2025-07-09", "W-1")):
-        paper(w, party, total, day, number)
+        paper(w, party, total, day, number, kind="BILL")
     bank(w, HALF, [("2025-07-02", "UMBER U-1", "-84.10"), ("2025-07-06", "VIOLET V-1", "-85.20"), ("2025-12-31", "STAPLES 9", "-9.00")])
     web(w, "invoice_reconcile", fiscal_year=2025, side="EXPENSE")
     r = lst(w)

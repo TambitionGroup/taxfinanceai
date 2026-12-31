@@ -249,7 +249,7 @@ BEGIN
     PERFORM public.tfai_refuse('E-INPUT', '{"field": "file_ids", "min": 1, "max": 100}');
   END IF;
   IF p ? 'skipped' AND NOT public.tfai_intake_int(p -> 'skipped', 0, 500) THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "skipped", "min": 0, "max": 500}'); END IF;
-  v_files := ARRAY(SELECT DISTINCT jsonb_array_elements_text(p -> 'file_ids'));
+  v_files := ARRAY(SELECT x.v FROM jsonb_array_elements_text(p -> 'file_ids') WITH ORDINALITY x (v, n) GROUP BY x.v ORDER BY min(x.n));
   UPDATE public.tfai_mail_message SET state = 'SAVED', way = 'CLAUDE', saved_at = public.tfai_clock(), code = NULL, file_ids = v_files, skipped = coalesce((p ->> 'skipped')::int, 0) WHERE company_id = p_company AND message_id = m.message_id;
   PERFORM public.tfai_log_fault_over(p_company, 'mail:' || m.message_id);
   PERFORM public.tfai_audit(p_company, p_user, 'MAIL_TAKEN', 'mail:' || m.message_id, jsonb_build_object('files', cardinality(v_files), 'skipped', coalesce((p ->> 'skipped')::int, 0)));

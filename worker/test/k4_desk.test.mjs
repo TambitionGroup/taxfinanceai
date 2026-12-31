@@ -653,7 +653,7 @@ const outlook = async () => (await box()).outlook;
 const connect = async (refresh) => web('mail_connection_set', { ...await sealText({ STORE_KEY: 'cd'.repeat(32) }, `outlook:${MAILBOX}`, JSON.stringify({ refresh, address: 'synthetic.owner@outlook.example' })),
   account_sha256: MAILBOX, account: 'sy…@outlook.example' });
 const letter = (id, day, from, subject, more) => ({ id, folder: 'f-a', at: `${day}T15:00:00Z`, from, subject, ...more });
-const PAPER = (name) => ({ text: 'See attached', files: [{ id: `part-${name}`, name: `${name}.pdf`, data: `%PDF-1.7 synthetic ${name}` }] });
+const PAPER = (name) => ({ text: 'See attached', files: [{ id: `part-${name.replace(/ /g, '-')}`, name: `${name}.pdf`, data: `%PDF-1.7 synthetic ${name}` }] });
 let folderA;
 
 test('Outlook: nothing is asked before the owner connected it; without the folder nothing is wrong; then its invoices lie in the Inbox beside those of Gmail', async () => {

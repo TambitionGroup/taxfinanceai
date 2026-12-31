@@ -292,6 +292,7 @@ def taken_in(w, side):
     w["inst"].sql("SELECT tfai_invoice_register_all(%s, %s, %s)", [w["bk"].cid, w["bk"].owner["id"], side])
 
 
+@contextmanager
 def registration(w, **values):
     """The accepted settings with another registration for a while; how settings change has its own tests."""
     with psycopg.connect(w["inst"].super_url(), autocommit=True) as c:

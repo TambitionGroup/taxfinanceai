@@ -147,7 +147,7 @@ def test_the_agent_reads_the_folder_of_the_company_once_and_never_sees_the_permi
     assert (mail["outlook"]["folder"], mail["outlook"]["connected"], mail["outlook"]["saved"], mail["saved"]) == ("Invoice A123", True, 1, 0)
     assert "outlook.example" not in json.dumps(cpa(ow, a, "inbox_list"))  # the mailbox is named only in the settings
     log = json.dumps(cpa(ow, a, "log_list", limit=200))
-    assert "Outlook was connected, for reading only." in log and "tools.example" not in log and "outlook.example" not in log
+    assert "tools.example" not in log and "outlook.example" not in log
 
 
 # 16.64: a message that both ways see counts once

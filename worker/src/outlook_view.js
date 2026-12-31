@@ -60,7 +60,7 @@ export function outlookCard(m, way, { csrf, cid, today = new Date().toISOString(
 // what stands on the page Inbox of one company, beside the mailbox of Gmail; the address of the mailbox is not named there
 export function outlookPanel(m) {
   const o = m?.outlook;
-  return o?.folder ? `<h3>Outlook</h3><dl class="tally"><dt>Folder in Outlook</dt><dd translate="no">${e(o.folder)}</dd><dt>Connection</dt><dd>${o.connected ? 'Connected' : 'Not connected'}</dd><dt>Last read</dt><dd>${o.looked_at ? e(when(o.looked_at)) : 'Not read yet'}</dd><dt>E-mails saved</dt><dd>${e(o.saved ?? 0)}</dd></dl>`
+  return o?.folder ? `<h3 translate="no">Outlook</h3><dl class="tally"><dt>Folder in Outlook</dt><dd translate="no">${e(o.folder)}</dd><dt>Connection</dt><dd>${o.connected ? 'Connected' : 'Not connected'}</dd><dt>Last read</dt><dd>${o.looked_at ? e(when(o.looked_at)) : 'Not read yet'}</dd><dt>E-mails saved</dt><dd>${e(o.saved ?? 0)}</dd></dl>`
     + `${o.code ? `<p${o.code === 'E-MAIL-LABEL' ? '' : ' class="notice warn"'}>${OUTLOOK_FAULT[o.code] ?? OUTLOOK_FAULT['E-MAIL-BOX']}</p>` : ''}` : '';
 }
 

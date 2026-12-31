@@ -134,7 +134,7 @@ CREATE TABLE public.tfai_trade_logo (
   width int CHECK (width BETWEEN 50 AND 4000),
   height int CHECK (height BETWEEN 50 AND 4000),
   sha256 text CHECK (sha256 ~ '^[0-9a-f]{64}$'),
-  bytes bytea CHECK (octet_length(bytes) BETWEEN 60 AND 524288),
+  bytes bytea CHECK (octet_length(bytes) BETWEEN 20 AND 524288),
   set_by_id bigint NOT NULL REFERENCES public.auth_user (id),
   set_at timestamptz NOT NULL,
   PRIMARY KEY (company_id, version_no),
