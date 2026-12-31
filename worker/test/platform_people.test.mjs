@@ -136,7 +136,7 @@ test('a user writes a quote for a customer: both sides have the paper and its PD
   t = await uma.get(quotes(`&new=1&customer=${customer}`));
   const blank = formOf(t, '/app/sales/quotes/save');
   // a field that is missing is named beside it, and what was typed stands there again
-  t = await uma.post('/app/sales/quotes/save', { ...blank, customer, 'k1.description': 'Synthetic survey of the roof', 'k1.quantity': '3', 'k1.price': 'forty' }, 409);
+  t = await uma.post('/app/sales/quotes/save', { ...blank, customer, line: 'k1', 'k1.description': 'Synthetic survey of the roof', 'k1.quantity': '3', 'k1.price': 'forty' }, 409);
   assert.ok(plain(t).includes('some fields need a correction') && t.includes('value="forty"') && t.includes('Synthetic survey of the roof'), plain(t));
   t = await uma.post('/app/sales/quotes/save', { ...formOf(t, '/app/sales/quotes/save'), customer, 'k1.description': 'Synthetic survey of the roof', 'k1.quantity': '3', 'k1.price': '40.00' });
   assert.ok(plain(t).includes('The draft is saved.') && plain(t).includes('120.00'), plain(t) + lately());

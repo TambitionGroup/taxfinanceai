@@ -63,6 +63,11 @@ def customer(w, name, **over):
     return add(w, "CUSTOMER", name, **{**HOME, **over})
 
 
+def income(w):
+    """An account of the own books under which a sale counts."""
+    return next(str(i) for i, in w["inst"].sql("SELECT id FROM tfai_chart_account WHERE company_id = %s AND grp = 'INCOME' AND special IS NULL AND state = 'ACTIVE' ORDER BY id", [w["bk"].cid]))
+
+
 def row(text, price, **more):
     return {"description": text, "price": price, **more}
 
@@ -131,7 +136,7 @@ def test_an_invoice_shows_and_books_the_same_amounts(sw):
     d = invoice(sw, c, row("Design of a sign", "100.00"), row("Travel", "25", quantity="2"), discount="10")
     s = seen(sw, d)
     f = s["figures"]
-    assert ([x["amount"] for x in f["lines"]], f["subtotal"], f["discount"], f["tax"], f["total"]) == (["100.00", "50.00"], "150.00", "15.00", "17.55", "152.55")
+    assert (f["lines"], f["subtotal"], f["discount"], f["tax"], f["total"]) == (["100.00", "50.00"], "150.00", "15.00", "17.55", "152.55")
     assert [(t["code"], t["short"], t["rate"], t["base"], t["tax"]) for t in f["taxes"]] == [("HST_ON", "HST", "13", "135.00", "17.55")]
     assert (s["faults"], s["missing"], s["record"]["state"], s["record"]["date"], s["record"]["end"]) == ([], [], "DRAFT", "2026-07-10", "2026-08-09")
     r = leave(sw, d)
@@ -186,7 +191,7 @@ def test_before_the_day_of_the_registration_no_hst_can_be_charged(sw):
 # 16.18
 def test_a_new_price_of_a_product_changes_no_invoice_that_exists(sw):
     c = customer(sw, "Eighteen Hours Ltd.")
-    values = {"name": "Hour of work eighteen", "price": "80.00", "description": "One hour"}
+    values = {"name": "Hour of work eighteen", "price": "80.00", "description": "One hour", "income_account": income(sw)}
     p = put(sw, "PRODUCT", values=values)["record"]
     draft, other = (invoice(sw, c, {"product": p["id"]}) for _ in range(2))
     issued = leave(sw, other)
@@ -194,7 +199,7 @@ def test_a_new_price_of_a_product_changes_no_invoice_that_exists(sw):
     assert [seen(sw, r)["figures"]["subtotal"] for r in (draft, issued)] == ["80.00", "80.00"]
     old = seen(sw, draft)["record"]["values"]["lines"]
     r = web(sw, "sale_set", kind="INVOICE", id=draft["id"], version_no=1, values={"lines": [*old, {"product": p["id"]}]})["record"]
-    assert [x["amount"] for x in seen(sw, r)["figures"]["lines"]] == ["80.00", "90.00"] and seen(sw, issued)["paper"]["sale"]["lines"][0]["amount"] == "80.00"
+    assert seen(sw, r)["figures"]["lines"] == ["80.00", "90.00"] and seen(sw, issued)["paper"]["sale"]["lines"][0]["amount"] == "80.00"
     # what stands on a paper stays: a product or a customer in use is archived, not deleted
     for kind, x, no in (("PRODUCT", p, 2), ("CUSTOMER", c, 1)):
         assert call(sw, "catalog_set", kind=kind, id=x["id"], version_no=no, action="DELETE")["code"] == "E-TRADE-USED", kind
@@ -656,7 +661,7 @@ def test_a_reminder_stands_on_home_until_it_is_written_and_comes_with_the_next_s
 # ---------------------------------------------------------------- 7. every field (F-479 to F-493, F-506, F-518)
 def test_every_field_says_what_is_wrong(sw):
     c = customer(sw, "Fields and Sons Ltd.")
-    usd = add(sw, "PRODUCT", "Priced in dollars", price="5.00", currency="USD")["id"]
+    usd = add(sw, "PRODUCT", "Priced in dollars", price="5.00", currency="USD", income_account=income(sw))["id"]
     line = lambda **x: {"customer": c["id"], "lines": [{"description": "Work", "price": "10.00", **x}]}
     one = lambda field, text: {f"lines_1_{field}": text}
     base = line()

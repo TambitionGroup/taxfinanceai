@@ -11,8 +11,8 @@ export const CHOICES = {
   files: [{ id: id(21), name: 'synthetic order.pdf' }, { id: id(22), name: 'synthetic yes.pdf' }] };
 
 // criterion 16.19: 100.00 and 50.00 with 13 % and a discount of 10 %
-export const FIGURES = { currency: 'CAD', lines: [{ amount: '100.00', discount: '10.00' }, { amount: '50.00', discount: '5.00' }], subtotal: '150.00', discount: '15.00', taxes: [{ code: 'HST_ON', short: 'HST', rate: '13', base: '135.00', tax: '17.55' }], tax: '17.55', total: '152.55' };
-export const ABROAD = { currency: 'USD', lines: [{ amount: '1,000.00' }], subtotal: '1,000.00', taxes: [{ code: 'GST_ZERO', short: '0 %', rate: '0', base: '1,000.00', tax: '0.00' }], tax: '0.00', total: '1,000.00', cad: { state: 'OK', rate: '1.4000', rate_date: '2026-07-10', source: 'Bank of Canada', total: '1,400.00', tax: '0.00' } };
+export const FIGURES = { currency: 'CAD', lines: ['100.00', '50.00'], subtotal: '150.00', discount: '15.00', taxes: [{ code: 'HST_ON', short: 'HST', rate: '13', base: '135.00', tax: '17.55' }], tax: '17.55', total: '152.55' };
+export const ABROAD = { currency: 'USD', lines: ['1,000.00'], subtotal: '1,000.00', taxes: [{ code: 'GST_ZERO', short: '0 %', rate: '0', base: '1,000.00', tax: '0.00' }], tax: '0.00', total: '1,000.00', cad: { state: 'OK', rate: '1.4000', rate_date: '2026-07-10', source: 'Bank of Canada', total: '1,400.00', tax: '0.00' } };
 const LINES = [{ product: id(11), name: 'Synthetic hour', description: 'Synthetic work\nby the hour', quantity: '1.25', unit: 'hour', price: '80.00', taxes: ['HST_ON'], account: RENT.id, tag: 'synthetic north' }, { description: 'Synthetic <i>report</i>', quantity: '1', price: '50.00', taxes: ['HST_ON'] }];
 const WORDS = { title: 'Synthetic bill', subheading: 'Synthetic subheading', reference: 'SYN-77', currency: 'CAD', language: 'EN', customer: id(1), notes: 'Synthetic note', footer: 'Synthetic last line', discount_kind: 'PERCENT', discount: '10', lines: LINES };
 export const VALUES = {

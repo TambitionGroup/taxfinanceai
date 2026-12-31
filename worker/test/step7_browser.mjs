@@ -36,7 +36,7 @@ const answer = async (kind, lang, keys, count) => {
   for (const k of keys) form.append('line', k);
   return (await salePreview(form, CID, { call: async () => count, lang })).html;
 };
-const MORE = { ...sold.FIGURES, lines: [{ amount: '120.00' }, { amount: '50.00' }], subtotal: '170.00', discount: '17.00', taxes: [{ code: 'HST_ON', short: 'HST', rate: '13', base: '153.00', tax: '19.89' }], tax: '19.89', total: '172.89' };
+const MORE = { ...sold.FIGURES, lines: ['120.00', '50.00'], subtotal: '170.00', discount: '17.00', taxes: [{ code: 'HST_ON', short: 'HST', rate: '13', base: '153.00', tax: '19.89' }], tax: '19.89', total: '172.89' };
 const answers = async (name, lang) => (name === 'plan draft' ? { first: await answer('plans', lang, ['k1', 'k2'], sold.countAnswer('PLAN')) } : {
   first: await answer('invoices', lang, ['k1', 'k2'], sold.countAnswer('INVOICE', { figures: MORE })),
   second: await answer('invoices', lang, ['k1', 'k2', 'k3', 'k4'], sold.countAnswer('INVOICE', { faults: [{ field: 'lines_4_price', rule: 'F-486', says: 'The price of this product is in USD. Enter the price in CAD.' }] })),

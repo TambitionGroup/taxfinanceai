@@ -67,13 +67,14 @@ export function bindSale(doc, win, tools) {
     };
     const fail = (text) => { away.textContent = text; away.hidden = false; };
     const show = (frame, n) => {
+      if (frame.className !== 'next') return;  // it is shown already
       const page = frame.contentDocument;
       if (page && page.URL === 'about:blank') return;  // the empty page before the answer
       if (n !== turn) { frame.remove(); return; }
       const c = page?.body?.dataset.count ? JSON.parse(page.body.dataset.count) : null;
       if (!c || c.refused) { frame.remove(); fail(c?.refused ?? sorry); return; }
       away.hidden = true;
-      holder.replaceChildren(frame);
+      for (const x of [...holder.children]) if (x !== frame) x.remove();  // the frame itself is not moved: a browser empties a frame that leaves the page
       frame.className = '';
       fit(holder, frame);
       apply(c);

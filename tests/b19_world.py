@@ -121,7 +121,7 @@ class Inst:
         in. The review itself (TFAI-DEC-NEXT-003, step 4) has its own tests in tests/test_invoice_review.py, without this."""
         self.sql("CREATE SCHEMA IF NOT EXISTS tfai_test")
         self.sql("CREATE OR REPLACE FUNCTION tfai_test.accept_invoice() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$ BEGIN "
-                 "IF to_regclass('public.tfai_invoice_mark') IS NOT NULL THEN "
+                 "IF to_regclass('public.tfai_invoice_mark') IS NOT NULL AND to_jsonb(NEW) ->> 'made_id' IS NULL THEN "  # an invoice that is made here has its mark from the program
                  "INSERT INTO public.tfai_invoice_mark (company_id, source_id, mark, marked_by_id, marked_at) VALUES (NEW.company_id, NEW.source_id, 'ACCEPTED', NEW.registered_by_id, NEW.registered_at) "
                  "ON CONFLICT (company_id, source_id) DO UPDATE SET mark = 'ACCEPTED', note = NULL WHERE public.tfai_invoice_mark.mark = 'WAITING'; END IF; RETURN NULL; END $f$")
         for t in ("tfai_supplier_document", "tfai_customer_invoice"):

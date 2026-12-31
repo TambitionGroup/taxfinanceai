@@ -141,7 +141,7 @@ test('a wrong field has its message beside it, on the right line, and everything
   // the lines were moved: the second line of the form is the first of the database
   form.delete('line'); form.append('line', 'k2'); form.append('line', 'k1');
   const faults = [{ field: 'customer', rule: 'F-479', says: 'Choose a customer.' }, { field: 'terms', rule: 'F-482', says: 'Enter a number from 0 to 365.' }, { field: 'lines_2_price', rule: 'F-486', says: 'Enter a price. 0.00 is possible.' }];
-  const count = countAnswer('INVOICE', { at: [1], figures: { ...FIGURES, lines: [{ amount: '50.00' }] }, faults, missing: [] });
+  const count = countAnswer('INVOICE', { at: [1], figures: { ...FIGURES, lines: ['50.00'] }, faults, missing: [] });
   const k = recorder({ ok: false, code: 'E-FIELDS', faults }, count);
   const r = await salePost('invoices', 'save', form, CID, k);
   assert.deepEqual([r.ok, r.text, k.calls.map((c) => c[0])], [false, 'Nothing was saved: some fields need a correction; the reason stands beside each.', ['sale_set', 'sale_count']]);
@@ -169,7 +169,7 @@ test('without the script a press on Add brings one more line, filled from the pr
   const form = sent(formOf(draft('invoices').body, 'save'));
   form.set('add', '1'); form.set('add_product', id(11));
   const values = { ...VALUES.INVOICE, lines: [...VALUES.INVOICE.lines, { product: id(11), name: 'Synthetic hour', description: 'Synthetic work', quantity: '1', unit: 'hour', price: '90.00', taxes: ['HST_ON', 'T1'], account: id(61) }] };
-  const k = recorder(countAnswer('INVOICE', { values, at: [1, 2, 3], figures: { ...FIGURES, lines: [...FIGURES.lines, { amount: '90.00' }] } }));
+  const k = recorder(countAnswer('INVOICE', { values, at: [1, 2, 3], figures: { ...FIGURES, lines: [...FIGURES.lines, '90.00'] } }));
   const r = await salePost('invoices', 'save', form, CID, k);
   assert.deepEqual([r.ok, r.text, r.view, k.calls.map((c) => c[0])], [true, '', `?kind=invoices&id=${id(5)}&edit=1`, ['sale_count']]);
   assert.deepEqual(k.calls[0][1].values.lines[2], { product: id(11) });

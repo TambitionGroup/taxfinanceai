@@ -5,6 +5,7 @@ Runs worker/test/platform_people.test.mjs: the Worker unchanged in Node against 
 database that nothing was deleted when a user left, who holds the company after the change of the CPA, and that a visitor who was turned away left nothing.
 Synthetic data only."""
 import os
+import re
 import uuid
 
 import pytest
@@ -64,13 +65,13 @@ def test_the_migration_goes_back_and_forward(pw, tmp_path_factory):
     inst.manage("tfai_bootstrap", "--email", synth_email("first-bak"), "--password-file", str(pw_file))
     tools = "SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t"
     here, now = (_functions(inst), inst.sql(tools)), _head(inst)
-    before = inst.sql("SELECT name FROM django_migrations WHERE app = 'banking' ORDER BY id DESC LIMIT 2")
-    inst.manage("migrate", "--database", "operator", "banking", before[1][0])
-    assert _head(inst) == now - 1
+    before = "0066_real_year"  # the last one before the platform
+    inst.manage("migrate", "--database", "operator", "banking", before)
+    assert _head(inst) == 80
     assert inst.sql("SELECT to_regclass('public.tfai_store_file') IS NULL, to_regclass('public.tfai_message') IS NULL, to_regclass('public.tfai_ai_call') IS NULL") == [(True, True, True)]
     inst.manage("migrate", "--database", "operator")
     assert _head(inst) == now and (_functions(inst), inst.sql(tools)) == here
     used = pw["inst"]
     files = used.sql("SELECT count(*) FROM tfai_store_file")
-    res = used.manage("migrate", "--database", "operator", "banking", before[1][0], check=False)
-    assert res.returncode != 0 and "E-STORE-HISTORY" in res.stderr and used.sql("SELECT count(*) FROM tfai_store_file") == files and _head(used) == now
+    res = used.manage("migrate", "--database", "operator", "banking", before, check=False)
+    assert res.returncode != 0 and re.search("E-(STORE|TRADE)-HISTORY", res.stderr) and used.sql("SELECT count(*) FROM tfai_store_file") == files and _head(used) == now
