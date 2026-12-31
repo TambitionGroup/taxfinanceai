@@ -3,6 +3,7 @@
 """Next version, step 7: payments received, credits, refunds, receipts, statements of account and write-offs, and the bank lines that prove them (banking 0068:
 settle_run.sql, settle_act.sql; R-258 to R-261; criteria 16.33 to 16.42; field rules F-496 to F-499). The pages have their tests in worker/test/settle.test.mjs.
 Every name, number and amount is made up; every expected value is worked out here by hand."""
+import json
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -370,7 +371,7 @@ def test_a_proved_payment_stays_but_can_go_to_another_invoice(pay):
     # one bank line, one entry that stands, whatever happened to it
     assert w["inst"].sql("SELECT count(DISTINCT e.entry_no) FROM tfai_entry e JOIN tfai_entry_source s ON s.company_id = e.company_id AND s.entry_no = e.entry_no WHERE s.source_id = %s AND e.state = 'POSTED'", [line(w, "E-TRANSFER IN")]) == [(1,)]
     assert balance(w, "Chequing") == 56500
-    x = call(w, "line_correct", statement_id=st["statement_id"], reason="Read wrongly", lines=[{"line_no": 1, "version_no": 1, "description": "ANOTHER TEXT"}])
+    x = call(w, "line_correct", statement_id=st["statement_id"], reason="Read wrongly", lines=[{"line_no": 1, "version_no": 1, "amount": "564.00"}])
     assert x["code"] == "E-LINE-USED", x
 
 
@@ -484,12 +485,12 @@ def test_the_receipt_and_both_statements_of_a_customer_add_up_to_the_same_balanc
     n = lambda like: pay["inst"].sql("SELECT count(*) FROM tfai_output WHERE company_id = %s AND name LIKE %s", [pay["bk"].cid, like + "%"])[0][0]
     assert (n(name), n(period), one(pay, r)["output"]["state"]) == (1, 1, "REQUESTED")
     agent = Agent(pay)
-    x = agent.order(name)
-    assert (x["formats"], x["path"], x["spec"]["title"], x["spec"]["sheets"][0]["rows"]) == (["PDF"], "50-Corp-Reports/2026/Receipts", f"Receipt {r['no']:04d}", [[a["number"], "2026-05-04", 113000, 13000, 50000]])
-    assert (x["spec"]["sale"]["table"]["rows"], x["spec"]["sale"]["sums"]) == ([[a["number"], "2026-05-04", "1,130.00", "130.00", "500.00"]], [{"key": "RECEIVED", "value": "130.00"}])
+    x, spec = (lambda o: (o, json.loads(o["spec"])))(agent.order(name))
+    assert (x["formats"], x["path"], spec["title"], spec["sheets"][0]["rows"]) == (["PDF"], "50-Corp-Reports/2026/Receipts", f"Receipt {r['no']:04d}", [[a["number"], "2026-05-04", 113000, 13000, 50000]])
+    assert (spec["sale"]["table"]["rows"], spec["sale"]["sums"]) == ([[a["number"], "2026-05-04", "1,130.00", "130.00", "500.00"]], [{"key": "RECEIVED", "value": "130.00"}])
     agent.write(x)
-    x = agent.order(period)
-    assert (x["path"], [y[3:] for y in x["spec"]["sheets"][0]["rows"]], x["spec"]["sale"]["sums"]) == ("50-Corp-Reports/2026/Statements", [[22600, 85600], [-13000, 72600]], [{"key": "CLOSING", "value": "726.00"}])
+    x, spec = (lambda o: (o, json.loads(o["spec"])))(agent.order(period))
+    assert (x["path"], [y[3:] for y in spec["sheets"][0]["rows"]], spec["sale"]["sums"]) == ("50-Corp-Reports/2026/Statements", [[22600, 85600], [-13000, 72600]], [{"key": "CLOSING", "value": "726.00"}])
     agent.write(x)
     s = one(pay, r)
     assert (s["output"]["state"], len(s["output"]["files"]), do(pay, r, "PAPER")["state"], n(name)) == ("WRITTEN", 1, "WRITTEN", 1)

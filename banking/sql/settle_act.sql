@@ -55,7 +55,7 @@ CREATE FUNCTION public.tfai_settle_line_ok(p_company uuid, p_line uuid, p_incomi
 DECLARE l record; v text;
 BEGIN
   SELECT x.* INTO l FROM public.tfai_bank_lines(p_company, ARRAY[p_line]) x;
-  IF NOT FOUND THEN v := 'GONE';
+  IF NOT FOUND THEN v := CASE WHEN coalesce(public.tfai_line_used(p_company, p_line), 'EXCHANGE_RATE') <> 'EXCHANGE_RATE' THEN 'USED' ELSE 'GONE' END;
   ELSIF NOT l.counts THEN PERFORM public.tfai_refuse('E-LINE-UNCONFIRMED', '{"field": "line"}');
   ELSIF coalesce(public.tfai_line_used(p_company, p_line), 'EXCHANGE_RATE') <> 'EXCHANGE_RATE' THEN v := 'USED';
   ELSIF l.incoming <> p_incoming THEN v := 'OTHER_SIDE'; END IF;

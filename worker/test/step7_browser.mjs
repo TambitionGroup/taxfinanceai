@@ -91,6 +91,8 @@ function measure(f) {
   const list = doc.querySelector('.split>.list');
   const record = doc.querySelector('.split>.record');
   const save = [...doc.querySelectorAll('.record .save button')].find(shown);
+  const form = save?.closest('form').getBoundingClientRect();
+  if (form?.top > f.contentWindow.innerHeight / 2) f.contentWindow.scrollBy(0, form.top - 100);  // the account of a customer stands above the form: the button belongs to the form in view
   const at = save?.getBoundingClientRect();
   const bar = [...doc.querySelectorAll('.tabs')].find(shown)?.getBoundingClientRect();
   const [write, aside] = [':is(.sale,.settle)>.write', ':is(.sale,.settle)>.beside'].map((x) => doc.querySelector(x)?.getBoundingClientRect());
