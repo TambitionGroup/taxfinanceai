@@ -1,0 +1,77 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:settle_do",
+ "title": "settle_do",
+ "description": "Only for a person in the web app: record what a customer settled, change it or take it out with a reason, join it with its line of the bank statement, write an invoice off, and make the PDF of a receipt or a statement of account.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "id": {
+   "type": "string"
+  },
+  "to": {
+   "type": "string"
+  },
+  "from": {
+   "type": "string"
+  },
+  "kind": {
+   "type": "string"
+  },
+  "line": {
+   "type": "string"
+  },
+  "seen": {
+   "type": "string"
+  },
+  "view": {
+   "type": "string"
+  },
+  "action": {
+   "type": "string"
+  },
+  "new_id": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "values": {
+   "type": "object"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "currency": {
+   "type": "string"
+  },
+  "customer": {
+   "type": "string"
+  },
+  "separate": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

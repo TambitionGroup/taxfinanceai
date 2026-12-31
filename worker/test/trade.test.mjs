@@ -48,7 +48,7 @@ test('the address names the area, one record, an empty form, the names found or 
   assert.deepEqual(q(`?kind=customers&file=${id(9)}&c1=name&c2=contact&c3=&c4=contact&c5=toString&c0=name`), { kind: 'customers', file: id(9), map: { name: [1], contact: [2, 4] } });
   assert.deepEqual(q(`?kind=taxes&file=${id(9)}`), { kind: 'taxes' });
   assert.deepEqual(reads('?kind=suppliers&q=ab&from=50'), [['trade', 'catalog_list', { kind: 'SUPPLIER', q: 'ab', offset: 50 }]]);
-  assert.deepEqual(reads(`?kind=customers&id=${id(4)}`), [['trade', 'catalog_list', { kind: 'CUSTOMER' }], ['record', 'catalog_list', { kind: 'CUSTOMER', id: id(4) }]]);
+  assert.deepEqual(reads(`?kind=customers&id=${id(4)}`), [['trade', 'catalog_list', { kind: 'CUSTOMER' }], ['record', 'catalog_list', { kind: 'CUSTOMER', id: id(4) }], ['account', 'settle_list', { view: 'CUSTOMER', customer: id(4) }]]);
   assert.deepEqual(reads('?kind=taxes&new=1')[1], ['record', 'catalog_list', { kind: 'TAX', view: 'FORM' }]);
   assert.deepEqual(reads(`?kind=customers&file=${id(9)}&c1=name&from=100`), [['trade', 'catalog_list', { kind: 'CUSTOMER', view: 'FILE', id: id(9), map: { name: [1] }, offset: 100 }]]);
   assert.deepEqual([tradePart('suppliers'), tradePart('look'), tradeTitle('taxes')], ['EXPENSE', 'INCOME', 'Sales taxes']);

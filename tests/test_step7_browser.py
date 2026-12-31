@@ -1,7 +1,7 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
-"""Next version, step 7: its pages in a real browser (R-250, R-251, R-253, R-254, R-256; criteria 16.13, 16.19 and
-16.26; section 4 of the design). The runner of GitHub has the browser; the pages are
+"""Next version, step 7: its pages in a real browser (R-250, R-251, R-253, R-254, R-256, R-258, R-260, R-261;
+criteria 16.13, 16.19, 16.26, 16.33 and 16.37; section 4 of the design). The runner of GitHub has the browser; the pages are
 made by the views, the style sheet and the script of the Worker (worker/test/step7_browser.mjs), with invented values and without a server."""
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def where(w):
 
 
 def test_no_page_goes_sideways_and_no_field_lies_over_another(seen):
-    assert len(seen["windows"]) == 16 * 9 + 7
+    assert len(seen["windows"]) == 26 * 9 + 9
     assert [(where(w), w["sideways"], w["over"]) for w in seen["windows"] if w["sideways"] > 0] == []
     assert [(where(w), w["twice"]) for w in seen["windows"] if w["twice"]] == []
     assert [(where(w), w["small"]) for w in seen["windows"] if w["small"]] == []  # 16 pixels in every field of a form, so that a phone does not zoom into it
@@ -44,21 +44,21 @@ def test_no_page_goes_sideways_and_no_field_lies_over_another(seen):
 
 def test_the_list_stands_beside_the_record_on_a_wide_screen_and_makes_room_on_a_phone(seen):
     both = [w for w in seen["windows"] if w["beside"]]
-    assert {w["name"] for w in both} == {"customer open", "customer new", "supplier open", "product open", "tax open", "invoice issued", "quote open", "plan active"}
+    assert {w["name"] for w in both} == {"customer open", "customer new", "supplier open", "product open", "tax open", "invoice issued", "quote open", "plan active", "customer account", "payment open"}
     for w in both:
         assert w["beside"]["list"] is (w["width"] >= 1100) and (w["width"] < 1100 or w["beside"]["left"]), where(w)
 
 
 def test_the_paper_stands_beside_the_form_on_a_wide_screen_and_below_it_on_a_phone(seen):
     both = [w for w in seen["windows"] if w["paper"]]
-    assert {w["name"] for w in both} == {"invoice new", "invoice draft", "plan draft"}
+    assert {w["name"] for w in both} == {"invoice new", "invoice draft", "plan draft", "payment new", "payment asked", "refund new", "write-off new"}
     for w in both:
         assert w["paper"] == {"beside": w["width"] >= 1100, "below": w["width"] < 1100}, where(w)
 
 
 def test_the_button_save_stays_in_view_and_above_the_bar_of_a_phone(seen):
     forms = [w for w in seen["windows"] if w["save"]]
-    assert len({w["name"] for w in forms}) == 9
+    assert len({w["name"] for w in forms}) == 14
     for w in forms:
         assert 0 <= w["save"]["top"] and w["save"]["bottom"] <= 900, (where(w), w["save"])
         if w["width"] < 700:
@@ -116,3 +116,27 @@ def test_a_paper_that_cannot_be_shown_takes_nothing_away(seen):
     assert len(sums) == 4 and all(re.search(r"[\u4e00-\u9fff]", x) for x in (sums[0], sums[1], sums[3], says)), s["chinese"]
     assert s["days"] == [True, "2026-07-31, 2026-08-31, 2026-09-30"]
     assert s["end"] == [[False, False], [True, False], [False, True]]
+
+
+# criteria 16.33 and 16.37: the database spreads the payment and asks for the difference; the person keeps the place and everything that was typed
+def test_a_payment_is_spread_over_the_invoices_while_its_amount_is_typed(seen):
+    s = seen.get("steps")
+    assert s and "failed" not in seen, seen.get("failed")
+    s = s["pay"]
+    assert s["ready"] == [True, False, "400.00|200.00", 0]  # the button "Count anew" is only for a page without its script
+    assert s["more"] == [True, True, "650.00", ["Amount received", "CAD 650.00"], False]
+    assert s["asked"] == ["/app/payments/payment/check", "1", "650.00", "33333333-3333-4333-8333-000000000001", "c", 1]
+    assert s["quiet"] == 1  # nothing is counted from a note
+    assert s["over"] == [True, "CAD 15.00", "Synthetic other", "400.00|215.00", True]
+    assert s["fee"] == [True, True, "CAD 15.00"]
+    assert s["held"] == [True, "true"] and s["late"] == ["400.00|215.00", "Synthetic third", 1] and s["after"] == [True, 2]
+
+
+def test_a_payment_form_without_an_answer_keeps_everything_and_says_what_is_wrong(seen):
+    s = seen.get("steps")
+    assert s and "failed" not in seen, seen.get("failed")
+    s = s["pay"]
+    assert s["stays"] == [[True, "1.00", "400.00|250.00", False]] * 2
+    assert s["share"] == ["Enter an amount from 0.00 to 999,999,999.99.", False, True] and s["share_right"] == ["", False]
+    assert s["nothing"] == [[False, "Enter an amount above 0.00.", "amount"]] * 2 and s["right"] == [True, ""]
+    assert len(s["chinese"]) == 4 and all(re.search(r"[\u4e00-\u9fff]", x) for x in s["chinese"]), s["chinese"]

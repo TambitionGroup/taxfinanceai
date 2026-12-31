@@ -1324,6 +1324,18 @@
   "sale_do": {
    "effect": "DECISION",
    "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-253 to R-257): a person's press in the web app: opens a quote, issues an invoice or a credit note with its number and its entry in the company's own books, starts or pauses a recurring invoice, marks what the person did with a paper; it sends nothing, collects nothing and writes to no outside ledger"
+  },
+  "settle_list": {
+   "effect": "READ",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-258 to R-261): payments received, credits, refunds and write-offs, the bank lines that wait and the proposal of a form; nothing is stored"
+  },
+  "customer_statement": {
+   "effect": "READ",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-260): what a customer owes, or every movement of a period, with a prepared letter that the person sends"
+  },
+  "settle_do": {
+   "effect": "DECISION",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-258 to R-261): a person's press in the web app: records money that has already arrived, the use of a credit, a refund that was already made or a write-off, with its entry in the company's own books; gives a confirmed bank line to it, takes it out with a reason, orders the receipt or the statement as PDF; it moves no money, sends nothing and writes to no outside ledger"
   }
  },
  "worker_routes": {
@@ -1965,6 +1977,14 @@
   "/app/sales/{}/{}": {
    "effect": "DECISION",
    "note": "TFAI-DEC-NEXT-007 (R-253 to R-257): save, open, issue, credit, correct, mark, copy, delete, start, pause and end (sale_set, sale_do); a person's press, the database checks every right; nothing is sent, paid or filed"
+  },
+  "/app/c/{}/payments": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-007 (R-258 to R-261): pages Payments received, bank lines that wait, forms and the statement of a customer (settle_list, customer_statement)"
+  },
+  "/app/payments/{}/{}": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-007 (R-258 to R-261): record, count anew, change, take out, set the bank line free, prove, put aside, PDF (settle_do; settle_list for the counting); a person's press, the database checks every right; no money moves and nothing is sent"
   }
  },
  "harness_routes": {
@@ -2276,6 +2296,7 @@
     "'/app/assets/'",
     "'/callback'",
     "'https://accounts.google.com'",
+    "/^\\/app\\/payments\\/[a-z]+\\/check$/",
     "`/app/`",
     "`/mcp`"
    ],
@@ -2296,6 +2317,7 @@
    },
    "outbound": [],
    "path_reads": [
+    "! /^\\/app\\/payments\\/[a-z]+\\/check$/ . test ( path ) ) {",
     "&& NEWS_OF_AGENT . has ( path . slice (",
     "'/app/' ) ) && ! path . startsWith (",
     ") { const begun = path . endsWith (",
@@ -2393,18 +2415,21 @@
     "./look.js: icon, unknown, when",
     "./reason_view.js: filedYears, reasonAsk, reasonOf, reasonRefusal",
     "./review_view.js: WAITS, driveLink",
+    "./settle_view.js: offerText, settleLink",
     "./util.js: UUID_RE, escapeHtml, e",
     "./years.js: yearName"
    ],
    "literals": [
+    "/\\/bookkeeping$/",
     "`/app/c/`",
     "`/bookkeeping`",
     "`/confirm/`",
-    "`/ledger\">Ledger and comparison</a></p>`"
+    "`/ledger\">Ledger and comparison</a></p>`",
+    "`/payments\">Payments received</a></p>`"
    ],
    "names": {
     "export": 7,
-    "import": 7,
+    "import": 8,
     "searchParams": 4
    },
    "outbound": [],
@@ -2788,6 +2813,7 @@
    "literals": [
     "`/calendar\">`",
     "`/invoices?side=EXPENSE#problems\">Answer them on the page Invoices</a></p></details>`",
+    "`/payments?id=`",
     "`/reports\">`",
     "`/settings\">Look at the settings</a></p></section>`"
    ],
@@ -3188,13 +3214,14 @@
     "./rec_view.js: recQuery",
     "./register_view.js: registerQuery",
     "./sale_view.js: saleReads",
+    "./settle_view.js: settleReads",
     "./task_view.js: tasksReads",
     "./trade_view.js: tradeReads"
    ],
    "literals": [],
    "names": {
     "export": 3,
-    "import": 13,
+    "import": 14,
     "searchParams": 4
    },
    "outbound": [],
@@ -3481,15 +3508,17 @@
     "/<script type=\"module\" src=\"\\/app\\/assets\\/(?:settings|reset|confirm|attest)\\.js\"><\\/script>/",
     "`/`",
     "`/`",
+    "`/`",
     "`/app/cpa/`",
     "`/app/match/`",
+    "`/app/payments/`",
     "`/app/people/`",
     "`/app/records/`",
     "`/app/records/look/`",
     "`/app/sales/`"
    ],
    "names": {
-    "export": 6
+    "export": 7
    },
    "outbound": [],
    "path_reads": []
@@ -3746,6 +3775,7 @@
     "./sale_view.js: saleFile, saleHtml, salePost, salePreview, saleQuery, saleTitle",
     "./settings_papers_view.js: fillPost, numberPost",
     "./settings_view.js: recordsLocation, refusalText, settingsPage, settingsScript, submitSettings",
+    "./settle_view.js: accountHtml, settleHtml, settleLive, settlePost, settleQuery, settleTitle",
     "./signup_view.js: SIGNUP_CODES, signupHtml, signupInput, signupRefusal, termsHtml",
     "./task_view.js: tasksHtml, tasksPost, tasksRead",
     "./todo_view.js: answeredHtml, titleHtml, todoPost, todosHtml",
@@ -3802,7 +3832,7 @@
     "email": 4,
     "export": 7,
     "fetchImpl": 3,
-    "import": 58,
+    "import": 59,
     "pathname": 2,
     "searchParams": 10,
     "trace": 2
@@ -4427,7 +4457,8 @@
   "form_script.js": {
    "imports": [
     "./look.js: SCRIPT_HEAD",
-    "./sale_script.js: bindSale"
+    "./sale_script.js: bindSale",
+    "./settle_script.js: bindSettle"
    ],
    "literals": [
     "'The address begins with https://'",
@@ -4440,7 +4471,7 @@
     "addEventListener": 5,
     "email": 2,
     "export": 4,
-    "import": 2
+    "import": 3
    },
    "outbound": [],
    "path_reads": []
@@ -4461,6 +4492,7 @@
     "`/invoices?side=EXPENSE`",
     "`/invoices?side=INCOME`",
     "`/logo?v=`",
+    "`/payments`",
     "`/records\" class=\"columns\">`",
     "`/records\" role=\"search\" class=\"look-for\">`",
     "`/records/`",
@@ -4496,15 +4528,15 @@
   },
   "sale_view.js": {
    "imports": [
-    "./cpa_view.js: BLOCKED",
     "./invoice_view.js: data, get, hidden",
     "./lang.js: textIn",
-    "./letter_view.js: mailLinks",
-    "./look.js: icon, poll, unknown, when, words",
+    "./look.js: icon, unknown, when, words",
+    "./paper_view.js: OFFLINE, dateField, mailHtml, noMail, pdfHtml, press, sumsHtml",
     "./role_view.js: SALE_STEPS",
+    "./settle_view.js: settledHtml",
     "./store_write.js: salePage",
     "./trade_view.js: accountName, formTools, kept, link, names, partsHtml, section, taxHint, taxText",
-    "./util.js: UUID_RE, escapeHtml, e, fileUrl"
+    "./util.js: UUID_RE, escapeHtml, e"
    ],
    "literals": [
     "`/`",
@@ -4524,9 +4556,75 @@
     "`/settings`"
    ],
    "names": {
-    "export": 10,
+    "export": 11,
     "import": 9,
     "searchParams": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "paper_view.js": {
+   "imports": [
+    "./cpa_view.js: BLOCKED",
+    "./invoice_view.js: data",
+    "./letter_view.js: mailLinks",
+    "./look.js: icon, poll, words",
+    "./util.js: escapeHtml, e, fileUrl"
+   ],
+   "literals": [],
+   "names": {
+    "export": 7,
+    "import": 5
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "settle_script.js": {
+   "imports": [],
+   "literals": [],
+   "names": {
+    "addEventListener": 1,
+    "export": 1,
+    "fetch": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "settle_view.js": {
+   "imports": [
+    "./invoice_view.js: data, get, hidden",
+    "./look.js: icon, unknown, when, words",
+    "./paper_view.js: OFFLINE, dateField, mailHtml, noMail, pdfHtml, press, sumsHtml",
+    "./role_view.js: SETTLE_STEPS",
+    "./sale_view.js: chip",
+    "./trade_view.js: accountName, formTools, kept, link, partsHtml",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/app/c/`",
+    "`/check\" formnovalidate>`",
+    "`/invoices?side=INCOME\">Invoices from files</a></p>`",
+    "`/payments\" class=\"fields statement-of\">`",
+    "`/payments\" class=\"fields statement-of\">`",
+    "`/payments\" role=\"search\" class=\"look-for\">`",
+    "`/payments`",
+    "`/prove\" formnovalidate>`",
+    "`/records?kind=customers&id=`",
+    "`/records?kind=customers&id=`",
+    "`/records?kind=customers`",
+    "`/sales?kind=`",
+    "`/sales?kind=invoices&id=`",
+    "`/sales?kind=invoices&id=`",
+    "`/sales?kind=invoices&state=overdue`",
+    "`/sales?q=`"
+   ],
+   "names": {
+    "export": 12,
+    "import": 7,
+    "searchParams": 1
    },
    "outbound": [],
    "path_reads": []

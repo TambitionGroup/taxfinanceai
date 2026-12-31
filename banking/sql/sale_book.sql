@@ -34,7 +34,8 @@ CREATE FUNCTION public.tfai_book_purposes() RETURNS TABLE (purpose text, name te
     ('HST', 'HST', 'HST and payroll deductions owed'), ('PAYROLL', 'Payroll deductions owed', 'HST and payroll deductions owed'), ('INCOME_TAX_OWED', 'Income tax owed', 'HST and payroll deductions owed'),
     ('OTHER_TAX', 'Other taxes on sales owed', 'HST and payroll deductions owed'), ('DEPOSIT', 'Customer deposits and credits', NULL), ('WAGES_OWED', 'Wages owed', NULL), ('WAGES', 'Wages', NULL),
     ('BENEFITS', 'Benefits', NULL), ('BAD_DEBT', 'Bad debts', NULL), ('EXCHANGE', 'Exchange differences', NULL), ('OTHER_INCOME', 'Other income', NULL), ('DIVIDEND', 'Dividends', NULL),
-    ('DIVIDEND_OWED', 'Dividends declared, not yet paid', NULL), ('OWNER', 'Company owes the owner', NULL), ('CLARIFY', 'To be clarified', NULL), ('INCOME_TAX', 'Income tax', NULL)
+    ('DIVIDEND_OWED', 'Dividends declared, not yet paid', NULL), ('OWNER', 'Company owes the owner', NULL), ('CLARIFY', 'To be clarified', NULL), ('INCOME_TAX', 'Income tax', NULL),
+    ('BANK_FEE', 'Bank fees and interest', NULL), ('CASH', 'Cash', NULL)
 $fn$;
 
 -- The account for a purpose: the one that has it, else the one with the standard name, else (customers, suppliers, to be clarified) the one with that place in the books, else a new one.
@@ -54,6 +55,11 @@ BEGIN
   RETURNING id INTO v_id;
   RETURN v_id;
 END $fn$;
+
+-- The accounts that hold what customers paid ahead: the one with the purpose, and one of the same name that a person made before it had one.
+CREATE FUNCTION public.tfai_book_deposits(p_company uuid) RETURNS SETOF uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT a.id FROM public.tfai_chart_account a WHERE a.company_id = p_company AND a.grp = 'LIABILITY' AND (a.purpose = 'DEPOSIT' OR (a.purpose IS NULL AND lower(a.name) = 'customer deposits and credits'))
+$fn$;
 
 DO $do$
 DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
@@ -77,7 +83,19 @@ DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
     ['public.tfai_chart_open(uuid, bigint)', $a$  n int;
 BEGIN$a$, $a$  n int := 0;
   v_rows int;
-BEGIN$a$]];
+BEGIN$a$],
+    -- the bank line of an entry can be taken from the payment it was given to; it is then to be clarified again
+    ['public.tfai_entry_guard()', $a$o.kind NOT IN (NEW.kind, 'CLARIFY')$a$, $a$o.kind NOT IN (NEW.kind, 'CLARIFY') AND NOT (NEW.kind = 'CLARIFY' AND EXISTS (SELECT 1 FROM public.tfai_entry_source s WHERE s.company_id = NEW.company_id AND s.entry_no = NEW.entry_no AND s.source_kind = 'STATEMENT_LINE'))$a$],
+    ['public.tfai_entry_json(public.tfai_entry)', $a$'amount_minor', k.amount_minor, 'date', k.link_date$a$, $a$'amount_minor', k.amount_minor, 'foreign_minor', k.foreign_minor, 'date', k.link_date$a$],
+    -- of a credit note and of a payment the part is open that the customer has as a credit, not the whole entry
+    ['public.tfai_entry_open(uuid, bigint, date)', $a$THEN 0 ELSE coalesce($a$, $a$THEN 0 ELSE coalesce(CASE WHEN e.kind IN ('CREDIT_NOTE', 'PAYMENT') THEN
+           (SELECT nullif(abs(sum(l.debit_minor - l.credit_minor)), 0) FROM public.tfai_entry_line l WHERE l.company_id = p_company AND l.entry_id = e.id AND l.account_id IN (SELECT public.tfai_book_deposits(p_company))) END,$a$],
+    -- an entry that only says "to be clarified" does not hold its line, and neither does one that was taken out
+    ['public.tfai_line_used(uuid, uuid)', $a$AND s.source_kind = 'STATEMENT_LINE' AND s.source_id = p_line::text) THEN 'BOOKED'$a$, $a$AND s.source_kind = 'STATEMENT_LINE' AND s.source_id = p_line::text
+                              AND EXISTS (SELECT 1 FROM public.tfai_entry e WHERE e.company_id = s.company_id AND e.entry_no = s.entry_no AND e.state = 'POSTED' AND e.kind <> 'CLARIFY'
+                                             AND NOT EXISTS (SELECT 1 FROM public.tfai_entry n WHERE n.company_id = e.company_id AND n.entry_no = e.entry_no AND n.version_no > e.version_no))) THEN 'BOOKED'$a$],
+    -- a customer who pays an invoice after it was written off pays the write-off back
+    ['public.tfai_payment_link_guard()', $a$WHEN 'PAYMENT' THEN v_to IN ('INVOICE', 'BILL')$a$, $a$WHEN 'PAYMENT' THEN v_to IN ('INVOICE', 'BILL', 'WRITE_OFF')$a$]];
 BEGIN
   FOREACH x SLICE 1 IN ARRAY pairs || ARRAY[['', '', '']] LOOP
     IF x[1] IS DISTINCT FROM f THEN
@@ -94,7 +112,9 @@ BEGIN
   FOREACH x SLICE 1 IN ARRAY ARRAY[[$a$FUNCTION public.tfai_entry_post_do($a$, $a$FUNCTION public.tfai_entry_write($a$], [$a$ SECURITY DEFINER$a$, ''],
       [$a$  PERFORM public.tfai_call_guard(p_company, p_user);
   IF NOT public.tfai_line_confirm_right(p_company, p_user) THEN RAISE EXCEPTION 'E-AUTH-ROLE' USING ERRCODE = 'TFA01'; END IF;
-$a$, '']] LOOP
+$a$, ''],
+      [$a$(company_id, entry_id, link_no, target_no, amount_minor, link_date)$a$, $a$(company_id, entry_id, link_no, target_no, amount_minor, foreign_minor, link_date)$a$],
+      [$a$(k ->> 'amount_minor')::bigint, coalesce($a$, $a$(k ->> 'amount_minor')::bigint, (k ->> 'foreign_minor')::bigint, coalesce($a$]] LOOP
     IF (length(d) - length(replace(d, x[1], ''))) / length(x[1]) <> 1 THEN RAISE EXCEPTION 'E-PATCH-ANCHOR: % : %', 'tfai_entry_post_do', x[1]; END IF;
     d := replace(d, x[1], x[2]);
   END LOOP;
@@ -107,9 +127,14 @@ BEGIN
   IF NOT public.tfai_line_confirm_right(p_company, p_user) THEN RAISE EXCEPTION 'E-AUTH-ROLE' USING ERRCODE = 'TFA01'; END IF;
   RETURN public.tfai_entry_write(p_company, p_user, p);
 END $fn$;
+-- What settles the entries p_targets (all of them when NULL): the links of the entries that stand now, with the amount in Canadian cents and in the currency of the invoice.
+CREATE FUNCTION public.tfai_book_links(p_company uuid, p_targets bigint[]) RETURNS TABLE (target_no bigint, entry_no bigint, kind text, day date, cad bigint, minor bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT k.target_no, e.entry_no, e.kind, k.link_date, k.amount_minor, coalesce(k.foreign_minor, k.amount_minor) FROM public.tfai_payment_link k JOIN public.tfai_entry e ON e.company_id = k.company_id AND e.id = k.entry_id AND e.state = 'POSTED' AND e.kind <> 'EXCHANGE'
+   WHERE k.company_id = p_company AND (p_targets IS NULL OR k.target_no = ANY (p_targets)) AND NOT EXISTS (SELECT 1 FROM public.tfai_entry n WHERE n.company_id = e.company_id AND n.entry_no = e.entry_no AND n.version_no > e.version_no)
+$fn$;
 
 DO $own$ DECLARE f regprocedure; BEGIN
-  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^tfai_(book_purposes|book_account|entry_write)$' LOOP
+  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^tfai_(book_purposes|book_account|book_deposits|book_links|entry_write)$' LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
   END LOOP;
 END $own$;

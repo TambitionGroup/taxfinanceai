@@ -196,7 +196,7 @@ function inBinary_(bytes) {
 }
   // agent/k4/desk.js
 var TFAI_DK = {
-  VERSION: 'k4-desk-9',
+  VERSION: 'k4-desk-10',
   TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
   ROUNDS: 60,
   MIN_MS: 120000,             // a round is not started with less time left: a ZIP of 100 files or 40 MB is one round
@@ -497,15 +497,27 @@ var TFAI_SALE = {
   EN: { QUOTE: 'Quote', INVOICE: 'Invoice', CREDIT_NOTE: 'Credit note', number: 'Number', draft: 'Draft', date: 'Date', until: 'Valid until', due: 'Due date', terms: 'Terms', now: 'Due on receipt', days: '{n} days',
         reference: 'Your reference', of: 'For invoice', reason: 'Reason', bill: 'Bill to', ship: 'Ship to', item: 'Item', quantity: 'Quantity', price: 'Price', tax: 'Tax', amount: 'Amount',
         SUBTOTAL: 'Subtotal', DISCOUNT: 'Discount', TOTAL: 'Total', DEPOSIT: 'Deposit requested', GST_ZERO: 'GST/HST, zero-rated', GST_EXEMPT: 'GST/HST, exempt', exempt: 'Exempt', gst: 'GST/HST number', phone: 'Phone',
-        notes: 'Notes and terms', cad: 'In Canadian dollars', rate: 'rate of {day}, {source}', BANK: 'Bank of Canada', OWN: 'own rate' },
+        notes: 'Notes and terms', cad: 'In Canadian dollars', rate: 'rate of {day}, {source}', BANK: 'Bank of Canada', OWN: 'own rate',
+        RECEIPT: 'Receipt', STATEMENT: 'Statement of account', customer: 'Customer', period: 'From - to', method: 'Received by', ETRANSFER: 'E-transfer', TRANSFER: 'Bank transfer', CHEQUE: 'Cheque', CASH: 'Cash', CARD: 'Card', OTHER: 'Other',
+        invoice: 'Invoice', paid: 'Paid', left: 'Still open', what: 'Transaction', balance: 'Balance', RECEIVED: 'Payment received', FEE: 'Fee of the bank, taken over', REST: 'Kept as your credit',
+        OPENING: 'Opening balance', CLOSING: 'Closing balance', BALANCE: 'Balance', REFUND: 'Refund', WRITTEN_OFF: 'Written off', BACK: 'Write-off taken back', CREDIT: 'Your credit',
+        NOT_DUE: 'Not yet due', D30: '1 to 30 days late', D60: '31 to 60 days late', D90: '61 to 90 days late', OLDER: 'More than 90 days late' },
   ZH: { QUOTE: '报价单', INVOICE: '发票', CREDIT_NOTE: '贷项通知单', number: '号码', draft: '草稿', date: '日期', until: '有效期至', due: '到期日', terms: '付款条件', now: '收到即付', days: '{n} 天',
         reference: '贵方参考号', of: '对应发票', reason: '原因', bill: '客户', ship: '送货地址', item: '项目', quantity: '数量', price: '单价', tax: '税', amount: '金额',
         SUBTOTAL: '小计', DISCOUNT: '折扣', TOTAL: '合计', DEPOSIT: '应付订金', GST_ZERO: 'GST/HST 零税率', GST_EXEMPT: 'GST/HST 免税', exempt: '免税', gst: 'GST/HST 号码', phone: '电话',
-        notes: '备注和条款', cad: '折合加元', rate: '{day}汇率，{source}', BANK: '加拿大银行', OWN: '自定汇率' },
+        notes: '备注和条款', cad: '折合加元', rate: '{day}汇率，{source}', BANK: '加拿大银行', OWN: '自定汇率',
+        RECEIPT: '收款收据', STATEMENT: '对账单', customer: '客户', period: '起止日期', method: '收款方式', ETRANSFER: '电子转账', TRANSFER: '银行转账', CHEQUE: '支票', CASH: '现金', CARD: '银行卡', OTHER: '其他',
+        invoice: '发票', paid: '已付', left: '未付', what: '事项', balance: '余额', RECEIVED: '收到付款', FEE: '银行手续费（由我方承担）', REST: '留作贵方余额',
+        OPENING: '期初余额', CLOSING: '期末余额', BALANCE: '余额', REFUND: '退款', WRITTEN_OFF: '已核销', BACK: '核销已撤回', CREDIT: '贵方余额',
+        NOT_DUE: '未到期', D30: '逾期 1 至 30 天', D60: '逾期 31 至 60 天', D90: '逾期 61 至 90 天', OLDER: '逾期超过 90 天' },
   ZHT: { QUOTE: '報價單', INVOICE: '發票', CREDIT_NOTE: '貸項通知單', number: '號碼', draft: '草稿', date: '日期', until: '有效期至', due: '到期日', terms: '付款條件', now: '收到即付', days: '{n} 天',
          reference: '貴方參考號', of: '對應發票', reason: '原因', bill: '客戶', ship: '送貨地址', item: '項目', quantity: '數量', price: '單價', tax: '稅', amount: '金額',
          SUBTOTAL: '小計', DISCOUNT: '折扣', TOTAL: '合計', DEPOSIT: '應付訂金', GST_ZERO: 'GST/HST 零稅率', GST_EXEMPT: 'GST/HST 免稅', exempt: '免稅', gst: 'GST/HST 號碼', phone: '電話',
-         notes: '備註和條款', cad: '折合加元', rate: '{day}匯率，{source}', BANK: '加拿大銀行', OWN: '自訂匯率' },
+         notes: '備註和條款', cad: '折合加元', rate: '{day}匯率，{source}', BANK: '加拿大銀行', OWN: '自訂匯率',
+         RECEIPT: '收款收據', STATEMENT: '對賬單', customer: '客戶', period: '起止日期', method: '收款方式', ETRANSFER: '電子轉賬', TRANSFER: '銀行轉賬', CHEQUE: '支票', CASH: '現金', CARD: '銀行卡', OTHER: '其他',
+         invoice: '發票', paid: '已付', left: '未付', what: '事項', balance: '餘額', RECEIVED: '收到付款', FEE: '銀行手續費（由我方承擔）', REST: '留作貴方餘額',
+         OPENING: '期初餘額', CLOSING: '期末餘額', BALANCE: '餘額', REFUND: '退款', WRITTEN_OFF: '已核銷', BACK: '核銷已撤回', CREDIT: '貴方餘額',
+         NOT_DUE: '未到期', D30: '逾期 1 至 30 天', D60: '逾期 31 至 60 天', D90: '逾期 61 至 90 天', OLDER: '逾期超過 90 天' },
   LOGO: [190, 62],            // the largest logo on the paper, in points
 };
 function dkSale_(spec, logo) {
@@ -536,7 +548,7 @@ function dkSale_(spec, logo) {
   var seller = (k ? '<img src="' + x(logo) + '" width="' + Math.round(s.logo.width * k / 0.75) + '" height="' + Math.round(s.logo.height * k / 0.75) + '" alt=""><br>' : '')
     + '<span style="font-size:13pt;font-weight:bold;">' + x(c.name) + '</span><br>'
     + lines([c.legal].concat(c.lines || [], [c.phone ? word('phone') + ' ' + c.phone : '', c.email, c.gst ? word('gst') + ' ' + c.gst : '']));
-  var facts = [['number', s.number || word('draft')], ['date', s.date], ['until', s.until], ['due', s.due],
+  var facts = [['number', s.number || (s.table ? '' : word('draft'))], ['date', s.date], ['period', s.period], ['method', s.method ? word(s.method) : ''], ['until', s.until], ['due', s.due],
     ['terms', s.terms === undefined || s.terms === null ? '' : Number(s.terms) === 0 ? word('now') : word('days', { n: s.terms })],
     ['reference', s.reference], ['of', s.of ? s.of.number + (s.of.date ? ', ' + s.of.date : '') : ''], ['reason', s.reason]]
     .filter(function (f) { return f[1]; });
@@ -555,7 +567,7 @@ function dkSale_(spec, logo) {
   var u = s.customer || { name: '' };
   var party = function (key, html) { return '<span style="' + small + 'font-weight:bold;">' + x(word(key)) + '</span><br>' + html; };
   var box = framed ? 'padding:8pt;border:0.75pt solid ' + ink + ';' : 'padding:0 12pt 0 0;';
-  var buyers = [party('bill', '<b>' + x(u.name) + '</b><br>' + lines([u.contact].concat(u.lines || [])))];
+  var buyers = [party(s.table ? 'customer' : 'bill', '<b>' + x(u.name) + '</b><br>' + lines([u.contact].concat(u.lines || [])))];
   if (s.ship) buyers.push(party('ship', lines([s.ship.name].concat(s.ship.lines || [], [s.ship.phone, s.ship.note]))));
   var parties = table('<tr>' + buyers.map(function (b) { return cell(b, box, ' width="50%"'); }).join('') + (buyers.length < 2 ? cell('&nbsp;', 'padding:0;', ' width="50%"') : '') + '</tr>', 'margin:12pt 0;');
 
@@ -570,20 +582,26 @@ function dkSale_(spec, logo) {
   if (shown('PRICE')) cols.push({ t: title('price'), w: 14, r: true, v: function (l) { return x(l.price || ''); } });
   if (shown('TAX')) cols.push({ t: x(word('tax')), w: 12, r: true, v: function (l) { return x((l.taxes || '').replace('Exempt', W.exempt)); } });
   cols.push({ t: title('amount'), w: 16, r: true, v: function (l) { return x(l.amount); } });
-  cols[0].w = cols.reduce(function (n, col) { return n - (col === cols[0] ? 0 : col.w); }, 100);
+  // a receipt and a statement of account bring a table of their own; what stands in a cell is a text, or a word of the table above with its number
+  if (s.table) cols = s.table.columns.map(function (col, i) {
+    return { t: x(word(col.key)), w: 18, r: col.right, v: function (l) { return x(typeof l[i] === 'object' && l[i] ? word(l[i].key) + (l[i].text ? ' ' + l[i].text : '') : l[i] || ''); } };
+  });
+  var wide = s.table ? cols.filter(function (col, i) { return /^(invoice|what)$/.test(s.table.columns[i].key); })[0] : cols[0];
+  if (wide) wide.w = cols.reduce(function (n, col) { return n - (col === wide ? 0 : col.w); }, 100);
   var line = framed ? 'border:0.75pt solid ' + ink + ';' : 'border-bottom:0.5pt solid #BBBBBB;';
-  var body = table('<thead><tr>' + cols.map(function (col) {
+  var body = !cols.length ? '' : table('<thead><tr>' + cols.map(function (col) {
     return '<th width="' + col.w + '%"' + (framed ? ' bgcolor="' + ink + '"' : '') + ' align="' + (col.r ? 'right' : 'left') + '" style="padding:5pt 6pt;font-size:8.5pt;text-align:' + (col.r ? 'right' : 'left') + ';'
       + (framed ? 'background-color:' + ink + ';color:#FFFFFF;' + line : 'color:' + ink + ';border-bottom:1.25pt solid ' + ink + ';') + '">' + col.t + '</th>';
-  }).join('') + '</tr></thead><tbody>' + s.lines.map(function (l) {
+  }).join('') + '</tr></thead><tbody>' + (s.table ? s.table.rows : s.lines).map(function (l) {
     return '<tr style="page-break-inside:avoid;">' + cols.map(function (col) { return cell(col.v(l) || '&nbsp;', 'padding:5pt 6pt;' + line + (col.r ? right : ''), col.r ? ' align="right"' : ''); }).join('') + '</tr>';
   }).join('') + '</tbody>');
 
   // the sums
+  var strong = function (r) { return /^(TOTAL|RECEIVED|BALANCE|CLOSING)$/.test(r.key); };
   var sums = s.sums.map(function (r) {
     var label = r.key === 'TAX' ? (r.code ? word(r.code) : r.name + ' ' + r.rate + ' %' + (r.number ? ' (' + r.number + ')' : ''))
-      : word(r.key) + (r.key === 'DISCOUNT' && r.percent ? ' ' + r.percent + ' %' : r.key === 'TOTAL' ? ' ' + s.currency : '');
-    var big = r.key === 'TOTAL' ? 'font-weight:bold;font-size:11.5pt;border-top:1.25pt solid ' + ink + ';' : '';
+      : word(r.key) + (r.key === 'DISCOUNT' && r.percent ? ' ' + r.percent + ' %' : strong(r) ? ' ' + s.currency : '');
+    var big = strong(r) ? 'font-weight:bold;font-size:11.5pt;border-top:1.25pt solid ' + ink + ';' : '';
     return '<tr>' + cell(x(label), 'padding:3pt 6pt;text-align:right;' + big, ' align="right"') + cell(x(r.value), 'padding:3pt 6pt;' + right + big, ' align="right" width="38%"') + '</tr>';
   }).join('');
   var cad = !s.cad ? '' : '<p style="margin:6pt 0 0;' + small + '">' + x(word('cad') + ': ' + s.cad.total + ' CAD'

@@ -211,9 +211,41 @@ ALTER TABLE public.tfai_customer_invoice DROP CONSTRAINT tfai_customer_invoice_c
 ALTER TABLE public.tfai_chart_account ADD COLUMN purpose text CHECK (purpose ~ '^[A-Z][A-Z_]{2,29}$');
 CREATE UNIQUE INDEX tfai_chart_account_purpose ON public.tfai_chart_account (company_id, purpose) WHERE state = 'ACTIVE';
 
+-- What a customer paid, what was used of the customer's credit, what was paid back and what was written off (OD-189). One row for each state of a payment; its shares are the links of its entry.
+CREATE TABLE public.tfai_payment (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  version_no int NOT NULL CHECK (version_no >= 1),
+  no int NOT NULL CHECK (no >= 1),
+  side text NOT NULL CHECK (side IN ('INCOME', 'EXPENSE')),
+  kind text NOT NULL CHECK (kind IN ('PAYMENT', 'CREDIT_USE', 'REFUND', 'WRITE_OFF')),
+  state text NOT NULL CHECK (state IN ('POSTED', 'VOID')),
+  party_id uuid NOT NULL,
+  day date NOT NULL,
+  account_id uuid,
+  currency text NOT NULL REFERENCES public.tfai_currency (code),
+  amount_minor bigint NOT NULL CHECK (amount_minor > 0),
+  content jsonb NOT NULL CHECK (jsonb_typeof(content) = 'object'),
+  figures jsonb NOT NULL CHECK (jsonb_typeof(figures) = 'object'),
+  entry_no bigint NOT NULL,
+  origin text NOT NULL CHECK (origin IN ('PERSON', 'BANK')),
+  reason text CHECK (length(reason) BETWEEN 3 AND 400),
+  set_by_id integer NOT NULL REFERENCES public.auth_user (id),
+  set_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, id, version_no),
+  UNIQUE (company_id, no, version_no),
+  FOREIGN KEY (company_id, party_id) REFERENCES public.tfai_trade_record (company_id, id),
+  FOREIGN KEY (company_id, account_id) REFERENCES public.tfai_chart_account (company_id, id),
+  CHECK ((account_id IS NULL) = (kind IN ('CREDIT_USE', 'WRITE_OFF'))),
+  CHECK ((version_no = 1) = (reason IS NULL)));
+CREATE INDEX tfai_payment_party ON public.tfai_payment (company_id, party_id);
+CREATE INDEX tfai_payment_entry ON public.tfai_payment (company_id, entry_no);
+-- the share of an invoice in its own currency; NULL when that is the Canadian dollar
+ALTER TABLE public.tfai_payment_link ADD COLUMN foreign_minor bigint CHECK (foreign_minor > 0);
+
 DO $rls$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_mail_connection', 'tfai_outlook_look', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file',
-                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event'] LOOP
+                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO tfai_svc USING (true) WITH CHECK (true)', t || '_svc_all', t);
@@ -233,10 +265,10 @@ SET LOCAL ROLE tfai_svc;
 GRANT EXECUTE ON FUNCTION public.tfai_book_no_change() TO tfai_migrator;
 RESET ROLE;
 DO $trg$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.tfai_book_no_change()', t || '_keep_row', t);
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON public.%I FOR EACH ROW WHEN (NOT public.tfai_reset_clearing(OLD.company_id)) EXECUTE FUNCTION public.tfai_book_no_change()', t || '_no_delete', t);
   END LOOP;
 END $trg$;

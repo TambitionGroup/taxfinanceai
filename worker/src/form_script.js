@@ -3,12 +3,13 @@
 // the connection is gone or a check fails. A logo is made smaller here, because the server takes 0.5 MB only. No company data.
 import { SCRIPT_HEAD } from './look.js';
 import { bindSale } from './sale_script.js';
+import { bindSettle } from './settle_script.js';
 
 export const SAYS = { email: 'This is not an e-mail address. It has the form name@domain.', phone: 'A phone number has 7 to 15 digits.', scheme: 'The address begins with https://', url: 'This is not a web address. Example: www.company.ca, with https:// in front',
   need: 'Enter a name.', decimals: 'The price has at most 4 decimals.', price: 'Enter a price from 0.00 to 999,999,999.99.', noprice: 'Enter a price. 0.00 is possible.', gst: 'This is not a GST/HST number. Example: 123456782RT0001',
   hex: 'A colour has six characters from 0 to 9 and A to F. Example: 1F4E79', colour: 'This colour is too light to read on white paper.', days: 'Enter at most six numbers of days from -60 to 180, with commas between them.', postal: 'The postal code has the form A1A 1A1.',
   rate: 'Enter a rate from 0 to 100 percent with at most 4 decimals.', customer: 'Choose a customer.', reason: 'Give a reason. It stands on the credit note.', qty4: 'The quantity has at most 4 decimals.', qty0: 'The quantity is above 0. For money back use a credit note.', qty: 'Enter a quantity, for example 1.5.',
-  below: 'The price is not below 0. Use the discount.', amount: 'Enter an amount from 0.00 to 999,999,999.99.', count: 'Enter a number from 1 to 999.', short: 'Enter the short name that stands on the invoice.',
+  below: 'The price is not below 0. Use the discount.', amount: 'Enter an amount from 0.00 to 999,999,999.99.', count: 'Enter a number from 1 to 999.', short: 'Enter the short name that stands on the invoice.', day: 'Enter the day.', account: 'Choose the account of the money.', above: 'Enter an amount above 0.00.', why: 'Enter the reason, at least 3 characters.',
   type: 'Choose a picture as PNG or JPG.', small: 'The picture could not be made smaller here. Choose a picture of at most 0.5 MB.', big: 'At most 5 MB are accepted for one picture.', csv: 'At most 2 MB are accepted for one file.' };
 export const OFFLINE = 'There is no connection at present. What you typed stays here; press the button again when the connection is back.';
 
@@ -17,7 +18,7 @@ export function checkField(spec, value, S, country = '') {
   const [k, a, b] = String(spec).split(':');
   const t = String(value ?? '').trim().replace(/\s+/g, ' ');
   if (k === 'NEED') return t ? '' : S[a];
-  if (!t) return '';
+  if (!t) return k === 'AMOUNT' && a ? S[a] : '';
   switch (k) {
     case 'EMAIL': return t.length <= 254 && /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/i.test(t) ? '' : S.email;
     case 'PHONE': {
@@ -34,7 +35,8 @@ export function checkField(spec, value, S, country = '') {
     }
     case 'AMOUNT': {
       const m = t.replace(/^(CA|US)?\$ ?/, '').replace(/ ?%$/, '');
-      return /^[0-9]{1,9}(\.[0-9]{0,4})?$/.test(/^[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?$/.test(m) ? m.replaceAll(',', '') : m) ? '' : S.amount;
+      const n = /^[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?$/.test(m) ? m.replaceAll(',', '') : m;
+      return !/^[0-9]{1,9}(\.[0-9]{0,4})?$/.test(n) ? S.amount : a && Number(n) === 0 ? S[a] : '';
     }
     case 'PRICE': {
       if (a === 'LINE' && t.startsWith('-')) return S.below;
@@ -61,7 +63,7 @@ export function checkField(spec, value, S, country = '') {
 
 function bindForms(doc, win, check, S) {
   const say = (el, text) => {
-    const box = el.closest('.field');
+    const box = el.closest('.field,.share');
     if (!box) return;
     let msg = box.querySelector('.msg');
     if (!msg && text) { msg = doc.createElement('span'); msg.className = 'msg'; msg.id = `m-${el.id.replace(/^t-/, '')}`; box.append(msg); el.setAttribute('aria-describedby', msg.id); }
@@ -81,7 +83,7 @@ function bindForms(doc, win, check, S) {
     form.addEventListener('input', (ev) => {
       typed = true;
       const el = ev.target;
-      if (el.dataset?.check && el.closest('.field')?.classList.contains('bad') && !wrong(el)) say(el, '');
+      if (el.dataset?.check && el.closest('.field,.share')?.classList.contains('bad') && !wrong(el)) say(el, '');
     });
     form.addEventListener('change', (ev) => {
       const el = ev.target;
@@ -148,4 +150,4 @@ function bindForms(doc, win, check, S) {
   }
   return { say, wrong };
 }
-export const formScript = () => `${SCRIPT_HEAD}(${bindSale.toString()})(document, window, (${bindForms.toString()})(document, window, ${checkField.toString()}, ${JSON.stringify(SAYS)}));\n`;
+export const formScript = () => `${SCRIPT_HEAD}(${bindSale.toString()})(document, window, (${bindForms.toString()})(document, window, ${checkField.toString()}, ${JSON.stringify(SAYS)}));\n(${bindSettle.toString()})(document, window);\n`;

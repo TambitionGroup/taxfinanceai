@@ -164,7 +164,11 @@ def test_one_paper_gives_one_entry_and_a_statement_line_counts_only_when_a_perso
     cost = dict(kind="COST", date="2026-01-05", description="Shop", lines=[dr(a["Office"], "30.00"), cr(a["Chequing"], "30.00")], sources=[{"kind": "STATEMENT_LINE", "id": ids[0]}])
     assert no_post(own, **cost) == ("E-LINE-UNCONFIRMED", {"field": "sources"})
     assert web(own, "line_confirm", statements=[{"statement_id": st["statement_id"], "lines": mark(own, st["statement_id"])}])["lines"] == 1
-    e = post(own, **cost)
+    # step 7 (R-258): the confirmed line moves the bank at once and waits under "To be clarified"; what it was for is a new version of that entry
+    waits = "SELECT e.entry_no, e.version_no, e.kind, e.state FROM tfai_entry e JOIN tfai_entry_source s ON s.company_id = e.company_id AND s.entry_no = e.entry_no WHERE s.source_id = %s ORDER BY e.version_no"
+    [(book, *said)] = inst.sql(waits, [ids[0]])
+    assert said == [1, "CLARIFY", "POSTED"] and inst.sql(waits, [ids[1]]) == []
+    e = post(own, **cost, entry_no=book, version_no=1, reason="Paper for the office")
     again = post(own, **dict(cost, kind="TRANSFER"))  # whatever the line is said to be for: it moves the bank once
     assert (e["outcome"], again["outcome"], again["entry_no"]) == ("RECORDED", "UNCHANGED", e["entry_no"])
     assert no_post(own, **dict(cost, sources=[{"kind": "STATEMENT_LINE", "id": ids[1]}]))[0] == "E-LINE-UNCONFIRMED"

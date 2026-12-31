@@ -322,6 +322,8 @@ test('the lists: what belongs into an empty one, the sums, the states, the searc
   assert.deepEqual([...html.matchAll(/<li><a href="([^"]+)"/g)].map((m) => back(m[1]).split('?')[1]), [`kind=invoices&id=${id(8)}&edit=1&from=50`, `kind=invoices&id=${id(5)}&from=50`, `kind=invoices&id=${id(7)}&from=50`], 'a draft opens in its form');
   const t = plain(html);
   for (const x of ['Overdue 152.55 CAD', 'Due within 30 days 152.55 CAD', 'Not paid 305.10 CAD', 'GST/HST in it 35.10 CAD', 'All 130', 'Draft 1', 'Not paid 1', 'Overdue 1', 'Reminder due 1', 'Credit notes 1', '51 to 53 of 120', 'Rows before', 'Next rows', 'Draft 3', 'CAD -152.55']) assert.ok(t.includes(x), `${x}: ${t}`);
+  assert.ok(!t.includes('Average days'), 'nothing was paid yet');
+  assert.ok(plain(list('invoices', [rowOf('INVOICE', { state: 'PAID' })], { sums: { unpaid: '0.00', overdue: '0.00', due_soon: '0.00', gst: '0.00', days: 24 } })).includes('GST/HST in it 0.00 CAD Average days until paid 24'));
   assert.ok(html.includes('role="search"') && !html.includes('>Credited <small>') && !html.includes('Co <b>'));
   assert.ok(list('invoices', [], { all: 9, q: 'x' }, { q: 'x' }).includes('Nothing in this list fits your words.') && list('invoices', [], { all: 9 }, { state: 'credited' }).includes('Nothing is in this state.'));
   assert.ok(plain(list('plans', [rowOf('PLAN')])).includes('Every month Next draft 2026-08-31') && plain(list('quotes', [rowOf('QUOTE')])).includes('Valid until 2026-08-09'));

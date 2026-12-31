@@ -181,7 +181,7 @@ def test_clean_install_security_catalog(fx):
                      "tfai_platform_setting", "tfai_account_limit", "tfai_platform_drive", "tfai_store", "tfai_store_folder", "tfai_store_file", "tfai_upload", "tfai_store_ticket", "tfai_store_trash", "tfai_store_copy", "tfai_release_result",
                      "tfai_terms", "tfai_terms_acceptance", "tfai_account_self", "tfai_registration", "tfai_message", "tfai_message_seen", "tfai_leave", "tfai_cpa_wanted", "tfai_company_document",
                      "tfai_ai_price", "tfai_ai_allowance", "tfai_ai_key", "tfai_ai_run", "tfai_ai_call", "tfai_ai_notice", "tfai_ai_bill", "tfai_ai_look",  # banking 0067: the Drive of the platform
-                     "tfai_invoice_press", "tfai_line_no_invoice", "tfai_mail_connection", "tfai_outlook_look", "tfai_trade_record", "tfai_trade_version", "tfai_trade_file", "tfai_trade_logo", "tfai_sale_document", "tfai_sale_version", "tfai_sale_event"}  # banking 0068: bookkeeping and invoicing
+                     "tfai_invoice_press", "tfai_line_no_invoice", "tfai_mail_connection", "tfai_outlook_look", "tfai_trade_record", "tfai_trade_version", "tfai_trade_file", "tfai_trade_logo", "tfai_sale_document", "tfai_sale_version", "tfai_sale_event", "tfai_payment"}  # banking 0068: bookkeeping and invoicing
     rls = dict(
         (r[0], (r[1], r[2]))
         for r in super_sql(

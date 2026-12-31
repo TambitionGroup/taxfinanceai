@@ -67,7 +67,7 @@ export function tradeReads(url) {
   if (q.file) return [['trade', 'catalog_list', { kind, view: 'FILE', id: q.file, ...(q.map ? { map: q.map } : {}), ...(q.from ? { offset: q.from } : {}) }]];
   if (q.found) return [['trade', 'catalog_list', { kind, view: 'FOUND' }]];
   return [['trade', 'catalog_list', { kind, ...(q.archived ? { state: 'ARCHIVED' } : {}), ...(q.q ? { q: q.q } : {}), ...(q.from ? { offset: q.from } : {}) }],
-    ...(q.id ? [['record', 'catalog_list', { kind, id: q.id }]] : q.fresh ? [['record', 'catalog_list', { kind, view: 'FORM' }]] : [])];
+    ...(q.id ? [['record', 'catalog_list', { kind, id: q.id }], ...(q.kind === 'customers' ? [['account', 'settle_list', { view: 'CUSTOMER', customer: q.id }]] : [])] : q.fresh ? [['record', 'catalog_list', { kind, view: 'FORM' }]] : [])];
 }
 
 // ------------------------------------------------------------------------------------------------------ parts of the page
@@ -76,7 +76,7 @@ export function partsHtml(cid, side, on) {
   const base = `/app/c/${e(cid)}`;
   const records = (kinds) => kinds.map((k) => [k, TITLE[k], `${base}/records?kind=${k}`]);
   const list = side === 'EXPENSE' ? [['invoices', 'Bills and invoices', `${base}/invoices?side=EXPENSE`], ...records(['suppliers'])]
-    : [['made', 'Invoices', `${base}/sales`], ['quotes', 'Quotes', `${base}/sales?kind=quotes`], ['plans', 'Recurring invoices', `${base}/sales?kind=plans`], ['invoices', 'Invoices from files', `${base}/invoices?side=INCOME`], ...records(['customers', 'products', 'taxes', 'look'])];
+    : [['made', 'Invoices', `${base}/sales`], ['quotes', 'Quotes', `${base}/sales?kind=quotes`], ['plans', 'Recurring invoices', `${base}/sales?kind=plans`], ['payments', 'Payments received', `${base}/payments`], ['invoices', 'Invoices from files', `${base}/invoices?side=INCOME`], ...records(['customers', 'products', 'taxes', 'look'])];
   return `<nav class="parts" aria-label="Areas of this page">${list.map(([k, t, href]) => `<a href="${href}"${k === on ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 }
 export const link = (href, label, ic, quiet = true) => `<a class="button${quiet ? ' quiet' : ''}" href="${e(href)}">${icon(ic)}${label}</a>`;
@@ -236,7 +236,7 @@ function recordHtml(ctx, r) {
     + `${uses ? '' : `<details><summary>Delete</summary>${formOf(ctx, 'delete', `${keep}<p>It leaves every list, and this cannot be taken back. Its history is kept.</p><button class="quiet">${icon('no')}Delete</button>`)}</details>`}</div>`;
   const head = q.kind === 'look' ? '' : `<p class="back">${link(ctx.at({ ...q, id: undefined, fresh: undefined }), 'Back to the list', 'back')}</p><h2>${x ? data(x.name) : NEW[q.kind]}${archived ? ' <span class="state">Archived</span>' : ''}</h2>${x ? '' : `<p class="lead">${q.kind === 'products' ? 'A name and a price are enough.' : q.kind === 'taxes' ? 'A name, a short name and one rate are enough.' : 'Only the name is required.'}</p>`}`;
   const may = r.may && !archived;
-  return `<section class="record" id="record">${head}${may ? form : greyFields(form)}${r.may ? acts : greyFields(acts)}${changesHtml(ctx, r)}</section>`;
+  return `<section class="record" id="record">${head}${x ? ctx.account ?? '' : ''}${may ? form : greyFields(form)}${r.may ? acts : greyFields(acts)}${changesHtml(ctx, r)}</section>`;
 }
 
 // one row of a list: what a person looks for on the left, the figure on the right
@@ -314,9 +314,10 @@ function logoHtml(ctx, r) {
 }
 
 // got: the answers of tradeReads; q: tradeQuery; typed: what the last form held (values, faults, exists, stale)
-export function tradeHtml({ trade: r, record }, csrf, cid, q, { lang = 'en', typed = null } = {}) {
+// account: the account of the open customer, as settle_view.js draws it
+export function tradeHtml({ trade: r, record, account = '' }, csrf, cid, q, { lang = 'en', typed = null } = {}) {
   const base = `/app/c/${e(cid)}`;
-  const ctx = { csrf, cid, q, lang, typed, base, at: (x) => `${base}/records${address(x)}` };
+  const ctx = { csrf, cid, q, lang, typed, base, account, at: (x) => `${base}/records${address(x)}` };
   const parts = partsHtml(cid, tradePart(q.kind), q.kind);
   const script = '<script type="module" src="/app/assets/form.js"></script>';
   const no = (x) => ({ status: 409, body: `${parts}<p class="notice warn">${e(tradeRefusal(x))}</p><p class="row">${link(q.file ? ctx.at({ kind: q.kind, file: q.file }) : ctx.at({ kind: q.kind }), q.file && q.map ? 'Back to the columns' : 'Back to the list', 'back')}</p>` });

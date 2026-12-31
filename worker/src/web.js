@@ -49,6 +49,7 @@ import { matchHtml, matchPanel, matchPost, matchQuery } from './match_view.js';
 import { formScript } from './form_script.js';
 import { saleFile, saleHtml, salePost, salePreview, saleQuery, saleTitle } from './sale_view.js';
 import { partsHtml, tradeFile, tradeHtml, tradePart, tradePost, tradeQuery, tradeTitle } from './trade_view.js';
+import { accountHtml, settleHtml, settleLive, settlePost, settleQuery, settleTitle } from './settle_view.js';
 import { importHtml, importPost } from './import_view.js';
 import { noticePost, noticesHtml } from './notice_view.js';
 import { bookkeepingHtml, bookkeepingQuery, linesPost } from './bookkeeping_view.js';
@@ -129,7 +130,7 @@ function viewOf(path) {
     rates: path.match(/^\/app\/c\/([^/]+)\/rates$/),
     review: path.match(/^\/app\/c\/([^/]+)\/review$/),
     match: path.match(/^\/app\/c\/([^/]+)\/match$/),
-    records: path.match(/^\/app\/c\/([^/]+)\/records$/), sales: path.match(/^\/app\/c\/([^/]+)\/sales$/),
+    records: path.match(/^\/app\/c\/([^/]+)\/records$/), sales: path.match(/^\/app\/c\/([^/]+)\/sales$/), payments: path.match(/^\/app\/c\/([^/]+)\/payments$/),
     wave: path.match(/^\/app\/c\/([^/]+)\/import$/),
     book: path.match(/^\/app\/c\/([^/]+)\/bookkeeping$/),
     calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
@@ -150,7 +151,7 @@ function viewOf(path) {
   return name && UUID_RE.test(cid) && (id === undefined || UUID_RE.test(id)) ? { name, cid, id } : null;
 }
 // the entry of the menu that a page belongs to, and the pages whose list holds all years or can show only one
-const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', match: 'invoices', records: 'invoices', sales: 'invoices', book: 'bookkeeping', leave: 'people' };
+const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', match: 'invoices', records: 'invoices', sales: 'invoices', payments: 'invoices', book: 'bookkeeping', leave: 'people' };
 const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar', 'banking', 'cra', 'slips', 'reports']);
 const ONE_YEAR = new Set(['ledger', 'book', 'wave', 'payroll', 'invoices', 'review', 'match', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
 
@@ -621,12 +622,17 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (name === 'records') {  // next version, step 7 (R-250, R-251): customers, suppliers, products, sales taxes, look and texts
       const q = tradeQuery(url);
       ctx.part = tradePart(q.kind);
-      return viewed(tradeTitle(q.kind), tradeHtml({ trade: got('trade'), record: got('record') }, csrf, cid, q, { lang, typed: note.typed }));
+      return viewed(tradeTitle(q.kind), tradeHtml({ trade: got('trade'), record: got('record'), account: accountHtml(got('account'), cid) }, csrf, cid, q, { lang, typed: note.typed }));
     }
     if (name === 'sales') {  // next version, step 7 (R-253 to R-257): invoices, quotes and recurring invoices that are made here
       const q = saleQuery(url);
       ctx.part = 'INCOME';
       return viewed(saleTitle(q.kind), saleHtml({ sale: got('sale'), record: got('record') }, csrf, cid, q, { lang, typed: note.typed }));
+    }
+    if (name === 'payments') {  // next version, step 7 (R-258 to R-261): payments received, credits, refunds, write-offs, bank lines, statements of account
+      const q = settleQuery(url);
+      ctx.part = 'INCOME';
+      return viewed(settleTitle(q), settleHtml({ settle: got('settle'), record: got('record'), statement: got('statement') }, csrf, cid, q, { lang, typed: note.typed }));
     }
     if (name === 'match') {  // next version, step 7 (OD-200 to OD-206): the press for the invoices of the Inbox and their list
       const q = matchQuery(url);
@@ -1015,7 +1021,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const lines = path.match(/^\/app\/lines\/([a-z]+)$/);
     if (lines) {
       const r = await linesPost(lines[1], form, cid, { call });
-      if (r) return show(at('bookkeeping'), { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409, bad: r.bad }) }, new URL(`${at('bookkeeping')}${r.view}`, origin));
+      if (r) return show(at('bookkeeping'), { text: r.text, more: r.more, ...(r.ok ? {} : { kind: 'bad', status: 409, bad: r.bad }) }, new URL(`${at('bookkeeping')}${r.view}`, origin));
     }
     if (path === '/app/papers/generate') return land('cpa', await papersPost(form, cid, { call }));
     if (path === '/app/papers/lock') return land('cpa', await lockPost(form, cid, { call }));
@@ -1110,6 +1116,16 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (sale) {
       const r = await salePost(sale[1], sale[2], form, cid, { call });
       if (r) return show(at('sales'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // next version, step 7 (R-258 to R-261): a payment, a credit, a refund, a write-off. While a person types, the script asks for the same form with its figures (live)
+    const settle = path.match(/^\/app\/payments\/([a-z]+)\/([a-z]+)$/);
+    if (settle) {
+      if (settle[2] === 'check' && form.get('live') === '1') {
+        const r = await settleLive(settle[1], form, cid, String(form.get('csrf')), { call, lang });
+        if (r) return new Response(localize(withYear(r.html, formYear), lang), { status: r.ok ? 200 : 409, headers: HEADERS });
+      }
+      const r = await settlePost(settle[1], settle[2], form, cid, { call });
+      if (r) return show(at('payments'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
     }
     // next version, step 7 (R-250, R-251): one form of the records of Sales and payments and of Purchases
     const record = path.match(/^\/app\/records\/([a-z]+)\/([a-z]+)$/);

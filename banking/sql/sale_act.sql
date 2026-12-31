@@ -23,29 +23,35 @@ END $fn$;
 -- ---- the papers as they stand now. The state is never stored: it follows from what happened, from the days and from the amounts.
 CREATE FUNCTION public.tfai_sale_rows(p_company uuid, p_kinds text[], p_id uuid) RETURNS TABLE (id uuid, kind text, no int, from_id uuid, plan_day date, origin text, created_by_id bigint, created_at timestamptz, version_no int, content jsonb, figures jsonb, customer_id uuid,
     customer text, doc_date date, end_date date, currency text, total_minor bigint, set_origin text, set_by_id bigint, set_at timestamptz, number text, papers int, paper_event int, entry_no bigint, issued_by_id bigint, issued_at timestamptz, sent_on date, reminded_on date, answer text, answered_on date, act text, act_day date,
-    credited_minor bigint, open_minor bigint, made_id uuid, next_day date, state text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+    credited_minor bigint, paid_minor bigint, written_minor bigint, open_minor bigint, paid_on date, made_id uuid, next_day date, state text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH d AS MATERIALIZED (SELECT x.* FROM public.tfai_sale_document x WHERE x.company_id = p_company AND x.kind = ANY (p_kinds) AND (p_id IS NULL OR x.id = p_id)
         AND NOT EXISTS (SELECT 1 FROM public.tfai_sale_event z WHERE z.company_id = p_company AND z.document_id = x.id AND z.event = 'DELETED')),
   v AS MATERIALIZED (SELECT DISTINCT ON (z.document_id) z.* FROM public.tfai_sale_version z JOIN d ON d.id = z.document_id WHERE z.company_id = p_company ORDER BY z.document_id, z.version_no DESC),
   e AS MATERIALIZED (SELECT z.document_id, max(z.number) FILTER (WHERE z.event IN ('OPENED', 'ISSUED')) AS number, count(z.number)::int AS papers, max(z.event_no) FILTER (WHERE z.number IS NOT NULL) AS paper_event, max((z.data ->> 'entry_no')::bigint) FILTER (WHERE z.event = 'ISSUED') AS entry_no,
                max(z.by_id) FILTER (WHERE z.event IN ('OPENED', 'ISSUED')) AS by_id, max(z.at) FILTER (WHERE z.event IN ('OPENED', 'ISSUED')) AS at, max(z.day) FILTER (WHERE z.event = 'SENT') AS sent_on, max(z.day) FILTER (WHERE z.event = 'REMINDED') AS reminded_on,
                max(z.event_no) FILTER (WHERE z.event IN ('ACCEPTED', 'DECLINED')) AS answer_event, max(z.event_no) FILTER (WHERE z.event IN ('STARTED', 'PAUSED', 'RESUMED', 'ENDED')) AS act_event FROM public.tfai_sale_event z JOIN d ON d.id = z.document_id WHERE z.company_id = p_company GROUP BY z.document_id),
+  k AS MATERIALIZED (SELECT x.* FROM public.tfai_book_links(p_company, ARRAY(SELECT e.entry_no FROM e WHERE e.entry_no IS NOT NULL)) x),
+  b AS MATERIALIZED (SELECT x.target_no, sum(x.minor) AS back, max(x.day) AS day FROM public.tfai_book_links(p_company, ARRAY(SELECT k.entry_no FROM k WHERE k.kind = 'WRITE_OFF')) x GROUP BY x.target_no),  -- paid after it was written off
+  w AS MATERIALIZED (SELECT k.target_no, sum(k.minor) AS closed, coalesce(sum(k.minor) FILTER (WHERE k.kind = 'PAYMENT'), 0) + coalesce(sum(b.back), 0) AS paid, coalesce(sum(k.minor) FILTER (WHERE k.kind = 'WRITE_OFF'), 0) - coalesce(sum(b.back), 0) AS written,
+               greatest(max(k.day) FILTER (WHERE k.kind = 'PAYMENT'), max(b.day)) AS paid_on FROM k LEFT JOIN b ON b.target_no = k.entry_no AND k.kind = 'WRITE_OFF' GROUP BY k.target_no),
   m AS MATERIALIZED (SELECT c.from_id, sum(w.total_minor)::bigint AS credited, (array_agg(c.id ORDER BY c.no DESC) FILTER (WHERE c.kind = 'INVOICE' AND c.plan_day IS NULL))[1] AS made_id FROM public.tfai_sale_document c
                LEFT JOIN public.tfai_sale_version w ON w.company_id = p_company AND w.document_id = c.id AND w.version_no = 1 AND c.kind = 'CREDIT_NOTE'
               WHERE c.company_id = p_company AND c.from_id IN (SELECT d.id FROM d) AND NOT EXISTS (SELECT 1 FROM public.tfai_sale_event z WHERE z.company_id = p_company AND z.document_id = c.id AND z.event = 'DELETED') GROUP BY c.from_id),
   c AS MATERIALIZED (SELECT x.id, x.name FROM public.tfai_trade_now(p_company, 'CUSTOMER') x),
   q AS (SELECT d.id, d.kind, d.no, d.from_id, d.plan_day, d.origin, d.created_by_id, d.created_at, v.version_no, v.content, v.figures, v.customer_id, coalesce(p.data #>> '{paper,sale,customer,name}', c.name) AS customer, v.doc_date, v.end_date, v.currency, v.total_minor, v.origin AS set_origin, v.set_by_id, v.set_at,
                e.number, coalesce(e.papers, 0) AS papers, e.paper_event, e.entry_no, e.by_id AS issued_by_id, e.at AS issued_at, e.sent_on, e.reminded_on, a.event AS answer, a.day AS answered_on, s.event AS act, s.day AS act_day, coalesce(m.credited, 0) AS credited_minor,
-               CASE WHEN d.kind = 'INVOICE' AND e.number IS NOT NULL THEN v.total_minor - coalesce(m.credited, 0) ELSE 0 END AS open_minor, m.made_id,
+               CASE WHEN d.kind = 'INVOICE' THEN coalesce(w.paid, 0) ELSE 0 END::bigint AS paid_minor, CASE WHEN d.kind = 'INVOICE' THEN coalesce(w.written, 0) ELSE 0 END::bigint AS written_minor,
+               CASE WHEN d.kind = 'INVOICE' AND e.number IS NOT NULL THEN v.total_minor - coalesce(w.closed, 0) ELSE 0 END::bigint AS open_minor, CASE WHEN d.kind = 'INVOICE' AND v.total_minor <= w.closed THEN w.paid_on END AS paid_on, m.made_id,
                CASE WHEN d.kind = 'PLAN' AND s.event IS DISTINCT FROM 'ENDED' THEN (SELECT z.z FROM public.tfai_sale_plan_days(p_company, d.id, v.content, NULL, 1) z (z)) END AS next_day
-          FROM d JOIN v ON v.document_id = d.id LEFT JOIN e ON e.document_id = d.id LEFT JOIN m ON m.from_id = d.id LEFT JOIN c ON c.id = v.customer_id
+          FROM d JOIN v ON v.document_id = d.id LEFT JOIN e ON e.document_id = d.id LEFT JOIN m ON m.from_id = d.id LEFT JOIN c ON c.id = v.customer_id LEFT JOIN w ON w.target_no = e.entry_no
           LEFT JOIN public.tfai_sale_event p ON p.company_id = p_company AND p.document_id = d.id AND p.event_no = e.paper_event
           LEFT JOIN public.tfai_sale_event a ON a.company_id = p_company AND a.document_id = d.id AND a.event_no = e.answer_event AND a.version_no = v.version_no  -- an answer counts for the version that the customer saw
           LEFT JOIN public.tfai_sale_event s ON s.company_id = p_company AND s.document_id = d.id AND s.event_no = e.act_event)
   SELECT q.*, CASE WHEN q.kind = 'PLAN' THEN CASE WHEN q.act IS NULL THEN 'DRAFT' WHEN q.act = 'ENDED' OR q.next_day IS NULL THEN 'ENDED' WHEN q.act = 'PAUSED' THEN 'PAUSED' ELSE 'ACTIVE' END
                    WHEN q.number IS NULL THEN 'DRAFT' WHEN q.kind = 'CREDIT_NOTE' THEN 'ISSUED'
                    WHEN q.kind = 'QUOTE' THEN CASE WHEN q.made_id IS NOT NULL THEN 'CONVERTED' WHEN q.answer IS NOT NULL THEN q.answer WHEN q.end_date < public.tfai_today() THEN 'EXPIRED' ELSE 'OPEN' END
-                   WHEN q.credited_minor >= q.total_minor THEN 'CREDITED' WHEN q.end_date < public.tfai_today() THEN 'OVERDUE' ELSE 'ISSUED' END FROM q
+                   WHEN q.credited_minor >= q.total_minor THEN 'CREDITED' WHEN q.open_minor <= 0 THEN CASE WHEN q.written_minor > 0 THEN 'WRITTEN_OFF' ELSE 'PAID' END
+                   WHEN q.end_date < public.tfai_today() THEN 'OVERDUE' WHEN q.paid_minor > 0 THEN 'PARTLY_PAID' ELSE 'ISSUED' END FROM q
 $fn$;
 
 -- ---- storing
@@ -84,9 +90,9 @@ CREATE FUNCTION public.tfai_sale_output_now(p_company uuid, p_number text, p_pap
 $fn$;
 
 -- The entry of an invoice or a credit note: what the customer owes, the income of each account, the discount and each tax apart. In another currency every line carries its amount and the rate.
-CREATE FUNCTION public.tfai_sale_entry(p_company uuid, p_user bigint, p_id uuid, p_kind text, p_number text, p_customer text, p_day date, p_figures jsonb, p_target bigint) RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_sale_entry(p_company uuid, p_user bigint, p_id uuid, p_kind text, p_number text, p_customer text, p_day date, p_figures jsonb, p_of uuid) RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
-  v_cad jsonb := CASE WHEN p_figures ? 'cad' THEN p_figures -> 'cad' ELSE p_figures END; v_foreign boolean := p_figures ? 'cad'; v_total bigint := (v_cad ->> 'total')::bigint; v_left bigint; v_lines jsonb; v_owed uuid; v_deposit uuid; v_sales uuid; v_less uuid; v_hst uuid; v_other uuid; v_rate jsonb := '{}';
+  v_cad jsonb := CASE WHEN p_figures ? 'cad' THEN p_figures -> 'cad' ELSE p_figures END; v_foreign boolean := p_figures ? 'cad'; v_total bigint := (v_cad ->> 'total')::bigint; v_left bigint; v_whole numeric := (p_figures ->> 'total')::numeric; v_part numeric; v_rest bigint := 0; v_open bigint; v_differs bigint := 0; v_target bigint; r record; v_exchange uuid; v_lines jsonb; v_owed uuid; v_deposit uuid; v_sales uuid; v_less uuid; v_hst uuid; v_other uuid; v_rate jsonb := '{}';
   v_entry jsonb; v_debit text := CASE p_kind WHEN 'INVOICE' THEN 'debit_minor' ELSE 'credit_minor' END; v_credit text := CASE p_kind WHEN 'INVOICE' THEN 'credit_minor' ELSE 'debit_minor' END;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-book:' || p_company, 0));
@@ -94,26 +100,33 @@ BEGIN
   IF (p_figures ->> 'discount')::numeric > 0 THEN v_less := public.tfai_book_account(p_company, p_user, 'DISCOUNT'); END IF;
   IF (p_figures ->> 'gst')::numeric > 0 THEN v_hst := public.tfai_book_account(p_company, p_user, 'HST'); END IF;
   IF (p_figures ->> 'tax')::numeric > (p_figures ->> 'gst')::numeric THEN v_other := public.tfai_book_account(p_company, p_user, 'OTHER_TAX'); END IF;
-  v_left := v_total;
-  IF p_target IS NOT NULL THEN  -- what is more than the customer still owes stays with the customer as a credit
-    v_left := least(v_total, greatest(0, coalesce(public.tfai_entry_open(p_company, p_target, '9999-12-31'), 0)));
-    IF v_left < v_total THEN v_deposit := public.tfai_book_account(p_company, p_user, 'DEPOSIT'); END IF;
+  v_left := v_total; v_part := v_whole;
+  IF p_of IS NOT NULL THEN  -- read under the lock of the ledger, so that a payment of this moment counts. What is more than the customer still owes stays with the customer as a credit
+    SELECT x.entry_no, x.open_minor, x.written_minor, x.number INTO r FROM public.tfai_sale_rows(p_company, '{INVOICE}', p_of) x;
+    IF r.written_minor > 0 THEN PERFORM public.tfai_refuse('E-SALE-STATE', jsonb_build_object('state', 'WRITTEN_OFF', 'number', r.number)); END IF;
+    v_target := r.entry_no; v_part := least(v_whole, greatest(0, r.open_minor));
+    v_open := greatest(0, coalesce(public.tfai_entry_open(p_company, v_target, '9999-12-31'), 0));
+    v_left := CASE WHEN v_part = r.open_minor THEN v_open ELSE least(v_open, round(v_total * v_part / v_whole)) END;
+    IF v_part < v_whole THEN v_rest := round(v_total * (v_whole - v_part) / v_whole); v_deposit := public.tfai_book_account(p_company, p_user, 'DEPOSIT'); END IF;
+    v_differs := v_total - v_left - v_rest;  -- a cent of the conversion, never one of the invoice
+    IF v_differs <> 0 THEN v_exchange := public.tfai_book_account(p_company, p_user, 'EXCHANGE'); END IF;
   END IF;
   IF v_foreign THEN v_rate := jsonb_build_object('currency', p_figures ->> 'currency', 'rate', v_cad ->> 'rate', 'rate_source', CASE v_cad ->> 'from' WHEN 'OWN' THEN 'OWN' ELSE 'BANK_OF_CANADA' END); END IF;
   WITH l AS (
-    SELECT 1 AS k, 0::bigint AS n, v_owed AS account, v_debit AS side, v_left AS amount, CASE WHEN v_foreign THEN CASE WHEN v_left = v_total THEN (p_figures ->> 'total')::numeric ELSE round((p_figures ->> 'total')::numeric * v_left / v_total) END END AS other, NULL::text AS code, NULL::text AS tag
-    UNION ALL SELECT 2, 0, v_deposit, v_debit, v_total - v_left, CASE WHEN v_foreign THEN (p_figures ->> 'total')::numeric - round((p_figures ->> 'total')::numeric * v_left / v_total) END, NULL, NULL WHERE v_left < v_total
+    SELECT 1 AS k, 0::bigint AS n, v_owed AS account, v_debit AS side, v_left AS amount, CASE WHEN v_foreign THEN v_part END AS other, NULL::text AS code, NULL::text AS tag
+    UNION ALL SELECT 2, 0, v_deposit, v_debit, v_rest, CASE WHEN v_foreign THEN v_whole - v_part END, NULL, NULL WHERE v_rest > 0
+    UNION ALL SELECT 6, 0, v_exchange, CASE WHEN v_differs > 0 THEN v_debit ELSE v_credit END, abs(v_differs), NULL, NULL, NULL WHERE v_differs <> 0
     UNION ALL SELECT 3, z.n, coalesce(public.tfai_uuid(z.value ->> 'account'), v_sales), v_credit, (z.value ->> 'gross')::bigint, CASE WHEN v_foreign THEN (p_figures #>> ARRAY['parts', (z.n - 1)::text, 'gross'])::numeric END, NULL, z.value ->> 'tag' FROM jsonb_array_elements(v_cad -> 'parts') WITH ORDINALITY z (value, n)
     UNION ALL SELECT 4, min(z.n), v_less, v_debit, sum((z.value ->> 'discount')::numeric)::bigint, CASE WHEN v_foreign THEN sum((p_figures #>> ARRAY['parts', (z.n - 1)::text, 'discount'])::numeric) END, NULL, z.value ->> 'tag' FROM jsonb_array_elements(v_cad -> 'parts') WITH ORDINALITY z (value, n) GROUP BY z.value ->> 'tag'
     UNION ALL SELECT 5, z.n, CASE WHEN z.value ->> 'code' ~ '^(GST|HST)' THEN v_hst ELSE v_other END, v_credit, (z.value ->> 'tax')::bigint, CASE WHEN v_foreign THEN (p_figures #>> ARRAY['taxes', (z.n - 1)::text, 'tax'])::numeric END, z.value ->> 'code', NULL FROM jsonb_array_elements(v_cad -> 'taxes') WITH ORDINALITY z (value, n))
   SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('account_id', l.account, l.side, l.amount, 'tax_code', l.code, 'tag', l.tag, 'party', left(p_customer, 200)) || CASE WHEN v_foreign AND l.other > 0 THEN v_rate || jsonb_build_object('foreign_minor', l.other::bigint) ELSE '{}'::jsonb END) ORDER BY l.k, l.n) INTO v_lines FROM l WHERE l.amount > 0;
   v_entry := public.tfai_entry_write(p_company, p_user, jsonb_strip_nulls(jsonb_build_object('kind', p_kind, 'date', p_day, 'description', CASE p_kind WHEN 'INVOICE' THEN 'Invoice ' ELSE 'Credit note ' END || p_number, 'lines', v_lines,
-    'sources', jsonb_build_array(jsonb_build_object('kind', 'CUSTOMER_INVOICE', 'id', p_id)), 'links', CASE WHEN p_target IS NOT NULL AND v_left > 0 THEN jsonb_build_array(jsonb_build_object('entry_no', p_target, 'amount_minor', v_left, 'date', p_day)) END)));
+    'sources', jsonb_build_array(jsonb_build_object('kind', 'CUSTOMER_INVOICE', 'id', p_id)), 'links', CASE WHEN v_target IS NOT NULL AND v_left > 0 AND v_part > 0 THEN jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('entry_no', v_target, 'amount_minor', v_left, 'foreign_minor', CASE WHEN v_foreign THEN v_part::bigint END, 'date', p_day))) END)));
   RETURN (v_entry ->> 'entry_no')::bigint;
 END $fn$;
 
 -- Number, row among the customer invoices, entry and paper: one step for an invoice and for a credit note.
-CREATE FUNCTION public.tfai_sale_book(p_company uuid, p_user bigint, p_id uuid, p_kind text, p_content jsonb, p_figures jsonb, p_of jsonb, p_target bigint) RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+CREATE FUNCTION public.tfai_sale_book(p_company uuid, p_user bigint, p_id uuid, p_kind text, p_content jsonb, p_figures jsonb, p_of jsonb, p_of_id uuid) RETURNS text LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE v_day date := (p_content ->> 'date')::date; per public.tfai_fiscal_period; v_number text; v_name text; v_paper jsonb; v_sha text; v_sign int := CASE p_kind WHEN 'INVOICE' THEN 1 ELSE -1 END; v_entry bigint;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-invoice-check:' || p_company, 0));
@@ -128,7 +141,7 @@ BEGIN
     v_sign * (p_figures ->> 'total')::bigint, (SELECT coalesce(jsonb_agg(jsonb_build_object('line', z.n::text, 'description', left(concat_ws(': ', z.value ->> 'name', z.value ->> 'description'), 500),
       'amount_minor', v_sign * ((p_figures #>> ARRAY['lines', (z.n - 1)::text, 'amount'])::bigint - (p_figures #>> ARRAY['lines', (z.n - 1)::text, 'discount'])::bigint)) ORDER BY z.n), '[]'::jsonb) FROM jsonb_array_elements(p_content -> 'lines') WITH ORDINALITY z (value, n)), v_sha, v_sha, '{}', p_user, public.tfai_clock());
   INSERT INTO public.tfai_invoice_mark (company_id, source_id, mark, marked_by_id, marked_at) VALUES (p_company, p_id, 'ACCEPTED', p_user, public.tfai_clock());
-  v_entry := public.tfai_sale_entry(p_company, p_user, p_id, p_kind, v_number, v_name, v_day, p_figures, p_target);
+  v_entry := public.tfai_sale_entry(p_company, p_user, p_id, p_kind, v_number, v_name, v_day, p_figures, p_of_id);
   PERFORM public.tfai_sale_event_put(p_company, p_user, p_id, 'ISSUED', v_number, v_day, jsonb_build_object('paper', v_paper, 'entry_no', v_entry));
   PERFORM public.tfai_sale_output(p_company, p_user, p_id);
   RETURN v_number;
@@ -177,7 +190,7 @@ BEGIN
       'price', trim_scale((v_figures ->> 'subtotal')::numeric / v_unit)::text, 'taxes', (SELECT jsonb_agg(z.value -> 'code' ORDER BY z.n) FROM jsonb_array_elements(v_figures -> 'taxes') WITH ORDINALITY z (value, n)))) END));
   v_figures := v_figures || jsonb_build_object('day', p_day);
   v_id := public.tfai_sale_write(p_company, p_user, 'CREDIT_NOTE', NULL, p_new, r.id, NULL, v_content, v_figures, 'PERSON');
-  PERFORM public.tfai_sale_book(p_company, p_user, v_id, 'CREDIT_NOTE', v_content, v_figures, jsonb_build_object('number', r.number, 'date', public.tfai_sale_day(r.doc_date, v_lang)), r.entry_no);
+  PERFORM public.tfai_sale_book(p_company, p_user, v_id, 'CREDIT_NOTE', v_content, v_figures, jsonb_build_object('number', r.number, 'date', public.tfai_sale_day(r.doc_date, v_lang)), r.id);
   RETURN v_id;
 END $fn$;
 
@@ -250,25 +263,32 @@ CREATE FUNCTION public.tfai_sale_json(p_company uuid, r record) RETURNS jsonb LA
 BEGIN
   RETURN jsonb_strip_nulls(jsonb_build_object('id', r.id, 'kind', r.kind, 'no', r.no, 'number', r.number, 'state', r.state, 'version_no', r.version_no, 'customer', r.customer, 'customer_id', r.customer_id, 'title', r.content ->> 'title', 'reference', r.content ->> 'reference', 'date', r.doc_date, 'end', r.end_date,
     'currency', r.currency, 'total', public.tfai_sale_money(r.total_minor, r.currency), 'open', CASE WHEN r.kind = 'INVOICE' AND r.number IS NOT NULL THEN public.tfai_sale_money(r.open_minor, r.currency) END, 'credited', CASE WHEN r.credited_minor > 0 THEN public.tfai_sale_money(r.credited_minor, r.currency) END,
+    'paid', CASE WHEN r.paid_minor > 0 THEN public.tfai_sale_money(r.paid_minor, r.currency) END, 'written_off', CASE WHEN r.written_minor > 0 THEN public.tfai_sale_money(r.written_minor, r.currency) END, 'paid_on', r.paid_on,
     'origin', r.origin, 'plan_day', r.plan_day, 'from_id', r.from_id, 'made_id', r.made_id, 'sent_on', r.sent_on, 'next_day', r.next_day, 'every', r.content -> 'every', 'unit', r.content ->> 'unit'));
 END $fn$;
-CREATE FUNCTION public.tfai_sale_mail(p_company uuid, r record, p_paper text) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-DECLARE v_lang text := coalesce(r.content ->> 'language', 'EN'); c jsonb; k jsonb; v_subject text; v_body text; x record; v_company text := public.tfai_sale_company(p_company) ->> 'name';
+-- the text of a mail that a person sends from the own mailbox: the text of the company, else that of the program, with the marks filled in
+CREATE FUNCTION public.tfai_sale_text(p_company uuid, p_paper text, p_lang text, p_customer uuid, p_name text, p_marks jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE c jsonb; k jsonb; v_subject text; v_body text; x record;
 BEGIN
-  SELECT z.content INTO c FROM public.tfai_trade_now(p_company, 'CUSTOMER') z WHERE z.id = r.customer_id;
+  SELECT z.content INTO c FROM public.tfai_trade_now(p_company, 'CUSTOMER') z WHERE z.id = p_customer;
   IF p_paper = 'CREDIT_NOTE' THEN  -- the customer gets it with a short text of the program
-    v_subject := CASE v_lang WHEN 'ZH' THEN '{company} 贷项通知单 {number}' WHEN 'ZHT' THEN '{company} 貸項通知單 {number}' ELSE 'Credit note {number} from {company}' END;
-    v_body := CASE v_lang WHEN 'ZH' THEN E'{customer}：\n\n您好！附上我们 {date} 的贷项通知单 {number}，总额 {total}。\n\n此致\n{company}' WHEN 'ZHT' THEN E'{customer}：\n\n您好！附上我們 {date} 的貸項通知單 {number}，總額 {total}。\n\n此致\n{company}'
+    v_subject := CASE p_lang WHEN 'ZH' THEN '{company} 贷项通知单 {number}' WHEN 'ZHT' THEN '{company} 貸項通知單 {number}' ELSE 'Credit note {number} from {company}' END;
+    v_body := CASE p_lang WHEN 'ZH' THEN E'{customer}：\n\n您好！附上我们 {date} 的贷项通知单 {number}，总额 {total}。\n\n此致\n{company}' WHEN 'ZHT' THEN E'{customer}：\n\n您好！附上我們 {date} 的貸項通知單 {number}，總額 {total}。\n\n此致\n{company}'
       ELSE E'Dear {customer},\n\nPlease find attached our credit note {number} of {date} over {total}.\n\nKind regards,\n{company}' END;
   ELSE
-    SELECT z.content -> 'mail' -> (p_paper || '_' || v_lang) INTO k FROM public.tfai_trade_now(p_company, 'LOOK') z;
-    SELECT coalesce(k ->> 'subject', m.subject), coalesce(k ->> 'body', m.body) INTO v_subject, v_body FROM public.tfai_trade_mail() m WHERE m.paper = p_paper AND m.lang = v_lang;
+    SELECT z.content -> 'mail' -> (p_paper || '_' || p_lang) INTO k FROM public.tfai_trade_now(p_company, 'LOOK') z;
+    SELECT coalesce(k ->> 'subject', m.subject), coalesce(k ->> 'body', m.body) INTO v_subject, v_body FROM public.tfai_trade_mail() m WHERE m.paper = p_paper AND m.lang = p_lang;
   END IF;
-  FOR x IN SELECT * FROM (VALUES ('{number}', r.number), ('{date}', public.tfai_sale_day(r.doc_date, v_lang)), ('{due}', public.tfai_sale_day(r.end_date, v_lang)), ('{total}', r.currency || ' ' || public.tfai_sale_money(r.total_minor, r.currency)), ('{open}', r.currency || ' ' || public.tfai_sale_money(r.open_minor, r.currency)),
-      ('{paid}', r.currency || ' ' || public.tfai_sale_money(r.total_minor - r.open_minor, r.currency)), ('{company}', v_company), ('{customer}', coalesce(c ->> 'contact', r.customer))) z (mark, says) LOOP
+  FOR x IN SELECT '{' || z.key || '}' AS mark, z.value AS says FROM jsonb_each_text('{"number": "", "date": "", "due": "", "total": "", "open": "", "paid": ""}'::jsonb || jsonb_strip_nulls(p_marks) || jsonb_build_object('company', public.tfai_sale_company(p_company) ->> 'name', 'customer', coalesce(c ->> 'contact', p_name))) z LOOP
     v_subject := replace(v_subject, x.mark, coalesce(x.says, '')); v_body := replace(v_body, x.mark, coalesce(x.says, ''));
   END LOOP;
   RETURN jsonb_strip_nulls(jsonb_build_object('to', c ->> 'email', 'subject', v_subject, 'body', v_body));
+END $fn$;
+CREATE FUNCTION public.tfai_sale_mail(p_company uuid, r record, p_paper text) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE v_lang text := coalesce(r.content ->> 'language', 'EN');
+BEGIN
+  RETURN public.tfai_sale_text(p_company, p_paper, v_lang, r.customer_id, r.customer, jsonb_build_object('number', r.number, 'date', public.tfai_sale_day(r.doc_date, v_lang), 'due', public.tfai_sale_day(r.end_date, v_lang), 'total', r.currency || ' ' || public.tfai_sale_money(r.total_minor, r.currency),
+    'open', r.currency || ' ' || public.tfai_sale_money(r.open_minor, r.currency), 'paid', r.currency || ' ' || public.tfai_sale_money(r.paid_minor, r.currency)));
 END $fn$;
 CREATE FUNCTION public.tfai_sale_kind(p jsonb, p_allowed text[]) RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
@@ -424,7 +444,7 @@ BEGIN
       IF v_action = 'CORRECT' AND r.made_id IS NOT NULL THEN v_done := 'UNCHANGED'; v_result := r.made_id;
       ELSE
         v_left := r.total_minor - r.credited_minor;
-        IF v_left <= 0 THEN PERFORM public.tfai_refuse('E-SALE-STATE', jsonb_build_object('state', r.state, 'number', r.number)); END IF;
+        IF v_left <= 0 OR r.written_minor > 0 THEN PERFORM public.tfai_refuse('E-SALE-STATE', jsonb_build_object('state', r.state, 'number', r.number)); END IF;
         SELECT 10::numeric ^ x.exponent, x.exponent INTO v_unit, v_dec FROM public.tfai_currency x WHERE x.code = r.currency;
         v_ready := '[]'; v_amount := v_left;
         IF v_action = 'CREDIT' AND btrim(coalesce(p ->> 'amount', '')) <> '' THEN
@@ -487,7 +507,7 @@ BEGIN
     ELSE
       o := public.tfai_sale_output_now(p_company, r.number, r.papers, r.kind);
       v_out := v_out || jsonb_build_object('paper', (SELECT e.data -> 'paper' FROM public.tfai_sale_event e WHERE e.company_id = p_company AND e.document_id = r.id AND e.number IS NOT NULL AND CASE WHEN v_version IS NULL THEN e.event_no = r.paper_event ELSE e.version_no = v_version END ORDER BY e.event_no DESC LIMIT 1), 'output', CASE WHEN o.id IS NOT NULL THEN jsonb_build_object('state', o.state, 'code', o.code, 'files', o.files) END,
-        'desk', (SELECT d.code FROM public.tfai_desk_home(p_company) d), 'entry_no', r.entry_no, 'left', CASE WHEN r.kind = 'INVOICE' THEN public.tfai_sale_money(r.total_minor - r.credited_minor, r.currency) END,
+        'desk', (SELECT d.code FROM public.tfai_desk_home(p_company) d), 'entry_no', r.entry_no, 'left', CASE WHEN r.kind = 'INVOICE' AND r.written_minor = 0 THEN public.tfai_sale_money(r.total_minor - r.credited_minor, r.currency) END, 'settle', CASE WHEN r.kind IN ('INVOICE', 'CREDIT_NOTE') THEN public.tfai_settle_of(p_company, r) END,
         'mail', CASE WHEN v_right THEN public.tfai_sale_mail(p_company, r, r.kind) END, 'remind', CASE WHEN r.kind = 'INVOICE' AND r.open_minor > 0 THEN jsonb_strip_nulls(jsonb_build_object('due', (SELECT m.since FROM public.tfai_sale_reminders(p_company) m WHERE m.id = r.id), 'mail', CASE WHEN v_right THEN public.tfai_sale_mail(p_company, r, 'REMINDER') END)) END);
       IF jsonb_typeof(v_out -> 'paper') IS DISTINCT FROM 'object' THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "version_no"}'); END IF;
     END IF;
@@ -514,6 +534,7 @@ BEGIN
     SELECT jsonb_build_object('state', v_state, 'q', nullif(v_q, ''), 'offset', v_offset, 'count', (SELECT count(*) FROM h), 'all', (SELECT count(*) FROM a), 'states', (SELECT coalesce(jsonb_object_agg(z.s, z.n), '{}'::jsonb) FROM (SELECT CASE WHEN a.kind = 'CREDIT_NOTE' THEN 'CREDIT_NOTE' ELSE a.state END AS s, count(*) AS n FROM a GROUP BY 1 UNION ALL SELECT 'REMIND', count(*) FROM public.tfai_sale_reminders(p_company) WHERE v_kind = 'INVOICE') z WHERE z.n > 0),
       'sums', CASE WHEN v_kind = 'INVOICE' THEN (SELECT jsonb_build_object('unpaid', public.tfai_sale_money(coalesce(sum(public.tfai_sale_in_cad(a.figures, a.open_minor)), 0), 'CAD'), 'overdue', public.tfai_sale_money(coalesce(sum(public.tfai_sale_in_cad(a.figures, a.open_minor)) FILTER (WHERE a.end_date < v_today), 0), 'CAD'),
           'due_soon', public.tfai_sale_money(coalesce(sum(public.tfai_sale_in_cad(a.figures, a.open_minor)) FILTER (WHERE a.end_date BETWEEN v_today AND v_today + 30), 0), 'CAD'),
+          'days', (SELECT round(avg(z.paid_on - z.doc_date)) FROM a z WHERE z.state = 'PAID' AND z.paid_on > v_today - 365),  -- days until paid, over the invoices paid in the last twelve months
           'gst', public.tfai_sale_money(coalesce(sum(round(public.tfai_sale_in_cad(a.figures, (a.figures ->> 'gst')::numeric) * a.open_minor / a.total_minor)), 0), 'CAD')) FROM a WHERE a.open_minor > 0) END,
       'rows', coalesce(jsonb_agg(public.tfai_sale_json(p_company, t) ORDER BY t.k), '[]'::jsonb)) FROM t WHERE t.k > v_offset AND t.k <= v_offset + 50);
 END $fn$;
@@ -616,7 +637,7 @@ $a$],
             AND NOT EXISTS (SELECT 1 FROM public.tfai_sale_event e WHERE e.company_id = p_company AND e.document_id = v.document_id AND e.event = 'DELETED'))
   SELECT CASE (SELECT r.kind FROM r)
     WHEN 'CUSTOMER' THEN (SELECT count(*) FROM (SELECT i.source_id FROM public.tfai_customer_invoice i WHERE i.company_id = p_company AND i.customer_key IN (SELECT k.name_key FROM k) AND public.tfai_invoice_state(p_company, i.source_id) = 'ACCEPTED'
-                                                UNION SELECT s.id FROM s WHERE s.customer_id = p_id) q)
+                                                UNION SELECT s.id FROM s WHERE s.customer_id = p_id UNION SELECT y.id FROM public.tfai_payment y WHERE y.company_id = p_company AND y.party_id = p_id) q)
     WHEN 'PRODUCT' THEN (SELECT count(DISTINCT s.id) FROM s WHERE s.line ->> 'product' = p_id::text)$a$],
     ['public.tfai_trade_use(uuid, uuid)', $a$x.content -> 'taxes' ? ('T' || (SELECT r.no FROM r))) ELSE 0$a$, $a$x.content -> 'taxes' ? ('T' || (SELECT r.no FROM r))) + (SELECT count(DISTINCT s.id) FROM s WHERE s.line -> 'taxes' ? ('T' || (SELECT r.no FROM r))) ELSE 0$a$],
     ['public.tfai_year_facts(uuid, public.tfai_fiscal_period)', $a$       JOIN public.tfai_extraction_record r ON r.company_id = p_company AND r.id = d.record_id WHERE d.issue_date$a$, $a$       LEFT JOIN public.tfai_extraction_record r ON r.company_id = p_company AND r.id = d.record_id WHERE d.issue_date$a$]];

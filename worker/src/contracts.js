@@ -201,6 +201,8 @@ export const TYPES = {
   settings_get: { version_no: 'integer' },
   settings_submit: { content: 'object', object_version: 'integer', task_version: 'integer', unresolved: 'array' },
   settings_value_confirm: { object_version: 'integer', task_version: 'integer' },
+  settle_do: { object_version: 'integer', task_version: 'integer', values: 'object', version_no: 'integer' },
+  settle_list: { offset: 'integer', values: 'object' },
   skill_draft: { budget: 'object', data_categories: 'array', providers: 'array', tests: 'array', tools: 'array' },
   snapshot_import: { object_version: 'integer', task_version: 'integer' },
   source_batch_open: { object_version: 'integer', task_version: 'integer' },

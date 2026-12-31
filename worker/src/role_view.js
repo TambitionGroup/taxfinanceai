@@ -2,11 +2,15 @@
 // same for all; what the person cannot do is grey. This only draws the page: the database refuses every such step as well.
 // the steps of a quote, an invoice (and its credit note) and a recurring invoice, as the page Sales and payments gives them (R-253, R-254, R-256, R-257)
 export const SALE_STEPS = { invoices: ['save', 'issue', 'sent', 'remind', 'credit', 'correct', 'copy', 'delete', 'paper'], quotes: ['save', 'open', 'sent', 'accept', 'decline', 'convert', 'copy', 'delete', 'paper'], plans: ['save', 'start', 'pause', 'resume', 'end', 'copy', 'delete'] };
+// the steps of a payment, a use of credit, a refund, a write-off, a bank line and a statement of account (R-258 to R-261). A user of a CPA records payments and
+// uses a credit; paying back and writing off are for the owner and the CPA
+export const SETTLE_STEPS = { payment: ['record', 'check', 'change', 'void', 'back', 'prove', 'paper'], credit: ['record', 'check', 'change', 'void'], refund: ['record', 'check', 'change', 'void', 'back', 'prove'], writeoff: ['record', 'check', 'void'], line: ['aside'], statement: ['paper'] };
 const ALLOWED = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area', '/app/lines/answer', '/app/upload/begin',
   '/app/messages/add', '/app/leave/begin', '/app/leave/confirm', '/app/people/change', '/app/people/stay',
   // step 7 (section 16 of the design): a user of a CPA keeps customers, products and the look of the papers, not suppliers and taxes
   ...['customers', 'products'].flatMap((k) => ['save', 'archive', 'restore', 'delete', 'take', 'file', 'filetake'].map((x) => `/app/records/${k}/${x}`)), ...['save', 'logo', 'logoremove'].map((x) => `/app/records/look/${x}`),
-  ...Object.entries(SALE_STEPS).flatMap(([k, xs]) => xs.map((x) => `/app/sales/${k}/${x}`))]);
+  ...Object.entries(SALE_STEPS).flatMap(([k, xs]) => xs.map((x) => `/app/sales/${k}/${x}`)),
+  ...Object.entries(SETTLE_STEPS).filter(([k]) => !['refund', 'writeoff'].includes(k)).flatMap(([k, xs]) => xs.map((x) => `/app/payments/${k}/${x}`))]);
 export const clientMay = (path) => ALLOWED.has(path);
 // what only the person who holds the company does
 const HOLDER = new Set(['/app/reset/request', '/app/reset/preview', '/app/reset/confirm', '/app/reset/cancel', '/app/intake/bind', '/app/intake/setup', '/app/inbox/folder',

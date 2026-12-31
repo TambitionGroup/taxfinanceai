@@ -16,8 +16,8 @@
 | 7.0 | Corrections before anything new | In the code |
 | 7.0a | One press that matches the invoices of the Inbox; purchases without an invoice; Outlook | In the code; the booking in own books joins with block 7.4 |
 | 7.1 | Customers, suppliers, products, sales tax, look and texts, lists as CSV | In the code (section 8) |
-| 7.2 | Quotes, invoices, recurring invoices, credit notes | In the code (section 9); what was paid on an invoice joins with block 7.3 |
-| 7.3 | Payments, deposits, statements to customers, write-off | Not begun |
+| 7.2 | Quotes, invoices, recurring invoices, credit notes | In the code (section 9) |
+| 7.3 | Payments, deposits, credits, refunds, receipts, statements of account, write-off | In the code (section 10) |
 | 7.4 | Bills, bank lines, posting | Not begun |
 | 7.5 | Year-end, change to own books | Not begun |
 | 7.6 | The 15 reports | Not begun |
@@ -145,6 +145,16 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 16.30 | One draft for 28 February and one for 31 March | A month is missing or doubled; something is issued by itself | `test_sale_papers`: a monthly plan; `sale.test.mjs` |
 | 16.31 | Nine papers with everything the CRA asks for; a logo that is too large and a pale colour are refused with the reason | A paper without the tax number | `test_sale_papers`: nine papers; `sale.test.mjs`, `trade.test.mjs`; the look of the finished PDF: go-live trial |
 | 16.32 | The own mailbox opens with address, text and language; for the user of a CPA the control is grey | The server writes to a mail service | `test_sale_papers`: the mail; a user of a CPA; `sale.test.mjs`, `platform_people.test.mjs` |
+| 16.33 | 600.00 closes the older invoice of 400.00 and 200.00 of the younger one; both shares can be changed, 100.00 stays open | A share above what is open | `test_settle_papers`: one payment goes to the oldest invoices first; `settle.test.mjs`, `step7_browser.mjs` |
+| 16.34 | 35.00 becomes a credit, is offered at the next invoice and used; 65.00 stays open | 35.00 as income | `test_settle_papers`: money above the invoice; a deposit; `settle.test.mjs` |
+| 16.35 | The payment by hand and its bank line are one entry with two proofs, "Checked"; the bank rises once | 1,130.00 in the bank | `test_settle_papers`: a payment by hand and its bank line; two equal payments by hand |
+| 16.36 | The page asks which of two invoices of 113.00 is paid; until then the line stands in "To be clarified" | The older one is taken in silence | `test_settle_papers`: two invoices of the same amount; `settle.test.mjs` |
+| 16.37 | The page asks: bank fee of 15.00 or part payment; the answer decides the entry | The difference disappears | `test_settle_papers`: a difference; `settle.test.mjs`, `step7_browser.mjs` |
+| 16.38 | A payment that the bank proves is not taken out; it can go to another invoice with a reason, and the history shows it | A bank line without its entry | `test_settle_papers`: a proved payment stays; `settle.test.mjs` |
+| 16.39 | After the refund the credit is 0.00 and the bank went down by 113.00 once | The refund is a cost | `test_settle_papers`: a refund lowers the credit |
+| 16.40 | Opening balance, movements and closing balance add up; the closing balance is what the ledger says the customer owes | Different sums on two papers | `test_settle_papers`: the receipt and both statements; `settle.test.mjs` |
+| 16.41 | Without the conditions the cost is 565.00; with them the cost is 500.00 and 65.00 stands in the next return; a later payment turns both around | HST comes back without a confirmed condition | `test_settle_papers`: a write-off with the conditions; without a confirmed condition; `settle.test.mjs` |
+| 16.42 | Nothing on day 6, a prepared reminder on Home on day 7, gone when the invoice is paid | A mail leaves the system | `test_settle_papers`: the reminder stands on Home |
 | 16.48 | The groups cover every file of the year; only what the program found is marked | A file is missing in the sum; a question is marked | `test_match_invoices`: fifteen files; a wrong call; `match.test.mjs` |
 | 16.49 | One line pays three invoices, two lines pay one | A bank line is used twice | `test_match_invoices`: one line pays three invoices; `match.test.mjs` |
 | 16.50 | The marked rows have number, file name and confirmed bank lines | The row without a mark changes | `test_match_invoices`: twelve of thirteen; `match.test.mjs` |
@@ -164,15 +174,15 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 
 ## 5. Rollback
 
-0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`, no record of a customer, supplier, product, sales tax or look, no list as CSV, no logo, and no quote, invoice or recurring invoice made here. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
+0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`, no record of a customer, supplier, product, sales tax or look, no list as CSV, no logo, no quote, invoice or recurring invoice made here, and no payment, credit, refund or write-off. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
 
 ## 6. What the go-live needs (only with the Owner's separate consent)
 
 1. The three secrets of the registration at Microsoft and the redirect URI there (runbook, section 3.3). The Owner enters and checks both. Without them everything else works, and **Connect Outlook** stays grey.
-2. The current `agent/k4/desk.js` (version `k4-desk-9`) and `agent/k4/intake.js` in the Apps Script project.
+2. The current `agent/k4/desk.js` (version `k4-desk-10`) and `agent/k4/intake.js` in the Apps Script project.
 3. The task package `MAIL_INTAKE_V1` is switched on for each own company on the page of the AI tasks.
 4. The trial of the real connection (runbook, section 3.3, step 5). Until it has passed, Outlook does not count as working.
-5. The look of the finished PDF, in both kinds of installation: the three layouts, a logo, and a paper in Chinese. Google makes the PDF, so no builder test shows it.
+5. The look of the finished PDF, in both kinds of installation: the three layouts, a logo, a receipt, a statement of account, and a paper in Chinese. Google makes the PDF, so no builder test shows it.
 
 ## 7. Known limits
 
@@ -182,8 +192,10 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 4. Match invoices: with books in Wave the entries to make are written only after one run of the invoice check of that year; before it they come with the next run. An employee who paid is treated like a shareholder in that list.
 5. Outlook: more than 2,000 messages in one folder are not looked through; a link to a file in a cloud store is counted as not taken; the same paper sent in two different messages is found by the check for second copies, not by the mail list.
 6. `MAIL_INTAKE_V1` also stands in the list of packages of a company of a CPA. Its first step is refused there.
-7. An invoice that was issued shows "Not paid" until block 7.3 records payments; "average days until paid" comes with it.
+7. Payments (block 7.3): a deposit that is kept because the customer withdrew is subject to GST/HST by the rule of the CRA; the program does not offer this case, the CPA enters it. A tax other than GST/HST that stands in a written-off invoice becomes part of the cost. Under the Quick Method no write-off changes the return, also not for the rare sales that the method leaves out; the CPA enters such an adjustment.
 8. The entry of an invoice can still be made void by hand in the ledger. Block 7.5 refuses that and points to the credit note.
+9. A credit in another currency is carried at the average rate of its receipts.
+10. A payment for an invoice that was written off later can be changed only after the write-off was taken back. An invoice that was credited in full and whose payment is then taken out stays "Credited" with an open amount; a new payment closes it.
 
 ## 8. Customers, suppliers, products, sales tax, look and texts (block 7.1)
 
@@ -232,3 +244,29 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | Accounts for the entries, one function that writes an entry | `sale_book.sql` | – |
 | Check, figures, paper, reading | `sale_run.sql` | `sale_view.js`, `sale_script.js` |
 | Steps, entry, PDF, plans, list | `sale_act.sql` | `sale_view.js`, `web.js`, `home_view.js`, `store_write.js`; `agent/k4/desk.js` |
+
+## 10. Payments, credits, refunds, receipts, statements of account, write-off (block 7.3)
+
+**One record, four kinds.** A payment, the use of a credit, a refund and a write-off are versions in one table, `tfai_payment`. Each has one entry in the ledger, and a change makes a new version of both. One form writes the four kinds. While a person types, the server counts and the form shows the figures, the question that is open and the message beside its field; the page counts nothing.
+
+**A payment.** The program proposes the shares: the invoice that the person named, else the one of exactly this amount, else the oldest first. One payment covers several invoices, one invoice takes several payments. A difference is never silent: the page asks whether it is a bank fee or whether the rest stays open, and a fee has an upper limit. What is above the shares is a credit of the customer in "Customer deposits and credits" and no income. In another currency each share leaves the books at the rate of its invoice, and the difference goes to "Exchange differences".
+
+**The bank line and the hand.** The confirmation of the bank lines proposes the payment that was recorded by hand, or the open invoice of the same amount; the person can take each proposal off. A line and a payment by hand of the same account, direction and amount within ten days become one entry with two proofs. When more than one fits, the page asks, and until then the line stands in "To be clarified". Every other confirmed line of a company with own books gets an entry in "To be clarified", so that the bank account in the ledger agrees with the bank from the first day; block 7.4 asks for the purpose there.
+
+**What the bank proves stays.** Such a payment cannot be taken out. It can go to another invoice with a reason, or its line can go back to "To be clarified". A payment by hand can be changed and taken out until a line proves it. A corrected bank line leaves the books until it is confirmed again, and keeps the number of its entry.
+
+**Deposits and GST/HST.** Money before the invoice is a credit without tax; the tax arises with the invoice. This is the rule of the CRA for deposits: tax is charged when the deposit is applied to the price ([Special cases](https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-special-cases.html), read on 2026-12-31).
+
+**Write-off.** The page asks the conditions of the CRA as three questions: the tax was reported and remitted, the customer is at arm's length, the debt is a bad debt written off in the books. Only three times "Yes" takes the GST/HST part off, on line 107 of the return that is open on that day; the net amount is the cost "Bad debts". Without them the whole amount is a cost. When the customer pays after all, cost and tax come back in proportion, the tax on line 104. Sources, read on 2026-12-31: [Instructions for the return, lines 104 and 107](https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/calculate-prepare-report/instructions-preparing-return.html); [RC4058](https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/rc4058/quick-method-accounting-gst-hst.html): no adjustment for bad debts under the Quick Method. That a recovery is added under both methods, for a write-off that had taken tax off, is the builder's reading. The page of the returns names every bad debt behind lines 104 and 107.
+
+**Papers.** The receipt of a payment and the statement of account use the writer of the invoice, in the language of the customer. The statement shows either what is open, by age, or every movement between two days with the opening and the closing balance. The page, the PDF and the prepared mail show the same figures, and the closing balance is the balance of the customer in the ledger.
+
+**Order and rights.** An act that would contradict a later one is refused and names it: a credit that was used, a write-off after the payment, a return that was handed in. A payment, a use of credit and a statement are open to the user of a CPA; a refund and a write-off are not, and the prepared mail is grey for them. An AI reads and is refused at every other step.
+
+**Other pages.** The invoice shows its payments, what is open and "Record a payment"; the list of invoices shows the average days until paid over twelve months; the customer shows the account. The invoice check takes the state of an invoice made here from these records and not from a guess.
+
+| Part | SQL | Worker, agent |
+|---|---|---|
+| Table, links of the entries | `trade_base.sql`, `sale_book.sql` | – |
+| Check, entry, bank lines and their proposals | `settle_run.sql` | `settle_view.js`, `settle_script.js`, `bookkeeping_view.js` |
+| Steps, proposal, receipt, statement, invoice check, GST/HST | `settle_act.sql` | `settle_view.js`, `paper_view.js`, `trade_view.js`, `sale_view.js`, `gst_view.js`, `web.js`; `agent/k4/desk.js` |

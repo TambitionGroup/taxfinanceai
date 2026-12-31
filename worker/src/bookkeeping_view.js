@@ -8,6 +8,7 @@ import { data, get, hidden, invoiceRefusal, minor } from './invoice_view.js';
 import { filedYears, reasonAsk, reasonOf, reasonRefusal } from './reason_view.js';
 import { driveFile } from './files_view.js';
 import { WAITS, driveLink } from './review_view.js';
+import { offerText, settleLink } from './settle_view.js';
 import { yearName } from './years.js';
 
 export const WHAT = { OPERATING_EXPENSE: 'Cost of the business', REVENUE_RECEIPT: 'Income', CARD_SETTLEMENT: 'Credit card payment', TRANSFER: 'Transfer', LOAN_PRINCIPAL: 'Loan', CAPITAL_EXPENDITURE: 'Purchase of an asset',
@@ -79,8 +80,13 @@ function confirmHtml(ctx, r, q) {
   const rows = r.waiting.map((w) => `<tr><td>${data(w.account)}</td><td class="num">${e(w.statements)}</td><td class="num">${e(w.lines)}</td>${num(w.in_minor, w.currency)}${num(w.out_minor, w.currency)}<td>${data(w.currency)}</td><td class="num">${e(w.to_clarify)}</td></tr>`).join('');
   const marks = new Map();
   for (const l of r.lines) if (!l.confirmation) marks.set(l.statement_id, [...(marks.get(l.statement_id) ?? []), l.mark]);
+  // the lines that pay an open invoice, or prove a payment that was recorded by hand (R-258, R-259): the person can take each tick off
+  const offered = q.question ? [] : r.lines.filter((l) => !l.confirmation && r.offers?.[l.line_id]?.code);
+  const several = r.lines.filter((l) => !l.confirmation && r.offers?.[l.line_id]?.several).length;
+  const pays = offered.length ? `<fieldset class="part offers"><legend><h3>What these lines pay</h3></legend>${offered.map((l) => { const o = r.offers[l.line_id]; return `<label class="tick"><input type="checkbox" name="take" value="${e(`${l.statement_id} ${l.mark}.${o.code}`)}" checked><span><span>${e(l.date)}</span> <b translate="no">${e(`${l.in_minor ? '' : '-'}${money(l.in_minor ?? l.out_minor, l.currency)} ${l.currency}`)}</b> <span>${o.kind === 'INVOICE' ? 'It pays' : 'It proves'}</span> ${offerText(o)}</span></label>`; }).join('')}<p class="hint">A line without its tick is confirmed too, and stands under "To be clarified" in the books.</p></fieldset>` : '';
+  const more = several && !q.question ? `<p class="notice"><span>${several === 1 ? 'For one line several open invoices fit.' : `For ${several} lines several open invoices fit.`} Choose the right one after the confirmation.</span> <a href="${settleLink(ctx.at.replace(/\/bookkeeping$/, ''), { lines: true })}">Bank lines that wait</a></p>` : '';
   const press = q.question ? '<p>The list shows only the lines with a question. Show all lines to confirm them.</p>'
-    : `<form method="post" action="/app/lines/confirm">${ctx.head}${hidden('back', address(q))}${[...marks].map(([id, m]) => hidden('statement', `${id} ${m.join(' ')}`)).join('')}<button>${icon('yes')}Confirm the lines shown</button></form>`;
+    : `<form method="post" action="/app/lines/confirm">${ctx.head}${hidden('back', address(q))}${[...marks].map(([id, m]) => hidden('statement', `${id} ${m.join(' ')}`)).join('')}${pays}${more}<button>${icon('yes')}Confirm the lines shown</button></form>`;
   return `<section class="panel" id="confirm"><h2>One confirmation</h2><p>These lines wait. Look through the list below, then confirm it once. A line whose purpose is not known is confirmed as a movement of the bank, and its question stays open. Before the confirmation no line counts in a report, a paper or a reconciliation.</p>`
     + `<table class="wide"><tr><th>Account</th><th class="num">Statements</th><th class="num">Lines</th><th class="num">Money in</th><th class="num">Money out</th><th>Currency</th><th class="num">${OPEN}</th></tr>${rows}</table>${r.more ? '<p class="notice warn">There are more lines than one list holds. Confirm these; the others follow.</p>' : ''}${press}</section>`;
 }
@@ -171,12 +177,14 @@ export async function linesPost(action, form, cid, { call }) {
   const back = BACK.test(get(form, 'back')) ? get(form, 'back') : '';
   const no = (r, view = back) => ({ view, ok: false, text: `Not done: ${lineRefusal(r)}.`, bad: r.code === 'E-LINE-CHANGED' ? r.items ?? [] : [] });
   if (action === 'confirm') {
-    const statements = form.getAll('statement').map((x) => { const [id, ...m] = String(x).split(' '); return { statement_id: id, lines: m.join(' ') }; });
+    // a ticked offer goes with the mark of its line: <line>.<version>.<class>.<offer>
+    const taken = new Map(form.getAll('take').map(String).filter((x) => /^[0-9a-f-]{36} [0-9]+\.[0-9]+\.[0-9]+\.[IP][0-9]{1,9}$/.test(x)).map((x) => [x.slice(0, x.lastIndexOf('.')), x.slice(37)]));
+    const statements = form.getAll('statement').map((x) => { const [id, ...m] = String(x).split(' '); return { statement_id: id, lines: m.map((k) => taken.get(`${id} ${k}`) ?? k).join(' ') }; });
     if (!statements.length) return no({ code: 'NOTHING' });
     const r = await call('line_confirm', { company_id: cid, statements });
     if (!r.ok) return no(r);
     if (r.outcome === 'UNCHANGED') return { view: back, ok: true, text: 'These lines were confirmed already. Nothing changed.' };
-    return { view: back, ok: true, text: `Lines confirmed: ${r.lines}, in statements: ${r.statements}.${r.to_clarify ? ` To be clarified: ${r.to_clarify}.` : ''}` };
+    return { view: back, ok: true, text: `Lines confirmed: ${r.lines}, in statements: ${r.statements}.${r.to_clarify ? ` To be clarified: ${r.to_clarify}.` : ''}`, ...(taken.size ? { more: `<p class="notice ok"><span>Payments recorded or proved with it: ${taken.size}.</span> <a href="/app/c/${e(cid)}/payments">Payments received</a></p>` } : {}) };
   }
   if (action === 'answer') {
     const ids = [...new Set(form.getAll('line').map(String).filter((x) => UUID_RE.test(x)))].slice(0, 500);

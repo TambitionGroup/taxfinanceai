@@ -1,13 +1,13 @@
 // Quotes, invoices with their credit notes, and recurring invoices of the company (TFAI-DEC-NEXT-007; R-253 to R-257; F-479 to F-493, F-518). One form for all
 // three, with the finished paper beside it: the same writer that makes the PDF draws it (store_write.js), so what the person sees is what the customer gets.
 // Every figure, rule and check is the database's; the page asks for them again while a person types (salePreview) and never counts itself.
-import { UUID_RE, escapeHtml as e, fileUrl } from './util.js';
-import { icon, poll, unknown, when, words } from './look.js';
+import { UUID_RE, escapeHtml as e } from './util.js';
+import { icon, unknown, when, words } from './look.js';
 import { data, get, hidden } from './invoice_view.js';
 import { SALE_STEPS } from './role_view.js';
-import { mailLinks } from './letter_view.js';
-import { BLOCKED } from './cpa_view.js';
 import { salePage } from './store_write.js';
+import { OFFLINE, dateField, mailHtml, noMail, pdfHtml, press, sumsHtml } from './paper_view.js';
+import { settledHtml } from './settle_view.js';
 import { textIn } from './lang.js';
 import { accountName, formTools, kept, link, names, partsHtml, section, taxHint, taxText } from './trade_view.js';
 
@@ -82,7 +82,6 @@ function sumRows(f) {
   const cad = f.cad?.state === 'OK' ? [['Value in CAD', f.cad.total, 'soft', false], [f.cad.source === 'Own rate' ? 'Own rate' : 'Rate of the Bank of Canada', `${f.cad.rate} (${f.cad.rate_date})`, 'soft', false]] : [];
   return [['Subtotal', f.subtotal, '', false], ...(f.discount ? [['Discount', `-${f.discount}`, '', false]] : []), ...taxes, ['Total', `${f.currency} ${f.total}`, 'total', false], ...(f.deposit ? [['Deposit asked for', f.deposit, '', false]] : []), ...cad];
 }
-const sumsHtml = (rows) => rows.map(([label, value, cls, own]) => `<dt${cls ? ` class="${cls}"` : ''}${own ? ' translate="no"' : ''}>${e(label)}</dt><dd${cls ? ` class="${cls}"` : ''} translate="no">${e(value)}</dd>`).join('');
 // what stops the first step: the text, and the page where it is put right. A field of the form carries its own words, so its text needs no link
 function needsOf(base, list, customer) {
   const to = { company: `${base}/settings`, rate: `${base}/rates`, customer: customer ? `${base}/records?kind=customers&id=${customer}` : '' };
@@ -108,7 +107,6 @@ function flat(q, r) {
   if (v.terms !== undefined) delete out.due;  // counted from the terms: it stands as a hint, not as a chosen day
   return out;
 }
-const dateField = (t, name, label, o = {}) => t.wrap(name, label, `<input type="date" ${t.attrs(name)} min="2000-01-01" max="2200-12-31"${o.fixed ? ' readonly' : ''} value="${e(t.was(name))}">`, o);
 const attr = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => ` data-${k}="${e(Array.isArray(v) ? v.join(' ') : v)}"`).join('');
 
 function customerField(ctx, t, r) {
@@ -174,10 +172,9 @@ function filesHtml(t, r) {
   return section('Files', `<p class="wide">Files that belong to it, for example an order of the customer. They stay with the company and are not sent. Put a new file into the Inbox first.</p>${hidden('files', '')}${ticks ? `<div class="wide">${ticks}</div>` : ''}`
     + t.wrap('files', 'Add a file', `<select id="t-files" name="files"><option value="">Choose a file</option>${r.choices.files.filter((f) => !now.includes(f.id)).map((f) => `<option value="${e(f.id)}" translate="no">${e(f.name)}</option>`).join('')}</select>`, { wide: true }), { shut: true, open: now.length > 0 || t.fault.has('files') });
 }
-const OFFLINE = '<p class="notice warn" data-offline role="alert" hidden>There is no connection at present. What you typed stays here; press the button again when the connection is back.</p>';
 const formOf = (ctx, action, body, more = '') => `<form method="post" action="/app/sales/${ctx.q.kind}/${action}"${more}>${hidden('csrf', ctx.csrf)}${hidden('company_id', ctx.cid)}${body}</form>`;
 const keyOf = (x) => hidden('id', x.id) + hidden('version_no', x.version_no);
-const chip = (x) => { const [t, c] = x.kind === 'CREDIT_NOTE' ? [NAME.CREDIT_NOTE, ''] : STATE[x.state] ?? [words(x.state), '']; return `<span class="state${c ? ` ${c}` : ''}">${t}</span>`; };
+export const chip = (x) => { const [t, c] = x.kind === 'CREDIT_NOTE' ? [NAME.CREDIT_NOTE, ''] : STATE[x.state] ?? [words(x.state), '']; return `<span class="state${c ? ` ${c}` : ''}">${t}</span>`; };
 const nameOf = (x) => (x.number ? data(x.number) : `<span>${x.kind === 'PLAN' ? 'Recurring invoice' : 'Draft'} ${e(x.no)}</span>`);
 
 // the finished paper in a frame of its own. While a person types, the script asks for it again; without the script it is the saved one
@@ -235,30 +232,14 @@ function relatedHtml(ctx, r) {
   if (!list.length) return '';
   return `<section class="related"><h3>Belongs to it</h3><ul class="records">${list.map((x) => { const kind = PAGE[x.kind]; return `<li><a href="${e(ctx.at({ kind, id: x.id, edit: x.state === 'DRAFT' }))}"><b><span>${NAME[x.kind]}</span> ${x.number ? data(x.number) : data(x.no)}</b><span class="sum" translate="no">${e(x.currency)} ${e(x.total)}</span><small>${chip(x)} <span>${e(x.date ?? x.next_day ?? '')}</span></small></a></li>`; }).join('')}</ul></section>`;
 }
-function pdfHtml(ctx, r) {
-  const x = r.record;
-  const o = r.output;
-  const f = o?.state === 'WRITTEN' ? o.files?.find((y) => y.format === 'PDF') : null;
-  if (f && fileUrl(f.file_id)) return `<a class="button" href="${e(fileUrl(f.file_id))}" target="_blank" rel="noopener noreferrer">${icon('file')}Open the PDF</a>`;
-  if (r.desk) return `<p class="notice warn"><span>${BLOCKED[r.desk] ?? e(words(r.desk))}</span> <span>The PDF follows as soon as this is settled. The number is given and stays.</span></p>`;
-  if (!o || o.state === 'FAILED') return `<div class="notice warn"><p>The PDF could not be made.</p>${formOf(ctx, 'paper', `${hidden('id', x.id)}<button class="quiet">${icon('refresh')}Make the PDF again</button>`)}</div>`;
-  return `<p class="notice">The PDF is being made. The number is given and stays.</p>${poll(ctx.at({ kind: ctx.q.kind, id: x.id }))}`;
-}
-// the text of a mail for the person's own mailbox; nothing is mailed from here
-function mailHtml(m, id, title, open = false) {
-  if (!m) return '';
-  const to = mailLinks(m.to, m.subject, m.body);
-  const go = (x, label, cls) => `<a class="button${cls}" href="${e(x.href)}" target="_blank" rel="noopener noreferrer">${icon('send')}${label}</a>`;
-  return `<details class="part"${open ? ' open' : ''}><summary><h3>${title}</h3></summary><p>Your own mailbox opens with this text. Add the PDF, read the mail and send it yourself; nothing is sent from here.</p><dl><dt>Recipient</dt><dd>${m.to ? data(m.to) : '<span>The customer has no e-mail address; enter it in the mail</span>'}</dd><dt>Subject</dt><dd>${data(m.subject)}</dd></dl><div class="letter" id="${id}" translate="no">${e(m.body)}</div>`
-    + `<div class="row">${go(to.gmail, 'Open in Gmail', '')}<button type="button" class="quiet" data-copy="${id}" hidden>${icon('copy')}<span>Copy</span></button>${go(to.mail, 'Open in another mail program', ' quiet')}</div>${to.mail.whole ? '' : '<p class="hint">For another mail program press "Copy" first and paste the text there.</p>'}</details>`;
-}
+const pdfOf = (ctx, r) => pdfHtml(r, ctx.at({ kind: ctx.q.kind, id: r.record.id }), { again: formOf(ctx, 'paper', `${hidden('id', r.record.id)}<button class="quiet">${icon('refresh')}Make the PDF again</button>`),
+  follow: 'The PDF follows as soon as this is settled. The number is given and stays.', wait: 'The PDF is being made. The number is given and stays.' });
 // a small form of its own: what was typed in it comes back after a refusal
 function actHtml(ctx, r, action, title, says, fields, button, { name = action, extra = '' } = {}) {
   const mine = ctx.typed && ctx.typed.form === name ? ctx.typed : null;
   const t = formTools(mine, { day: r.today }, `${name}-`);
   return `<details class="part"${mine ? ' open' : ''}><summary><h3>${title}</h3></summary>${says ? `<p>${says}</p>` : ''}${formOf(ctx, action, `${OFFLINE}${hidden('id', r.record.id)}${extra}<div class="fields">${fields(t)}</div><div class="row">${button}</div>`, ' data-form novalidate')}</details>`;
 }
-const press = (label, ic, more = '') => `<button class="quiet"${more}>${icon(ic)}${label}</button>`;
 const quick = (ctx, x, action, label, ic) => formOf(ctx, action, `${hidden('id', x.id)}${press(label, ic)}`);
 
 function shownHtml(ctx, r) {
@@ -272,7 +253,7 @@ function shownHtml(ctx, r) {
     [q.kind === 'plans' ? 'First invoice' : 'Date', x.kind === 'PLAN' ? e(v.first ?? '') : e(x.date ?? '')], [x.kind === 'QUOTE' ? 'Valid until' : x.kind === 'PLAN' ? '' : 'Due date', e(x.end ?? '')], ['Rhythm', x.kind === 'PLAN' ? every(v.every, v.unit) : ''], ['Next draft', e(x.next_day ?? '')], ['End', x.kind === 'PLAN' ? (v.end_kind === 'DAY' ? e(v.end_day) : v.end_kind === 'COUNT' ? `<span>${e(v.end_count)} invoices</span>` : 'No end') : ''],
     ['Reference', v.reference ? data(v.reference) : ''], ['Reason', v.reason ? data(v.reason) : ''], ['Value in CAD', f.cad?.total ? data(`${f.cad.total} (${f.cad.rate}, ${f.cad.rate_date}, ${f.cad.source})`) : ''], ['Sent on', x.kind === 'PLAN' ? '' : x.sent_on ? e(x.sent_on) : 'Not marked yet'], ['Entry in the books', r.entry_no ? data(r.entry_no) : ''],
     ['Files', (r.files ?? []).map((y) => data(y.name)).join(', ')]].filter(([k, s]) => k && s);
-  const may = r.may ? '' : `<p class="row"><button class="quiet" disabled>${icon('send')}Write the mail</button><span class="hint">The owner or the CPA of the company writes the mail.</span></p>`;
+  const may = r.may ? '' : noMail;
   const sent = x.kind === 'PLAN' ? '' : actHtml(ctx, r, 'sent', 'Mark as sent', '', day, press('Mark as sent', 'yes'));
   const open = Number(String(x.open ?? '0').replaceAll(',', '')) > 0;
   const left = Number(String(r.left ?? '0').replaceAll(',', '')) > 0;
@@ -299,7 +280,7 @@ function shownHtml(ctx, r) {
   }
   const log = (r.events ?? []).map((y) => `<li><b>${EVENT[y.event] ?? e(words(y.event))}</b> ${y.day && y.day !== String(y.at).slice(0, 10) ? `<span>${e(y.day)}</span> ` : ''}<small>${e(when(y.at))} ${data(y.by ?? '')}</small>${y.note ? ` ${data(y.note)}` : ''}${y.file_name ? ` ${data(y.file_name)}` : ''}</li>`).join('');
   const versions = (r.versions ?? []).length > 1 ? `<h3>Versions</h3><ul class="log">${r.versions.map((y) => `<li><b>${y.paper ? `<a href="${e(`${ctx.base}/paper/${x.id}?kind=${ctx.q.kind}&v=${y.version_no}`)}" target="_blank" rel="noopener">Version ${e(y.version_no)}</a>` : `Version ${e(y.version_no)}`}</b> ${data(`${y.currency} ${y.total}`)} <small>${e(when(y.at))} ${data(y.by ?? '')}</small></li>`).join('')}</ul>` : '';
-  return `<section class="record" id="record"><p class="back">${link(back, 'Back to the list', 'back')}</p><h2>${nameOf(x)} ${chip(x)}</h2>${x.kind === 'PLAN' ? '' : pdfHtml(ctx, r)}<dl class="facts-of">${facts.map(([k, s]) => `<dt>${k}</dt><dd>${s}</dd>`).join('')}</dl><div class="row acts">${buttons}</div>${more}${relatedHtml(ctx, r)}`
+  return `<section class="record" id="record"><p class="back">${link(back, 'Back to the list', 'back')}</p><h2>${nameOf(x)} ${chip(x)}</h2>${x.kind === 'PLAN' ? '' : pdfOf(ctx, r)}<dl class="facts-of">${facts.map(([k, s]) => `<dt>${k}</dt><dd>${s}</dd>`).join('')}</dl><div class="row acts">${buttons}</div>${settledHtml(ctx, r)}${more}${relatedHtml(ctx, r)}`
     + `${paperHtml(ctx, x, false)}<details class="part"><summary>What happened</summary><ul class="log">${log}</ul>${versions}</details></section>`;
 }
 
@@ -317,7 +298,7 @@ function listHtml(ctx, r) {
   const many = (k) => Number(count[k] ?? n[k.toUpperCase()] ?? 0);
   const tabs = TABS[q.kind].filter(([k]) => !k || many(k) || k === q.state).map(([k, t]) => `<a href="${e(ctx.at({ kind: q.kind, state: k, q: q.q }))}"${k === (q.state ?? '') ? ' aria-current="true"' : ''}>${t} <small>${many(k)}</small></a>`).join('');
   const s = r.sums;
-  const sums = s && many('unpaid') && !q.id ? `<dl class="tally money">${[['Overdue', s.overdue], ['Due within 30 days', s.due_soon], ['Not paid', s.unpaid], ['GST/HST in it', s.gst]].map(([k, y]) => `<dt>${k}</dt><dd translate="no"><b>${e(y)}</b> CAD</dd>`).join('')}</dl>` : '';
+  const sums = s && (many('unpaid') || s.days != null) && !q.id ? `<dl class="tally money">${[['Overdue', s.overdue], ['Due within 30 days', s.due_soon], ['Not paid', s.unpaid], ['GST/HST in it', s.gst]].map(([k, y]) => `<dt>${k}</dt><dd translate="no"><b>${e(y)}</b> CAD</dd>`).join('')}${s.days == null ? '' : `<dt>Average days until paid</dt><dd translate="no"><b>${e(s.days)}</b></dd>`}</dl>` : '';
   const total = Number(r.count);
   const from = q.from ?? 0;
   const pages = total > SHOWN || from ? `<p class="row"><span>${from + 1} to ${from + r.rows.length} of ${total}</span>${from ? link(ctx.at({ ...q, from: Math.max(from - SHOWN, 0) }), 'Rows before', 'back') : ''}${from + r.rows.length < total ? link(ctx.at({ ...q, from: from + SHOWN }), 'Next rows', 'link') : ''}</p>` : '';
@@ -435,7 +416,7 @@ export async function salePost(kind, action, form, cid, { call }) {
     if (action === 'delete') return { ok: true, text: DONE.delete, view: at() };
     const x = r.record;
     const same = r.outcome === 'UNCHANGED';
-    const text = same && ['issue', 'open'].includes(action) && r.by ? `This was done already, by ${r.by} at ${when(r.at)}.` : same && ['sent', 'remind', 'accept', 'decline', 'start', 'pause', 'resume', 'end'].includes(action) ? 'Nothing was changed.' : DONE[action];
+    const text = same && ['issue', 'open'].includes(action) ? (r.by ? `This was done already, by ${r.by} at ${when(r.at)}.` : `This was done already at ${when(r.at)}.`) : same && ['sent', 'remind', 'accept', 'decline', 'start', 'pause', 'resume', 'end'].includes(action) ? 'Nothing was changed.' : DONE[action];
     return { ok: true, text, view: address({ kind: PAGE[x.kind], id: x.id, edit: x.state === 'DRAFT' }) };
   }
   const starts = ['issue', 'open', 'start'].includes(action);

@@ -150,7 +150,7 @@ test('a user writes a quote for a customer: both sides have the paper and its PD
   const number = plain(t).match(/Q-Y\d\d-\d{4}/)[0];
   assert.match(number, /-0001$/);
   t = await uma.post('/app/sales/quotes/open', open);
-  assert.ok(plain(t).includes('This was done already, by') && plain(t).includes(number) && !/Q-Y\d\d-0002/.test(t), plain(t));
+  assert.ok(plain(t).includes('This was done already at 20') && plain(t).includes(number) && !/Q-Y\d\d-0002/.test(t), plain(t));
   await work();
   t = await uma.get(quotes(`&id=${open.id}`));
   const file = t.match(new RegExp(`href="(/app/c/${FX.k1}/file/pf_[0-9a-f]{32})"`))?.[1];
