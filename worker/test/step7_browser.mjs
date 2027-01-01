@@ -2,7 +2,7 @@
 // languages, and forms with their script, on which a person's steps are played: a wrong value, its correction, Save with a fault, Save without a connection, a large
 // logo; the lines of an invoice are added, moved and copied, and its figures come back from an invented database; a payment is spread over the open invoices while its
 // amount is typed; a bill and a transaction are divided, and a part asks for the first day of use; a journal is brought to an even sum; an account takes over the group and
-// the code of the account above; the question of a report says when its days stand in the wrong order. What was seen stands in the element "result".
+// the code of the account above; the question of a report says when its days stand in the wrong order; the plan of a dividend says what is wrong with the months and the shares. What was seen stands in the element "result".
 // Synthetic values only.
 import { formsScript, localize } from '../src/lang.js';
 import { frame, lookAsset } from '../src/look.js';
@@ -19,6 +19,8 @@ import { periodHtml } from '../src/payroll_view.js';
 import { codesHtml, entriesHtml } from '../src/cpa_papers_view.js';
 import { bookkeepingHtml } from '../src/bookkeeping_view.js';
 import { reportHtml } from '../src/report_view.js';
+import { packHtml } from '../src/pack_view.js';
+import { dividendHtml } from '../src/dividend_view.js';
 import { CID, FILE, VALUES, formAnswer, id, listAnswer, recordOf } from './trade_world.mjs';
 import * as sold from './sale_world.mjs';
 import * as paid from './settle_world.mjs';
@@ -28,6 +30,8 @@ import * as kept from './accounts_world.mjs';
 import * as ends from './yearend_world.mjs';
 import * as over from './change_world.mjs';
 import * as told from './report_world.mjs';
+import * as inside from './pack_world.mjs';
+import * as gave from './dividend_world.mjs';
 
 const LONG = 'Synthetic Company With A Very Long Name That Goes On For Quite A While Incorporated';
 const records = (k) => Array.from({ length: 9 }, (_, i) => recordOf(k, { id: id(i + 1), no: i + 1, name: i === 2 ? LONG : `${VALUES[k].name} ${i + 1}` }));
@@ -72,6 +76,17 @@ const WRONG = over.listOf(over.ABROAD.map((x, i) => (i === 1 ? { ...x, party: LO
 const report = (r, q = {}, more = {}, outputs = undefined) => (lang) => reportHtml({ report: r, outputs }, q, { csrf: 'c', cid: CID, lang, years: told.YEARS, y: told.YEARS[1], ...more }).body;
 const longer = (r, name, ...more) => ({ ...r, ...more[0], table: { ...r.table, company: LONG, sheets: r.table.sheets.map((x) => ({ ...x, rows: x.rows.map((l) => ({ ...l, c: l.c.map((v) => (v === name ? LONG : v)) })) })) } });
 const MADE = ['REQUESTED', 'WRITTEN', 'WRITTEN'].map((state, i) => told.madeOf(state, { output_id: id(i + 641), name: `${['Profit and loss', 'Purchases by supplier', 'Balance sheet'][i]} 2026-04-01 to 2026-06-30 by invoice v1` }));
+// the nine internal reports with their charts: each one with a long name where it has names; a year of twelve months; a draft of the comment, a released one, one whose figures changed, a refused one and the files
+const pack = (part, over = {}, more = {}) => (lang) => packHtml(named(inside.packAnswer(part, over)), { inside: true, of: part }, { csrf: 'c', cid: CID, lang, client: false, store: false, company: LONG, ...more }).body;
+const named = (r) => ({ ...r, report: { ...r.report, sheets: r.report.sheets.map((x) => ({ ...x, rows: x.rows.map((l) => ({ ...l, c: l.c.map((v) => ([done.MAPLE, inside.PAPER, inside.OWES, 'Synthetic insurance'].includes(v) ? LONG : v)) })) })) } });
+const TWELVE = { sheets: [{ ...inside.packAnswer('MONTHS').report.sheets[0], rows: Array.from({ length: 12 }, (_, i) => ({ c: [`2026-${String(i + 1).padStart(2, '0')}`, 1234567890 - i * 1e7, 987654321 + i * 1e7, 246913569 - i * 2e7], l: [null, null, null, null] })) }] };
+const REFUSED = { form: 'comment', values: { sentences_1: [inside.SAYS[0]], sentences_2: ['Synthetic costs of 999.00.'] }, faults: [{ field: 'sentences_2', rule: 'F-521', says: 'The number 999.00 is in no figure of this part.' }] };
+// the dividends: the count with every note, a plan that was refused, nothing possible, the list, a proposal of the AI, an accepted plan, one that waits for a look at its payment
+const gives = (r, q = {}, more = {}) => (lang) => dividendHtml(r, CID, q, { csrf: 'c', lang, ...more }).body;
+const WHO = [{ ...gave.PERSONS[0], name: LONG }, gave.PERSONS[1]];
+const PLANNED = { form: 'plan', values: { amount: ['9,000.00'], pay_day: ['2026-07-01'], class: ['Common shares'], designation: ['NOT_ELIGIBLE'], shares_1_number: ['x'], shares_2_number: ['40'] }, faults: [['amount', 'F-514', 'At most 6,764.00 is possible today.'], ['pay_day', 'F-524', 'The day of payment cannot lie in the past.'],
+  ['shares_1_number', 'F-525', 'Enter a number with at most 4 decimals.'], ['sure', 'F-526', 'Confirm that the assets could be sold for at least this value.']].map(([field, rule, says]) => ({ field, rule, says })) };
+const PAID = gave.recordAnswer('PAID');
 const PAGES = {
   'customers list': trade('customers', 'CUSTOMER'), 'customer open': trade('customers', 'CUSTOMER', recordOf('CUSTOMER', { name: LONG })), 'customer new': trade('customers', 'CUSTOMER', null), 'supplier open': trade('suppliers', 'SUPPLIER', recordOf('SUPPLIER')),
   'product open': trade('products', 'PRODUCT', recordOf('PRODUCT')), 'taxes list': trade('taxes', 'TAX'), 'tax open': trade('taxes', 'TAX', recordOf('TAX')),
@@ -109,6 +124,11 @@ const PAGES = {
   'report not possible': report(told.answerOf('GL_DETAIL', { span: 'DAYS', from: '2026-06-30', to: '2026-06-01' }, { faults: [{ field: 'to', rule: 'F-512', says: 'The last day is before the first.' }, { field: 'accounts', rule: 'F-512', says: 'Choose an account of the list.' }] }), { report: 'GL_DETAIL' }),
   'figure of a report': report(told.figureAnswer(told.balancesAnswer(), { ...told.PLACES_FIGURE(), names: undefined, texts: ['1060', LONG] }), { report: 'ACCOUNT_BALANCES', line: `A:${told.AT.OWED_US}`, col: 'close' }),
   'report of Wave': report(told.waveAnswer({ exact: undefined, other_basis: true }), { report: 'PROFIT_LOSS' }), 'reports made': report(undefined, { made: true }, { release: true }, { ok: true, reports: [], versions: MADE }),
+  'inside YEAR': pack('YEAR', { text: inside.textOf('DRAFT'), made: inside.packMade('REQUESTED') }), 'inside MONTHS': pack('MONTHS', { report: TWELVE, text: inside.textOf('RELEASED') }), 'inside COSTS': pack('COSTS', { text: inside.textOf('DRAFT', { stale: true, refused: 2, sentences: [{ says: inside.SAYS[0], fault: 'The number 3,000.00 is in no figure of this part.' }] }) }),
+  'inside CUSTOMERS': pack('CUSTOMERS', {}, { typed: REFUSED }), 'inside CASH': pack('CASH'), 'inside OPEN': pack('OPEN', { made: inside.packMade('WRITTEN', { changed: true }) }), 'inside TAX': pack('TAX'), 'inside OWNER': pack('OWNER'), 'inside ODD': pack('ODD'),
+  'dividends': gives(gave.startAnswer({ limits: gave.limits({ notes: gave.NOTES }), grip: 500000, people: WHO })), 'dividends refused': gives(gave.startAnswer({ people: WHO }), {}, { typed: PLANNED }), 'dividends stopped': gives(gave.startAnswer({ limits: gave.NOTHING, people: WHO })),
+  'dividends declared': gives(gave.startAnswer({ others: [{ name: LONG, declared_on: '2025-06-30', paid_on: '2025-07-15', minor: 30000 }] }), { part: 'declared' }), 'dividend offered': gives(gave.recordAnswer('OFFERED', { people: WHO }), { id: gave.PLAN }), 'dividend proposed': gives(gave.recordAnswer('PROPOSED', { people: WHO }), { id: gave.PLAN }),
+  'dividend paid': gives({ ...PAID, record: { ...PAID.record, shares: PAID.record.shares.map((x) => ({ ...x, name: x.n === 1 ? LONG : x.name })) } }, { id: gave.PLAN }),
   'bank files': banked([...kept.REASONS.map((x) => kept.fileOf(x, { name: `${LONG}.qfx` })), kept.TAKEN, kept.REPEATED, kept.ASIDE]),
 };
 const attr = (t) => t.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
@@ -189,7 +209,7 @@ const windows = [];
 for (const name of Object.keys(PAGES)) for (const lang of ['en', 'zh', 'zht']) for (const width of [1440, 1100, 390, 360]) if (lang !== 'zht' || width === 390) windows.push(await whole(name, lang, width, false));
 for (const [name, lang, width] of [['customer new', 'en', 1100], ['customer new', 'zh', 1100], ['product open', 'en', 390], ['look', 'en', 1100], ['invoice draft', 'en', 1440], ['invoice draft', 'zh', 1440], ['plan draft', 'en', 390], ['payment new', 'en', 1100], ['payment new', 'zh', 390], ['bill empty', 'en', 1100], ['bill empty', 'zh', 390],
   ['transaction empty', 'en', 1100], ['transaction empty', 'zh', 390], ['journal new', 'en', 390], ['account new', 'en', 1100], ['account new', 'zh', 390], ['account below', 'en', 390],
-  ['report of a period', 'en', 1100], ['report of a period', 'zh', 390]]) windows.push(await whole(name, lang, width, true));
+  ['report of a period', 'en', 1100], ['report of a period', 'zh', 390], ['dividends', 'en', 1100], ['dividends', 'zh', 390]]) windows.push(await whole(name, lang, width, true));
 
 // what one window shows without any step of a person
 function measure(f) {
@@ -211,7 +231,16 @@ function measure(f) {
   // two fields that lie over one another
   const boxes = [...doc.querySelectorAll('.record .field')].filter(shown).map((x) => [x.querySelector('label,b')?.textContent, x.getBoundingClientRect()]);
   const twice = boxes.flatMap(([a, r], i) => boxes.slice(i + 1).filter(([, s]) => r.left < s.right - 1 && s.left < r.right - 1 && r.top < s.bottom - 1 && s.top < r.bottom - 1).map(([b]) => `${a} / ${b}`));
-  return { name: f.dataset.name, lang: f.dataset.lang, width: Number(f.width), sideways, over, small, twice, beside: list && record ? { list: shown(list), left: list.getBoundingClientRect().right <= record.getBoundingClientRect().left } : null,
+  // the charts of a page: how many marks the axis below has, the ones that lie over one another or leave the chart, and the groups or lines that are drawn
+  const charts = [...doc.querySelectorAll('.chart')].filter(shown).map((x) => {
+    const box = x.getBoundingClientRect();
+    const draw = x.querySelector('.draw');
+    const marks = [...x.querySelectorAll('.draw text')].map((t) => [t.textContent, t.getBoundingClientRect()]);
+    const near = marks.flatMap(([a, r], i) => marks.slice(i + 1).filter(([, s]) => Math.abs(r.top - s.top) < 2 && r.left < s.right + 2 && s.left < r.right + 2).map(([b]) => `${a} / ${b}`));
+    const out = [...x.querySelectorAll('text,.bars svg,.who,.sum')].map((t) => [t.textContent, t.getBoundingClientRect()]).filter(([, r]) => r.left < box.left || r.right > box.right + 1).map(([t]) => t);
+    return { title: x.querySelector('figcaption b').textContent, marks: marks.length, near, out, drawn: draw ? x.querySelectorAll('.hit').length : x.querySelectorAll('.bars li').length, wide: Math.round((draw ?? x.querySelector('.bars li svg')).getBoundingClientRect().width) };
+  });
+  return { name: f.dataset.name, lang: f.dataset.lang, width: Number(f.width), sideways, over, small, twice, charts, beside: list && record ? { list: shown(list), left: list.getBoundingClientRect().right <= record.getBoundingClientRect().left } : null,
     paper: write && aside ? { beside: write.right <= aside.left, below: write.bottom <= aside.top } : null, save: at ? { top: at.top, bottom: at.bottom, wide: at.width, bar: bar?.top ?? null } : null };
 }
 // the steps of a person in the forms with their script
@@ -229,7 +258,7 @@ async function play(frames) {
     return { win, doc, el, form, sent, msg: (n) => el(n).closest('.field').querySelector('.msg')?.textContent ?? '', bad: (n) => el(n).closest('.field').classList.contains('bad') && el(n).getAttribute('aria-invalid') === 'true',
       put: (n, v, ...events) => { el(n).value = v; for (const k of events) el(n).dispatchEvent(new win.Event(k, { bubbles: true })); }, press: () => { form.requestSubmit(form.querySelector('.save button')); return sent.at(-1); } };
   };
-  const [c, z, p, l, s, h, r, m, n, b, y, g, w, j, added, other, below, q, v] = frames.map(tools);
+  const [c, z, p, l, s, h, r, m, n, b, y, g, w, j, added, other, below, q, v, d, e] = frames.map(tools);
   c.put('email', 'name@', 'input'); out.while_typing = c.msg('email');
   c.put('email', 'name@', 'change'); out.after = [c.msg('email'), c.bad('email')];
   c.put('email', 'name@company.ca', 'input'); out.corrected = [c.msg('email'), c.el('email').closest('.field').classList.contains('bad')];
@@ -507,6 +536,24 @@ async function play(frames) {
   asks.right = [q.msg('q-to'), leaves(q), leaves(other), q.press()];
   v.put('q-from', '2026-06-30', 'input', 'change'); v.put('q-to', '2026-06-01', 'input', 'change'); await soon();
   asks.chinese = v.msg('q-to');
+  // the plan of a dividend: its months are asked for in a form above it; a number of shares that is no number, the same put right, and a day that is missing
+  const plans = {};
+  out.dividend = plans;
+  const pressed = (f) => { const form = f.doc.querySelector('form[action$="/accept"]'); return () => { form.requestSubmit(form.querySelector('.save button')); return f.sent.at(-1); }; };
+  const share = (f) => { const li = f.el('shares_1_number').closest('.share'); return [li.querySelector('.msg')?.textContent ?? '', li.classList.contains('bad')]; };
+  d.put('q-months', '13', 'input', 'change');
+  plans.months = d.msg('q-months');
+  d.put('q-months', '6', 'input', 'change');
+  plans.corrected = d.msg('q-months');
+  const accept = pressed(d);
+  d.put('shares_1_number', 'x', 'input', 'change');
+  plans.share = [share(d), accept(), at(d)];
+  d.put('shares_1_number', '0', 'input', 'change'); d.put('pay_day', '', 'input', 'change');
+  plans.day = [share(d), d.msg('pay_day'), accept(), at(d)];
+  d.put('pay_day', '2026-07-31', 'input', 'change');
+  plans.right = [d.msg('pay_day'), accept()];
+  e.put('shares_1_number', 'x', 'input', 'change'); await soon();
+  [plans.chinese] = share(e);
   return out;
 }
 process.stdout.write(`<!doctype html><meta charset="utf-8"><pre id="result"></pre>${windows.map((w) => `<iframe width="${w.width}" height="900" data-name="${w.name}" data-lang="${w.lang}"${w.live ? ' data-live' : ''} srcdoc="${attr(w.page)}"></iframe>`).join('')}`

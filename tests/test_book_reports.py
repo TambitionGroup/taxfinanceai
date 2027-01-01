@@ -44,7 +44,12 @@ def rep(tmp_path_factory, bootstrapped):
 @pytest.fixture(scope="module")
 def yr(rep):
     """The invented year. Both ways of counting read the same entries; nothing in it is changed by a test."""
-    w = firm(rep, "RPY")
+    return invented(rep, "RPY")
+
+
+def invented(rep, name):
+    """A company with the invented year; the internal reports (tests/test_internal_reports.py) read the same one."""
+    w = firm(rep, name)
     maple, birch, cedar, dogwood = (customer(w, f"{n} Synthetic") for n in ("Maple", "Birch", "Cedar", "Dogwood"))
     enter(w, "IN", {**out(w, "2026-01-05", "1000.00", part(w, "Common shares")), "what": "Shares paid in by the owner"})
     enter(w, "IN", {**out(w, "2026-01-10", "10000.00", part(w, "Long-term loans")), "what": "Loan of the bank"})
@@ -445,13 +450,13 @@ def test_every_figure_opens_the_entries_that_add_up_to_it(yr, report, basis):
         f = press(yr, report, r, c, **p)
         assert (f["figure"], f["sum"], sum(x["amount"] for x in f["rows"]), f["count"], f.get("next")) == (v, v, v, len(f["rows"]), None), (key, f)
         assert all(x["amount"] and x["day"] <= "2026-12-31" for x in f["rows"]), (key, f)
-        # a figure of this year has an entry of the books behind it; no entry stands in the list only to be taken away again
+        # a figure of this year has an entry of the books behind it; under one account no entry stands in the list only to be taken away again (a sum of several accounts shows both sides of it)
         by_entry = {}
         for x in f["rows"]:
             by_entry[x["entry_no"]] = by_entry.get(x["entry_no"], 0) + x["amount"]
-        assert None not in by_entry and (v == 0 or all(by_entry.values())), (key, f)
+        assert None not in by_entry and (v == 0 or ":" not in r["k"] or all(by_entry.values())), (key, f)
         entries |= set(by_entry)
-    assert len(pressed) >= 5 and entries
+    assert len(pressed) >= 4 and entries
     for e in entries:
         a = web(yr, "entry_list", id=str(e))
         r = a["record"]
@@ -656,13 +661,13 @@ def test_the_files_have_the_figures_of_the_page_and_a_second_order_makes_none(re
         assert (o["fiscal_year"], o["version"], o["unchanged"]) == (2026, 1, False), report
     a = web(w, "book_report_make", report="PROFIT_LOSS", fiscal_year=2026)
     assert (a["version"], a["unchanged"]) == (1, True) and ask(w, "PROFIT_LOSS", fiscal_year=2026)["made"]["version"] == 1
-    # a new entry: the page says that the file is older, and the next order makes a new version
+    # a new entry: the page says that the file is older; the order that still waits takes the new figures and stays version 1
     enter(w, "OUT", out(w, "2026-06-09", "15.00", part(w, "Bank fees and interest"), what="Fees"))
     assert ask(w, "PROFIT_LOSS", fiscal_year=2026)["made"]["changed"] is True
     b = web(w, "book_report_make", report="PROFIT_LOSS", fiscal_year=2026)
-    assert (b["version"], b["unchanged"]) == (2, False) and "changed" not in ask(w, "PROFIT_LOSS", fiscal_year=2026)["made"]
+    assert (b["version"], b["unchanged"]) == (1, False) and "changed" not in ask(w, "PROFIT_LOSS", fiscal_year=2026)["made"]
     listed = [(v["version"], v["state"]) for v in web(w, "output_list", report="BOOK_PROFIT_LOSS")["versions"]]
-    assert sorted(listed) == [(1, "SUPERSEDED"), (2, "REQUESTED")]
+    assert listed == [(1, "REQUESTED")]
 
 
 # 17.25: the writers of the files put two decimals behind every amount

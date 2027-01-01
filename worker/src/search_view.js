@@ -67,6 +67,8 @@ const PLACES = [
   ['r-accounts', 'Account balances', 'reports?report=ACCOUNT_BALANCES', 'report opening closing debit credit 报表 報表 账户 帳戶 余额 餘額'],
   ['r-trial', 'Trial balance of the books', 'reports?report=TRIAL_BALANCE', 'report debit credit accounts 报表 報表 试算表 試算表'],
   ['r-moves', 'Account transactions', 'reports?report=GL_DETAIL', 'report general ledger detail entries 报表 報表 总账 總帳 明细账 明細賬 分录 分錄'],
+  ['inside', 'Internal reports', 'reports?part=inside', 'report months costs customers cash forecast outlook unusual entries owner chart 内部报表 內部報表 月份 现金 現金 客户 客戶 异常 異常 图表 圖表'],
+  ['dividends', 'Dividends', 'dividends', 'dividend plan resolution shareholder retained earnings payout limits 股息 分红 分紅 股东 股東 决议 決議 计划 計劃'],
   ['ledger', 'Ledger and comparison', 'ledger', 'wave general ledger reconcile reconciliation 账本 帳本 总账 總帳 核对 核對 对账 對帳'],
   ['settings', 'Settings', 'settings', 'company profile address number business 设置 設定 公司资料 公司資料 地址'],
   ['documents', 'Company documents', 'settings#documents', 'incorporation articles certificate registration minute book 公司文件 注册 註冊 执照 執照 章程 证书 證書'],

@@ -12,6 +12,7 @@ export const SAYS = { email: 'This is not an e-mail address. It has the form nam
   below: 'The price is not below 0. Use the discount.', amount: 'Enter an amount from 0.00 to 999,999,999.99.', count: 'Enter a number from 1 to 999.', short: 'Enter the short name that stands on the invoice.', day: 'Enter the day.', account: 'Choose the account of the money.', above: 'Enter an amount above 0.00.', why: 'Enter the reason, at least 3 characters.',
   supplier: 'Choose a supplier.', bill: 'Enter the amount of the bill.', billday: 'Enter the day of the bill.', cost: 'Choose an account.', part: 'Enter an amount, for example 120.00.', use: 'Enter the first day of use.', person: 'Choose who paid.', for: 'Enter what the entry is for.', cca: 'Enter the class, for example 50 for computers.', cls: 'Enter the class as a number, for example 50 or 14.1.',
   accountname: 'Enter the name of the account.', group: 'Choose the group of the account.', gifi: 'A CRA code has four digits.', order: 'The last day is before the first.',
+  months: 'Enter 1 to 12 months.', shares: 'Enter the number of shares, or 0.', four: 'Enter a number with at most 4 decimals.', payday: 'Enter the day of payment.', declared: 'Enter the day of the signed resolution.', signed: 'Choose the file with the signed resolution.',
   type: 'Choose a picture as PNG or JPG.', small: 'The picture could not be made smaller here. Choose a picture of at most 0.5 MB.', big: 'At most 5 MB are accepted for one picture.', csv: 'At most 2 MB are accepted for one file.' };
 export const OFFLINE = 'There is no connection at present. What you typed stays here; press the button again when the connection is back.';
 
@@ -30,6 +31,8 @@ export function checkField(spec, value, S, country = '') {
     }
     case 'URL': return !/^https?:\/\//i.test(t) ? S.scheme : /^https?:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}(:[0-9]{1,5})?([/?#][^\s<>"]*)?$/i.test(t) ? '' : S.url;
     case 'INT': return /^[0-9]{1,4}$/.test(t) && Number(t) >= Number(a) && Number(t) <= Number(b) ? '' : `Enter ${a} to ${b} days.`;
+    case 'MONTHS': return /^[0-9]{1,2}$/.test(t) && Number(t) >= 1 && Number(t) <= 12 ? '' : S.months;
+    case 'SHARES': return /^([0-9]{1,9}|[0-9]{1,3}(,[0-9]{3}){1,2})(\.[0-9]{0,4})?$/.test(t) ? '' : S.four;  // 0 is a number of shares as well
     case 'COUNT': return /^[0-9]{1,3}$/.test(t) && Number(t) >= 1 ? '' : S.count;
     case 'QTY': {
       const n = /^[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?$/.test(t) ? t.replaceAll(',', '') : t;

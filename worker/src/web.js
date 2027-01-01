@@ -18,6 +18,8 @@ import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, 
 import { OPEN as RUNNING, intakeRefusal } from './inbox_view.js';
 import { bankingHtml, craHtml, documentPost, documentsPanel, earlierHtml, reportsPost, slipsHtml } from './area_view.js';
 import { reportHtml, reportPost, reportQuery } from './report_view.js';
+import { packHtml, packPost } from './pack_view.js';
+import { DIVIDEND_TITLE, dividendHtml, dividendPost, dividendQuery } from './dividend_view.js';
 import { aiUseHtml, aiUsePost } from './ai_view.js';
 import { leaveHtml, leavePost } from './leave_view.js';
 import { messagePost, messagesHtml } from './message_view.js';
@@ -149,6 +151,7 @@ function viewOf(path) {
     cra: path.match(/^\/app\/c\/([^/]+)\/cra$/),
     slips: path.match(/^\/app\/c\/([^/]+)\/slips$/),
     reports: path.match(/^\/app\/c\/([^/]+)\/reports$/),
+    dividends: path.match(/^\/app\/c\/([^/]+)\/dividends$/),
     messages: path.match(/^\/app\/c\/([^/]+)\/messages$/),
     people: path.match(/^\/app\/c\/([^/]+)\/people$/),
     leave: path.match(/^\/app\/c\/([^/]+)\/leave$/),
@@ -252,7 +255,7 @@ async function companyHome(a, c, n, csrf, { on, ask, foot, client, ai, look }) {
     months: r.slots.map((s) => ({ month: s.end.slice(0, 7), state: s.state })) })) }));
   const d = { client, store: c.store ?? '', unread: c.unread ?? 0, st, n, docs: o.documents, years, year: a.year, all: a.all, accounts: o.accounts, intake, night_backup: o.night_backup, proposals: ps.proposals ?? [],
     // the remittances to the CRA are among the deadlines already
-    deadlines: o.deadlines ?? [], notices: o.notices ?? [], letters: o.letters ?? 0, sales: { drafts: o.sale_drafts ?? 0, reminders: o.sale_reminders ?? 0 }, bills: o.bills_wait ?? 0, clarify: o.lines_clarify ?? 0, files: o.bank_files ?? 0, invoices: (o.invoices ?? []).filter((x) => a.all || x.period_end === a.year?.end), payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
+    deadlines: o.deadlines ?? [], notices: o.notices ?? [], letters: o.letters ?? 0, sales: { drafts: o.sale_drafts ?? 0, reminders: o.sale_reminders ?? 0 }, bills: o.bills_wait ?? 0, clarify: o.lines_clarify ?? 0, files: o.bank_files ?? 0, dividends: o.dividends ?? [], invoices: (o.invoices ?? []).filter((x) => a.all || x.period_end === a.year?.end), payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
   const list = matters(d);
   const mine = list.filter((m) => m.mine !== false);
   const current = mine.find((m) => m.key === on) ?? mine[0];
@@ -571,7 +574,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (name === 'banking') return viewed('Banking', bankingHtml(got('banking'), area()));
     if (name === 'cra') return viewed('CRA', craHtml(got('notices'), got('files'), area()));
     if (name === 'slips') return viewed('Tax slips received', slipsHtml(got('files'), area()));
-    if (name === 'reports') return viewed('Company reports', reportHtml({ report: got('report'), outputs: got('outputs') }, reportQuery(url), { ...area(), lang }));
+    if (name === 'reports') {
+      const q = reportQuery(url);
+      if (!q.inside) return viewed('Company reports', reportHtml({ report: got('report'), outputs: got('outputs') }, q, { ...area(), lang }));
+      return viewed('Company reports', packHtml(got('inside'), q, { ...area(), lang, company: co.legal_name, typed: note.typed }));
+    }
     if (name === 'messages') {
       const r = got('messages');
       if (r?.ok && r.unread) await call('message_seen', { company_id: cid });
@@ -666,6 +673,8 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       ctx.part = 'bookkeeping';
       return viewed(CHANGE_TITLE, changeHtml(got('change'), cid, changeQuery(url), { lang, csrf, typed: note.typed, years: a.years }));
     }
+    // next version, step 7 (R-273): what the company can give to its shareholders, the plan of a dividend, and what was declared
+    if (name === 'dividends') return viewed(DIVIDEND_TITLE, dividendHtml(got('dividends'), cid, dividendQuery(url), { csrf, typed: note.typed }));
     if (name === 'match') {  // next version, step 7 (OD-200 to OD-206): the press for the invoices of the Inbox and their list
       const q = matchQuery(url);
       ctx.part = q.side ?? 'EXPENSE';
@@ -1072,6 +1081,17 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (over) {
       const r = await changePost(over[1], form, cid, { call });
       if (r) return show(at('change'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(`${at('change')}${r.view}`, origin));
+    }
+    // … the comments and the PDF of the internal reports (R-272), and the dividend plan with what was declared (R-273)
+    const inside = path.match(/^\/app\/inside\/([a-z]+)$/);
+    if (inside) {
+      const r = await packPost(inside[1], form, cid, { call });
+      if (r) return show(at('reports'), { text: r.text, more: r.more, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(`${at('reports')}${r.view}`, origin));
+    }
+    const dividend = path.match(/^\/app\/dividends\/([a-z]+)$/);
+    if (dividend) {
+      const r = await dividendPost(dividend[1], form, cid, { call });
+      if (r) return show(at('dividends'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(`${at('dividends')}${r.view}`, origin));
     }
     if (path === '/app/papers/generate') return land('cpa', await papersPost(form, cid, { call }));
     if (path === '/app/papers/lock') return land('cpa', await lockPost(form, cid, { call }));

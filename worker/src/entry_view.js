@@ -146,7 +146,7 @@ function waitHtml(ctx, r, x) {
     const text = `<span>${offerText(o, incoming)}</span>`;
     if (paysIt(o)) return `<div class="row">${r.may ? link(settleLink(ctx.base, { side, fresh: 'payment', line, invoice: o.id }), incoming ? 'It pays this invoice' : 'It pays this bill', 'yes') : ''}${text}</div>`;
     if (o.kind === 'TRANSFER') return stepHtml(ctx, 'line', 'transfer', [['line', line], ['other', o.id]], 'It is one transfer', 'yes', r.may, text);
-    if (Object.hasOwn(OWES, o.kind)) return stepHtml(ctx, 'line', 'owed', [['line', line], ['owed', `${OWES[o.kind][0]}${o.no}`]], 'It is this one', 'yes', r.may, text);
+    if (Object.hasOwn(OWES, o.kind)) return stepHtml(ctx, 'line', 'owed', [['line', line], ['owed', o.code]], 'It is this one', 'yes', r.may, text);
     if (o.kind === 'BOOKING') return stepHtml(ctx, 'line', 'prove', [['id', o.id], ['line', line]], 'It is this one', 'yes', r.may, text);
     return `<div class="row">${link(settleLink(ctx.base, { side, id: o.id }), 'Open it', 'link')}${text}</div>`;
   }).join('');
@@ -291,7 +291,7 @@ export async function entryPost(kind, action, form, cid, { call }) {
   }
   // the small steps: a proof, a transfer of two lines, a payment that stands twice, taking out and taking back
   const other = idOf(form, 'other');
-  const r = await act({ action: action.toUpperCase(), ...(id ? { id } : {}), ...(['prove', 'transfer', 'double', 'back', 'owed'].includes(action) && line ? { line } : {}), ...(action === 'owed' && /^[WRG][0-9]{1,9}$/.test(get(form, 'owed')) ? { owed: get(form, 'owed') } : {}), ...(other ? { other } : {}), ...(['void', 'back'].includes(action) ? version : {}), ...reason });
+  const r = await act({ action: action.toUpperCase(), ...(id ? { id } : {}), ...(['prove', 'transfer', 'double', 'back', 'owed'].includes(action) && line ? { line } : {}), ...(action === 'owed' && /^[WRGD][0-9]{1,9}$/.test(get(form, 'owed')) ? { owed: get(form, 'owed') } : {}), ...(other ? { other } : {}), ...(['void', 'back'].includes(action) ? version : {}), ...reason });
   const here = /^[1-9][0-9]{0,14}$/.test(get(form, 'here')) ? get(form, 'here') : idOf(form, 'here') || id;  // the page on which the button stands
   if (r.ok) return { ok: true, text: r.outcome === 'UNCHANGED' ? 'Nothing was changed.' : DONE[action], view: address(r.record ? { id: String(r.record.no) } : action === 'back' && here ? { id: here } : { state: 'clarify' }) };
   const key = [...form.entries()].filter(([k]) => ['id', 'line', 'other', 'owed'].includes(k)).map(([, v]) => v).join('|');

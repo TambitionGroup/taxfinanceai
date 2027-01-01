@@ -266,8 +266,8 @@ function listHtml(ctx, r) {
 // incoming: the direction of the bank line says whose payment or refund it is
 const sideOf = (o, incoming) => (o.kind === 'BILL' || o.kind === 'INVOICE' || o.kind === 'PAYMENT' ? incoming : !incoming) ? 'INCOME' : 'EXPENSE';
 export const paysIt = (o) => o.kind === 'INVOICE' || o.kind === 'BILL';
-// what is owed without a paper of a customer or supplier: the net wages of a pay run, the deductions for the CRA, a GST/HST return (R-266)
-export const OWES = { WAGES: ['W', 'Net wages of the pay run'], REMITTANCE: ['R', 'Payroll deductions for the CRA'], GST: ['G', 'GST/HST return'] };
+// what is owed without a paper of a customer or supplier: the net wages of a pay run, the deductions for the CRA, a GST/HST return (R-266), the share of one person in a declared dividend (R-273)
+export const OWES = { WAGES: ['W', 'Net wages of the pay run'], REMITTANCE: ['R', 'Payroll deductions for the CRA'], GST: ['G', 'GST/HST return'], DIVIDEND: ['D', 'Dividend'] };
 // a transaction by hand goes by its words, the other half of a transfer by the account on whose statement it stands
 const HALF = 'One transfer with the line on';
 export const offerText = (o, incoming = true) => (Object.hasOwn(OWES, o.kind) ? `<span>${o.kind === 'GST' && incoming ? 'GST/HST refund' : OWES[o.kind][1]}</span> <span translate="no">${e(o.number ?? '')}</span>` : o.kind === 'TRANSFER' ? `<span>${HALF}</span> <span translate="no">${e([o.customer, o.day].filter(Boolean).join(' · '))}</span>` : o.kind === 'BOOKING' ? `<span>Recorded by hand:</span> <span translate="no">${e([o.number, o.customer, o.day].filter(Boolean).join(' · '))}</span>` : (paysIt(o) ? `<span>${o.kind === 'BILL' && !incoming ? 'Bill' : 'Invoice'}</span> <span translate="no">${e(o.number ?? '')}</span>` : `<span>${paidName(o.kind, sideOf(o, incoming))}</span> <span translate="no">${e(noOf(o.no))}</span>`) + (o.customer ? ` <span translate="no">${e(o.customer)}</span>` : ''));

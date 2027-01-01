@@ -93,20 +93,21 @@ BEGIN
 END $fn$;
 
 -- ---- what a bank line pays
--- The figures of an entry with the mark of what its bank line pays, or without one. A mark holds as long as the line and the account are the same. Else the account decides: a line of the exact amount on "Wages owed", "Payroll deductions owed" or "HST" pays what is open there, so a person who chooses the account says the same as one who takes the offer.
+-- The figures of an entry with the mark of what its bank line pays, or without one. A mark holds as long as the line and the account are the same. Else the account decides: a line of the exact amount on "Wages owed", "Payroll deductions owed", "HST" or "Dividends declared, not yet paid" pays what is open there, so a person who chooses the account says the same as one who takes the offer.
 CREATE FUNCTION public.tfai_owed_mark(p_company uuid, p_kind text, p_content jsonb, p_figures jsonb, p_day date, p_currency text, p_minor bigint, p_old jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE v_want jsonb := p_figures -> 'owed'; v jsonb := p_figures - 'owed'; v_line text := p_figures #>> '{proofs,0,line}'; v_account text := p_content #>> '{parts,0,account}'; d record;
 BEGIN
   IF p_kind NOT IN ('IN', 'OUT') OR p_currency IS DISTINCT FROM 'CAD' OR v_line IS NULL OR jsonb_array_length(p_content -> 'parts') <> 1 THEN RETURN v; END IF;
   IF p_old ->> 'line' = v_line AND p_old ->> 'account' = v_account THEN RETURN v || jsonb_build_object('owed', p_old); END IF;
   IF v_want ? 'what' AND (v_want ->> 'line' IS NULL OR (v_want ->> 'line', v_want ->> 'account') IS NOT DISTINCT FROM (v_line, v_account)) THEN RETURN v || jsonb_build_object('owed', v_want || jsonb_build_object('account', v_account, 'line', v_line)); END IF;
-  IF NOT EXISTS (SELECT 1 FROM unnest('{WAGES_OWED,PAYROLL,HST}'::text[]) u WHERE public.tfai_owed_account(p_company, u)::text = v_account)
+  IF NOT EXISTS (SELECT 1 FROM unnest('{WAGES_OWED,PAYROLL,HST,DIVIDEND_OWED}'::text[]) u WHERE public.tfai_owed_account(p_company, u)::text = v_account)
      OR NOT EXISTS (SELECT 1 FROM public.tfai_txn_line t JOIN public.tfai_account a ON a.company_id = t.company_id AND a.id = t.account_id AND a.kind = 'BANK' WHERE t.company_id = p_company AND t.id = v_line::uuid) THEN RETURN v; END IF;
-  SELECT x.kind AS what, x.key INTO d FROM public.tfai_owed(p_company) x WHERE x.incoming = (p_kind = 'IN') AND x.minor = p_minor AND p_day BETWEEN x.lo AND x.hi AND public.tfai_owed_account(p_company, x.purpose)::text = v_account ORDER BY abs(p_day - x.day), x.key LIMIT 1;
+  SELECT x.kind AS what, x.key INTO d FROM public.tfai_owed(p_company) x WHERE x.incoming = (p_kind = 'IN') AND x.minor = p_minor AND p_day BETWEEN x.lo AND x.hi AND public.tfai_owed_account(p_company, x.purpose)::text = v_account
+   ORDER BY x.kind = 'DIVIDEND' AND coalesce(public.tfai_party_in(x.label, (SELECT t.description FROM public.tfai_txn_line t WHERE t.company_id = p_company AND t.id = v_line::uuid)), false) DESC, abs(p_day - x.day), x.key LIMIT 1;
   IF d.what IS NULL THEN RETURN v; END IF;
   RETURN v || jsonb_build_object('owed', jsonb_build_object('what', d.what, 'key', d.key, 'account', v_account, 'line', v_line));
 END $fn$;
--- The pages Payroll and GST/HST know of a payment what the entry of its bank line says: a new mark records the payment there, a mark that is gone takes it back. What a person recorded there first is not recorded twice.
+-- The pages Payroll and GST/HST and the register of dividends know of a payment what the entry of its bank line says: a new mark records the payment there, a mark that is gone takes it back. What a person recorded there first is not recorded twice.
 CREATE FUNCTION public.tfai_owed_follow(p_company uuid, p_user bigint, o public.tfai_booking, n public.tfai_booking) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE a jsonb := CASE WHEN o.state = 'POSTED' THEN o.figures -> 'owed' END; z jsonb := CASE WHEN n.state = 'POSTED' THEN n.figures -> 'owed' END; v_line uuid; r record; v_id bigint;
 BEGIN
@@ -120,6 +121,7 @@ BEGIN
       INSERT INTO public.tfai_gst_event (company_id, kind, day, amount_minor, void_id, reason, recorded_by_id, recorded_at) VALUES (p_company, 'VOID', public.tfai_today(), 0, r.id, coalesce(n.reason, 'The bank line is something else.'), p_user, public.tfai_clock()) RETURNING id INTO v_id;
       PERFORM public.tfai_audit(p_company, p_user, 'GST_RECORDED', 'gst_event:' || v_id, jsonb_build_object('kind', 'VOID', 'day', public.tfai_today()));
     END LOOP;
+  ELSIF a ->> 'what' = 'DIVIDEND' THEN PERFORM public.tfai_dividend_paid(p_company, p_user, a ->> 'key', NULL, coalesce(n.reason, 'The bank line is something else.'));
   END IF;
   v_line := (z ->> 'line')::uuid;
   IF z ->> 'what' = 'REMITTANCE' AND NOT EXISTS (SELECT 1 FROM public.tfai_payroll_payment y WHERE y.company_id = p_company AND y.line_id = v_line AND y.withdrawn_at IS NULL) THEN
@@ -131,6 +133,7 @@ BEGIN
     INSERT INTO public.tfai_gst_event (company_id, kind, from_date, to_date, day, amount_minor, line_id, reason, recorded_by_id, recorded_at)
     SELECT p_company, CASE n.kind WHEN 'IN' THEN 'REFUND' ELSE 'PAID' END, r.from_date, r.to_date, t.posted_on, n.amount_minor, v_line, 'Transaction ' || public.tfai_booking_number(n.no) || ' of the ledger', p_user, public.tfai_clock() FROM public.tfai_txn_line t WHERE t.company_id = p_company AND t.id = v_line RETURNING id INTO v_id;
     PERFORM public.tfai_audit(p_company, p_user, 'GST_RECORDED', 'gst_event:' || v_id, jsonb_build_object('kind', CASE n.kind WHEN 'IN' THEN 'REFUND' ELSE 'PAID' END, 'to', r.to_date, 'day', n.day));
+  ELSIF z ->> 'what' = 'DIVIDEND' THEN PERFORM public.tfai_dividend_paid(p_company, p_user, z ->> 'key', (SELECT t.posted_on FROM public.tfai_txn_line t WHERE t.company_id = p_company AND t.id = v_line), 'Transaction ' || public.tfai_booking_number(n.no) || ' of the ledger');
   END IF;
 END $fn$;
 -- Gives a bank line its entry against what is owed. NULL when the line cannot be booked now: it has no rate, or an account was archived.

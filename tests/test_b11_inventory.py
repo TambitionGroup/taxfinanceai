@@ -78,6 +78,7 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "bill_list", "bill_do",  # TFAI-DEC-NEXT-007 bills of suppliers, invoices of customers from a file, what is to be paid
     "entry_list", "entry_do", "entry_propose",  # TFAI-DEC-NEXT-007 all transactions on one page, entries by hand, parts, two lines that belong together, one change for many
     "book_account_list", "book_account_do", "book_check", "bank_files_do", "book_entries_do", "change_over_get", "change_over_do", "book_report", "book_report_make",  # TFAI-DEC-NEXT-007 accounts, reconciliation with each statement, statement files of a bank (OFX, QBO, QFX), year-end entries, change to own books
+    "internal_report", "internal_report_make", "internal_report_text", "dividend_get", "dividend_do",  # TFAI-DEC-NEXT-007 internal reports with the comments of the AI, dividends from the plan to the payment that the bank shows
     "dependency_status",  # WP-03 FU-15 dependency state and impact list
     "exception_threshold_set", "exception_disposition", "statement_balance_confirm",  # WP-03 FU-21 exceptions
     "figure_trace",  # WP-03 FU-32 the trace of a workpaper figure and its chain to the source

@@ -158,14 +158,14 @@ const WARM = Object.fromEntries(SLOTS.map((k) => [k, 'engraving-2.svg']));
 export const LOOKS = {
   1: { name: 'Temples, deep blue', icon: 'company', shade: '0 26 46',
     colours: { ground: '#00263f', deep: '#001a2e', raise: '#003057', rule: '#2c6283', line: '#1b4a68', text: '#ffffff', soft: '#d0e4ec',
-      link: '#7de3f4', gold: '#ffb81c', act: '#007da5', act2: '#006184', green: '#bed21e', rose: '#fda1b2', red: '#8f124a', edge: '#6fa3bd', ok: '#123a2c' },
+      link: '#7de3f4', gold: '#ffb81c', act: '#007da5', act2: '#006184', green: '#bed21e', rose: '#fda1b2', red: '#8f124a', edge: '#6fa3bd', ok: '#123a2c', c1: '#3f8ef0', c2: '#de7d22', c3: '#12ab8a' },
     more: `${hero(Object.fromEntries(SLOTS.map((k) => [k, `${k}.webp`])), { temple: 'center 34%', tabernacle: 'center 42%', sermon: 'center 19%',
       plains: 'center 72%', cumorah: 'center 20%' }, fade(0.8, 0.42, 0.1, 0.82))}
 .hero.big.temple{background-position:center,center,center 8%}
 .plain{background:var(--ground) url(/app/assets/engraving.svg) no-repeat center bottom -60px/min(900px,120vw)}` },
   2: { name: 'Classical, walnut and gold', icon: 'workpapers', shade: '27 17 15',
     colours: { ground: '#251713', deep: '#1b110f', raise: '#35231c', rule: '#7a5b44', line: '#4f392d', text: '#fdf6e6', soft: '#e6d8c0',
-      link: '#f3d290', gold: '#d9ab55', act: '#7a5317', act2: '#5e3f10', green: '#b9d8a6', rose: '#f9b6ac', red: '#7d2836', edge: '#a98d6a', ok: '#2c4026' },
+      link: '#f3d290', gold: '#d9ab55', act: '#7a5317', act2: '#5e3f10', green: '#b9d8a6', rose: '#f9b6ac', red: '#7d2836', edge: '#a98d6a', ok: '#2c4026', c1: '#4f97dd', c2: '#c98a1e', c3: '#d9679a' },
     more: `${hero(WARM, { temple: 'right 4% top -40px', tabernacle: 'right 8% top -150px', sermon: 'right 4% top -40px', plains: 'right 12% top -300px',
       cumorah: 'right 8% top -90px' }, 'linear-gradient(90deg,rgb(var(--shade)),rgb(var(--shade)/0) 75%),linear-gradient(0deg,rgb(var(--shade)/.6),transparent 60%)')}
 .hero{background-color:#4a3021;background-size:auto,auto,760px auto}
@@ -173,7 +173,7 @@ main{background:url(/app/assets/engraving-2.svg) no-repeat right -120px bottom -
 .plain{background:var(--ground) url(/app/assets/engraving-2.svg) no-repeat center bottom -60px/min(900px,120vw)}.plain main{background:none}` },
   3: { name: 'Autumn town', icon: 'home', shade: '13 28 21',
     colours: { ground: '#14291f', deep: '#0d1c15', raise: '#1f3d2e', rule: '#5f7d4e', line: '#34523d', text: '#fff9ea', soft: '#e6dfc4',
-      link: '#8feadb', gold: '#ffb52e', act: '#b0410f', act2: '#8a300a', green: '#c4e472', rose: '#ffb0a2', red: '#a3202e', edge: '#93b181', ok: '#24502f' },
+      link: '#8feadb', gold: '#ffb52e', act: '#b0410f', act2: '#8a300a', green: '#c4e472', rose: '#ffb0a2', red: '#a3202e', edge: '#93b181', ok: '#24502f', c1: '#3fae9f', c2: '#dd7a2c', c3: '#9a8fe0' },
     more: `${hero({ temple: 'town.webp', tabernacle: 'street.webp', sermon: 'lake.webp', plains: 'harvest.webp', cumorah: 'bridge.webp' },
       { temple: 'center 66%', tabernacle: 'center 72%', sermon: 'center 56%', plains: 'center 86%', cumorah: 'center 62%' }, fade(0.94, 0.62, 0, 0.55))}
 .hero.big.temple{background-position:center,center,center 78%}
@@ -396,7 +396,15 @@ h4{margin:14px 0 6px;font-size:16px}ul.plain{list-style:none;margin:0;padding:0}
 .report-head{margin:0 0 16px}.report-head .lead{margin:0 0 8px}.agreed ul{list-style:none;margin:4px 0 8px;padding:0}.agreed li{padding:5px 0;border-top:1px solid var(--line)}.agreed b,.notice b{font-variant-numeric:tabular-nums}.notice.bad p{margin:2px 0}.kept-as{margin:12px 0 0}.kept-as form{margin:0}.kept-as .notice{margin:10px 0 0}
 .report td{overflow-wrap:anywhere}.report td.num{overflow-wrap:normal;font-variant-numeric:tabular-nums}.report td.num a{color:inherit;text-decoration-color:var(--edge)}.report td.num a:hover{color:var(--link);text-decoration-color:currentColor}.report .rh td{padding-top:14px;border-top:0;font-weight:600}.report .rs td{border-top:1px solid var(--rule);font-weight:600}.report .rt td{border-top:1px solid var(--text);border-bottom:3px double var(--text);font-weight:600}
 @media (min-width:600px){.report-ask .field:has(select[name=span]){grid-column:span 2}}
-.way{list-style:none;display:flex;flex-wrap:wrap;gap:2px 26px;margin:12px 0 16px;padding:0}.way a{display:flex;align-items:center;gap:9px;min-height:44px}.way b{display:grid;place-items:center;flex:none;width:28px;height:28px;border:1px solid var(--rule);border-radius:50%;font-size:15px;font-variant-numeric:tabular-nums}.way .done b{border-color:var(--green);color:var(--green)}.way .done b .i{width:15px;height:15px;margin:0}.check{flex:1 1 300px;min-width:0}.check p{margin:2px 0}.check ul.files{margin:4px 0}.check .tw{margin:6px 0}
+.chart{margin:8px 0 18px;padding:14px 16px 10px;border:1px solid var(--rule);border-radius:4px;background:var(--ground)}.chart figcaption{display:flex;flex-wrap:wrap;gap:4px 24px;justify-content:space-between;align-items:baseline;margin:0 0 10px}.legend{list-style:none;display:flex;flex-wrap:wrap;gap:2px 20px;margin:0;padding:0;font-size:15px}.legend svg{margin-right:8px;vertical-align:-1px}
+.plot{display:flex}.axis{flex:none}.draw{flex:1;min-width:0;overflow:visible}.chart text{fill:var(--soft);font-size:13px;font-variant-numeric:tabular-nums}.axis text{text-anchor:end}.draw text{text-anchor:middle}.chart line{stroke-width:2;stroke-linecap:round}.chart circle{stroke:var(--ground);stroke-width:2}.chart .grid{stroke:var(--line);stroke-width:1}.chart .zero{stroke:var(--edge);stroke-width:1}
+${[1, 2, 3].map((n) => `.chart .c${n}{fill:var(--c${n})}.chart line.c${n}{stroke:var(--c${n})}`).join('')}.chart .c4{fill:var(--edge)}.chart rect.cut{fill:var(--ground);opacity:.5}.chart path.cut{fill:none;stroke:var(--ground);stroke-width:2;opacity:.5}.hit{fill:transparent}.hit:hover{fill:var(--line);opacity:.35}.defs{position:absolute}
+.bars{list-style:none;margin:0;padding:0}.bars li{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,6fr) 132px;gap:2px 16px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}.bars .who{overflow-wrap:anywhere}.bars .sum{text-align:right;font-variant-numeric:tabular-nums}.bars .sum small{display:block;color:var(--soft)}.bars svg{display:block}
+.part-list{list-style:none;margin:0;padding:0}.part-list a{display:block;padding:10px 14px;border:1px solid transparent;border-top-color:var(--line);color:var(--text);text-decoration:none}.part-list a:hover{border-color:var(--link)}.part-list a[aria-current]{border-color:var(--gold);border-radius:4px;background:rgb(var(--shade)/.86)}.part-list b{display:block}.part-list small{color:var(--soft)}.lead-figure{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;margin:6px 0 12px}.lead-figure b{font-size:28px;font-variant-numeric:tabular-nums}
+.comment ul{margin:6px 0 12px;padding-left:20px}.comment li{margin:0 0 6px;overflow-wrap:anywhere}.comment li small{display:block;color:var(--rose)}
+@media (min-width:1100px){.report-ask .field:has(select[name=of]){display:none}}
+@media (max-width:760px){.bars li{grid-template-columns:minmax(0,1fr) auto}.bars svg{grid-row:2;grid-column:1/-1}.chart{padding:12px 12px 8px}}
+.way{list-style:none;display:flex;flex-wrap:wrap;gap:2px 26px;margin:12px 0 16px;padding:0}.way :is(a,.at){display:flex;align-items:center;gap:9px;min-height:44px}.way b{display:grid;place-items:center;flex:none;width:28px;height:28px;border:1px solid var(--rule);border-radius:50%;font-size:15px;font-variant-numeric:tabular-nums}.way .done b{border-color:var(--green);color:var(--green)}.way .done b .i{width:15px;height:15px;margin:0}.check{flex:1 1 300px;min-width:0}.check p{margin:2px 0}.check ul.files{margin:4px 0}.check .tw{margin:6px 0}
 .set-to .share{grid-template-columns:minmax(0,1fr) max-content minmax(220px,38%)}.share select{width:100%;min-width:0;font-size:16px}.share.bad select{border:2px solid var(--rose)}
 @media (min-width:1100px){.settle{grid-template-columns:minmax(0,8fr) minmax(0,5fr)}}
 @media (max-width:760px){.share{grid-template-columns:minmax(0,1fr) minmax(120px,44%)}.share input{grid-column:2;min-height:44px}.set-to .share{grid-template-columns:minmax(0,1fr) max-content}.set-to .share select{grid-column:1/-1;min-height:44px}.ask-one{grid-template-columns:auto auto 1fr}.ask-one p{grid-column:1/-1}.ask-one label.tick,.question label.tick,.offers label.tick{min-height:44px}.statement-sums{max-width:none}}
@@ -419,7 +427,7 @@ button,.button,.years summary,.years li a,input[type=text],input[type=date],sele
 @media (max-width:760px){table.wide{min-width:680px}table:has(td.acts) tr:has(th){display:none}table:has(td.acts) tr{display:flex;flex-wrap:wrap;gap:4px 14px;padding:10px 12px;border-bottom:1px solid var(--rule)}table:has(td.acts) td{border:0;padding:0;text-align:left}table:has(td.acts) td.acts{flex:1 0 100%;min-width:0}}
 .working{position:fixed;z-index:20;inset:0 0 auto;display:flex;justify-content:center;gap:12px;align-items:center;padding:8px;background:var(--deep);border-bottom:2px solid var(--gold)}.working[hidden]{display:none}.working .button{display:none}body.late .working .button{display:inline-flex}body.busy{cursor:progress}[aria-busy]{opacity:.6}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.mark{animation:none}@view-transition{navigation:none}}
-@media print{.side,.tabs,.ask,.save,.parts,.yearbar,.report-ask,.kept-as,.back-of,button,.button{display:none}.shell{display:block}body,main{background:#fff;color:#000}}
+@media print{.side,.tabs,.ask,.save,.parts,.yearbar,.report-ask,.kept-as,.back-of,button,.button{display:none}.shell{display:block}body,main{background:#fff;color:#000}.chart{background:#fff}.chart text{fill:#000}.chart .grid{stroke:#bbb}}
 `;
 
 const SHEETS = Object.fromEntries(Object.entries(LOOKS).map(([k, t]) => [k, sheet(`:root{color-scheme:dark;--shade:${t.shade};${Object.entries(t.colours)
@@ -447,7 +455,7 @@ const GROUPS = [
   ['Money', [['banking', 'Banking'], ['invoices:INCOME', 'Sales and payments', 'sales', 'sales'], ['invoices:EXPENSE', 'Purchases', 'invoices?side=EXPENSE', 'purchases'], ['bookkeeping', 'Bookkeeping', '', 'workpapers']]],
   ['People and costs', [['payroll', 'Payroll'], ['costs', 'Office and vehicle']]],
   ['Tax', [['cra', 'CRA'], ['gst', 'GST/HST'], ['slips', 'Tax slips received'], ['cpa', 'CPA area']]],
-  ['Results', [['reports', 'Company reports'], ['ledger', 'Ledger and comparison']]],
+  ['Results', [['reports', 'Company reports'], ['ledger', 'Ledger and comparison'], ['dividends', 'Dividends']]],
   ['Company', [['settings', 'Settings'], ['registers', 'Registers'], ['calendar', 'Calendar'], ['people', 'People'], ['messages', 'Messages'], ['tasks', 'AI tasks', '', 'tasks', 'cpa'], ['reset', 'Reset, archive or delete', '', 'reset', 'cpa']]],
 ];
 export const menuLabels = () => GROUPS.flatMap(([name, xs]) => [name, ...xs.map((x) => x[1])]);

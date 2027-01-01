@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | TFAI-FD-NEXT-007 |
-| Requirement | TFAI-NVR-002 revision 0.16 (OD-174, OD-175, OD-184 to OD-207); the requirements R-… and the criteria (numbers such as 9.36) are those of the private design, revision 11 of 2026-12-30. This note gives their content in its own words |
+| Requirement | TFAI-NVR-002 revision 0.17 (OD-174, OD-175, OD-184 to OD-208); the requirements R-… and the criteria (numbers such as 9.36) are those of the private design, revision 11 of 2026-12-30. This note gives their content in its own words |
 | Authority | [TFAI-DEC-NEXT-007](../../governance/decisions/TFAI-DEC-NEXT-007.md) (Owner orders of 2026-12-30). Invented data only; merge, go-live, production data and every new cost each need a separate Owner authorization |
 | Branch | stacked on `feat/next-step6-platform` at `8839a2d` (pull request #108) |
 | Schema | banking 0068, schema head 82 |
@@ -21,7 +21,7 @@
 | 7.4 | Bills, bank lines, posting | In the code: bills, what is to be paid, payments to suppliers (section 11); all transactions on one page, entries by hand, parts, lines that belong together, one change for many (section 12); accounts, reconciliation, files in the formats OFX, QBO and QFX, investment accounts (section 13) |
 | 7.5 | Entries of payroll, GST/HST and the year-end, entries of the CPA in own books; change to own books | In the code: the entries (section 14); the change to own books (section 15) |
 | 7.6 | The 15 reports | In the code (section 16) |
-| 7.7 | Internal reports, dividend plan | Not begun |
+| 7.7 | Internal reports, dividend plan | In the code (section 17) |
 | 7.8 | List of the new standard, look, one invented year | Not begun |
 
 All blocks share one migration. `trade_out.sql` closes it, and `trade_reverse.sql` takes everything back. Sections 2 and 3 describe the blocks 7.0 and 7.0a, the sections from 8 on the blocks after them.
@@ -221,6 +221,16 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 17.22 | Sales tax of a quarter equals the draft of the return, line by line | Two answers for one quarter | `test_book_reports`: the sales tax of a quarter |
 | 17.23 | Each of the eight due days in its column | A day in the wrong column | `test_book_reports`: the days since an invoice was due; `report.test.mjs` |
 | 17.24 | A credit note lowers the income of its customer; a deposit stands only among the credits | A deposit as income | `test_book_reports`: a credit note and a deposit |
+| 17.4 | The internal reports of the invented year: nine parts, each figure from the ledger and with a way into it; the charts stand above a table with the same figures | A figure made by the AI | `test_internal_reports`: the nine parts; the cash; every figure opens; a quarter; `pack.test.mjs`; `test_step7_browser`: the charts |
+| 17.5, 17.31 | One company for each limit: no dividend, the limit and its amount are named | A plan of 0.01 | `test_dividends`: each limit stops a dividend alone; `dividend.test.mjs` |
+| 17.6 | The holder changes the amount and accepts: the draft of the resolution has the changed amount; register and books are as before | A draft without an acceptance; a debt in the books | `test_dividends`: a plan changes neither register nor books; `dividend.test.mjs` |
+| 17.8 | Proposed, declared with the signed resolution, payable, paid by a bank line, verified; register and debt with the declaration, the T5 draft with the payment | A state is skipped; a bank line alone makes a dividend | `test_dividends`: from proposed to verified; a bank line called dividend |
+| 17.27 | A sentence with a number that is in no figure is left out and the part says so; the others are marked as written by AI | A number made by the AI | `test_internal_reports`: a sentence holds only numbers of its part; what the AI got wrong; an old sentence |
+| 17.28 | Open invoices, bills, pay runs, GST/HST and a recurring plan of the next 90 days, each on its day; the balance of each week opens | An amount without its source | `test_internal_reports`: everything known of the next ninety days; `pack.test.mjs` |
+| 17.29 | A double payment, a journal of a Sunday and a balance on the unusual side, each with the rule that found it | An ordinary entry in the list | `test_internal_reports`: a double payment |
+| 17.30 | 78,000; 79,900; 23,000: at most 23,000.00, with all three amounts and their parts | 78,000 is proposed | `test_dividends`: the lowest of three limits |
+| 17.32 | Declared 20,000.00; on the day of payment 5,000.00 are free: a warning with the new figures, a person decides | The figures of the plan count for the day of payment | `test_dividends`: counted again on the day of payment; on the day of the resolution |
+| 17.33 | 60 and 40 shares of 10,000.00: 6,000.00 and 4,000.00; "eligible" is refused without a balance of the GRIP | A rest of a cent without a rule | `test_dividends`: the amount follows the shares; the parts add up to the cent |
 
 ## 5. Rollback
 
@@ -264,6 +274,13 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 26. By payment, an invoice in another currency counts with the Canadian amount of its own day; the difference to the day of the payment stands in "Exchange differences". A write-off is no payment: what was written off never was income by payment.
 27. The PDF and the CSV of a report hold at most 20,000 lines. A longer one is refused with the advice to choose fewer days or accounts.
 28. The files are in English; the page is in the language of the person.
+29. Internal reports (block 7.7): the program checks the numbers of a sentence, not what the sentence says about them, nor a plus or a minus. A person reads and releases each comment.
+30. The outlook of 90 days knows what is in the system: open invoices and bills, card balances, pay runs, GST/HST, income tax, loans, recurring costs and invoices, declared dividends. Sales and costs that nobody has entered are not in it, and vacation pay owed is not either, because it has no day.
+31. In the outlook an invoice that is late counts as paid 14 days from today and a bill that is late 7 days from today; the page shows both as overdue. These days are a choice of the program, no forecast of a customer.
+32. Income tax that is not in the books yet is an estimate by the rate of the company: the small business rate or the general rate, weighted by days. It knows no losses of earlier years, no credits and no adjustments of the CPA. When the draft of the return of that year is calculated, its amount counts instead.
+33. The dividend plan (block 7.7): a capital dividend, the effect on the personal tax of the owner and a dividend in kind are not covered; the page says so. At most 99 persons can receive one dividend.
+34. The limits are figures of the books. Whether the assets could really be sold for that value, and whether the company can pay its debts as they fall due, is confirmed by a person. Debts that the books do not know are not in the limits.
+35. The wording of the two statutes behind the limits is open. Section 38(3) of the Business Corporations Act of Ontario was read as an Ontario law firm quotes it (section 17); section 42 of the Canada Business Corporations Act was not read at all, and neither official text could be opened from the place where the program was built. The Owner or the CPA reads both in the official version before the dividend plan is used for a real company. The same holds for the notice that shareholders get for an eligible dividend.
 
 ## 8. Customers, suppliers, products, sales tax, look and texts (block 7.1)
 
@@ -565,3 +582,90 @@ A check that fails stands above the figures with both amounts, on the page and i
 | Question, year on Wave, order of the files, words of the papers | `report_act.sql` | `report_view.js`, `page_reads.js`, `years.js` |
 | Files | – | `agent/k4/desk.js` (layout REPORT), the same writers in `k4_port.js` and `store_write.js` |
 | Mark "left out" | `trade_base.sql`, `books_run.sql` | `accounts_view.js` |
+
+## 17. Internal reports and dividends (block 7.7)
+
+### 17.1 Internal reports
+
+"Internal reports" is the second part of "Company reports". It has nine parts for a fiscal year, one of its quarters or one of its months: the year on one page, months, costs, customers, cash, open amounts, tax and HST to set aside, the owner's account, unusual entries. Each part begins with its most important figure, then comes the comment, the charts, the tables and the checks.
+
+**Every figure comes from the ledger.** A part is made of the same sums as the 15 reports (section 16), so the two cannot differ. Each figure leads to the report it comes from, to the entry, or to the place where its rule stands. A figure that is put together from several reports has no way of its own; its parts have.
+
+**A part that is running** ends today. It is compared with the same days of the year before. An ended year is compared with the year before as a whole.
+
+| Part | Content |
+|---|---|
+| The year on one page | Income, costs, profit, money and the tax to set aside, each with the earlier period |
+| Months | Income, costs and profit of each month |
+| Costs | Each cost account, its share, the earlier period, the change |
+| Customers | Income by customer and its share |
+| Cash | Money by month; for the running part also the next 90 days, week by week and payment by payment |
+| Open amounts | Receivables and payables by age |
+| Tax and HST to set aside | What is owed, when it is due, and what the books do not hold yet |
+| The owner's account | Movements and balances of each owner, and the day by which an advance has to be repaid |
+| Unusual entries | The same payment twice within ten days, a journal of a Saturday or Sunday, full thousands entered by hand without a bank line and without a paper, a balance on the unusual side |
+
+"Unusual entries" names the rule that found an entry and says that this is no fault.
+
+**The comment.** An AI, or a person, writes at most five sentences for a part. The program reads every number in them, in English and in Chinese, and looks it up in the figures of that part: amounts to the cent or, from 100.00 on, in whole dollars, percentages, days and months, and counts. A number that is written as a word is refused, because it cannot be looked up. A sentence with a number that is not there is left out and the page says how many were. What an AI wrote is a draft marked "Written by AI" until a person releases it; a person can change it, and a sentence that a person types is checked in the same way. When figures change after the release, the page says that the comment was written for earlier figures, and a number that is no longer right is marked.
+
+**Charts.** Six parts have charts. They are drawn by the server as plain vector graphics, without a script and without a library. Each stands above the table that holds the same figures. Costs are hatched and the profit is a line with points, so the series can be told apart without colour. The three colours of each of the three looks were checked for contrast and for the common kinds of colour blindness.
+
+**One file.** "Save the nine parts as PDF" writes all nine parts with the released comments into 50-Corp-Reports of the year. Drafts are not in it.
+
+**Who may do what.** The owner, the administrator of an own company, the CPA and a user who registered alone see all parts and release comments; an AI only writes drafts; a reviewer reads. The user of a CPA sees the files that the CPA released.
+
+### 17.2 Dividends
+
+"Dividends" is the last entry of the menu. The page begins with the amount that is possible today. It is the lowest of three:
+
+| Limit | How it is counted |
+|---|---|
+| Earnings | Retained earnings and the profit of the year to date, less dividends declared, less income tax that is not in the books yet |
+| Assets | All assets, or the lower value that a person enters, less debts, less that income tax, less share capital |
+| Cash | Bank and cash, less everything that has to be paid in the next months (three, or 1 to 12 as chosen): bills, cards, wages, payroll deductions, GST/HST, taxes, loans, recurring costs, declared dividends. Money that is still to come in is not counted |
+
+Each part of a limit opens its figure or its list. When a limit is nil or less there is no plan, and the page names the limit and its amount. What the figures do not know stands beside them: an opening balance that is missing, a confirmed statement older than 35 days, bills that are not in the books, transactions to be clarified.
+
+**Where the limits come from.** The first limit is the rule of this product for a dividend out of earnings. The second and the third follow the two conditions of section 38(3) of the Business Corporations Act of Ontario, read in an article of the law firm Fogler, Rubinoff LLP of 10 June 2019 (https://www.foglers.com/insights/declaring-a-cash-dividend-remember-the-solvency-tests, read on 2027-01-01): the company must be able to pay its liabilities as they become due, and the realizable value of its assets may not fall below its liabilities and its stated capital. They hold on the day of the declaration and on the day of the payment, so the program counts on both. What was not read is in section 7, number 35.
+
+**From the plan to the payment.** A dividend passes five states and can skip none.
+
+| State | What makes it |
+|---|---|
+| Proposed | The holder of the company accepts a plan. The draft of the resolution is written |
+| Declared | The signed resolution is chosen from the documents, with its day. The register of dividends gets one line for each person, and the books the debt |
+| Payable | The day of payment has come. The limits are counted again |
+| Paid | A bank line is confirmed as the payment of each share |
+| Verified | Name and day of every payment agree, or a person has looked at it |
+
+A plan alone changes neither register nor books. A bank line that is called dividend stays an open question until a declared dividend stands behind it. The system never pays; it says whom the holder has to pay.
+
+**The parts** follow the number of shares in the register. They are rounded so that they add up to the cent; the order of the register decides who gets the last one. A person without shares gets nothing and stands in the plan with nil.
+
+**An eligible dividend** is possible only up to the balance of the general rate income pool that stands in the registers as confirmed by the CPA or as taken from a filed return.
+
+**Who may do what.** The holder of the company accepts: the owner, the administrator for an own company, a user who registered alone, or the CPA for the companies they hold. A CPA who was added to an own company and an AI can propose. The user of a CPA sees that the CPA plans the dividends.
+
+### 17.3 Differences from the private design
+
+Each is inside its rules.
+
+- A limit that is passed on the day of the resolution or of the payment is a warning that a person answers, no refusal: a resolution that was signed is a fact.
+- Own books are needed for both. A company whose books are in Wave sees the page with the way to the change; its declared dividends stay readable.
+- The holder alone accepts a plan. In a company of a CPA that is the CPA.
+- The list of AI steps has a new step, the comments, which comes when a fiscal year has ended. It has none for a dividend: whether there shall be one is the decision of the holder, and an AI proposes a plan when it is asked.
+- "All costs" is no figure of its own in the year on one page, because no single report holds it; cost of sales and costs each open their report.
+- The PDF holds the tables and not the charts.
+
+### 17.4 Files
+
+| Part | SQL | Worker |
+|---|---|---|
+| Due days, outlook, income tax ahead, the three limits | `dividend_run.sql` | – |
+| Plan, resolution, states, page | `dividend_act.sql` | `dividend_view.js` |
+| Nine parts, comments, file | `pack_run.sql` | `pack_view.js`, `chart.js` |
+| Tables | `trade_base.sql`: `tfai_dividend_plan`, `tfai_pack_text` | – |
+| Payment of a share, matter of the overview | `owed_run.sql`, `settle_run.sql`, `dividend_act.sql` | `settle_view.js`, `home_view.js` |
+| The step "comments" of the AI | `pack_run.sql` | `task_view.js`, `system_ai.js`, `ai_view.js` |
+| Files | – | the layouts LETTER and REPORT of `agent/k4/desk.js`, unchanged |

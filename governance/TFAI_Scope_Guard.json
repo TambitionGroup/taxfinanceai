@@ -1392,6 +1392,26 @@
   "book_report_make": {
    "effect": "EXPORT_TO_USER",
    "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-270): orders one of the 15 reports as PDF and CSV; the company's own agent or the platform's storage writes both files into the folder 50-Corp-Reports; nothing is sent to anyone"
+  },
+  "dividend_get": {
+   "effect": "READ",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-273): the limits of a dividend today with the figures behind them, the plans, and one plan with its states, its shares and its paper"
+  },
+  "dividend_do": {
+   "effect": "DECISION",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-273, R-183): an AI may only propose a plan; a person accepts it, enters the signed resolution, looks at a payment or withdraws it in the web app; the register entry and the entry stand in the company's own records; it moves no money, sends nothing and writes to no outside ledger"
+  },
+  "internal_report": {
+   "effect": "READ",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-272): the nine parts of the internal reports from the company's own books, with the comment of each part"
+  },
+  "internal_report_make": {
+   "effect": "EXPORT_TO_USER",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-272): orders the nine parts as one PDF; the company's own agent or the platform's storage writes it into the folder 50-Corp-Reports; nothing is sent to anyone"
+  },
+  "internal_report_text": {
+   "effect": "DECISION",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-272): an AI or a person writes at most five sentences for a part; the program refuses a number that is in no figure; only a person changes a comment in the web app and releases it or takes the release back"
   }
  },
  "worker_routes": {
@@ -2089,6 +2109,18 @@
   "/app/c/{}/change": {
    "effect": "READ",
    "note": "TFAI-DEC-NEXT-007 (R-269): the page of the change to own books, linked from the bills of the opening balances"
+  },
+  "/app/inside/{}": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-007 (R-272): the comment of a part of the internal reports, its release, and the button that orders the PDF (internal_report_text, internal_report_make); nothing is sent"
+  },
+  "/app/dividends/{}": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-007 (R-273): the steps of a dividend plan and of a declared dividend (dividend_do); the system never pays; nothing is sent"
+  },
+  "/app/c/{}/dividends": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-007 (R-273): the page Dividends, its plans and the declared dividends"
   }
  },
  "harness_routes": {
@@ -2981,6 +3013,7 @@
     "`/confirm`",
     "`/costs#home`",
     "`/decisions`",
+    "`/dividends?id=`",
     "`/import`",
     "`/inbox\">Open the Inbox page</a></p></section>`",
     "`/inbox?state=WAITING&amp;year=all`",
@@ -3330,6 +3363,7 @@
     "./change_view.js: changeReads",
     "./check_view.js: checkQuery",
     "./compare_view.js: compareReads",
+    "./dividend_view.js: dividendReads",
     "./entry_view.js: entryReads",
     "./files_view.js: filesQuery, processedQuery",
     "./import_view.js: importQuery",
@@ -3348,7 +3382,7 @@
    "literals": [],
    "names": {
     "export": 3,
-    "import": 20,
+    "import": 21,
     "searchParams": 4
    },
    "outbound": [],
@@ -3596,11 +3630,13 @@
     "'/app/costs/decide'",
     "'/app/cpa/archive'",
     "'/app/cpa/package'",
+    "'/app/dividends/accept'",
     "'/app/extraction/confirm'",
     "'/app/extraction/confirm-page'",
     "'/app/inbox/decide'",
     "'/app/inbox/folder'",
     "'/app/inbox/recheck'",
+    "'/app/inside/make'",
     "'/app/intake/bind'",
     "'/app/intake/setup'",
     "'/app/language'",
@@ -3649,7 +3685,7 @@
     "`/app/sales/`"
    ],
    "names": {
-    "export": 14
+    "export": 16
    },
    "outbound": [],
    "path_reads": []
@@ -3875,6 +3911,7 @@
     "./cpa_year_view.js: yearPost",
     "./decision_view.js: decisionInput, decisionRefusal, decisionsHtml, together",
     "./device_view.js: deviceAsset, deviceHtml",
+    "./dividend_view.js: DIVIDEND_TITLE, dividendHtml, dividendPost, dividendQuery",
     "./entry_view.js: entryHtml, entryLive, entryPost, entryQuery, entryTitle",
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./files_view.js: backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage, renamePost",
@@ -3899,6 +3936,7 @@
     "./outline_view.js: outlineHtml, outlineTitle",
     "./outlook_view.js: outlookBegin, outlookCard, outlookCompany, outlookCsp, outlookEnd, outlookFinish",
     "./overview_view.js: overviewHtml",
+    "./pack_view.js: packHtml, packPost",
     "./page_reads.js: pageAnswer, pageRequest, waitingOf",
     "./papers_view.js: lockPost, papersHtml, papersPost",
     "./payroll_view.js: payrollHtml, payrollPost, periodHtml",
@@ -3971,7 +4009,7 @@
     "email": 4,
     "export": 7,
     "fetchImpl": 3,
-    "import": 67,
+    "import": 69,
     "pathname": 2,
     "searchParams": 10,
     "trace": 2
@@ -5062,9 +5100,99 @@
     "`/settings\">Open the settings</a></p>`"
    ],
    "names": {
-    "export": 8,
+    "export": 13,
     "import": 12,
     "searchParams": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "chart.js": {
+   "imports": [
+    "./invoice_view.js: minor",
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "`/></svg>`",
+    "`/></svg>`",
+    "`/><rect`"
+   ],
+   "names": {
+    "export": 4,
+    "import": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "dividend_view.js": {
+   "imports": [
+    "./entry_form.js: facts, reasonField, tick",
+    "./entry_view.js: entryLink",
+    "./files_view.js: driveFile",
+    "./invoice_view.js: data, get, hidden, minor",
+    "./look.js: icon, when",
+    "./pack_view.js: aheadLink",
+    "./paper_view.js: OFFLINE, dateField, pdfHtml, press",
+    "./report_view.js: reportLink",
+    "./role_view.js: DIVIDEND_STEPS",
+    "./settle_view.js: settleRefusal",
+    "./trade_view.js: formTools, kept, link",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/change\">Change to own books</a>`",
+    "`/dividends\" class=\"fields\" data-form=\"ask\" novalidate>`",
+    "`/dividends`",
+    "`/inbox`",
+    "`/registers\">Open the registers</a></p>`",
+    "`/registers\">Open the registers</a></p>`",
+    "`/registers`",
+    "`/settings\">Open the settings</a>`"
+   ],
+   "names": {
+    "export": 7,
+    "import": 12,
+    "searchParams": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "pack_view.js": {
+   "imports": [
+    "./chart.js: bars, columns",
+    "./cpa_view.js: BLOCKED",
+    "./entry_form.js: facts",
+    "./entry_view.js: entryLink",
+    "./files_view.js: openLink",
+    "./home_view.js: handover",
+    "./invoice_view.js: data, get, hidden, minor",
+    "./look.js: icon, poll, when, words",
+    "./report_view.js: MARK, agreed, daysOf, failed, partsOf, reportLink, reportRefusal, tabs",
+    "./role_view.js: INSIDE_STEPS",
+    "./trade_view.js: accountName, formTools, link",
+    "./util.js: escapeHtml, e",
+    "./years.js: yearOf"
+   ],
+   "literals": [
+    "'/accounts'",
+    "'/gst'",
+    "'/payroll'",
+    "'/payroll'",
+    "'/registers'",
+    "'/registers'",
+    "/^\\/reports/",
+    "`/app/c/`",
+    "`/change\">Change to own books</a></p>`",
+    "`/dividends?id=`",
+    "`/payroll/`",
+    "`/registers?item=`",
+    "`/reports\" class=\"fields\" data-form=\"ask\" novalidate>`",
+    "`/sales?kind=plans&id=`"
+   ],
+   "names": {
+    "export": 4,
+    "import": 13
    },
    "outbound": [],
    "path_reads": []

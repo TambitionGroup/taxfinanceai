@@ -18,6 +18,9 @@ export const BANK_FILE_STEPS = ['again', 'account', 'owed', 'credit', 'aside'];
 export const YEAR_END_STEPS = ['book', 'undo', 'rest'];
 // the same for the change from the earlier books to own books (R-269)
 export const CHANGE_STEPS = ['start', 'accounts', 'papers', 'again', 'cpa', 'new', 'take', 'undo'];
+// the same for the internal reports (R-272) and for a dividend (R-273), whose plan only the person who holds the company accepts
+export const INSIDE_STEPS = ['make', 'change', 'release', 'withdraw'];
+export const DIVIDEND_STEPS = ['propose', 'accept', 'declare', 'check', 'withdraw', 'paper'];
 const ALLOWED = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area', '/app/lines/answer', '/app/upload/begin',
   '/app/messages/add', '/app/leave/begin', '/app/leave/confirm', '/app/people/change', '/app/people/stay',
   // step 7 (section 16 of the design): a user of a CPA keeps customers, products and the look of the papers, not suppliers and taxes
@@ -27,13 +30,13 @@ const ALLOWED = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask
 export const clientMay = (path) => ALLOWED.has(path);
 // what only the person who holds the company does
 const HOLDER = new Set(['/app/reset/request', '/app/reset/preview', '/app/reset/confirm', '/app/reset/cancel', '/app/intake/bind', '/app/intake/setup', '/app/inbox/folder',
-  ...['add', 'user', 'offer', 'withdraw', 'allow', 'close', 'mark'].map((x) => `/app/people/${x}`), '/app/reports/release']);
+  ...['add', 'user', 'offer', 'withdraw', 'allow', 'close', 'mark'].map((x) => `/app/people/${x}`), '/app/reports/release', '/app/dividends/accept']);
 // what the CPA of an own company does, once the company has one: the owner sees it
 const CPA = new Set(['/app/inbox/decide', '/app/extraction/confirm', '/app/extraction/confirm-page', '/app/trace/attest', '/app/ledger/mark', '/app/ledger/reconcile', '/app/ledger/explain', '/app/ledger/account', '/app/cpa/package', '/app/cpa/archive',
   ...['make', 'choose', 'free', 'firm', 'letter', 'codes', 'entry', 'place', 'withdraw', 'review', 'reason'].map((x) => `/app/cpa/${x}`), '/app/costs/decide',
   ...['start', 'confirm', 'join', 'undo'].map((x) => `/app/match/${x}`), '/app/processed/rename']);
 // a suspended account reads and exports
-const SUSPENDED = new Set(['/app/language', '/app/look', '/app/ai', '/app/signout', '/app/ask', '/app/registers/report', '/app/reports/make', '/app/leave/begin']);
+const SUSPENDED = new Set(['/app/language', '/app/look', '/app/ai', '/app/signout', '/app/ask', '/app/registers/report', '/app/reports/make', '/app/inside/make', '/app/leave/begin']);
 
 // the administrator in a company that its CPA opened for a time (R-019, R-200): reading, nothing else
 const READER = new Set(['/app/language', '/app/look', '/app/signout']);

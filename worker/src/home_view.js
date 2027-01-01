@@ -26,8 +26,10 @@ export const GROUPS = { company: ['Company', 'company', 'settings'], documents: 
 export const goneOf = (y) => y.rows.map((r) => ({ name: r.name, data: r.data,
   months: r.months.filter((m) => m.state === 'MISSING').map((m) => m.month) })).filter((r) => r.months.length);
 
+const DIVIDEND_STEP = { PAYABLE: 'Pay this share from your own bank', CHECK: 'Look at this payment', OFFERED: 'Accept this plan or not' };
+
 // client: the user is a client, who sees the to-dos given to them, the deadlines and the documents that are missing
-export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [], notices = [], letters = 0, unread = 0, sales = {}, bills = 0, clarify = 0, files = 0, client = false, store = '' }) {
+export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [], notices = [], letters = 0, unread = 0, sales = {}, bills = 0, clarify = 0, files = 0, dividends = [], client = false, store = '' }) {
   const out = [];
   const add = (key, group, title) => out.push({ key, group, title });
   const cur = st.pending ?? st.accepted;
@@ -70,6 +72,8 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
   if (clarify && !client) add('clarify', 'figures', `${clarify} ${plural(clarify, 'bank line waits', 'bank lines wait')} for the purpose`);
   // R-268: a file of the bank that did not fit as it stands; nothing of it is stored until a person answered
   if (files && !client) add('files', 'figures', `${files} ${plural(files, 'file of the bank needs', 'files of the bank need')} an answer`);
+  // R-273: a share of a dividend whose day of payment has come, a payment that differs from the resolution, and a plan that nobody accepted yet
+  if (dividends.length && !client) add('dividends', 'decisions', `${dividends.length} ${plural(dividends.length, 'step of a dividend waits', 'steps of dividends wait')} for you`);
   const open = invoices.reduce((s, x) => s + x.problems, 0);
   if (open) add('invoices', 'figures', `${open} ${plural(open, 'question about invoices is', 'questions about invoices are')} open`);
   if (!urgent) due();
@@ -94,7 +98,7 @@ export function greeting(now = new Date(), look = '3') {
 
 // R-038: where the items of a matter are. A matter that is answered on the Home page itself stays there.
 const PLACE = { start: 'settings', fields: 'settings', settings: 'settings', agent: 'inbox', due: 'calendar', inbox: 'inbox?state=WAITING&amp;year=all', unread: 'inbox',
-  readings: 'confirm', lines: 'bookkeeping', problems: 'confirm', areas: 'costs#home', answers: 'decisions', decisions: 'decisions', payroll: 'payroll', invoices: 'invoices', todos: 'confirm#todos', messages: 'messages', letters: 'cra', notices: 'cra', saledrafts: 'sales?kind=invoices&amp;state=draft', reminders: 'sales?kind=invoices&amp;state=remind', bills: 'bills?view=waits', clarify: 'transactions?state=clarify', files: 'bookkeeping#files' };
+  readings: 'confirm', lines: 'bookkeeping', problems: 'confirm', areas: 'costs#home', answers: 'decisions', decisions: 'decisions', payroll: 'payroll', invoices: 'invoices', todos: 'confirm#todos', messages: 'messages', letters: 'cra', notices: 'cra', saledrafts: 'sales?kind=invoices&amp;state=draft', reminders: 'sales?kind=invoices&amp;state=remind', bills: 'bills?view=waits', clarify: 'transactions?state=clarify', files: 'bookkeeping#files', dividends: 'dividends' };
 const placeOf = (cid, key) => (PLACE[key] ? `/app/c/${e(cid)}/${PLACE[key]}` : homeAt(cid, key));
 
 // the page of one window: exactly the matters that its number counts, each with the way to its items
@@ -268,6 +272,8 @@ export function matterHtml(m, d, x, c, csrf) {
     say.body = `<p>These lines are confirmed and stand under "To be clarified" in the books. Say what each one was for; many lines can be given their purpose at once.</p><div class="row">${link(`${at}/transactions?state=clarify`, 'Open these bank lines', 'workpapers')}</div>`;
   } else if (m.key === 'files') {
     say.body = `<p>None of their lines is stored. The reason stands beside each file, with the figures that do not fit and what can be done.</p><div class="row">${link(`${at}/bookkeeping#files`, 'Open these files', 'workpapers')}</div>`;
+  } else if (m.key === 'dividends') {
+    say.body = `<ul class="gone">${d.dividends.map((x) => `<li><a href="${at}/dividends?id=${e(x.id)}">${DIVIDEND_STEP[x.what]}</a> ${own([x.name, money(x.minor, 'CAD'), x.day].filter(Boolean).join(' · '))}</li>`).join('')}</ul><p>The system never pays. It only notes what the bank statement shows.</p>`;
   } else if (m.key === 'missing') {
     say.body = `${missingHtml(years)}<p>Put them into the Inbox folder of this company in Google Drive. ${free && !d.client ? 'Then press the button to read the Inbox again.' : ''}</p><div class="row">`
       + `${free && !d.client ? post('/app/intake/request', '', 'Read the Inbox again', 'refresh') : ''}${link(`${at}/inbox`, 'Open the Inbox page', 'inbox')}${d.client ? '' : link(`${at}/import`, 'Import the year', 'play')}</div>`;

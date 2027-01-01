@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:entry_do",
  "title": "entry_do",
- "description": "Only for a person in the web app: say what a bank line was for or record a transaction by hand (RECORD), change it (CHANGE), take one out that no bank statement shows (VOID), join it with its bank line (PROVE), join the two halves of a transfer (TRANSFER), say that a bank line is the net wages of a payroll run, the payroll deductions for the CRA or a GST/HST return (OWED, with the code of the offer), mark a line that stands on two statements (DOUBLE), undo one of these (BACK), and give up to 200 transactions the same account, tax, party or tag (MANY).",
+ "description": "Only for a person in the web app: say what a bank line was for or record a transaction by hand (RECORD), change it (CHANGE), take one out that no bank statement shows (VOID), join it with its bank line (PROVE), join the two halves of a transfer (TRANSFER), say that a bank line is the net wages of a payroll run, the payroll deductions for the CRA, a GST/HST return or the share of a declared dividend (OWED, with the code of the offer), mark a line that stands on two statements (DOUBLE), undo one of these (BACK), and give up to 200 transactions the same account, tax, party or tag (MANY).",
  "x-read-only": false,
  "type": "object",
  "properties": {

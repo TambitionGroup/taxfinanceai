@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:ai_steps",
  "title": "ai_steps",
- "description": "Show the work of the AI for a fiscal year in its order: check the Inbox, read and compare statements, read and review invoices, read timesheets, ledger reports and other papers, explain what is left. Each step has its open documents and the earlier steps it waits for (waits_for): do a step only when that list is empty. STOPPED names a ledger report that a check stopped: a person brings a corrected one.",
+ "description": "Show the work of the AI for a fiscal year in its order: check the Inbox, read and compare statements, read and review invoices, read timesheets, ledger reports and other papers, explain what is left, list and make the CPA papers, and write the comments of the internal reports of a year that has ended. Each step has its open documents and the earlier steps it waits for (waits_for): do a step only when that list is empty. STOPPED names a ledger report that a check stopped: a person brings a corrected one.",
  "x-read-only": true,
  "type": "object",
  "properties": {

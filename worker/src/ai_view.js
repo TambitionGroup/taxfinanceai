@@ -11,7 +11,7 @@ const CODES = {
   'E-AI-REFUSED': 'the AI service declined to read this document', 'E-AI-KEY': 'the AI service did not accept your key', 'E-AI-FORMAT': 'this is not a key of the AI service. It begins with sk-ant-', 'E-AI-AMOUNT': 'enter an amount in US dollars, for example 25 or 25.50',
   'E-STORE-KEY': 'the key for encrypting is not set in this installation', 'E-EDITION': 'this installation does not offer it', 'E-AUTH-ROLE': 'this account cannot do this', 'E-NOT-FOUND': 'this entry is not there any more', 'E-INPUT': 'an entry is not valid', 'E-INPUT-TEXT': 'an entry is missing or too long',
 };
-const STEP = { INBOX: 'Documents in the Inbox', STATEMENTS: 'Bank statements', INVOICES: 'Invoices', TIMESHEETS: 'Timesheets', LEDGER: 'Reports of the ledger', PAPERS: 'CPA papers', DIFFERENCES: 'Differences', PAPER_LIST: 'List of papers', PAPER_MAKE: 'Papers to prepare', MESSAGE: 'Questions of users' };
+const STEP = { INBOX: 'Documents in the Inbox', STATEMENTS: 'Bank statements', INVOICES: 'Invoices', TIMESHEETS: 'Timesheets', LEDGER: 'Reports of the ledger', PAPERS: 'CPA papers', DIFFERENCES: 'Differences', PAPER_LIST: 'List of papers', PAPER_MAKE: 'Papers to prepare', REPORT_TEXT: 'Comments of the internal reports', MESSAGE: 'Questions of users' };
 const DONE = { key: 'Your key is saved. It is encrypted and is never shown again.', amount: 'The monthly amount is saved.', end: 'Your key is removed.', ask: 'The administrator sees your request.',
   allowance: 'The monthly amount of the account is saved.', price: 'The price is saved.', bill: 'The amount of the bill is saved.', settle: 'The call is settled.' };
 export const aiLabels = () => [CODES, STEP, DONE].flatMap((x) => Object.values(x));

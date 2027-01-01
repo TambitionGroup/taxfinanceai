@@ -48,8 +48,9 @@ function needsHtml(ctx, list) {
 const ORDER = { INBOX: ['Check the files of the Inbox', 'Year, kind and company of each file, and whether it can be read.'], STATEMENTS: ['Read the bank and card statements', 'Each statement is read, read a second time and entered.'],
   INVOICES: ['Read and review the invoices', 'Each invoice is read and then looked at a second time. A person decides afterwards.'], TIMESHEETS: ['Read the timesheets', 'The hours of each sheet are read. A person confirms them.'],
   LEDGER: ['Read the reports of the ledger', 'The reports are read and compared with each other.'], PAPERS: ['Read the letters of the CRA and the other papers', 'Notices, returns, statements of a CPA and investment statements are read a second time. What a letter says waits for a confirmation.'], DIFFERENCES: ['Explain the differences', 'Each open problem of the year is looked at with its papers.'],
-  PAPER_LIST: ['Decide which CPA papers the year needs', 'The accounts and the facts of the year decide it. The CPA can change the list.'], PAPER_MAKE: ['Make the CPA papers', 'Each paper that waits for nothing is written as PDF and Excel.'] };
-const WORK = { CHECK: 'to check', READ: 'to read', COMPARE: 'to read a second time', STOPPED: 'stopped by a check, a person brings a corrected file', ENTER: 'to enter', REVIEW: 'to review', EXPLAIN: 'to explain', RECONCILE: 'to reconcile', EXPLAIN_DIFFERENCE: 'differences to explain', PAPER_LIST: 'to decide', PAPER_MAKE: 'to make' };
+  PAPER_LIST: ['Decide which CPA papers the year needs', 'The accounts and the facts of the year decide it. The CPA can change the list.'], PAPER_MAKE: ['Make the CPA papers', 'Each paper that waits for nothing is written as PDF and Excel.'],
+  REPORT_TEXT: ['Write the comments of the internal reports', 'At most five sentences for each part, from its figures. A person releases them.'] };
+const WORK = { CHECK: 'to check', READ: 'to read', COMPARE: 'to read a second time', STOPPED: 'stopped by a check, a person brings a corrected file', ENTER: 'to enter', REVIEW: 'to review', EXPLAIN: 'to explain', RECONCILE: 'to reconcile', EXPLAIN_DIFFERENCE: 'differences to explain', PAPER_LIST: 'to decide', PAPER_MAKE: 'to make', COMMENT: 'to write' };
 const ORDER_STATE = { OPEN: 'Can be done now', WAITS: 'Waits', DONE: 'Done' };
 const SAY = {
   INBOX: (c, y) => `Check the waiting files of ${c} in the TaxFinanceAI Inbox for the fiscal year ${y}: year, kind, company and whether each can be read.`,
@@ -61,6 +62,7 @@ const SAY = {
   DIFFERENCES: (c, y) => `Reconcile the fiscal year ${y} of ${c} in TaxFinanceAI, then go through its differences and open problems and explain each with its papers.`,
   PAPER_LIST: (c, y) => `Read the list of the CPA papers of ${c} for the fiscal year ${y} in TaxFinanceAI and propose which papers and schedules this year needs, each with its reason.`,
   PAPER_MAKE: (c, y) => `Make the CPA papers of ${c} for the fiscal year ${y} in TaxFinanceAI that are needed and wait for nothing.`,
+  REPORT_TEXT: (c, y) => `Write the comments of the internal reports of ${c} for the fiscal year ${y} in TaxFinanceAI, one part after the other, and the part YEAR last.`,
 };
 function stepsHtml(st, company, cid) {
   if (!st?.ok) return '';

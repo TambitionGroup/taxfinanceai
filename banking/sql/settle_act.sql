@@ -563,7 +563,7 @@ CREATE FUNCTION public.tfai_settle_offered(p_company uuid, p_lines jsonb) RETURN
 BEGIN
   IF NOT public.tfai_sale_own_books(p_company) THEN RETURN '{}'; END IF;
   RETURN (SELECT coalesce(jsonb_object_agg(q.line_id, CASE WHEN q.n = 1 AND q.code IS NOT NULL THEN q.one ELSE jsonb_strip_nulls(jsonb_build_object('several', q.n, 'owed', CASE WHEN q.owed THEN true END)) END), '{}'::jsonb)
-            FROM (SELECT o.line_id, count(*) AS n, max(o.code) AS code, bool_and(o.kind IN ('WAGES', 'REMITTANCE', 'GST')) AS owed, jsonb_agg(jsonb_strip_nulls(jsonb_build_object('code', o.code, 'kind', o.kind, 'id', o.id, 'no', o.no, 'number', o.number, 'customer', o.customer, 'day', o.day))) -> 0 AS one
+            FROM (SELECT o.line_id, count(*) AS n, max(o.code) AS code, bool_and(o.kind IN ('WAGES', 'REMITTANCE', 'GST', 'DIVIDEND')) AS owed, jsonb_agg(jsonb_strip_nulls(jsonb_build_object('code', o.code, 'kind', o.kind, 'id', o.id, 'no', o.no, 'number', o.number, 'customer', o.customer, 'day', o.day))) -> 0 AS one
                     FROM public.tfai_settle_offers(p_company) o WHERE o.line_id::text IN (SELECT l.value ->> 'line_id' FROM jsonb_array_elements(p_lines) l) GROUP BY o.line_id) q);
 END $fn$;
 -- How far an invoice made here, a bill or an invoice that came as a file is paid, by its file, for the invoice check: the ledger knows it, so no bank line is searched for it.
@@ -596,7 +596,7 @@ DO $do$ DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
 BEGIN$a$, $a$  v_id uuid;
   v_take jsonb;
 BEGIN$a$],
-  ['public.tfai_line_confirm_do(uuid,bigint,jsonb)', $a$'^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})*$'$a$, $a$'^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(\.[IPBTWRG][0-9]{1,9})?( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(\.[IPBTWRG][0-9]{1,9})?)*$'$a$],
+  ['public.tfai_line_confirm_do(uuid,bigint,jsonb)', $a$'^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})*$'$a$, $a$'^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(\.[IPBTWRGD][0-9]{1,9})?( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(\.[IPBTWRGD][0-9]{1,9})?)*$'$a$],
   ['public.tfai_line_confirm_do(uuid,bigint,jsonb)', $a$split_part(k, '.', 3)::int AS c$a$, $a$split_part(k, '.', 3)::int AS c, nullif(split_part(k, '.', 4), '') AS o$a$],
   ['public.tfai_line_confirm_do(uuid,bigint,jsonb)', $a$  r AS MATERIALIZED (SELECT * FROM public.tfai_line_confirm_rows(p_company, NULL, NULL, NULL, NULL) x WHERE x.statement_id = ANY (v_ids)),$a$, $a$  r AS MATERIALIZED (SELECT * FROM public.tfai_line_confirm_rows(p_company, NULL, NULL, NULL, NULL) x WHERE x.statement_id = ANY (v_ids)),
   f AS MATERIALIZED (SELECT * FROM public.tfai_settle_offers(p_company) WHERE EXISTS (SELECT 1 FROM m WHERE m.o IS NOT NULL)),$a$],

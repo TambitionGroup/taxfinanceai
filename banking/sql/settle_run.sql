@@ -402,8 +402,8 @@ CREATE FUNCTION public.tfai_owed_account(p_company uuid, p_purpose text) RETURNS
           AND (a.purpose = p_purpose OR (a.purpose IS NULL AND (lower(a.name) = lower(p.name) OR (p_purpose IN ('RECEIVABLE', 'PAYABLE', 'CLARIFY') AND a.special = p_purpose))))
    WHERE p.purpose = p_purpose ORDER BY a.purpose IS NOT NULL DESC, lower(a.name) = lower(p.name) DESC, a.changed_at, a.id LIMIT 1
 $fn$;
--- What is open there and how a bank line would pay it. W: the net pay of an approved pay run that stands in the books, each amount as often as it is not paid yet, and all of them in one payment; R: the payroll deductions of a period that the CRA gets; G: a GST/HST return that was filed or assessed, to pay or to be refunded.
--- lo and hi bound the day of the bank line, says is a pattern its text has to meet, n counts how many lines of this amount are open. Nothing is worked out for a company without pay runs and returns.
+-- What is open there and how a bank line would pay it. W: the net pay of an approved pay run that stands in the books, each amount as often as it is not paid yet, and all of them in one payment; R: the payroll deductions of a period that the CRA gets; G: a GST/HST return that was filed or assessed, to pay or to be refunded; D: the share of one person in a declared dividend.
+-- lo and hi bound the day of the bank line, says is a pattern its text has to meet, n counts how many lines of this amount are open. Nothing is worked out for a company without pay runs, returns and dividends.
 CREATE FUNCTION public.tfai_owed(p_company uuid) RETURNS TABLE (code text, kind text, key text, no int, label text, day date, lo date, hi date, incoming boolean, minor bigint, n int, purpose text, says text) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE v_from int; v_to int;
 BEGIN
@@ -435,9 +435,12 @@ BEGIN
     SELECT 'G' || to_char(o.to_date, 'YYYYMMDD'), 'GST', o.to_date::text, to_char(o.to_date, 'YYYYMMDD')::int, o.from_date || ' – ' || o.to_date, o.day, o.to_date, o.to_date + 540, o.open < 0, abs(o.open), 1, 'HST', '\m(receiver general|canada revenue|revenue canada|cra|canada|gst|hst|tps|tvh)(34)?\M'
       FROM o WHERE o.open <> 0;
   END IF;
+  IF EXISTS (SELECT 1 FROM public.tfai_book_act a WHERE a.company_id = p_company AND a.act = 'DIVIDEND') THEN
+    RETURN QUERY SELECT 'D' || (s.no * 100 + s.n), 'DIVIDEND', s.plan_id || '|' || s.n, s.no, s.name, s.pay_day, greatest(s.declared_on, s.pay_day - 10), s.pay_day + 60, false, s.minor, 1, 'DIVIDEND_OWED', NULL::text FROM public.tfai_dividend_shares(p_company) s WHERE s.booking_id IS NULL;
+  END IF;
 END $fn$;
 -- What a waiting line could be. P: a payment or refund a person recorded by hand, T: an entry a person made by hand, same account, direction and amount, within ten days. I: an open invoice of exactly that amount, B: an open bill, or an invoice of a customer that came as a file; the number or the name in the text decides between several.
--- W, R, G: what the company owes to its employees and to the CRA (tfai_owed), of two that fit the one whose day is nearer.
+-- W, R, G, D: what the company owes to its employees, to the CRA and to its shareholders (tfai_owed), of two that fit the one whose day is nearer; a dividend whose person the bank line names comes first.
 -- T also names the other half of money that moved: a line of another own account, the same amount the other way, within five days, that waits in the books already. An invoice always comes before it.
 -- code is there only when the pair is the only one on both sides; several that fit are for a person to decide.
 CREATE FUNCTION public.tfai_settle_offers(p_company uuid) RETURNS TABLE (line_id uuid, code text, kind text, id uuid, no int, number text, customer_id uuid, customer text, day date) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -453,7 +456,7 @@ CREATE FUNCTION public.tfai_settle_offers(p_company uuid) RETURNS TABLE (line_id
   b AS (SELECT i.*, rank() OVER (PARTITION BY i.line_id ORDER BY i.score DESC) AS rl, rank() OVER (PARTITION BY i.id ORDER BY i.score DESC) AS ri FROM i),
   u AS (SELECT b.*, count(*) OVER (PARTITION BY b.line_id) AS nl, count(*) OVER (PARTITION BY b.id) AS ni FROM b WHERE b.rl = 1 AND b.ri = 1),
   d AS MATERIALIZED (SELECT * FROM public.tfai_owed(p_company)),
-  q AS MATERIALIZED (SELECT l.line_id, d.*, rank() OVER (PARTITION BY l.line_id ORDER BY abs(l.day - d.day)) AS near FROM l JOIN d ON d.incoming = l.incoming AND d.minor = l.minor AND l.day BETWEEN d.lo AND d.hi AND (d.says IS NULL OR l.says ~* d.says) JOIN public.tfai_account a ON a.company_id = p_company AND a.id = l.bank_id AND a.kind = 'BANK'
+  q AS MATERIALIZED (SELECT l.line_id, d.*, rank() OVER (PARTITION BY l.line_id ORDER BY d.kind = 'DIVIDEND' AND coalesce(public.tfai_party_in(d.label, l.says), false) DESC, abs(l.day - d.day)) AS near FROM l JOIN d ON d.incoming = l.incoming AND d.minor = l.minor AND l.day BETWEEN d.lo AND d.hi AND (d.says IS NULL OR l.says ~* d.says) JOIN public.tfai_account a ON a.company_id = p_company AND a.id = l.bank_id AND a.kind = 'BANK'
       WHERE l.currency = 'CAD' AND NOT EXISTS (SELECT 1 FROM p WHERE p.line_id = l.line_id) AND NOT EXISTS (SELECT 1 FROM i WHERE i.line_id = l.line_id) AND coalesce(public.tfai_line_used(p_company, l.line_id), 'EXCHANGE_RATE') = 'EXCHANGE_RATE'),
   k AS (SELECT q.*, count(*) OVER (PARTITION BY q.line_id) AS nl, count(*) OVER (PARTITION BY q.kind, q.key, q.minor) AS nk FROM q WHERE q.near = 1),
   w AS MATERIALIZED (SELECT l.* FROM l WHERE l.account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM p WHERE p.line_id = l.line_id) AND NOT EXISTS (SELECT 1 FROM i WHERE i.line_id = l.line_id) AND NOT EXISTS (SELECT 1 FROM q WHERE q.line_id = l.line_id)),
@@ -461,7 +464,7 @@ CREATE FUNCTION public.tfai_settle_offers(p_company uuid) RETURNS TABLE (line_id
       FROM w x JOIN w o ON o.currency = x.currency AND o.minor = x.minor AND o.incoming <> x.incoming AND o.account_id <> x.account_id AND o.day BETWEEN x.day - 5 AND x.day + 5 WHERE public.tfai_booking_pairs(p_company, x.line_id, o.line_id))
   SELECT p.line_id, CASE WHEN p.nl = 1 AND p.nh = 1 THEN p.code END, p.kind, p.id, p.no, p.number, p.party_id, c.name, p.day FROM p LEFT JOIN public.tfai_trade_now(p_company, NULL) c ON c.id = p.party_id
   UNION ALL SELECT u.line_id, u.mark || u.no, u.kind, u.id, u.no, u.number, u.customer_id, u.customer, u.doc_date FROM u WHERE u.nl = 1 AND u.ni = 1
-  UNION ALL SELECT k.line_id, CASE WHEN k.nl = 1 AND k.nk <= k.n THEN k.code END, k.kind, CASE k.kind WHEN 'WAGES' THEN k.key::uuid END, k.no, k.label, NULL, NULL, k.day FROM k
+  UNION ALL SELECT k.line_id, CASE WHEN k.nl = 1 AND k.nk <= k.n THEN k.code END, k.kind, CASE k.kind WHEN 'WAGES' THEN k.key::uuid WHEN 'DIVIDEND' THEN split_part(k.key, '|', 1)::uuid END, k.no, k.label, NULL, NULL, k.day FROM k
   UNION ALL SELECT m.line_id, 'T' || m.entry_no, 'TRANSFER', m.id, m.entry_no::int, NULL, NULL, m.account, m.day FROM m WHERE m.nl = 1 AND m.nh = 1 AND m.entry_state = 'POSTED'
 $fn$;
 -- the words of a bank line as an entry may carry them
@@ -515,7 +518,7 @@ BEGIN
         PERFORM public.tfai_booking_prove(p_company, v_user, r.id, r.line_id, NULL); n := n + 1;
       ELSIF r.kind = 'TRANSFER' THEN
         PERFORM public.tfai_booking_pair(p_company, v_user, r.line_id, r.id); n := n + 1;
-      ELSIF r.kind IN ('WAGES', 'REMITTANCE', 'GST') THEN
+      ELSIF r.kind IN ('WAGES', 'REMITTANCE', 'GST', 'DIVIDEND') THEN
         n := n + ((public.tfai_owed_take(p_company, v_user, r.line_id, r.code, NULL)).id IS NOT NULL)::int;
       ELSE
         y := NULL;

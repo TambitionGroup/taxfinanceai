@@ -42,6 +42,7 @@ const WORK = {
   EXPLAIN_DIFFERENCE: (x) => `Look at the difference ${x.id} in reconcile_list with its papers and propose its reason with difference_propose, if the papers show it.`,
   PAPER_LIST: () => 'Read the list of the CPA papers with paper_list and propose with paper_propose which papers and schedules this fiscal year needs, each with its reason and the fact it rests on.',
   PAPER_MAKE: () => 'Make the CPA papers of the fiscal year that are needed and wait for nothing, with paper_make.',
+  COMMENT: () => 'Write the comments of the internal reports of the fiscal year: read one part after the other with internal_report and give with internal_report_text, action WRITE, at most five sentences about its figures, in English. Use only numbers that stand in the part, as they stand there. Leave out a part that has no figures. Write the part YEAR last.',
   ANSWER: (x) => `The client of the CPA asked a question: message ${x.id}, to be read with message_list. Draft the answer to it with message_draft, in the language of the question, short and polite, and only with facts that the tools show. If the facts are not there, say in the draft what the CPA has to look at. The client sees nothing before the CPA has approved it.`,
 };
 const READ = {

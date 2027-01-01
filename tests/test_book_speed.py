@@ -1,6 +1,6 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
-"""Next version, step 7: how fast the pages of the bookkeeping open when the books hold 20,000 entry lines (R-263, R-267; criterion 15.35). The times are those of the
+"""Next version, step 7: how fast the pages of the bookkeeping open when the books hold 20,000 entry lines (R-263, R-267, R-270, R-272, R-273; criterion 15.35). The times are those of the
 database that GitHub gives to the test run. Every name, number and amount is made up."""
 import json
 import time
@@ -8,6 +8,7 @@ import time
 import psycopg
 import pytest
 
+from .test_book_reports import ALL
 from .test_ledger_book import bank, year_id
 from .test_sale_papers import NOW, own_year
 from .test_settle_papers import company, confirm
@@ -46,13 +47,14 @@ def big(tmp_path_factory, bootstrapped):
 
 def opened(w, tool, times=10, **p):
     """The page is opened this many times over one connection, as the web app keeps it; the last answer and the slowest time in seconds. The call before them, which
-    lets the database read its programs, is not counted."""
+    lets the database read its programs, is not counted. A parameter that is None is not sent."""
     i, slowest, r = w["inst"], 0, None
     s = i.web_session(w["bk"].owner)
+    sent = json.dumps({k: v for k, v in {"company_id": w["bk"].cid, "fiscal_year": 2026, **p}.items() if v is not None})
     with psycopg.connect(i.app_dsn(), autocommit=True) as c:
         for n in range(times + 1):
             start = time.monotonic()
-            r = c.execute("SELECT tfai_web_call(%s::jsonb, %s, %s, %s::jsonb)", [s["binding"], s["token"], tool, json.dumps({"company_id": w["bk"].cid, "fiscal_year": 2026, **p})]).fetchone()[0]
+            r = c.execute("SELECT tfai_web_call(%s::jsonb, %s, %s, %s::jsonb)", [s["binding"], s["token"], tool, sent]).fetchone()[0]
             if n:
                 slowest = max(slowest, time.monotonic() - start)
             assert r["ok"] is True, r
@@ -83,3 +85,26 @@ def test_one_entry_one_account_the_accounts_and_the_reconciliation_open_within_a
     r, times["bank lines"] = opened(big, "line_confirm_list", 3, state="ALL")
     assert len(r["lines"]) == 201
     assert max(times.values()) < 1, times
+
+
+def test_every_report_opens_within_a_second(big):
+    times = {}
+    for report in (*ALL, "PAYROLL", "PAYROLL_BENEFITS"):
+        r, times[report] = opened(big, "book_report", 3, report=report)
+        assert (r["view"], r["books"]) == ("REPORT", "OWN"), report
+    assert len(times) == 15 and max(times.values()) < 1, times
+
+
+# The nine in one answer are what the PDF holds and what an assistant reads; no page asks for them together.
+def test_every_internal_report_and_the_dividend_plan_open_within_a_second(big):
+    times = {}
+    parts = [x["part"] for x in opened(big, "internal_report", 1)[0]["parts"]]
+    for part in parts:
+        r, times[part] = opened(big, "internal_report", 3, part=part)
+        assert r["report"]["part"] == part and r["report"]["sheets"], part
+    r, times["dividends"] = opened(big, "dividend_get", 3, fiscal_year=None)
+    assert len(r["limits"]["tests"]) == 3
+    r, times["overview"] = opened(big, "worklist", 3)
+    assert len(parts) == 9 and max(times.values()) < 1, times
+    r, together = opened(big, "internal_report", 2, part="ALL")
+    assert [x["part"] for x in r["reports"]] == parts and together < 5, together

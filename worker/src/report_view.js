@@ -42,12 +42,14 @@ const askOf = (v, accounts) => {
 export function reportQuery(url) {
   const v = (k) => (url.searchParams.get(k) ?? '').trim();
   if (v('part') === 'made') return { made: true };
+  if (v('part') === 'inside') return { inside: true, ...some({ span: /^(Q[1-4]|M(0[1-9]|1[0-2]))$/.test(v('span')) ? v('span') : '', of: /^[A-Z]{3,12}$/.test(v('of')) ? v('of') : '' }) };
   if (!/^[A-Z_]{3,30}$/.test(v('report'))) return {};
   return { ...askOf(v, url.searchParams.getAll('account')), ...some({ line: v('line').slice(0, 260), col: /^[a-z0-9_]{1,12}$/.test(v('col')) ? v('col') : '', when: oneOf(v('when'), ['THEN', 'CHANGE']), offset: /^[1-9][0-9]{0,6}$/.test(v('offset')) ? v('offset') : '', wave: UUID_RE.test(v('wave')) ? v('wave').toLowerCase() : '' }) };
 }
 const ORDER = ['report', 'span', 'from', 'to', 'basis', 'compare', 'rows', 'tag'];
 function address(q) {
   if (q.made) return '?part=made';
+  if (q.inside) return `?${new URLSearchParams(some({ part: 'inside', span: q.span, of: q.of }))}`;
   const p = new URLSearchParams(ORDER.filter((k) => q[k]).map((k) => [k, q[k]]));
   for (const x of q.accounts ?? []) p.append('account', x);
   for (const k of ['line', 'col', 'when', 'offset', 'wave']) if (q[k]) p.set(k, q[k]);
@@ -59,12 +61,13 @@ const asked = ({ rows, offset, ...q }) => ({ ...q, ...(rows ? { view: rows } : {
 export function reportReads(url) {
   const q = reportQuery(url);
   if (q.made) return [['outputs', 'output_list', {}, 'LIST']];
+  if (q.inside) return [['inside', 'internal_report', some({ span: q.span, part: q.of }), 'FY']];
   return [['report', 'book_report', asked(q), 'FY'], ...(q.report ? [] : [['outputs', 'output_list', {}, 'LIST']])];
 }
 // the question of an answer, as an address says it
 const said = (f) => some({ report: f.report, span: f.span === 'YEAR' ? '' : f.span, from: f.span === 'DAYS' && f.from, to: f.span === 'DAYS' && f.to, basis: oneOf(f.basis, ['PAYMENT']), compare: oneOf(f.compare, ['BEFORE', 'YEAR']), rows: oneOf(f.view, ['SHORT']), tag: f.tag, accounts: f.accounts });
 
-const tabs = (cid, on) => `<nav class="parts" aria-label="Areas of this page">${[['books', 'Reports of the books', ''], ['made', 'Files that were made', '?part=made']].map(([k, label, to]) => `<a href="/app/c/${e(cid)}/reports${to}"${k === on ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
+export const tabs = (cid, on) => `<nav class="parts" aria-label="Areas of this page">${[['books', 'Reports of the books', ''], ['inside', 'Internal reports', '?part=inside'], ['made', 'Files that were made', '?part=made']].map(([k, label, to]) => `<a href="/app/c/${e(cid)}/reports${to}"${k === on ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
 
 // ------------------------------------------------------------------------------------------------------ the list of the reports
 function listHtml(ctx, r) {
@@ -127,7 +130,7 @@ function askHtml(ctx, r) {
 }
 
 // ------------------------------------------------------------------------------------------------------ one report
-const MARK = { H: 'rh', S: 'rs', T: 'rt' };
+export const MARK = { H: 'rh', S: 'rs', T: 'rt' };
 const isNumber = (c) => Boolean(c.col || c.pct || c.type === 'MONEY' || c.type === 'DECIMAL');
 // where a figure leads: to the entries behind it, to the entry itself, or to the paper that says it
 function figure(ctx, r, row, c, shown) {
@@ -152,9 +155,9 @@ function rowHtml(ctx, r, cols, row) {
 }
 const tableHtml = (ctx, r, sheet, named) => (sheet.rows.length ? `${named ? `<h3>${e(sheet.name)}</h3>` : ''}<table class="report${sheet.columns.length > 4 ? ' wide' : ''}"><tr>${sheet.columns.map((c) => `<th${isNumber(c) ? ' class="num"' : ''}>${e(c.title)}</th>`).join('')}</tr>${sheet.rows.map((x) => rowHtml(ctx, r, sheet.columns, x)).join('')}</table>` : '');
 const cad = (n) => `<b translate="no">${minor(n, 'CAD')}</b>`;
-const failed = (x) => `<div class="notice bad" role="alert"><p>${x.names ? '<b>This point is open:</b>' : '<b>This check does not agree:</b>'} <span>${e(x.says)}</span></p>${x.names ? `<p translate="no">${e(x.names)}</p>` : `<p><span>${e(x.one)}</span> ${cad(x.a)}</p><p><span>${e(x.other)}</span> ${cad(x.b)}</p>`}</div>`;
-const agreed = (list) => (list.length ? `<details class="agreed"><summary>${list.length === 1 ? '1 check agrees' : `${list.length} checks agree`}</summary><ul>${list.map((x) => `<li><span>${e(x.says)}</span>${x.one ? ` <span>${e(x.one)}</span> ${cad(x.a)}` : ''}</li>`).join('')}</ul></details>` : '');
-const daysOf = (from, to) => (from && from !== to ? `<span>${e(from)} to ${e(to)}</span>` : data(to));
+export const failed = (x) => `<div class="notice bad" role="alert"><p>${x.names ? '<b>This point is open:</b>' : '<b>This check does not agree:</b>'} <span>${e(x.says)}</span></p>${x.names ? `<p translate="no">${e(x.names)}</p>` : `<p><span>${e(x.one)}</span> ${cad(x.a)}</p><p><span>${e(x.other)}</span> ${cad(x.b)}</p>`}</div>`;
+export const agreed = (list) => (list.length ? `<details class="agreed"><summary>${list.length === 1 ? '1 check agrees' : `${list.length} checks agree`}</summary><ul>${list.map((x) => `<li><span>${e(x.says)}</span>${x.one ? ` <span>${e(x.one)}</span> ${cad(x.a)}` : ''}</li>`).join('')}</ul></details>` : '');
+export const daysOf = (from, to) => (from && from !== to ? `<span>${e(from)} to ${e(to)}</span>` : data(to));
 
 // the files of exactly this question, and the button that has them written
 function filesHtml(ctx, r) {

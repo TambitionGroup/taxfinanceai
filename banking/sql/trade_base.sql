@@ -416,6 +416,47 @@ CREATE TABLE public.tfai_change_over (
   CHECK (entry_no IS NULL OR state = 'TAKEN'),
   CHECK ((state = 'UNDONE') = (reason IS NOT NULL)),
   FOREIGN KEY (company_id, period_id) REFERENCES public.tfai_fiscal_period (company_id, id));
+-- The dividend plan (R-273): one row for each change of a plan. PROPOSED is the accepted plan with its draft of the resolution; only DECLARED, with the signed resolution, stands in the register and in the books. That it is due, paid and verified follows from the day, the bank lines and the register; nobody types it.
+CREATE TABLE public.tfai_dividend_plan (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  id uuid NOT NULL,
+  version_no integer NOT NULL CHECK (version_no >= 1),
+  no integer NOT NULL CHECK (no BETWEEN 1 AND 999999),
+  state text NOT NULL CHECK (state IN ('OFFERED', 'PROPOSED', 'DECLARED', 'WITHDRAWN')),
+  content jsonb NOT NULL CHECK (jsonb_typeof(content) = 'object'),
+  figures jsonb NOT NULL CHECK (jsonb_typeof(figures) = 'object'),
+  amount_minor bigint NOT NULL CHECK (amount_minor > 0),
+  pay_day date NOT NULL,
+  declared_on date,
+  source_id uuid,
+  entry_no bigint CHECK (entry_no >= 1),
+  reason text CHECK (length(reason) BETWEEN 3 AND 400),
+  set_by_id integer NOT NULL REFERENCES public.auth_user (id),
+  set_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, id, version_no),
+  UNIQUE (company_id, no, version_no),
+  CHECK (num_nonnulls(declared_on, source_id, entry_no) = CASE state WHEN 'DECLARED' THEN 3 ELSE 0 END),
+  CHECK (declared_on <= pay_day),
+  CHECK (state <> 'WITHDRAWN' OR reason IS NOT NULL),
+  FOREIGN KEY (company_id, source_id) REFERENCES public.tfai_source_record (company_id, id));
+-- The sentences of an internal report (R-272): what the AI wrote or a person changed for one part, and whether a person released it. The figures they were written from are named by their hash, so that an old text is seen.
+CREATE TABLE public.tfai_pack_text (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  period_id uuid NOT NULL,
+  span text NOT NULL CHECK (span ~ '^(YEAR|Q[1-4]|M(0[1-9]|1[0-2]))$'),
+  part text NOT NULL CHECK (part IN ('YEAR', 'MONTHS', 'COSTS', 'CUSTOMERS', 'CASH', 'OPEN', 'TAX', 'OWNER', 'ODD')),
+  version_no integer NOT NULL CHECK (version_no >= 1),
+  origin text NOT NULL CHECK (origin IN ('AI', 'PERSON')),
+  state text NOT NULL CHECK (state IN ('DRAFT', 'RELEASED', 'WITHDRAWN')),
+  sentences jsonb NOT NULL CHECK (jsonb_typeof(sentences) = 'array'),
+  refused integer NOT NULL CHECK (refused BETWEEN 0 AND 20),
+  figures_sha256 text NOT NULL CHECK (figures_sha256 ~ '^[0-9a-f]{64}$'),
+  set_by_id integer NOT NULL REFERENCES public.auth_user (id),
+  set_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, period_id, span, part, version_no),
+  CHECK (jsonb_array_length(sentences) <= 5),
+  FOREIGN KEY (company_id, period_id) REFERENCES public.tfai_fiscal_period (company_id, id));
+
 -- the share of an invoice in its own currency; NULL when that is the Canadian dollar
 ALTER TABLE public.tfai_payment_link ADD COLUMN foreign_minor bigint CHECK (foreign_minor > 0);
 -- An entry of the CPA in a year whose books are kept here is written in these books: no request goes to an outside ledger.
@@ -424,7 +465,7 @@ ALTER TABLE public.tfai_cpa_adjustment ADD CONSTRAINT tfai_cpa_adjustment_check 
 
 DO $rls$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_mail_connection', 'tfai_outlook_look', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file',
-                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding', 'tfai_book_act', 'tfai_change_over'] LOOP
+                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding', 'tfai_book_act', 'tfai_change_over', 'tfai_dividend_plan', 'tfai_pack_text'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO tfai_svc USING (true) WITH CHECK (true)', t || '_svc_all', t);
@@ -444,10 +485,10 @@ SET LOCAL ROLE tfai_svc;
 GRANT EXECUTE ON FUNCTION public.tfai_book_no_change() TO tfai_migrator;
 RESET ROLE;
 DO $trg$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding', 'tfai_book_act', 'tfai_change_over'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding', 'tfai_book_act', 'tfai_change_over', 'tfai_dividend_plan', 'tfai_pack_text'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.tfai_book_no_change()', t || '_keep_row', t);
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding', 'tfai_book_act', 'tfai_change_over'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding', 'tfai_book_act', 'tfai_change_over', 'tfai_dividend_plan', 'tfai_pack_text'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON public.%I FOR EACH ROW WHEN (NOT public.tfai_reset_clearing(OLD.company_id)) EXECUTE FUNCTION public.tfai_book_no_change()', t || '_no_delete', t);
   END LOOP;
 END $trg$;

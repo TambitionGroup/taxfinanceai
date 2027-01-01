@@ -1,7 +1,7 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
 """Next version, step 7: its pages in a real browser (R-250, R-251, R-253, R-254, R-256, R-258, R-260 to R-264,
-R-266 to R-271; criteria 15.19, 15.21, 15.22, 15.27, 15.28, 15.30, 15.36 to 15.41, 16.13, 16.19, 16.26, 16.33, 16.37, 16.43, 16.46 and 17.1; section 4 of the design). The runner of GitHub has the browser; the pages are
+R-266 to R-273; criteria 15.19, 15.21, 15.22, 15.27, 15.28, 15.30, 15.36 to 15.41, 16.13, 16.19, 16.26, 16.33, 16.37, 16.43, 16.46, 17.1, 17.27 to 17.31 and 17.33; section 4 of the design). The runner of GitHub has the browser; the pages are
 made by the views, the style sheet and the script of the Worker (worker/test/step7_browser.mjs), with invented values and without a server."""
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def where(w):
 
 
 def test_no_page_goes_sideways_and_no_field_lies_over_another(seen):
-    assert len(seen["windows"]) == 75 * 9 + 19
+    assert len(seen["windows"]) == 91 * 9 + 21
     assert [(where(w), w["sideways"], w["over"]) for w in seen["windows"] if w["sideways"] > 0] == []
     assert [(where(w), w["twice"]) for w in seen["windows"] if w["twice"]] == []
     assert [(where(w), w["small"]) for w in seen["windows"] if w["small"]] == []  # 16 pixels in every field of a form, so that a phone does not zoom into it
@@ -60,7 +60,7 @@ def test_the_paper_stands_beside_the_form_on_a_wide_screen_and_below_it_on_a_pho
 
 def test_the_button_save_stays_in_view_and_above_the_bar_of_a_phone(seen):
     forms = [w for w in seen["windows"] if w["save"]]
-    assert len({w["name"] for w in forms}) == 30
+    assert len({w["name"] for w in forms}) == 34
     for w in forms:
         assert 0 <= w["save"]["top"] and w["save"]["bottom"] <= 900, (where(w), w["save"])
         if w["width"] < 700:
@@ -213,3 +213,30 @@ def test_the_question_of_a_report_names_a_missing_day_and_two_days_in_the_wrong_
     assert s["order"] == ["The last day is before the first.", False, "to"]
     assert s["right"] == ["", True, False, True]
     assert re.search(r"[\u4e00-\u9fff]", s["chinese"]) and "last day" not in s["chinese"]
+
+
+# criteria 17.27 to 17.29: the charts of the internal reports stand on a screen of every width, draw every line of their table, and no mark below the axis lies over the next one
+def test_the_charts_draw_every_line_and_their_marks_stand_beside_one_another(seen):
+    drawn = {}
+    for w in seen["windows"]:
+        for c in w["charts"]:
+            assert (c["near"], c["out"]) == ([], []), (where(w), c)
+            assert c["wide"] >= 150, (where(w), c)
+        if w["charts"]:
+            drawn.setdefault(w["name"], []).append([(c["drawn"], c["marks"]) for c in w["charts"]])
+    # a year of twelve months has twelve marks and its year; seven months to date; of thirteen weeks each third one is named
+    assert {k: v[0] for k, v in drawn.items()} == {"inside YEAR": [(3, 0)], "inside MONTHS": [(12, 13)], "inside COSTS": [(3, 0)], "inside CUSTOMERS": [(3, 0)], "inside CASH": [(7, 8), (13, 5)], "inside OPEN": [(5, 0)]}
+    assert all(len(v) == 9 and v.count(v[0]) == 9 for v in drawn.values())
+
+
+# criteria 17.30, 17.31 and 17.33, field rules F-522 to F-527: months and shares are checked beside their fields; 0 is a number of shares, and a plan without its day is not sent
+def test_the_plan_of_a_dividend_checks_its_months_its_shares_and_its_day(seen):
+    s = seen.get("steps")
+    assert s and "failed" not in seen, seen.get("failed")
+    s = s["dividend"]
+    wrong = "Enter a number with at most 4 decimals."
+    assert (s["months"], s["corrected"]) == ("Enter 1 to 12 months.", "")
+    assert s["share"] == [[wrong, True], False, "shares_1_number"]
+    assert s["day"] == [["", False], "Enter the day of payment.", False, "pay_day"]
+    assert s["right"] == ["", True]
+    assert re.search(r"[\u4e00-\u9fff]", s["chinese"]) and "decimals" not in s["chinese"]

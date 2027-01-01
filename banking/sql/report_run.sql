@@ -154,7 +154,7 @@ CREATE FUNCTION public.tfai_rpt_table(p_name text, p_cols jsonb, p_rows jsonb, m
   v AS (
     SELECT r.n AS row_no, r.value AS r, c.n, c.c, c.col,
            CASE WHEN c.col IS NULL OR NOT r.value ? 'k' OR (r.value ? 'on' AND NOT r.value -> 'on' ? c.col) OR (r.value ? 'now' AND (c.c ? 'then' OR c.c ? 'diff')) OR (NOT r.value ? 'm' AND m #> ARRAY[r.value ->> 'k', c.col] IS NULL) THEN NULL
-                WHEN c.c ? 'pct' THEN round(100.0 * (m #>> ARRAY[r.value ->> 'k', c.col, c.w])::numeric * public.tfai_rpt_sign(r.value -> 's', c.col) / nullif(-(m #>> ARRAY[c.c ->> 'pct', c.col, c.w])::numeric, 0), 1)
+                WHEN c.c ? 'pct' THEN round(100.0 * coalesce((m #>> ARRAY[r.value ->> 'k', c.col, c.w])::numeric, 0) * public.tfai_rpt_sign(r.value -> 's', c.col) / nullif(-(m #>> ARRAY[c.c ->> 'pct', c.col, c.w])::numeric, 0), 1)
                 ELSE (coalesce((m #>> ARRAY[r.value ->> 'k', c.col, c.w])::numeric, 0) - CASE WHEN c.c ? 'diff' THEN coalesce((m #>> ARRAY[r.value ->> 'k', c.col, '1'])::numeric, 0) ELSE 0 END) * public.tfai_rpt_sign(r.value -> 's', c.col) END AS figure,
            CASE WHEN c.col IS NULL THEN r.value -> 'c' -> (c.t - 1)::int END AS text
       FROM jsonb_array_elements(p_rows) WITH ORDINALITY r (value, n) CROSS JOIN c),

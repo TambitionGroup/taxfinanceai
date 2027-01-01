@@ -386,6 +386,8 @@ SHAPES = {
     "tfai_sale_document": {"kind": "INVOICE", "origin": "PERSON", "from_id": None, "plan_day": None}, "tfai_sale_event": {"event": "SENT", "number": None, "data": Jsonb({})},
     "tfai_payment": {"side": "INCOME", "kind": "WRITE_OFF", "state": "POSTED", "account_id": None}, "tfai_bill": {"side": "EXPENSE", "kind": "BILL", "state": "POSTED", "origin": "PERSON"},
     "tfai_change_over": {"state": "DRAFT", "content": Jsonb({}), "entry_no": None, "reason": None},
+    "tfai_dividend_plan": {"no": 1, "version_no": 1, "state": "OFFERED", "content": Jsonb({}), "figures": Jsonb({}), "amount_minor": 1, "declared_on": None, "source_id": None, "entry_no": None, "reason": None},
+    "tfai_pack_text": {"span": "YEAR", "part": "YEAR", "version_no": 1, "origin": "AI", "state": "DRAFT", "sentences": Jsonb([]), "refused": 0, "figures_sha256": "0" * 64},
     "tfai_booking": {"kind": "JOURNAL", "state": "POSTED", "account_id": None, "party_id": None, "version_no": 1, "reason": None, "origin": "PERSON"},
     # TFAI-DEC-NEXT-007: the files of the bank, the securities of investment accounts
     "tfai_statement_file": {"version_no": 1, "state": "REPEATED", "reason": None, "note": None, "statement_id": None, "content": Jsonb({}), "figures": Jsonb({})},
