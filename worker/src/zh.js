@@ -5262,4 +5262,5 @@ export const ZH = {
   'Zero-rated sales': '零税率销售',
   'Exempt sales': '免税销售',
   'Nothing was written. {w1}': '没有写入任何内容。{w1}',
+  'HST refund due': '应收 HST 退税',
 };

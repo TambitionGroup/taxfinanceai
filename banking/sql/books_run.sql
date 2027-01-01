@@ -49,7 +49,7 @@ BEGIN
   FOREACH k IN ARRAY '{group,parent,code,left_out}'::text[] LOOP
     IF p_values ? k AND jsonb_typeof(p_values -> k) NOT IN ('string', 'null') THEN faults := faults || public.tfai_trade_fault(k, 'F-508', 'A text is expected.'); END IF;
   END LOOP;
-  IF coalesce(p_values ->> 'left_out', '') NOT IN ('', 'YES', 'NO') THEN faults := faults || public.tfai_trade_fault('left_out', 'F-508', 'Choose yes or no.'); END IF;
+  IF jsonb_typeof(p_values -> 'left_out') = 'string' AND p_values ->> 'left_out' NOT IN ('', 'YES', 'NO') THEN faults := faults || public.tfai_trade_fault('left_out', 'F-508', 'Choose yes or no.'); END IF;
   IF faults <> '[]'::jsonb THEN RETURN; END IF;
   -- the name
   IF v_new OR p_values ? 'name' THEN

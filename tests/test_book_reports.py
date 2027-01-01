@@ -48,7 +48,7 @@ def yr(rep):
     maple, birch, cedar, dogwood = (customer(w, f"{n} Synthetic") for n in ("Maple", "Birch", "Cedar", "Dogwood"))
     enter(w, "IN", {**out(w, "2026-01-05", "1000.00", part(w, "Common shares")), "what": "Shares paid in by the owner"})
     enter(w, "IN", {**out(w, "2026-01-10", "10000.00", part(w, "Long-term loans")), "what": "Loan of the bank"})
-    enter(w, "OUT", out(w, "2026-02-02", "2000.00", part(w, "Computers", tax="0", **{"class": "50"}, in_service="2026-02-02", name="Laptop of the shop"), what="Laptop of the shop"))
+    enter(w, "OUT", out(w, "2026-02-02", "2000.00", part(w, "Computers", **{"class": "50"}, in_service="2026-02-02", name="Laptop of the shop"), what="Laptop of the shop"))
     a = leave(w, invoice(w, maple, row("Design", "1000.00"), date="2026-03-10"))
     booked(w, "Oak Office Supplies", "339.00", "2026-03-20", "OO-1", net="300.00", tax="39.00")
     pays(w, maple, a, "2026-04-15", "1130.00")
@@ -65,7 +65,7 @@ def yr(rep):
     pays(w, dogwood, d, "2026-08-20", "500.00")
     n = act(w, a, "CREDIT", reason="A part came back", amount="113.00", day="2026-09-10")["record"]
     settle(w, "PAYMENT", {"customer": birch["id"], "day": "2026-10-01", "account": money(w), "amount": "300.00", "shares": [], "deposit": "YES"})
-    booked(w, "Pine Properties", "904.00", "2026-11-15", "PP-11", "Rent", net="800.00", tax="104.00", due_date="2026-12-15")
+    booked(w, "Pine Properties", "904.00", "2026-11-15", "PP-11", "Rent", net="800.00", tax="104.00", due_date="2026-12-15", lines=[("Rent of the office", "800.00")])
     settle(w, "REFUND", {"customer": maple["id"], "credit_note": n["id"], "day": "2026-11-25", "account": money(w), "amount": "50.00", "method": "ETRANSFER"})
     settle(w, "CREDIT_USE", {"customer": birch["id"], "day": "2026-12-01", "currency": "CAD", "shares": given((b, "100.00"))})
     settle(w, "WRITE_OFF", {"invoice": c["id"], "day": "2026-12-15", **OFF}, seen="CAD 226.00")
@@ -488,10 +488,10 @@ def test_an_invoice_paid_in_three_parts_leaves_no_cent(rep):
 def test_more_hst_paid_than_collected_stands_among_the_assets(rep):
     w = firm(rep, "RPH")
     leave(w, invoice(w, customer(w, "Alder Synthetic"), row("Advice", "1000.00"), date="2026-03-02"))
-    booked(w, "Oak Office Supplies", "2868.46", "2026-03-10", "OO-7", net="2538.46", tax="330.00")
+    booked(w, "Oak Office Supplies", "2868.46", "2026-03-10", "OO-7", net="2538.46", tax="330.00", due_date="2026-04-10", lines=[("Paper and toner", "2538.46")])
     t = table(w, "BALANCE_SHEET", fiscal_year=2026)
     got = {x[2]: (x[0], x[3]) for x in rows(t) if x[3]}
-    assert got["HST refund due"] == ("", "200.00") and "HST" not in got
+    assert got.get("HST refund due") == ("", "200.00") and "HST" not in got, got
     assert (got["Other current assets"], got["Liabilities"], got["Assets"], got["Liabilities and equity"]) == (("S", "1,330.00"), ("S", "2,868.46"), ("T", "1,330.00"), ("T", "1,330.00"))
     r, c, v = next(x for x in figures(t) if x[0]["c"][1] == "HST refund due")
     assert sorted(x["amount"] for x in press(w, "BALANCE_SHEET", r, c, fiscal_year=2026)["rows"]) == [-13000, 33000] and v == 20000
@@ -502,7 +502,7 @@ def test_more_hst_paid_than_collected_stands_among_the_assets(rep):
 def test_the_cash_flow_knows_operating_investing_and_financing_and_no_transfer(rep):
     w = firm(rep, "RPF")
     enter(w, "IN", {**out(w, "2026-02-01", "10000.00", part(w, "Long-term loans")), "what": "Loan of the bank"})
-    enter(w, "OUT", out(w, "2026-02-10", "2000.00", part(w, "Computers", tax="0", **{"class": "50"}, in_service="2026-02-10", name="Server"), what="Server of the office"))
+    enter(w, "OUT", out(w, "2026-02-10", "2000.00", part(w, "Computers", **{"class": "50"}, in_service="2026-02-10", name="Server"), what="Server of the office"))
     enter(w, "IN", {**out(w, "2026-03-01", "565.00", part(w, "Sales and services", tax="13")), "what": "Sales of the day"})
     enter(w, "OUT", out(w, "2026-03-15", "300.00", part(w, "Dividends"), what="Dividend"))
     enter(w, "MOVE", {"day": "2026-03-20", "account": money(w), "to": money(w, "Cash"), "amount": "100.00"})
@@ -616,7 +616,7 @@ def shop(rep, name):
     w = firm(rep, name)
     who = add(w, "SUPPLIER", "=SUM(A1:A9) Synthetic")["id"]
     for day, amount, tag in (("2026-02-03", "100.00", "Shop"), ("2026-04-07", "250.00", "Shop"), ("2026-05-08", "40.00", None)):
-        enter(w, "OUT", out(w, day, amount, part(w, "Office", tax="0", **({"tag": tag} if tag else {})), party=who, what="Shelves"))
+        enter(w, "OUT", out(w, day, amount, part(w, "Office", **({"tag": tag} if tag else {})), party=who, what="Shelves"))
     return w
 
 
@@ -781,8 +781,8 @@ def test_a_bank_account_in_dollars_is_worth_fridays_rate_on_the_last_sunday_of_t
     w["inst"].bank_rates(("USD", "2026-05-20", "1.36"), ("USD", "2026-05-22", "1.37"), ("USD", "2026-05-29", "1.38"), ("USD", "2026-06-01", "1.39"))
     us = money(w, "US account")
     enter(w, "IN", {**out(w, "2026-05-20", "6200.00", part(w, "Long-term loans")), "account": us, "what": "Loan of a friend"})  # 8,432.00
-    enter(w, "OUT", {**out(w, "2026-05-20", "200.00", part(w, "Travel", tax="0"), what="Bus to Buffalo"), "account": us})  # 272.00
-    enter(w, "OUT", {**out(w, "2026-05-22", "1000.00", part(w, "Computers", tax="0", **{"class": "50"}, in_service="2026-05-22", name="Laptop"), what="Laptop"), "account": us})  # 1,370.00
+    enter(w, "OUT", {**out(w, "2026-05-20", "200.00", part(w, "Travel"), what="Bus to Buffalo"), "account": us})  # 272.00
+    enter(w, "OUT", {**out(w, "2026-05-22", "1000.00", part(w, "Computers", **{"class": "50"}, in_service="2026-05-22", name="Laptop"), what="Laptop"), "account": us})  # 1,370.00
     # 5,000.00 dollars stand in the books at 6,790.00 and are worth 6,900.00
     seen = web(w, "book_check", fiscal_year=2025)["year_end"]
     assert [(x["amount_minor"], x["says"], x["basis"]["rate_date"]) for x in seen["rows"]] == [(11000, "Value at the year-end: USD 5,000.00 at 1.38, the rate of 2026-05-29", "2026-05-29")]

@@ -388,7 +388,7 @@ SHAPES = {
     "tfai_change_over": {"state": "DRAFT", "content": Jsonb({}), "entry_no": None, "reason": None},
     "tfai_booking": {"kind": "JOURNAL", "state": "POSTED", "account_id": None, "party_id": None, "version_no": 1, "reason": None, "origin": "PERSON"},
     # TFAI-DEC-NEXT-007: the files of the bank, the securities of investment accounts
-    "tfai_statement_file": {"version_no": 1, "state": "TAKEN", "reason": None, "note": None, "content": Jsonb({}), "figures": Jsonb({})},
+    "tfai_statement_file": {"version_no": 1, "state": "REPEATED", "reason": None, "note": None, "statement_id": None, "content": Jsonb({}), "figures": Jsonb({})},
     "tfai_security_trade": {"n": 1, "action": "IN", "line_id": None, "units": 1}, "tfai_security_holding": {"n": 1, "security": "Synthetic Fund", "security_key": "SYNTHETIC FUND"},
     # TFAI-DEC-NEXT-004: the reconciliation of a year
     "tfai_rec_run": {"fiscal_year": 2026, "result": Jsonb({})},

@@ -43,7 +43,7 @@ export function reportQuery(url) {
   const v = (k) => (url.searchParams.get(k) ?? '').trim();
   if (v('part') === 'made') return { made: true };
   if (!/^[A-Z_]{3,30}$/.test(v('report'))) return {};
-  return { ...askOf(v, url.searchParams.getAll('account')), ...some({ line: v('line').slice(0, 260), col: /^[a-z_]{1,12}$/.test(v('col')) ? v('col') : '', when: oneOf(v('when'), ['THEN', 'CHANGE']), offset: /^[1-9][0-9]{0,6}$/.test(v('offset')) ? v('offset') : '', wave: UUID_RE.test(v('wave')) ? v('wave').toLowerCase() : '' }) };
+  return { ...askOf(v, url.searchParams.getAll('account')), ...some({ line: v('line').slice(0, 260), col: /^[a-z0-9_]{1,12}$/.test(v('col')) ? v('col') : '', when: oneOf(v('when'), ['THEN', 'CHANGE']), offset: /^[1-9][0-9]{0,6}$/.test(v('offset')) ? v('offset') : '', wave: UUID_RE.test(v('wave')) ? v('wave').toLowerCase() : '' }) };
 }
 const ORDER = ['report', 'span', 'from', 'to', 'basis', 'compare', 'rows', 'tag'];
 function address(q) {

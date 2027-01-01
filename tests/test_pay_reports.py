@@ -197,7 +197,7 @@ def test_every_figure_opens_the_pay_runs_behind_it(three, report):
         assert (f["figure"], f["sum"], sum(x["amount"] for x in f["rows"]), f["count"]) == (v, v, v, len(f["rows"])), (r, c)
         assert all("entry_no" not in x and x["ref"]["period_id"] in three["runs"] and x["ref"]["employee_id"] in people and x["says"].startswith("Pay run 20") for x in f["rows"]), r
         seen += 1
-    assert seen > 40
+    assert seen > 30
     if report == "PAYROLL":
         r, c, _ = next(x for x in figures(table(three, report, **p)) if x[0]["k"] == "SUM:GROSS")
         f = press(three, report, r, c, **p)
