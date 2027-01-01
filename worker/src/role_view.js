@@ -33,7 +33,7 @@ const CPA = new Set(['/app/inbox/decide', '/app/extraction/confirm', '/app/extra
   ...['make', 'choose', 'free', 'firm', 'letter', 'codes', 'entry', 'place', 'withdraw', 'review', 'reason'].map((x) => `/app/cpa/${x}`), '/app/costs/decide',
   ...['start', 'confirm', 'join', 'undo'].map((x) => `/app/match/${x}`), '/app/processed/rename']);
 // a suspended account reads and exports
-const SUSPENDED = new Set(['/app/language', '/app/look', '/app/ai', '/app/signout', '/app/ask', '/app/registers/report', '/app/leave/begin']);
+const SUSPENDED = new Set(['/app/language', '/app/look', '/app/ai', '/app/signout', '/app/ask', '/app/registers/report', '/app/reports/make', '/app/leave/begin']);
 
 // the administrator in a company that its CPA opened for a time (R-019, R-200): reading, nothing else
 const READER = new Set(['/app/language', '/app/look', '/app/signout']);

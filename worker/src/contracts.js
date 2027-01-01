@@ -22,6 +22,8 @@ export const TYPES = {
   book_account_list: { fiscal_year: 'integer', values: 'object' },
   book_check: { fiscal_year: 'integer' },
   book_entries_do: { fiscal_year: 'integer', object_version: 'integer', task_version: 'integer' },
+  book_report: { accounts: 'array', fiscal_year: 'integer', offset: 'integer' },
+  book_report_make: { accounts: 'array', fiscal_year: 'integer', object_version: 'integer', task_version: 'integer' },
   calendar_list: { all: 'boolean', details: 'boolean' },
   calendar_mark: { deadline_id: 'integer', done: 'boolean', object_version: 'integer', task_version: 'integer' },
   calendar_set: { object_version: 'integer', remind_days: 'array', task_version: 'integer', todoist: 'boolean' },

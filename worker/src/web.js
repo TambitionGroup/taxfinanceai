@@ -16,7 +16,8 @@ import { recordsLocation, refusalText, settingsPage, settingsScript, submitSetti
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
 import { OPEN as RUNNING, intakeRefusal } from './inbox_view.js';
-import { bankingHtml, craHtml, documentPost, documentsPanel, earlierHtml, reportsHtml, reportsPost, slipsHtml } from './area_view.js';
+import { bankingHtml, craHtml, documentPost, documentsPanel, earlierHtml, reportsPost, slipsHtml } from './area_view.js';
+import { reportHtml, reportPost, reportQuery } from './report_view.js';
 import { aiUseHtml, aiUsePost } from './ai_view.js';
 import { leaveHtml, leavePost } from './leave_view.js';
 import { messagePost, messagesHtml } from './message_view.js';
@@ -503,8 +504,9 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const n = waitingOf(got);
     ctx = { csrf, view: MENU_OF[name] ?? name, client: a.client ?? (mine.length > 0 && mine.every((x) => x.role === 'CLIENT')), companies: mine.map(shown),
       mayOpen: !a.account || !!a.account.may_open, rights: { holder: co?.holder !== false, cpaDoes: co?.cpa_does === true, suspended: a.account?.suspended === true, reader: co?.role === 'ADMIN' }, admin: a.account?.administrator === true && a.account.edition === 'PLATFORM' };
+    const oneReport = name === 'reports' && !reportQuery(url).made;  // a report is of one fiscal year; the files that were made are listed for all
     if (co) {
-      ctx = { ...ctx, store: co.store ?? '', company: shown(co), counts: badges(n, ctx.client, name === 'messages' ? 0 : co.unread ?? 0), years: { years: a.years, year: y, all: a.all, every: EVERY_YEAR.has(name), one: a.all && ONE_YEAR.has(name) } };
+      ctx = { ...ctx, store: co.store ?? '', company: shown(co), counts: badges(n, ctx.client, name === 'messages' ? 0 : co.unread ?? 0), years: { years: a.years, year: y, all: a.all, every: EVERY_YEAR.has(name) && !oneReport, one: a.all && (ONE_YEAR.has(name) || oneReport) } };
       // a year that the user named in the address stays for this company
       if (request.method === 'GET' && yearOfUrl(url) && (a.all || y?.name === chosen)) cookies.push(choiceCookie(YEAR_COOKIE, keepYear(kept, co.company_id, chosen))['set-cookie']);
     }
@@ -569,7 +571,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (name === 'banking') return viewed('Banking', bankingHtml(got('banking'), area()));
     if (name === 'cra') return viewed('CRA', craHtml(got('notices'), got('files'), area()));
     if (name === 'slips') return viewed('Tax slips received', slipsHtml(got('files'), area()));
-    if (name === 'reports') return viewed('Company reports', reportsHtml(got('outputs'), area()));
+    if (name === 'reports') return viewed('Company reports', reportHtml({ report: got('report'), outputs: got('outputs') }, reportQuery(url), { ...area(), lang }));
     if (name === 'messages') {
       const r = got('messages');
       if (r?.ok && r.unread) await call('message_seen', { company_id: cid });
@@ -903,7 +905,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     }
     const made = path.match(/^\/app\/reports\/([a-z]+)$/);
     if (made) {
-      const r = await reportsPost(made[1], form, cid, { call });
+      const r = await reportPost(made[1], form, cid, { call }) ?? await reportsPost(made[1], form, cid, { call });
       if (r) return land('reports', r);
     }
     const paper = path.match(/^\/app\/documents\/([a-z]+)$/);

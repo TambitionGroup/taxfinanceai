@@ -20,7 +20,7 @@
 | 7.3 | Payments, deposits, credits, refunds, receipts, statements of account, write-off | In the code (section 10) |
 | 7.4 | Bills, bank lines, posting | In the code: bills, what is to be paid, payments to suppliers (section 11); all transactions on one page, entries by hand, parts, lines that belong together, one change for many (section 12); accounts, reconciliation, files in the formats OFX, QBO and QFX, investment accounts (section 13) |
 | 7.5 | Entries of payroll, GST/HST and the year-end, entries of the CPA in own books; change to own books | In the code: the entries (section 14); the change to own books (section 15) |
-| 7.6 | The 15 reports | Not begun |
+| 7.6 | The 15 reports | In the code (section 16) |
 | 7.7 | Internal reports, dividend plan | Not begun |
 | 7.8 | List of the new standard, look, one invented year | Not begun |
 
@@ -205,6 +205,22 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 16.63 | Gmail: two files, each once; the message without the label is not opened | The mailbox changes | `k4_desk.test.mjs`: only the messages with the label; a message is saved once |
 | 16.64 | Outlook: two files, each once, in both ways; after Disconnect nothing is asked | The third message is opened; the permission is seen; another user connects | `test_outlook`; `outlook.test.mjs`, `platform_mail.test.mjs`, `k4_desk.test.mjs`. The real connection: NOT_EXECUTED |
 | 16.66 | A permission that is too wide is refused at the sign-in and at the renewal; only known reading calls are made | Something is read with it; another method or address | `outlook.test.mjs`, `egress.test.mjs` |
+| 16.12 | A bank account of US$5,000.00 on a Sunday, the last day of the year, with Friday's 1.3800: 6,900.00 in the review of the year and in the report, with the day of the rate | Entries of the year are converted again | `test_year_end`; `test_book_reports`: a bank account in dollars |
+| 17.1, 17.25 | Page, PDF and CSV have the same lines and figures, with dates, comparison, tag and the brand; a name that begins with "=" is a text in the CSV | A formula in a file | `test_book_reports`: a comparison with a tag; the files have the figures of the page; an amount in a currency without cents; `report.test.mjs`: page, PDF and CSV; the PDF has the brand; a long report. The PDF as a picture: section 16, last paragraph |
+| 17.2, 17.17 | The invented year: all reports by invoice and by payment equal the figures that were worked out by hand; the reports agree with each other | A figure taken from the program as the expected one | `test_book_reports`: the reports of the invented year; the tax lines; the account transactions; the checks |
+| 17.3, 17.18 | Every figure of all 15 reports opens the entries that add up to it; an entry opens its paper or says who entered it and why | A figure that opens nothing | `test_book_reports`: every figure opens the entries; `test_pay_reports`: every figure opens the pay runs; `report.test.mjs`: no figure stands without a way; every other source |
+| 17.7 | The parts of a report are those of the fiscal year, counted from its first day | A day is left out; a calendar quarter | `test_book_reports`: the parts of a year; a year that begins on 31 August; `report.test.mjs`: the quarters and months |
+| 17.9, 17.12, 17.13, 17.15 | Wages: totals equal the employees, the pay slips and the T4 Summary line by line; the day of the pay decides; the head has the account of the CRA and the paydays | The period of work decides; the benefit in the net pay; an employer's share is missing | `test_pay_reports`: the report of a year; the day of the pay; the month with a benefit; `test_wp01_settings`: a wrong payroll account; `report.test.mjs` |
+| 17.10 | Each kind with the number of its pay runs, then by payday; an employee without any and a period without pay are named | An empty table | `test_pay_reports`: each kind; a period without any pay |
+| 17.11 | Each CRA code with its accounts; an account without a code and one left out on purpose stand in their own lists; equal to the Schedules 100 and 125 | An account disappears | `test_book_reports`: an account without a code; `test_book_accounts`: left out on purpose; `accounts.test.mjs` |
+| 17.14 | Two payroll accounts make two reports | – | NOT_EXECUTED: the settings hold one payroll account (section 7, number 24) |
+| 17.16, 17.26 | A check that fails stands at the top with both amounts, also in the PDF; a company on Wave sees the figures of Wave and the two reports of wages | A report that hides its fault | `test_book_reports`: a check that fails; a year in Wave; `test_pay_reports`: each kind (a payment notice that was changed); `report.test.mjs` |
+| 17.19 | 100.00 plus 13.00, paid with 37.67, 37.67 and 37.66: 33.34, 66.68, 100.00 and HST 13.00 | A cent is left | `test_book_reports`: an invoice paid in three parts |
+| 17.20 | "HST refund due" 200.00 among the assets, both sides equal | A negative debt | `test_book_reports`: more HST paid than collected |
+| 17.21 | Loan, computer, sales, dividend: financing, investing, operating, financing; no transfer; the end equals the bank | An asset among the costs | `test_book_reports`: the cash flow |
+| 17.22 | Sales tax of a quarter equals the draft of the return, line by line | Two answers for one quarter | `test_book_reports`: the sales tax of a quarter |
+| 17.23 | Each of the eight due days in its column | A day in the wrong column | `test_book_reports`: the days since an invoice was due; `report.test.mjs` |
+| 17.24 | A credit note lowers the income of its customer; a deposit stands only among the credits | A deposit as income | `test_book_reports`: a credit note and a deposit |
 
 ## 5. Rollback
 
@@ -213,7 +229,7 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 ## 6. What the go-live needs (only with the Owner's separate consent)
 
 1. The three secrets of the registration at Microsoft and the redirect URI there (runbook, section 3.3). The Owner enters and checks both. Without them everything else works, and **Connect Outlook** stays grey.
-2. The current `agent/k4/desk.js` (version `k4-desk-10`) and `agent/k4/intake.js` in the Apps Script project.
+2. The current `agent/k4/desk.js` (version `k4-desk-11`) and `agent/k4/intake.js` in the Apps Script project.
 3. The task package `MAIL_INTAKE_V1` is switched on for each own company on the page of the AI tasks.
 4. The trial of the real connection (runbook, section 3.3, step 5). Until it has passed, Outlook does not count as working.
 5. The look of the finished PDF, in both kinds of installation: the three layouts, a logo, a receipt, a statement of account, and a paper in Chinese. Google makes the PDF, so no builder test shows it.
@@ -243,6 +259,11 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 21. The change to own books (block 7.5): the reports that list what is open do not say how much GST/HST an invoice holds. An open invoice whose original is in the system brings its tax; for another one a write-off takes no tax back, and the CPA enters it. An opening entry holds at most 200 lines, so a longer trial balance puts small accounts together.
 22. Without a ledger of the year before in this system there is nothing to compare the opening balances with; the page says so. When that ledger ends before the last day, the page names the day up to which it reaches.
 23. What a person chose for the accounts stays when a change is taken back: accounts that came over under their own name, the matches, and the accounts of the earlier chart that were archived. They are used again at the next take-over.
+24. Reports (block 7.6): the settings hold one payroll account, so there is one report of wages. A company with two accounts at the CRA is not served yet.
+25. The comparison of the sales tax with the draft of the return uses the last invoice check of that year. When the books changed after it, the check at the top of the report names the difference until the invoice check has run again.
+26. By payment, an invoice in another currency counts with the Canadian amount of its own day; the difference to the day of the payment stands in "Exchange differences". A write-off is no payment: what was written off never was income by payment.
+27. The PDF and the CSV of a report hold at most 20,000 lines. A longer one is refused with the advice to choose fewer days or accounts.
+28. The files are in English; the page is in the language of the person.
 
 ## 8. Customers, suppliers, products, sales tax, look and texts (block 7.1)
 
@@ -492,3 +513,55 @@ A paper of the opening is paid, written off and refunded like any other. It is n
 | Steps, checks, take over, take back | `change_run.sql` | `change_view.js` |
 | Opening papers in payments, bills and the list of transactions | `bill_run.sql`, `settle_run.sql`, `sale_book.sql`, `post_run.sql` | `bill_view.js`, `entry_view.js` |
 | "To be clarified" from the opening in the review of the year | `books_run.sql` | `cpa_papers_view.js` |
+
+## 16. The 15 reports (block 7.6)
+
+"Company reports" opens with the 15 reports in four groups: statements, taxes, customers and suppliers, details. Each asks the same questions at the top, as far as it can answer them: the part of the fiscal year or any days, by invoice or by payment, a comparison with the earlier period or the year before, a tag, all lines or the totals only. The same address opens the same report again.
+
+| Report | Days | Its checks |
+|---|---|---|
+| Profit and loss | from, to | The profit equals the change of assets less debts and equity |
+| Balance sheet | one day | Both sides are equal |
+| Cash flow | from, to | The closing balance equals the bank and cash accounts |
+| Sales tax | from, to | Sales, tax on sales, tax on purchases and bad debts equal the draft of the GST/HST return |
+| Wages and taxes | paydays | The employees add up to the summary; gross less deductions is the net pay; the payment notices; for a calendar year each line of the T4 Summary |
+| Benefits and deductions | paydays | The deductions equal the gross pay in money less the net pay |
+| Tax lines | from, to | The sums equal the Schedules 100 and 125 |
+| Income by customer | from, to | The total equals the income in profit and loss |
+| Aged receivables, Aged payables | one day | The total equals the balance of the account |
+| Customer credits | from, to | The total equals the account for deposits and credits |
+| Purchases by supplier | from, to | The total equals the bills of the period |
+| Account balances | from, to | Debits equal credits |
+| Trial balance | one day | Both sides are equal |
+| Account transactions | from, to | The closing balances equal the trial balance |
+
+A check that fails stands above the figures with both amounts, on the page and in the PDF. The checks that agree stand behind one line.
+
+**One way to make them.** Every report is a table over the same lines (`tfai_rpt_lines`): each line of an entry with its account, amount, day, party and tag. A report says which line goes into which row and column; the sums are made in one place, and the entries behind a figure are the same lines without the sum. So a figure and its entries cannot differ by their way of counting. The press on a figure shows the entries with their sum; an entry opens its record with its paper; an opening balance, a row of Wave, an entry of the CPA and a pay run open their own place.
+
+**By payment** (OD-196). An invoice or a bill counts with the share that was paid, on the day of the payment, and each of its accounts gets its part. The largest part takes the cent of a payment, and the payment that settles the rest takes what is left of every part, so nothing remains. A credit that is used counts as a payment of the invoice. All other entries keep their day. What customers and suppliers still owe is then not in the balance sheet, and the report says so. The cash flow counts money when it moves and is the same both ways.
+
+**The reports of wages** go by the payday and show an employee with the last three digits of the social insurance number only. They are made from the pay runs, also for a company whose books are in Wave. Wages that were entered as opening figures stand as such.
+
+**A year on Wave.** The other 13 reports show the figures of Wave as its report was read, with its file, its days and its basis. When no report of exactly these days is there, the nearest of the year is shown and the page says so. The system makes no PDF or CSV of it, because the original is on file.
+
+**PDF and CSV.** "Save as PDF and CSV" writes both into the folder 50-Corp-Reports of the year, with the days and the basis in the name. They hold the figures of the page that was open. The same order again writes nothing; when figures changed since, the page says that the file is out of date. The PDF has the checks and the rule of calculation after the figures. A text that begins like a formula stays a text in the CSV.
+
+**Left out of the return.** An account without a CRA code is either open or left out on purpose. The mark is a choice in the form of the account, needs a reason and stands in its history. The account keeps its balance in the books, in the trial balance and in its own list in "Tax lines"; it is no open point of the year any more. Any difference that it leaves in the schedules stays visible to the CPA.
+
+**Words of the papers.** A paper of a year that is kept here does not speak of another ledger any more; one place (`tfai_rpt_words`) puts the words right when a paper is ordered.
+
+**Who may do what.** The owner, the administrator of an own company, the CPA and a user who registered alone open every report and order its files; a reviewer reads. The user of a CPA sees which reports there are and opens what the CPA released.
+
+**Differences from the private design,** each inside its rules. The reports show tax amounts with one sign, so that a column adds up. A tag can be chosen where lines carry one: profit and loss, income by customer, purchases by supplier, account transactions. A part of a fiscal year ends on the day before the next part begins, also when the year begins on the 29th to 31st of a month.
+
+**Still to be looked at by a person:** the PDF as it is printed. Its text, lines and figures are tested; how it looks belongs to block 7.8.
+
+| Part | SQL | Worker |
+|---|---|---|
+| Lines, sums, entries behind a figure | `report_run.sql` | – |
+| The reports of the books | `report_book.sql` | `report_view.js` |
+| The two reports of wages | `report_pay.sql` | `report_view.js` |
+| Question, year on Wave, order of the files, words of the papers | `report_act.sql` | `report_view.js`, `page_reads.js`, `years.js` |
+| Files | – | `agent/k4/desk.js` (layout REPORT), the same writers in `k4_port.js` and `store_write.js` |
+| Mark "left out" | `trade_base.sql`, `books_run.sql` | `accounts_view.js` |

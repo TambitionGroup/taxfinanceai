@@ -40,15 +40,16 @@ CREATE FUNCTION public.tfai_acct_code_says(p_code text, p_group text) RETURNS te
     FROM (SELECT CASE WHEN p_code ~ '^[0-9]{4}$' THEN public.tfai_chart_group(p_code, NULL) END AS grp) g
 $fn$;
 
--- What a person wrote about an account, read against the accounts of the company: v holds name, group, parent and code as they would be stored. o is the account as it is, empty for a new one.
+-- What a person wrote about an account, read against the accounts of the company: v holds name, group, parent and code as they would be stored, and left_out for an account that is left out of the return on purpose. o is the account as it is, empty for a new one.
 CREATE FUNCTION public.tfai_acct_value(p_company uuid, o public.tfai_chart_account, p_values jsonb, p_reason text, OUT v jsonb, OUT faults jsonb, OUT asks boolean) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-DECLARE u public.tfai_chart_account; x record; v_new boolean := o.id IS NULL; v_name text := o.name; v_group text := o.grp; v_code text := o.gifi_code; v_parent uuid := o.parent_id; t text; k text; v_moved boolean := false;
+DECLARE u public.tfai_chart_account; x record; v_new boolean := o.id IS NULL; v_name text := o.name; v_group text := o.grp; v_code text := o.gifi_code; v_parent uuid := o.parent_id; t text; k text; v_moved boolean := false; v_left boolean;
 BEGIN
   faults := '[]'; asks := false; v := '{}';
   p_values := coalesce(p_values, '{}');
-  FOREACH k IN ARRAY '{group,parent,code}'::text[] LOOP
+  FOREACH k IN ARRAY '{group,parent,code,left_out}'::text[] LOOP
     IF p_values ? k AND jsonb_typeof(p_values -> k) NOT IN ('string', 'null') THEN faults := faults || public.tfai_trade_fault(k, 'F-508', 'A text is expected.'); END IF;
   END LOOP;
+  IF coalesce(p_values ->> 'left_out', '') NOT IN ('', 'YES', 'NO') THEN faults := faults || public.tfai_trade_fault('left_out', 'F-508', 'Choose yes or no.'); END IF;
   IF faults <> '[]'::jsonb THEN RETURN; END IF;
   -- the name
   IF v_new OR p_values ? 'name' THEN
@@ -89,13 +90,16 @@ BEGIN
   IF u.id IS NOT NULL AND (v_new OR v_moved) THEN v_code := u.gifi_code; END IF;
   t := btrim(coalesce(p_values ->> 'code', ''));
   IF t <> '' THEN v_code := t; ELSIF p_values ? 'code' AND u.id IS NULL THEN v_code := NULL; ELSIF p_values ? 'code' THEN v_code := u.gifi_code; END IF;
+  -- an account that belongs into no line of the return keeps the mark until it gets a code
+  v_left := CASE WHEN p_values ? 'left_out' THEN coalesce(p_values ->> 'left_out', '') = 'YES' ELSE coalesce(o.no_code, false) AND t = '' END;
+  IF v_left AND t <> '' THEN faults := faults || public.tfai_trade_fault('left_out', 'F-508', 'An account with a CRA code is not left out. Clear the code or this mark.'); ELSIF v_left THEN v_code := NULL; END IF;
   IF v_code IS NOT NULL AND v_group IS NOT NULL THEN
     t := public.tfai_acct_code_says(v_code, v_group);
     IF t IS NOT NULL AND (v_new OR (v_code, v_group) IS DISTINCT FROM (o.gifi_code, o.grp)) THEN faults := faults || public.tfai_trade_fault('code', 'F-508', t); END IF;
   END IF;
-  asks := CASE WHEN v_new THEN u.id IS NOT NULL AND v_code IS DISTINCT FROM u.gifi_code ELSE v_group IS DISTINCT FROM o.grp OR (o.gifi_code IS NOT NULL AND v_code IS DISTINCT FROM o.gifi_code) END;
+  asks := CASE WHEN v_new THEN u.id IS NOT NULL AND v_code IS DISTINCT FROM u.gifi_code ELSE v_group IS DISTINCT FROM o.grp OR (o.gifi_code IS NOT NULL AND v_code IS DISTINCT FROM o.gifi_code) END OR (v_left AND NOT coalesce(o.no_code, false));
   IF asks AND length(coalesce(p_reason, '')) < 3 THEN faults := faults || public.tfai_trade_fault('reason', 'F-507', 'Enter the reason, at least 3 characters.'); END IF;
-  v := jsonb_build_object('name', v_name, 'group', v_group, 'parent', v_parent, 'code', v_code);
+  v := jsonb_build_object('name', v_name, 'group', v_group, 'parent', v_parent, 'code', v_code) || CASE WHEN v_left THEN '{"left_out": "YES"}'::jsonb ELSE '{}'::jsonb END;
 END $fn$;
 
 -- the accounts of a year with their balances, in the order of the list: by code and name, an account below another one right after it
@@ -112,12 +116,12 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 $fn$;
 
 CREATE FUNCTION public.tfai_acct_record(p_company uuid, c public.tfai_chart_account) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT jsonb_strip_nulls(jsonb_build_object('id', c.id, 'name', c.name, 'names', nullif(c.names, '{}'::jsonb), 'group', c.grp, 'code', c.gifi_code, 'currency', c.currency, 'special', c.special, 'state', c.state, 'origin', c.origin, 'version_no', c.version_no, 'bank', c.bank_account_id,
+  SELECT jsonb_strip_nulls(jsonb_build_object('id', c.id, 'name', c.name, 'names', nullif(c.names, '{}'::jsonb), 'group', c.grp, 'code', c.gifi_code, 'left_out', nullif(c.no_code, false), 'currency', c.currency, 'special', c.special, 'state', c.state, 'origin', c.origin, 'version_no', c.version_no, 'bank', c.bank_account_id,
     'fixed', (c.special IS NOT NULL OR c.purpose IS NOT NULL) OR NULL, 'used', EXISTS (SELECT 1 FROM public.tfai_entry_line l WHERE l.company_id = p_company AND l.account_id = c.id) OR NULL,
     'parent', (SELECT jsonb_build_object('id', u.id, 'name', u.name, 'names', nullif(u.names, '{}'::jsonb), 'code', u.gifi_code) FROM public.tfai_chart_account u WHERE u.company_id = p_company AND u.id = c.parent_id),
     'below', (SELECT jsonb_agg(jsonb_build_object('id', u.id, 'name', u.name, 'names', nullif(u.names, '{}'::jsonb), 'code', u.gifi_code, 'state', u.state) ORDER BY lower(u.name)) FROM public.tfai_chart_account u WHERE u.company_id = p_company AND u.parent_id = c.id),
     'outside', (SELECT jsonb_agg(m.source_name ORDER BY m.source_name) FROM public.tfai_account_match m WHERE m.company_id = p_company AND m.account_id = c.id AND NOT EXISTS (SELECT 1 FROM public.tfai_account_match n WHERE n.company_id = m.company_id AND n.source_key = m.source_key AND n.version_no > m.version_no)),
-    'versions', (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('version_no', v.version_no, 'name', v.content ->> 'name', 'code', v.content ->> 'gifi_code', 'group', v.content ->> 'grp', 'state', v.content ->> 'state', 'reason', v.reason, 'by', public.tfai_person_name(v.changed_by_id), 'at', v.changed_at)) ORDER BY v.version_no DESC)
+    'versions', (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('version_no', v.version_no, 'name', v.content ->> 'name', 'code', v.content ->> 'gifi_code', 'left_out', nullif((v.content ->> 'no_code')::boolean, false), 'group', v.content ->> 'grp', 'state', v.content ->> 'state', 'reason', v.reason, 'by', public.tfai_person_name(v.changed_by_id), 'at', v.changed_at)) ORDER BY v.version_no DESC)
                    FROM public.tfai_chart_account_version v WHERE v.company_id = p_company AND v.account_id = c.id)))
 $fn$;
 -- why an account cannot be archived now: NEEDED, BELOW or BALANCE; NULL when it can be
@@ -148,15 +152,15 @@ BEGIN
   v_out := jsonb_build_object('view', v_view, 'today', public.tfai_today(), 'may', public.tfai_line_confirm_right(p_company, p_user), 'own_books', public.tfai_sale_own_books(p_company), 'year', v_year);
 
   IF v_view = 'LIST' THEN
-    RETURN v_out || (WITH r AS MATERIALIZED (SELECT * FROM public.tfai_acct_rows(p_company, per)),
+    RETURN v_out || (WITH r AS MATERIALIZED (SELECT * FROM public.tfai_acct_rows(p_company, per)), m AS MATERIALIZED (SELECT q.id FROM public.tfai_chart_account q WHERE q.company_id = p_company AND q.no_code),
       s AS (SELECT r.*, CASE WHEN EXISTS (SELECT 1 FROM r z WHERE z.parent = r.id) THEN (SELECT CASE WHEN bool_and(z.known) THEN sum(z.balance)::bigint END FROM r z WHERE z.path[1:cardinality(r.path)] = r.path) END AS whole FROM r
              WHERE (v_state = 'ALL' OR r.state = v_state) AND (v_group IS NULL OR r.grp = v_group) AND (v_q = '' OR strpos(lower(r.name), v_q) > 0 OR r.code = v_q OR EXISTS (SELECT 1 FROM jsonb_each_text(r.names) n WHERE strpos(lower(n.value), v_q) > 0)))
       SELECT jsonb_build_object('state', v_state,
-        'accounts', coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', s.id, 'name', s.name, 'names', nullif(s.names, '{}'::jsonb), 'group', s.grp, 'code', s.code, 'parent', s.parent, 'depth', s.depth, 'currency', s.currency, 'special', s.special, 'state', s.state, 'origin', s.origin,
+        'accounts', coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', s.id, 'name', s.name, 'names', nullif(s.names, '{}'::jsonb), 'group', s.grp, 'code', s.code, 'left_out', CASE WHEN s.id IN (SELECT m.id FROM m) THEN true END, 'parent', s.parent, 'depth', s.depth, 'currency', s.currency, 'special', s.special, 'state', s.state, 'origin', s.origin,
             'version_no', s.version_no, 'balance_minor', s.balance, 'whole_minor', CASE WHEN s.whole IS DISTINCT FROM s.balance THEN s.whole END, 'entries', s.entries)) ORDER BY array_position('{ASSET,LIABILITY,EQUITY,INCOME,EXPENSE}'::text[], s.grp), s.path) FROM s), '[]'::jsonb),
         'groups', (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('group', g.grp, 'count', (SELECT count(*) FROM r WHERE r.grp = g.grp AND r.state = 'ACTIVE'), 'balance_minor', (SELECT CASE WHEN coalesce(bool_and(r.known), true) THEN coalesce(sum(r.balance), 0) END FROM r WHERE r.grp = g.grp))) ORDER BY g.n)
                      FROM unnest('{ASSET,LIABILITY,EQUITY,INCOME,EXPENSE}'::text[]) WITH ORDINALITY g (grp, n)),
-        'counts', (SELECT jsonb_build_object('ACTIVE', count(*) FILTER (WHERE r.state = 'ACTIVE'), 'ARCHIVED', count(*) FILTER (WHERE r.state = 'ARCHIVED'), 'NO_CODE', count(*) FILTER (WHERE r.state = 'ACTIVE' AND r.code IS NULL AND coalesce(r.special, '') <> 'CLARIFY')) FROM r),
+        'counts', (SELECT jsonb_build_object('ACTIVE', count(*) FILTER (WHERE r.state = 'ACTIVE'), 'ARCHIVED', count(*) FILTER (WHERE r.state = 'ARCHIVED'), 'NO_CODE', count(*) FILTER (WHERE r.state = 'ACTIVE' AND r.code IS NULL AND coalesce(r.special, '') <> 'CLARIFY' AND r.id NOT IN (SELECT m.id FROM m))) FROM r),
         -- a ledger kept outside may hold accounts that no account here stands for
         'outside', CASE WHEN NOT coalesce((v_year ->> 'own')::boolean, true) THEN (SELECT coalesce(jsonb_agg(jsonb_build_object('name', b.account, 'balance_minor', b.closing) ORDER BY lower(b.account)), '[]'::jsonb) FROM public.tfai_book_balance(p_company, per.id) b WHERE b.account_id IS NULL) END));
   END IF;
@@ -206,7 +210,7 @@ BEGIN
     SELECT * INTO x FROM public.tfai_acct_value(p_company, o, p -> 'values', v_reason);
     v_faults := x.faults;
     IF v_faults <> '[]'::jsonb THEN PERFORM public.tfai_refuse('E-FIELDS', jsonb_build_object('faults', v_faults)); END IF;
-    v_put := jsonb_build_object('name', x.v -> 'name', 'group', x.v -> 'group', 'parent_id', coalesce(x.v ->> 'parent', ''), 'gifi_code', coalesce(x.v ->> 'code', ''),
+    v_put := jsonb_build_object('name', x.v -> 'name', 'group', x.v -> 'group', 'parent_id', coalesce(x.v ->> 'parent', ''), 'gifi_code', coalesce(x.v ->> 'code', ''), 'left_out', x.v ? 'left_out',
       'reason', coalesce(CASE WHEN length(v_reason) >= 3 THEN v_reason END, CASE WHEN v_action = 'ADD' THEN 'Account added.' WHEN x.v ->> 'name' IS DISTINCT FROM o.name THEN 'Name changed.' ELSE 'Account changed.' END));
     IF v_action = 'ADD' THEN v_put := v_put || jsonb_build_object('new_id', v_new);
     ELSE
@@ -219,7 +223,7 @@ BEGIN
   -- the accounts below that had the same code go with it
   IF v_action = 'CHANGE' AND c.gifi_code IS DISTINCT FROM o.gifi_code AND o.gifi_code IS NOT NULL THEN
     FOR z IN SELECT q.id, q.version_no, q.name FROM public.tfai_chart_account q WHERE q.company_id = p_company AND q.id IN (SELECT public.tfai_acct_below(p_company, o.id)) AND q.gifi_code = o.gifi_code ORDER BY public.tfai_acct_depth(p_company, q.id), q.id LOOP
-      PERFORM public.tfai_chart_account_set_do(p_company, p_user, jsonb_build_object('account_id', z.id, 'version_no', z.version_no, 'gifi_code', coalesce(c.gifi_code, ''), 'reason', v_put ->> 'reason'));
+      PERFORM public.tfai_chart_account_set_do(p_company, p_user, jsonb_build_object('account_id', z.id, 'version_no', z.version_no, 'gifi_code', coalesce(c.gifi_code, ''), 'left_out', c.no_code, 'reason', v_put ->> 'reason'));
       v_followed := v_followed || to_jsonb(z.name);
     END LOOP;
   END IF;

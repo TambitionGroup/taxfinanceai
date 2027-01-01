@@ -41,8 +41,9 @@ def pay(tmp_path_factory, bootstrapped):
     return w
 
 
-def company(w, name, usd=False):
-    """One more company of its own owner with the same settings: the program offers a bank line every open invoice of a company, so each group of bank lines has its own."""
+def company(w, name, usd=False, end="2026-12-31", **year):
+    """One more company of its own owner with the same settings: the program offers a bank line every open invoice of a company, so each group of bank lines has its own. Another fiscal year: its last day,
+    and what tests/test_wp01_settings.py:fiscal takes."""
     inst, bk = w["inst"], Books(w["inst"], name)
     n = {"inst": inst, "bk": bk, "card": new_account(bk, "5511", kind="CARD", name="Corporate card")}
     if usd:
@@ -52,10 +53,10 @@ def company(w, name, usd=False):
     last4 = {bk.acct: "4321", n["card"]: "5511", n.get("usd"): "7777"}
     accounts = [{**account(a["account_id"], last4=last4[a["account_id"]]), **({"F-063": "USD"} if a["account_id"] == n.get("usd") else {}), **a} for a in now["content"]["accounts"]]
     v = inst.ok(bk.owner, "settings_submit", company_id=bk.cid, base_version_no=now["version_no"], unresolved=[],
-                content=dict(now["content"], profile=p, fiscal=fiscal(), tax={**TAX, "F-038": max(TAX["F-038"], p["F-016"])}, accounts=accounts))["settings"]
+                content=dict(now["content"], profile=p, fiscal=fiscal(**year), tax={**TAX, "F-038": max(TAX["F-038"], p["F-016"])}, accounts=accounts))["settings"]
     inst.ok(bk.owner, "settings_confirm", company_id=bk.cid, version_no=v["version_no"], content_sha256=v["content_sha256"])
     web(n, "invoice_series_set", expense="P", income="Tam")
-    own_year(n)
+    own_year(n, end)
     return n
 
 

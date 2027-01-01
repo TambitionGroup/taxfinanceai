@@ -39,7 +39,7 @@ test('a text that looks like a page is shown as text', async () => {
 
 test('a report is written into the storage; the user sees no figure and no file of it before the CPA releases it', async () => {
   await work();
-  let t = await cpa.get(at(FX.k1, 'reports'));
+  let t = await cpa.get(at(FX.k1, 'reports?part=made'));
   const id = t.match(/name="output" value="([^"]+)"/)?.[1];
   assert.ok(id, plain(t) + lately());
   const file = t.match(new RegExp(`href="(/app/c/${FX.k1}/file/pf_[0-9a-f]{32})"`))[1];

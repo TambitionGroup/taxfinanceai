@@ -215,6 +215,8 @@ ALTER TABLE public.tfai_customer_invoice DROP CONSTRAINT tfai_customer_invoice_c
 -- What an account is for, so that a person may give it another name and the program still books to it.
 ALTER TABLE public.tfai_chart_account ADD COLUMN purpose text CHECK (purpose ~ '^[A-Z][A-Z_]{2,29}$');
 CREATE UNIQUE INDEX tfai_chart_account_purpose ON public.tfai_chart_account (company_id, purpose) WHERE state = 'ACTIVE';
+-- An account that is left without a CRA code on purpose, such as one that only holds a balance for a few days: named in the tax lines, never counted as forgotten (R-198).
+ALTER TABLE public.tfai_chart_account ADD COLUMN no_code boolean NOT NULL DEFAULT false, ADD CONSTRAINT tfai_chart_account_no_code CHECK (NOT no_code OR gifi_code IS NULL);
 
 -- What a customer paid, what was used of the customer's credit, what was paid back and what was written off (OD-189). One row for each state of a payment; its shares are the links of its entry.
 CREATE TABLE public.tfai_payment (

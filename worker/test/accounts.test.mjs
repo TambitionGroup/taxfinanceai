@@ -171,13 +171,13 @@ test('an account below “Office” takes over its group and code; one that stan
   const r = await press(withValues(sent(form), { name: INK }), 'add', { ok: true, outcome: 'RECORDED', account: { id: ACCOUNT.INK }, followed: [] });
   const [[tool, p]] = r.calls;
   knows(tool, p);
-  assert.deepEqual([tool, p.action, p.values, /^[0-9a-f-]{36}$/.test(p.new_id), 'id' in p], ['book_account_do', 'ADD', { name: INK, parent: ACCOUNT.OFFICE, code: null }, true, false], 'the group is the one of the account above and is not sent');
+  assert.deepEqual([tool, p.action, p.values, /^[0-9a-f-]{36}$/.test(p.new_id), 'id' in p], ['book_account_do', 'ADD', { name: INK, parent: ACCOUNT.OFFICE, code: null, left_out: null }, true, false], 'the group is the one of the account above and is not sent');
   assert.deepEqual([r.ok, r.text, r.view], [true, 'The account is added.', `?id=${ACCOUNT.INK}`]);
   const alone = formOf(fresh(), 'accounts/add');
   has(plain(alone), 'Choose a group Assets Liabilities Equity Income Costs', 'Without a CRA code the balance is in no line of the return.', 'Choose the group or the account above.');
   assert.deepEqual([...alone.matchAll(/data-check="([^"]+)"/g)].map((m) => m[1]), ['NEED:accountname', 'NEED:group', 'GIFI']);
   const own = await press(withValues(sent(alone), { name: 'Synthetic tools', group: 'EXPENSE', code: '9131' }), 'add', { ok: true, outcome: 'RECORDED', account: { id: id(67) } });
-  assert.deepEqual(own.calls[0][1].values, { name: 'Synthetic tools', parent: null, group: 'EXPENSE', code: '9131' });
+  assert.deepEqual(own.calls[0][1].values, { name: 'Synthetic tools', parent: null, group: 'EXPENSE', code: '9131', left_out: null });
   // the same press twice is one account
   assert.equal((await press(sent(alone), 'add', { ok: true, outcome: 'UNCHANGED', account: { id: id(67) } })).text, 'Nothing was changed.');
   // the codes that are offered are those of the group
@@ -203,10 +203,43 @@ test('a code of another group is refused at its field, and what was typed stays;
   const asks = formOf(again(ask), 'accounts/change');
   has(plain(asks), 'Why this code or group', WHY);
   const ok = await press(withValues(sent(asks), { reason: 'Synthetic reason' }), 'change', { ok: true, outcome: 'RECORDED', account: { id: ACCOUNT.INK }, followed: ['a', 'b'] });
-  assert.deepEqual([ok.calls[0][1], ok.text], [{ company_id: CID, action: 'CHANGE', id: ACCOUNT.INK, version_no: 2, values: { name: INK, parent: ACCOUNT.OFFICE, code: '8813' }, reason: 'Synthetic reason' }, 'The change is saved. 2 accounts below took over the CRA code.']);
+  assert.deepEqual([ok.calls[0][1], ok.text], [{ company_id: CID, action: 'CHANGE', id: ACCOUNT.INK, version_no: 2, values: { name: INK, parent: ACCOUNT.OFFICE, code: '8813', left_out: null }, reason: 'Synthetic reason' }, 'The change is saved. 2 accounts below took over the CRA code.']);
   assert.equal((await press(sent(asks), 'change', { ok: true, outcome: 'RECORDED', account: { id: ACCOUNT.INK }, followed: ['a'] })).text, 'The change is saved. One account below took over the CRA code.');
   const same = await press(sent(asks), 'change', { ok: false, code: 'E-ACCOUNT-NAME' }, changeAnswer('INK'));
   assert.equal(same.text, 'Nothing was saved: there is an account with this name already.');
+});
+
+test('an account that is left out of the return on purpose says so in the list, on its page and in its history; the mark is saved with its reason and can be taken away (F-508)', async () => {
+  const OUT = 'Left out of the return';
+  const out = { code: undefined, left_out: true };
+  const both = plain(list([rowOf('RENT', out), rowOf('OFFICE', { code: undefined })]));
+  assert.deepEqual([both.split(OUT).length - 1, both.split('No CRA code').length - 1], [1, 1], 'one is left out on purpose, the other waits for its code');
+  const versions = [{ version_no: 2, name: RENT, left_out: true, group: 'EXPENSE', state: 'ACTIVE', reason: 'Synthetic reason', by: 'Synthetic Owner', at: '2026-07-10T15:00:00Z' }, { version_no: 1, name: RENT, code: '8910', group: 'EXPENSE', state: 'ACTIVE', at: '2026-07-09T15:00:00Z' }];
+  const one = plain(recordOf(shown('RENT', { ...out, versions })));
+  has(one, `CRA code ${OUT}`, `${RENT} Costs ${OUT} 2026-07-10`, `${RENT} 8910 Costs 2026-07-09`);
+  assert.ok(!one.includes('No CRA code'));
+  // the mark is a choice of the form, and the first time it asks for the reason
+  const form = formOf(change('RENT'), 'accounts/change');
+  has(plain(form), 'In the return In the line of its CRA code Left out on purpose');
+  assert.equal(sent(form).get('left_out'), '');
+  const typed = withValues(sent(form), { code: '', left_out: 'YES' });
+  const ask = await press(typed, 'change', wrong(['reason', WHY]), changeAnswer('RENT', { code: null, left_out: 'YES' }, { asks: true, faults: [{ field: 'reason', says: WHY }] }));
+  const asks = formOf(again(ask), 'accounts/change');
+  has(plain(asks), WHY, 'It is left out of the return. Its balance stays in the books and in the trial balance.');
+  assert.ok(!plain(asks).includes('Without a CRA code the balance is in no line of the return.'));
+  assert.deepEqual([sent(asks).get('left_out'), sent(asks).get('code')], ['YES', '']);
+  const ok = await press(withValues(sent(asks), { reason: 'Synthetic reason' }), 'change', { ok: true, outcome: 'RECORDED', account: { id: ACCOUNT.RENT }, followed: [] });
+  assert.deepEqual(ok.calls[0][1], { company_id: CID, action: 'CHANGE', id: ACCOUNT.RENT, version_no: 1, values: { name: RENT, parent: null, group: 'EXPENSE', code: null, left_out: 'YES' }, reason: 'Synthetic reason' });
+  assert.deepEqual([ok.ok, ok.text], [true, 'The change is saved.']);
+  // a code and the mark at the same time: the reason stands beside the mark
+  const SAYS = 'An account with a CRA code is not left out. Clear the code or this mark.';
+  const no = await press(withValues(sent(form), { left_out: 'YES' }), 'change', wrong(['left_out', SAYS]), changeAnswer('RENT', { left_out: 'YES' }, { faults: [{ field: 'left_out', says: SAYS }] }));
+  assert.ok(formOf(again(no), 'accounts/change').includes(`id="m-left_out">${SAYS}<`));
+  // an account that is left out keeps its mark in the form, and it can be taken away
+  const kept = formOf(page({ record: formAnswer({ name: RENT, group: 'EXPENSE', left_out: 'YES' }, { account: accountOf('RENT', out) }) }, { id: ACCOUNT.RENT, edit: true }).body, 'accounts/change');
+  assert.equal(sent(kept).get('left_out'), 'YES');
+  const taken = await press(withValues(sent(kept), { left_out: '', code: '8910' }), 'change', { ok: true, outcome: 'RECORDED', account: { id: ACCOUNT.RENT }, followed: [] });
+  assert.deepEqual(taken.calls[0][1].values, { name: RENT, parent: null, group: 'EXPENSE', code: '8910', left_out: null });
 });
 
 test('the form answers while a person types: the group, the code that follows and what is wrong; the press “check” does the same without a script', async () => {
@@ -214,7 +247,7 @@ test('the form answers while a person types: the group, the code that follows an
   const early = formAnswer({ parent: ACCOUNT.OFFICE, group: 'EXPENSE', code: '12' }, { faults: [{ field: 'name', says: 'Enter the name of the account.' }, { field: 'code', says: 'A CRA code has four digits.' }] });
   const k = recorder(early);
   const live = await accountsLive(form, CID, 't', k);
-  assert.deepEqual(k.calls, [['book_account_list', { company_id: CID, view: 'FORM', values: { name: null, parent: ACCOUNT.OFFICE, code: '12' } }]]);
+  assert.deepEqual(k.calls, [['book_account_list', { company_id: CID, view: 'FORM', values: { name: null, parent: ACCOUNT.OFFICE, code: '12', left_out: null } }]]);
   assert.ok(live.ok && live.html.includes('id="m-code"') && !live.html.includes('id="m-name"'), 'a field that nobody filled yet is not called wrong');
   assert.ok(!live.html.includes('name="group"') && !live.html.includes('<html'));
   assert.deepEqual(await accountsLive(form, CID, 't', recorder({ ok: false, code: 'E-NOT-FOUND' })), { ok: false, html: '' });
@@ -466,7 +499,7 @@ test('every text of the pages, the answers and the messages of the database has 
   const many = { open_count: 240, old_count: 2, waits_count: 240, confirmed_count: 9, stopped: 2, opening: { day: '2026-01-01', statement_minor: 1, books_minor: 2, difference_minor: 1 } };
   const pages = [list(), list(undefined, { counts: { ACTIVE: 9, ARCHIVED: 2, NO_CODE: 3 } }), list([rowOf('INK', { state: 'ARCHIVED' })], {}, { state: 'archived', q: 'x' }), list([], {}, { group: 'asset' }), list([], { groups: [], counts: {} }), list(undefined, outside), list(undefined, { may: false }),
     ...ALL.map((k) => shown(k)), ...['STANDARD', 'LEDGER', 'PERSON'].map((origin) => shown('RENT', { origin, versions })), shown('RENT', { state: 'ARCHIVED' }), shown('INK', { kept: { reason: 'BALANCE' } }),
-    fresh(), fresh({}, outside), fresh({ parent: ACCOUNT.OFFICE, group: 'EXPENSE', code: '8810' }), fresh({ group: 'ASSET', code: '1999' }), change('OFFICE', {}, { asks: true }), change('INK', {}, { asks: true }, { typed: { keep: { name: [''], code: ['1'] }, pressed: true, answer: changeAnswer('INK', {}, { asks: true, faults: [{ field: 'name', says: 'Enter the name of the account.' }, { field: 'code', says: 'A CRA code has four digits.' }, { field: 'reason', says: WHY }] }) } }),
+    fresh(), fresh({}, outside), fresh({ parent: ACCOUNT.OFFICE, group: 'EXPENSE', code: '8810' }), fresh({ group: 'ASSET', code: '1999' }), shown('RENT', { code: undefined, left_out: true }), page({ record: formAnswer({ name: RENT, group: 'EXPENSE', left_out: 'YES' }, { account: accountOf('RENT', { code: undefined, left_out: true }) }) }, { id: ACCOUNT.RENT, edit: true }).body, change('OFFICE', {}, { asks: true }), change('INK', {}, { asks: true }, { typed: { keep: { name: [''], code: ['1'] }, pressed: true, answer: changeAnswer('INK', {}, { asks: true, faults: [{ field: 'name', says: 'Enter the name of the account.' }, { field: 'code', says: 'A CRA code has four digits.' }, { field: 'reason', says: WHY }] }) } }),
     compared(undefined, { securities: SECURITIES, clarify: 1 }), compared([comparedOf('CHEQUING', { ...TOO_MUCH, ...many, waits: comparedOf('CARD').waits }), comparedOf('CARD', { ...TOO_MUCH, waits_count: 2, confirmed_count: 1, odd: TOO_MUCH.odd.slice(0, 1) })], { clarify: 3 }), compared([comparedOf('CHEQUING', { ...TOO_MUCH, old_count: 1, stopped: 1 })]), compared([comparedOf('LOAN')]), compared([]), compared([comparedOf('CHEQUING')]), compared([], outside), compareHtml({ ok: false, code: 'E-OUTPUT-YEAR' }, CID).body];
   const fileParts = [...REASONS.map((x) => fileOf(x)), fileOf('ACCOUNT_NONE', { accounts: [] }), ...['STATEMENT', 'FILE'].map((from) => fileOf('BALANCE', { figures: { ...fileOf('BALANCE').figures, opening_from: from } }))].map((f) => bank([f]));
   for (const html of [...pages, ...fileParts, bank([TAKEN, REPEATED, ASIDE]), bank([{ ...TAKEN, count: 1, figures: { new: 1, repeated: 1 } }])]) {
@@ -479,7 +512,7 @@ test('every text of the pages, the answers and the messages of the database has 
   for (const t of new Set([...accountsLabels(), ...compareLabels(), ...bankFileLabels()])) chinese(t);
   // the sentences of the database (banking/sql/books_run.sql, bankfile_run.sql), each beside its field, and the answers
   for (const t of ['Enter the name of the account.', 'There is an account with this name already.', 'Choose an account of the same group.', 'Choose the group of the account.', 'The program uses this account. Its group stays.', 'The account has entries. Its group stays.', 'There are accounts below this one. Its group stays.', 'A CRA code has four digits.', 'The code 2599 is a total of the CRA. Choose the code of one account.', 'The list of the CRA has no account with the code 0001.',
-    OTHER, '2707 is a liability code. The group is Assets.', '3500 is an equity code. The group is Income.', '8000 is an income code. The group is Liabilities.', '8810 is a cost code. The group is Equity.', WHY, 'Choose an account of the list.', 'The file is in USD, the account in CAD.', 'The file is of a credit card. Choose a credit card.', 'The file is of a bank account. Choose a bank account.',
+    OTHER, '2707 is a liability code. The group is Assets.', '3500 is an equity code. The group is Income.', '8000 is an income code. The group is Liabilities.', '8810 is a cost code. The group is Equity.', 'An account with a CRA code is not left out. Clear the code or this mark.', WHY, 'Choose an account of the list.', 'The file is in USD, the account in CAD.', 'The file is of a credit card. Choose a credit card.', 'The file is of a bank account. Choose a bank account.',
     'Nothing was saved: there is an account with this name already.', 'Nothing was done: its balance is not 0.00.', 'Nothing was changed.', 'The change is saved. One account below took over the CRA code.', 'The change is saved. 2 accounts below took over the CRA code.', 'The account is added.', 'The entries are right. Nothing is saved yet.', 'Nothing was done: this file is not there.', 'The file is not taken over. The reason stands beside it.',
     '1 file of the bank needs an answer', '1 file of the bank needs an answer.', '2 files of the bank need an answer', '2 files of the bank need an answer.']) chinese(t);
   assert.deepEqual(['edit', 'yes', 'no', 'reset', 'save', 'refresh', 'back', 'link', 'search', 'confirm', 'registers', 'settings', 'cpa'].filter((n) => !icon(n)), []);

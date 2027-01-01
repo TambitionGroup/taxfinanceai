@@ -1384,6 +1384,14 @@
   "change_over_do": {
    "effect": "DECISION",
    "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-269, R-275): the steps of the change to own books; an AI may prepare them; taking the opening balances over and taking the change back belong to a person in the web app; the opening entry stands in the company's own books; it moves no money, sends nothing and writes to no outside ledger"
+  },
+  "book_report": {
+   "effect": "READ",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-270, R-271): the 15 reports of a company from its own books, by invoice and by payment, with their checks, the entries behind one figure, or the report of the outside ledger that is on file"
+  },
+  "book_report_make": {
+   "effect": "EXPORT_TO_USER",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-270): orders one of the 15 reports as PDF and CSV; the company's own agent or the platform's storage writes both files into the folder 50-Corp-Reports; nothing is sent to anyone"
   }
  },
  "worker_routes": {
@@ -1947,7 +1955,7 @@
   },
   "/app/reports/{}": {
    "effect": "EXPORT_TO_USER",
-   "note": "TFAI-DEC-NEXT-006: release of reports to the client by the holder of the company"
+   "note": "TFAI-DEC-NEXT-006: release of reports to the client by the holder of the company; TFAI-DEC-NEXT-007 (R-270): the button that orders a report of the books as PDF and CSV (book_report_make); nothing is sent"
   },
   "/app/terms": {
    "effect": "READ",
@@ -3331,6 +3339,7 @@
     "./match_view.js: matchQuery",
     "./rec_view.js: recQuery",
     "./register_view.js: registerQuery",
+    "./report_view.js: reportReads",
     "./sale_view.js: saleReads",
     "./settle_view.js: settleReads",
     "./task_view.js: tasksReads",
@@ -3339,7 +3348,7 @@
    "literals": [],
    "names": {
     "export": 3,
-    "import": 19,
+    "import": 20,
     "searchParams": 4
    },
    "outbound": [],
@@ -3614,6 +3623,7 @@
     "'/app/people/stay'",
     "'/app/processed/rename'",
     "'/app/registers/report'",
+    "'/app/reports/make'",
     "'/app/reports/release'",
     "'/app/reset/cancel'",
     "'/app/reset/confirm'",
@@ -3848,7 +3858,7 @@
     "./accounts_view.js: accountsHtml, accountsLive, accountsPost, accountsQuery, accountsTitle",
     "./admin_view.js: adminHtml, adminPost, driveBegin, driveFinish, driveReturn",
     "./ai_view.js: aiUseHtml, aiUsePost",
-    "./area_view.js: bankingHtml, craHtml, documentPost, documentsPanel, earlierHtml, reportsHtml, reportsPost, slipsHtml",
+    "./area_view.js: bankingHtml, craHtml, documentPost, documentsPanel, earlierHtml, reportsPost, slipsHtml",
     "./areas_view.js: areasHtml",
     "./ask.js: CHIPS, answer",
     "./bankfile_view.js: bankFilePost",
@@ -3896,6 +3906,7 @@
     "./rates_view.js: ratesHtml, ratesPost",
     "./rec_view.js: recQuery",
     "./register_view.js: registerPost, registerQuery, registersHtml",
+    "./report_view.js: reportHtml, reportPost, reportQuery",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
     "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, chooseInput, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./role_view.js: forClient, forRights",
@@ -3960,7 +3971,7 @@
     "email": 4,
     "export": 7,
     "fetchImpl": 3,
-    "import": 66,
+    "import": 67,
     "pathname": 2,
     "searchParams": 10,
     "trace": 2
@@ -4018,6 +4029,7 @@
     "'/confirm'",
     "'/cpa'",
     "'/payroll'",
+    "'/reports'",
     "/\\/(?:wp|trace)\\/[^/]+$/",
     "/\\/confirm\\/[^/]+$/",
     "/\\/payroll\\/[^/]+$/",
@@ -4096,7 +4108,7 @@
    "names": {
     "email": 2,
     "export": 1,
-    "trace": 1
+    "trace": 3
    },
    "outbound": [],
    "path_reads": []
@@ -4263,7 +4275,7 @@
     "`/inbox\">Go to the page Inbox</a></p>`",
     "`/inbox?year=all&amp;state=`",
     "`/registers`",
-    "`/reports`",
+    "`/reports?part=made`",
     "`/settings\">`"
    ],
    "names": {
@@ -5018,6 +5030,40 @@
    "names": {
     "export": 7,
     "import": 11,
+    "searchParams": 2
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "report_view.js": {
+   "imports": [
+    "./area_view.js: reportsHtml",
+    "./cpa_view.js: BLOCKED",
+    "./entry_form.js: GROUPS, facts, tick",
+    "./entry_view.js: entryLink",
+    "./files_view.js: openLink",
+    "./invoice_view.js: data, get, hidden, minor, original",
+    "./look.js: icon, poll, when, words",
+    "./paper_view.js: dateField",
+    "./settle_view.js: settleRefusal",
+    "./trade_view.js: accountName, formTools, link",
+    "./util.js: UUID_RE, escapeHtml, e",
+    "./years.js: yearOf"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/cpa\">CPA area</a>`",
+    "`/import\">Import the year</a></p>`",
+    "`/payroll\">Payroll</a>`",
+    "`/payroll/`",
+    "`/reports\" class=\"fields\" data-form=\"ask\" novalidate>`",
+    "`/reports`",
+    "`/reports`",
+    "`/settings\">Open the settings</a></p>`"
+   ],
+   "names": {
+    "export": 8,
+    "import": 12,
     "searchParams": 2
    },
    "outbound": [],

@@ -17,6 +17,7 @@
  *            read back their checksums, then move the files of the earlier version to 90-Archive. The papers for the CPA
  *            (step 5 of the next version) have two layouts of their own: PAPER, a leadsheet with empty places for the
  *            initials, and LETTER, a letter of the firm. Their pages are broken here, and each one says that it is a draft.
+ *            REPORT (step 7) is a report of the books: a check that fails stands at its top with both amounts.
  *   ZIP      (WP-16, FU-78) an output of the kind ZIP names files by their Drive id. Each one is read, compared with its
  *            recorded SHA-256 and put in unchanged; one that differs or is gone stops the whole ZIP.
  *
@@ -43,7 +44,7 @@
  */
 
 var TFAI_DK = {
-  VERSION: 'k4-desk-10',
+  VERSION: 'k4-desk-11',
   TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
   ROUNDS: 60,
   MIN_MS: 120000,             // a round is not started with less time left: a ZIP of 100 files or 40 MB is one round
@@ -770,7 +771,7 @@ function dkPdf_(spec, totals, name) {
   var cell = function (tag, c, v) {
     return '<' + tag + (c.type === 'MONEY' || c.type === 'INT' || c.type === 'DECIMAL' ? ' align="right"' : ' align="left"') + '>' + v + '</' + tag + '>';
   };
-  var html = spec.layout === 'SALE' ? dkSale_(spec, spec.logo_data) : spec.draft ? dkPaper_(spec, totals, name) : '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (spec.layout === 'SLIP' ? 'portrait' : 'landscape') + ';margin:1.5cm}'
+  var html = spec.layout === 'SALE' ? dkSale_(spec, spec.logo_data) : spec.layout === 'REPORT' ? dkReport_(spec, totals, name) : spec.draft ? dkPaper_(spec, totals, name) : '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (spec.layout === 'SLIP' ? 'portrait' : 'landscape') + ';margin:1.5cm}'
     + 'body{font-family:Arial,sans-serif;font-size:8pt}h1{font-size:14pt;margin:0 0 4pt}h2{font-size:10pt;margin:12pt 0 3pt}'
     + 'p{margin:1pt 0}table{border-collapse:collapse;width:100%}th,td{border:0.5pt solid #999;padding:2pt 4pt;vertical-align:top}'
     + 'th{background:#eee}</style></head><body><h1>' + dkXml_(spec.title) + '</h1>'
@@ -817,6 +818,41 @@ function dkPaper_(spec, totals, name) {
         + '<p class="d">' + dkXml_(spec.draft) + '</p>'
         + (i === 0 && !cover ? notes.map(function (t) { return '<p>' + dkXml_(t) + '</p>'; }).join('') : '')
         + page.map(function (b) { return dkBlock_(b, letter); }).join('')
+        + '<p class="f">' + dkXml_(name) + ', page ' + (i + 1) + ' of ' + pages.length + '</p></div>';
+    }).join('') + '</body></html>';
+}
+
+// Next version, step 7 (R-270; TFAI-DEC-NEXT-007): one of the 15 reports of the books, with the same rows and figures as the page. The first page names the
+// company, the days and the way of counting; a check that fails stands above the figures with both amounts, and all checks stand after them.
+function dkReport_(spec, totals, name) {
+  var checks = spec.checks || [];
+  var wrong = checks.filter(function (c) { return !c.ok; });
+  var both = function (c) { return c.names ? c.names : c.one + ' ' + dkMoney_(c.a, true) + ', ' + c.other + ' ' + dkMoney_(c.b, true); };
+  var sheets = dkSheets_(spec, totals);
+  var trace = Object.assign({}, sheets[sheets.length - 1], { name: 'How it was calculated', page: false });
+  var tall = spec.sheets.every(function (sh) { return sh.columns.length <= TFAI_DK.NARROW; });
+  var text = function (t) { return { title: t, type: 'TEXT' }; };
+  var money = function (t) { return { title: t, type: 'MONEY' }; };
+  sheets = sheets.slice(0, -1).concat(checks.length ? [{ name: 'Checks', columns: [text('Check'), text('First figure'), money('Amount'), text('Second figure'), money('Amount'), text('Result')],
+    rows: checks.map(function (c) { return c.names ? [c.says, c.names, null, '', null, 'Open'] : [c.says, c.one, c.a, c.other, c.b, c.ok ? 'Agrees' : 'Differs']; }), marks: [], totals: [] }] : [], [trace]);
+  var size = tall ? { lines: 40, chars: 118 } : { lines: 29, chars: 160 };
+  var long = function (n, t) { return n + Math.ceil(t.length / (size.chars * 0.85)); };
+  var used = Math.max(0, spec.head.length - 3) + spec.notes.reduce(long, 0) + wrong.reduce(function (n, c) { return long(n + 1, c.says + ' ' + both(c)); }, 0);
+  var pages = dkPages_(sheets, size, used);
+  var days = spec.head.filter(function (h) { return h[0] === 'Period' || h[0] === 'Day'; }).map(function (h) { return h[1]; })[0] || '';
+  return '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (tall ? 'portrait' : 'landscape') + ';margin:1.5cm}'
+    + 'body{font-family:Arial,sans-serif;font-size:8pt;color:#1a1a1a}h1{font-size:15pt;margin:0 0 2pt;color:#1F4E79}h2{font-size:10pt;margin:9pt 0 3pt;color:#1F4E79}p{margin:0 0 5pt}'
+    + 'table{border-collapse:collapse;width:100%}table.r td,table.r th{border:0;border-bottom:0.5pt solid #d5dbe1;padding:2pt 4pt;vertical-align:top}table.r th{border-bottom:1pt solid #1F4E79;color:#1F4E79}'
+    + 'table.h td{vertical-align:top;padding:0 8pt 2pt 0}table.h{margin-bottom:6pt}tr.H td{font-weight:bold;background:#eef2f6}tr.S td{font-weight:bold;border-top:0.5pt solid #1a1a1a}tr.T td{font-weight:bold;border-top:1pt solid #1a1a1a;border-bottom:1.5pt solid #1a1a1a}'
+    + '.bad{border:1pt solid #a61b1b;color:#a61b1b;padding:4pt 6pt;margin:0 0 6pt}.f{font-size:7pt;color:#444}</style></head><body>'
+    + pages.map(function (page, i) {
+      return '<div class="pg"' + (i < pages.length - 1 ? ' style="page-break-after:always"' : '') + '>'
+        + (i === 0 ? '<table class="h"><tr><td width="60%"><h1>' + dkXml_(spec.title) + '</h1></td><td align="right"><b>Tambition</b></td></tr></table><table class="h">'
+          + spec.head.map(function (h) { return '<tr><td width="18%">' + dkXml_(h[0]) + '</td><td><b>' + dkXml_(h[1]) + '</b></td></tr>'; }).join('') + '</table>'
+          + wrong.map(function (c) { return '<div class="bad"><b>' + (c.names ? 'This point is open: ' : 'This check does not agree: ') + dkXml_(c.says) + '</b><br>' + dkXml_(both(c)) + '</div>'; }).join('')
+          + spec.notes.map(function (t) { return '<p>' + dkXml_(t) + '</p>'; }).join('')
+          : '<table class="h"><tr><td><b>' + dkXml_(spec.title) + '</b>, ' + dkXml_(spec.head[0][1]) + ', ' + dkXml_(days) + '</td><td align="right"><b>Tambition</b></td></tr></table>')
+        + page.map(function (b) { return dkBlock_(b, false); }).join('')
         + '<p class="f">' + dkXml_(name) + ', page ' + (i + 1) + ' of ' + pages.length + '</p></div>';
     }).join('') + '</body></html>';
 }

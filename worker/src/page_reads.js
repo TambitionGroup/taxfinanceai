@@ -23,6 +23,7 @@ import { entryReads } from './entry_view.js';
 import { accountsReads } from './accounts_view.js';
 import { compareReads } from './compare_view.js';
 import { changeReads } from './change_view.js';
+import { reportReads } from './report_view.js';
 
 const R = (name, tool, input = {}, year = '', ref = null) => ({ name, tool, input, ...(year ? { year } : {}), ...(ref ? { ref } : {}) });
 // what waits for the user in one company, for the menu of every page
@@ -45,7 +46,7 @@ const OF = {
   banking: () => [R('banking', 'area_banking', {}, 'LIST'), INTAKE],
   cra: () => [R('notices', 'cra_notice_list'), R('files', 'area_files', { area: 'CRA' }, 'LIST'), INTAKE],
   slips: () => [R('files', 'area_files', { area: 'SLIPS' }, 'LIST'), INTAKE],
-  reports: () => [R('outputs', 'output_list', {}, 'LIST')],
+  reports: (url) => reportReads(url).map((x) => R(...x)),
   messages: () => [R('messages', 'message_list')],
   people: () => [R('people', 'person_list'), R('offers', 'holder_offer_list'), R('access', 'platform_access_list'), R('change', 'cpa_change_get')],
   leave: () => [R('leave', 'leave_get')],

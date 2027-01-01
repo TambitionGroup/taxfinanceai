@@ -42,9 +42,10 @@ export const accountsTitle = (q) => (q.fresh ? 'Add an account' : q.edit ? 'Chan
 const cad = (n) => minor(n, 'CAD');
 const sumOf = (n) => (n === undefined || n === null ? '<span class="sum"><span>Not known</span></span>' : `<span class="sum" translate="no">${cad(n)}</span>`);
 const named = (ctx, x) => `<span translate="no">${e(accountName(x, ctx.lang))}</span>`;
-const noCode = (x) => !x.code && x.special !== 'CLARIFY';
+const noCode = (x) => !x.code && !x.left_out && x.special !== 'CLARIFY';
+const OUT = '<span class="state">Left out of the return</span>';  // on purpose, with a reason
 function rowOf(ctx, x) {
-  const how = [x.state === 'ARCHIVED' ? '<span class="state">Archived</span>' : '', noCode(x) ? '<span class="state waiting">No CRA code</span>' : '', x.whole_minor === undefined ? '' : `<small><span>With the accounts below</span> <span translate="no">${cad(x.whole_minor)}</span></small>`].filter(Boolean).join(' ');
+  const how = [x.state === 'ARCHIVED' ? '<span class="state">Archived</span>' : '', noCode(x) ? '<span class="state waiting">No CRA code</span>' : x.left_out ? OUT : '', x.whole_minor === undefined ? '' : `<small><span>With the accounts below</span> <span translate="no">${cad(x.whole_minor)}</span></small>`].filter(Boolean).join(' ');
   return `<li class="d${Math.min(Number(x.depth) || 0, 4)}"><a href="${e(ctx.at({ ...ctx.q, id: x.id }))}"${ctx.q.id === x.id ? ' aria-current="true"' : ''}><b translate="no">${e(accountName(x, ctx.lang))}</b>${sumOf(x.balance_minor)}`
     + `<small class="what"><span class="day"><span>CRA code</span> ${e(x.code ?? '')}</span><span class="end"><span>Entries</span> ${e(x.entries ?? 0)}</span></small><span class="how">${how}</span></a></li>`;
 }
@@ -77,7 +78,7 @@ function shownHtml(ctx, r) {
   const live = x.state === 'ACTIVE';
   const free = r.may && r.own_books;
   const button = (q, label, ic) => (free ? link(ctx.at(q), label, ic) : `<button class="quiet" disabled>${icon(ic)}${label}</button>`);
-  const rows = facts([['Group', `<span>${GROUPS[x.group] ?? ''}</span>`], ['CRA code', x.code ? data(x.code) : '<span class="state waiting">No CRA code</span>'], ['Below', x.parent ? `<a href="${e(ctx.at({ ...ctx.q, id: x.parent.id }))}">${named(ctx, x.parent)}</a>` : ''], ['Currency', x.currency ? data(x.currency) : ''],
+  const rows = facts([['Group', `<span>${GROUPS[x.group] ?? ''}</span>`], ['CRA code', x.code ? data(x.code) : x.left_out ? OUT : '<span class="state waiting">No CRA code</span>'], ['Below', x.parent ? `<a href="${e(ctx.at({ ...ctx.q, id: x.parent.id }))}">${named(ctx, x.parent)}</a>` : ''], ['Currency', x.currency ? data(x.currency) : ''],
     ['Balance', x.balance_minor === undefined ? '<span>Not known</span>' : data(`CAD ${cad(x.balance_minor)}`)], ['Entries', data(String(x.entries ?? 0))], ['Where it comes from', FROM[x.origin] ? `<span>${FROM[x.origin]}</span>` : ''], ['In the ledger outside', (x.outside ?? []).map(data).join('<br>')]], 'facts-of');
   const go = [live ? button({ id: x.id, edit: true }, 'Change', 'edit') : '', live && !['BANK', 'CARD', 'CLARIFY', 'RETAINED'].includes(x.special) ? button({ fresh: true, parent: x.id }, 'Add an account below', 'yes') : '', link(entryLink(ctx.base, { account: x.id }), 'Show its transactions', 'link'), x.bank ? link(`${ctx.base}/reconcile`, 'Reconcile', 'confirm') : ''].filter(Boolean).join('');
   const below = (x.below ?? []).map((u) => `<li><a href="${e(ctx.at({ ...ctx.q, id: u.id }))}"><b translate="no">${e(accountName(u, ctx.lang))}</b><span class="sum" translate="no">${e(u.code ?? '')}</span>${u.state === 'ARCHIVED' ? '<small><span>Archived</span></small>' : ''}</a></li>`).join('');
@@ -85,12 +86,12 @@ function shownHtml(ctx, r) {
   const why = x.kept ? `<p>${KEPT[x.kept.reason] ?? (x.kept.number ? `The balance is ${e(x.kept.number)} CAD. An account can be archived when its balance is 0.00.` : 'The balance is not known yet. An account can be archived when its balance is 0.00.')}</p>` : '<p>It can no longer be chosen. Its entries stay as they are, and it can be taken back into use.</p>';
   const act = live ? `<details class="part"><summary><h3>Archive</h3></summary>${why}${x.kept ? '' : formOf(ctx, 'archive', `${key}<div class="row"><button class="quiet"${free ? '' : ' disabled'}>${icon('no')}Archive the account</button></div>`)}</details>`
     : `<section class="notice"><p>The account is archived. It cannot be chosen for new entries.</p>${formOf(ctx, 'restore', `${key}<div class="row"><button class="quiet"${free ? '' : ' disabled'}>${icon('reset')}Take it back into use</button></div>`)}</section>`;
-  const log = (x.versions ?? []).map((v) => `<li><b translate="no">${e(v.name ?? '')}</b> <span translate="no">${e(v.code ?? '')}</span> <span>${GROUPS[v.group] ?? ''}</span>${v.state === 'ARCHIVED' ? ' <span class="state">Archived</span>' : ''} <small>${e(when(v.at))} ${v.by ? data(v.by) : '<span>The program</span>'}</small>${v.reason ? `<br>${reasonText(v.reason)}` : ''}</li>`).join('');
+  const log = (x.versions ?? []).map((v) => `<li><b translate="no">${e(v.name ?? '')}</b> <span translate="no">${e(v.code ?? '')}</span> <span>${GROUPS[v.group] ?? ''}</span>${v.left_out ? ` ${OUT}` : ''}${v.state === 'ARCHIVED' ? ' <span class="state">Archived</span>' : ''} <small>${e(when(v.at))} ${v.by ? data(v.by) : '<span>The program</span>'}</small>${v.reason ? `<br>${reasonText(v.reason)}` : ''}</li>`).join('');
   return `<section class="record" id="record"><p class="back">${link(ctx.at({ ...ctx.q, id: '' }), 'Back to the list', 'back')}</p><h2>${named(ctx, x)}${live ? '' : ' <span class="state">Archived</span>'}</h2>${rows}<div class="row acts">${go}</div>${below ? `<section class="related"><h3>Accounts below</h3><ul class="records">${below}</ul></section>` : ''}${act}<details class="part"><summary>What happened</summary><ul class="log">${log}</ul></details></section>`;
 }
 
 // ------------------------------------------------------------------------------------------------------ the form
-const FIELDS = ['name', 'parent', 'group', 'code'];
+const FIELDS = ['name', 'parent', 'group', 'code', 'left_out'];
 const first = (typed, k) => String(typed?.[k]?.[0] ?? '').trim();
 export const accountValues = (typed) => Object.fromEntries(FIELDS.filter((k) => k !== 'group' || !first(typed, 'parent')).map((k) => [k, first(typed, k) || null]));
 // what stands in the form: what was typed, else what is stored. The code of the account above is not typed again: it stands in the empty field in grey
@@ -98,7 +99,7 @@ function flat(ctx, r) {
   const typed = ctx.typed?.keep;
   if (typed) return Object.fromEntries(FIELDS.map((k) => [k, k === 'group' && !typed.group ? r.form?.group ?? '' : first(typed, k)]));
   const o = r.account;
-  return { name: o?.name ?? '', parent: r.form?.parent ?? '', group: r.form?.group ?? '', code: o && o.code !== o.parent?.code ? o.code ?? '' : '' };
+  return { name: o?.name ?? '', parent: r.form?.parent ?? '', group: r.form?.group ?? '', code: o && o.code !== o.parent?.code ? o.code ?? '' : '', left_out: o?.left_out ? 'YES' : '' };
 }
 function formHtml(ctx, r, { live = false } = {}) {
   const o = r.account;
@@ -114,13 +115,14 @@ function formHtml(ctx, r, { live = false } = {}) {
   const groups = above ? '' : t.choose('group', 'Group', [['', 'Choose a group'], ...Object.entries(GROUPS)], { check: 'NEED:group' });
   const codes = (r.codes ?? []).filter((x) => !group || x.group === group);
   const code = t.wrap('code', 'CRA code', `<input type="text" ${t.attrs('code', { check: 'GIFI', mode: 'numeric' })} maxlength="4" autocomplete="off" list="codes"${above?.code ? ` placeholder="${e(above.code)}"` : ''} value="${e(values.code)}">`, { hint: 'Four digits of the list of the CRA (GIFI). It says in which line of the return the balance stands.' });
+  const left = t.choose('left_out', 'In the return', [['', 'In the line of its CRA code'], ['YES', 'Left out on purpose']], { hint: 'An account that belongs in no line of the return is left out on purpose. It then stands in a list of its own in the report Tax lines.' });
   const known = (c) => (r.codes ?? []).find((x) => x.code === c);
   const now = r.form?.code;
-  const beside = `<aside class="beside"><section class="panel"><h3>Where it stands</h3><dl class="sums">${sumsHtml([['CRA code', now ?? '']])}</dl>${known(now) ? `<p>${named(ctx, known(now))}</p>` : now ? '' : '<p class="hint">Without a CRA code the balance is in no line of the return.</p>'}<p class="hint">${group ? `<span>Group:</span> <span>${GROUPS[group] ?? ''}</span>` : 'Choose the group or the account above.'}</p></section></aside>`;
+  const beside = `<aside class="beside"><section class="panel"><h3>Where it stands</h3><dl class="sums">${sumsHtml([['CRA code', now ?? '']])}</dl>${known(now) ? `<p>${named(ctx, known(now))}</p>` : now ? '' : values.left_out === 'YES' ? '<p class="hint">It is left out of the return. Its balance stays in the books and in the trial balance.</p>' : '<p class="hint">Without a CRA code the balance is in no line of the return.</p>'}<p class="hint">${group ? `<span>Group:</span> <span>${GROUPS[group] ?? ''}</span>` : 'Choose the group or the account above.'}</p></section></aside>`;
   const why = r.asks || t.fault.has('reason') ? `<section class="part" id="why"><h3>Why this code or group</h3><div class="fields">${reasonField(t, reason)}</div></section>` : '';
   const shut = r.may && r.own_books ? '' : ' disabled';
   const key = o ? hidden('id', o.id) + hidden('version_no', first(ctx.typed?.keep, 'version_no') || o.version_no) : hidden('new_id', first(ctx.typed?.keep, 'new_id') || crypto.randomUUID());
-  return formOf(ctx, o ? 'change' : 'add', `<button class="vh" tabindex="-1" aria-hidden="true"${shut}>Save</button>${key}<div class="settle" id="settle"><div class="write" id="settle-write">${OFFLINE}<div class="fields" id="head">${t.line('name', 'Name', 80, { check: 'NEED:accountname', wide: true })}${parents}${groups}${code}</div>${why}`
+  return formOf(ctx, o ? 'change' : 'add', `<button class="vh" tabindex="-1" aria-hidden="true"${shut}>Save</button>${key}<div class="settle" id="settle"><div class="write" id="settle-write">${OFFLINE}<div class="fields" id="head">${t.line('name', 'Name', 80, { check: 'NEED:accountname', wide: true })}${parents}${groups}${code}${left}</div>${why}`
     + `<datalist id="codes">${codes.map((x) => `<option value="${e(x.code)}" translate="no">${e(accountName(x, ctx.lang))}</option>`).join('')}</datalist></div>${beside}</div><div class="save"><button${shut}>${icon('save')}${o ? 'Save the change' : 'Add the account'}</button>${link(ctx.at(o ? { id: o.id } : {}), 'Close', 'no')}</div>`, ' data-form data-settle autocomplete="off" novalidate');
 }
 const editHtml = (ctx, r) => `<section class="record"><h2>${r.account ? `<span>Change the account</span> ${named(ctx, r.account)}` : 'Add an account'}</h2>${r.own_books ? '' : outsideHtml(ctx)}${formHtml(ctx, r)}</section>`;

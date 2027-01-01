@@ -22,7 +22,7 @@ const DONE = { add: 'The CPA is added. They sign in with this Google account.', 
 // The page a permitted reading showed, from what it asked the database (page_reads.js); the first that fits names it
 const PAGE = { proposal_list: 'Home', invoice_press: 'Match invoices', catalog_list: 'Customers, suppliers and products', settle_list: 'Payments received', sale_list: 'Quotes and invoices', workpaper_list: 'CPA area', area_banking: 'Banking', cra_notice_list: 'CRA', log_list: 'Status', settings_get: 'Settings', processed_list: 'Processed', ledger_papers: 'Ledger and comparison', payroll_status: 'Payroll',
   cost_list: 'Office and vehicle', invoice_list: 'Invoices', year_import_list: 'Import the year', line_confirm_list: 'Bookkeeping', invoice_documents: 'Invoices', gst_list: 'GST/HST', calendar_list: 'Calendar', register_list: 'Registers', message_list: 'Messages',
-  person_list: 'People', output_list: 'Company reports', workpaper_get: 'CPA area', figure_trace: 'Origin of a figure', fx_rate_list: 'Exchange rates', task_list: 'AI tasks', inbox_list: 'Inbox', area_files: 'Tax slips received', worklist: 'Confirmation' };
+  person_list: 'People', book_report: 'Company reports', output_list: 'Company reports', workpaper_get: 'CPA area', figure_trace: 'Origin of a figure', fx_rate_list: 'Exchange rates', task_list: 'AI tasks', inbox_list: 'Inbox', area_files: 'Tax slips received', worklist: 'Confirmation' };
 const OTHER = 'Decisions, or a single document';
 export const pageOf = (tools) => PAGE[Object.keys(PAGE).find((k) => tools.includes(k))] ?? OTHER;
 export const peopleLabels = () => [CODES, ROLE, HOURS, DONE, PAGE, { OTHER }].flatMap((x) => Object.values(x));

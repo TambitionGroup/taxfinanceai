@@ -11,7 +11,7 @@ export const SAYS = { email: 'This is not an e-mail address. It has the form nam
   rate: 'Enter a rate from 0 to 100 percent with at most 4 decimals.', customer: 'Choose a customer.', reason: 'Give a reason. It stands on the credit note.', qty4: 'The quantity has at most 4 decimals.', qty0: 'The quantity is above 0. For money back use a credit note.', qty: 'Enter a quantity, for example 1.5.',
   below: 'The price is not below 0. Use the discount.', amount: 'Enter an amount from 0.00 to 999,999,999.99.', count: 'Enter a number from 1 to 999.', short: 'Enter the short name that stands on the invoice.', day: 'Enter the day.', account: 'Choose the account of the money.', above: 'Enter an amount above 0.00.', why: 'Enter the reason, at least 3 characters.',
   supplier: 'Choose a supplier.', bill: 'Enter the amount of the bill.', billday: 'Enter the day of the bill.', cost: 'Choose an account.', part: 'Enter an amount, for example 120.00.', use: 'Enter the first day of use.', person: 'Choose who paid.', for: 'Enter what the entry is for.', cca: 'Enter the class, for example 50 for computers.', cls: 'Enter the class as a number, for example 50 or 14.1.',
-  accountname: 'Enter the name of the account.', group: 'Choose the group of the account.', gifi: 'A CRA code has four digits.',
+  accountname: 'Enter the name of the account.', group: 'Choose the group of the account.', gifi: 'A CRA code has four digits.', order: 'The last day is before the first.',
   type: 'Choose a picture as PNG or JPG.', small: 'The picture could not be made smaller here. Choose a picture of at most 0.5 MB.', big: 'At most 5 MB are accepted for one picture.', csv: 'At most 2 MB are accepted for one file.' };
 export const OFFLINE = 'There is no connection at present. What you typed stays here; press the button again when the connection is back.';
 
@@ -45,6 +45,7 @@ export function checkField(spec, value, S, country = '') {
       const n = /^[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?$/.test(m) ? m.replaceAll(',', '') : m;
       return /^[0-9]{1,9}(\.[0-9]{0,4})?$/.test(n) ? '' : S.part;
     }
+    case 'ORDER': return country && t < country ? S.order : '';  // the last day against the first
     case 'GIFI': return /^[0-9]{4}$/.test(t) ? '' : S.gifi;
     case 'CLASS': return /^[0-9]{1,2}(\.[0-9])?$/.test(t) ? '' : S.cls;
     case 'PRICE': {
@@ -109,7 +110,7 @@ function bindForms(doc, win, check, S) {
       if (note) note.hidden = true;
       typed = false;
     });
-    win.addEventListener('beforeunload', (ev) => { if (typed) ev.preventDefault(); });
+    if (form.dataset.form !== 'ask') win.addEventListener('beforeunload', (ev) => { if (typed) ev.preventDefault(); });  // the question of a report is nothing to lose
   }
   // a picture of up to 5 MB becomes one of at most 1,200 by 600 pixels before it is sent
   const smaller = async (file) => {

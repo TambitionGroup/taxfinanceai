@@ -107,7 +107,8 @@ BEGIN
     v_diff := v_new - v_cad;
     CONTINUE WHEN v_diff = 0;
     v_says := CASE x.kind WHEN 'BANK' THEN 'Value at the year-end: ' || x.currency || ' ' || public.tfai_sale_money(v_foreign, x.currency) WHEN 'RECEIVABLE' THEN 'Open invoices at the year-end: ' || x.currency || ' ' || public.tfai_sale_money(v_foreign, x.currency)
-                         ELSE 'Open bills at the year-end: ' || x.currency || ' ' || public.tfai_sale_money(-v_foreign, x.currency) END || coalesce(' at ' || (r ->> 'rate'), '');
+                         ELSE 'Open bills at the year-end: ' || x.currency || ' ' || public.tfai_sale_money(-v_foreign, x.currency) END || coalesce(' at ' || (r ->> 'rate'), '')
+              || CASE WHEN r ->> 'rate_date' <> per.end_date::text THEN ', the rate of ' || (r ->> 'rate_date') ELSE '' END;  -- the last day was no bank day: the day of the rate stands beside it (16.12)
     v_rows := v_rows || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('key', v_key, 'day', per.end_date, 'what', x.kind, 'label', coalesce(x.name, x.currency), 'amount_minor', abs(v_diff), 'says', v_says,
       'basis', jsonb_build_object('account_id', x.account, 'currency', x.currency, 'foreign_minor', v_foreign, 'rate', r -> 'rate', 'rate_date', r -> 'rate_date', 'book_minor', v_cad, 'value_minor', v_new),
       'lines', CASE WHEN v_diff > 0 THEN jsonb_build_array(jsonb_build_object('account', coalesce(x.chart::text, x.kind), 'debit_minor', v_diff), jsonb_build_object('account', 'EXCHANGE', 'credit_minor', v_diff))

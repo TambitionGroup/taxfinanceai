@@ -2,7 +2,7 @@
 // languages, and forms with their script, on which a person's steps are played: a wrong value, its correction, Save with a fault, Save without a connection, a large
 // logo; the lines of an invoice are added, moved and copied, and its figures come back from an invented database; a payment is spread over the open invoices while its
 // amount is typed; a bill and a transaction are divided, and a part asks for the first day of use; a journal is brought to an even sum; an account takes over the group and
-// the code of the account above. What was seen stands in the element "result".
+// the code of the account above; the question of a report says when its days stand in the wrong order. What was seen stands in the element "result".
 // Synthetic values only.
 import { formsScript, localize } from '../src/lang.js';
 import { frame, lookAsset } from '../src/look.js';
@@ -18,6 +18,7 @@ import { changeHtml } from '../src/change_view.js';
 import { periodHtml } from '../src/payroll_view.js';
 import { codesHtml, entriesHtml } from '../src/cpa_papers_view.js';
 import { bookkeepingHtml } from '../src/bookkeeping_view.js';
+import { reportHtml } from '../src/report_view.js';
 import { CID, FILE, VALUES, formAnswer, id, listAnswer, recordOf } from './trade_world.mjs';
 import * as sold from './sale_world.mjs';
 import * as paid from './settle_world.mjs';
@@ -26,6 +27,7 @@ import * as done from './entry_world.mjs';
 import * as kept from './accounts_world.mjs';
 import * as ends from './yearend_world.mjs';
 import * as over from './change_world.mjs';
+import * as told from './report_world.mjs';
 
 const LONG = 'Synthetic Company With A Very Long Name That Goes On For Quite A While Incorporated';
 const records = (k) => Array.from({ length: 9 }, (_, i) => recordOf(k, { id: id(i + 1), no: i + 1, name: i === 2 ? LONG : `${VALUES[k].name} ${i + 1}` }));
@@ -66,6 +68,10 @@ const banked = (files) => (lang) => bookkeepingHtml(kept.linesAnswer(files), 'c'
 const change = (r, q = {}) => (lang) => changeHtml(r, CID, q, { csrf: 'c', lang, years: over.YEARS }).body;
 const CHECKED = { ...over.STOPPED, rows: over.STOPPED.rows.map((x) => (x.key === '5200' ? { ...x, name: LONG, title: LONG } : x)), banks: over.WHYS, cpa: over.STOPPED.cpa.map((x, i) => (i === 1 ? { ...x, text: LONG } : x)) };
 const WRONG = over.listOf(over.ABROAD.map((x, i) => (i === 1 ? { ...x, party: LONG } : x)), 565000, { missing: 1, faults: [{ field: 'rows_1_due', rule: 'F-511', says: 'The due date is before the day of the invoice.' }, { field: 'rows_3_cad', rule: 'F-511', says: 'Both amounts have a minus, or none of them.' }] });
+// the 15 reports: the list, one with a comparison and its files, one with a failed check, one with many columns, the entries of an account, a question with a fault, the entries behind a figure, a year on Wave, the files
+const report = (r, q = {}, more = {}, outputs = undefined) => (lang) => reportHtml({ report: r, outputs }, q, { csrf: 'c', cid: CID, lang, years: told.YEARS, y: told.YEARS[1], ...more }).body;
+const longer = (r, name, ...more) => ({ ...r, ...more[0], table: { ...r.table, company: LONG, sheets: r.table.sheets.map((x) => ({ ...x, rows: x.rows.map((l) => ({ ...l, c: l.c.map((v) => (v === name ? LONG : v)) })) })) } });
+const MADE = ['REQUESTED', 'WRITTEN', 'WRITTEN'].map((state, i) => told.madeOf(state, { output_id: id(i + 641), name: `${['Profit and loss', 'Purchases by supplier', 'Balance sheet'][i]} 2026-04-01 to 2026-06-30 by invoice v1` }));
 const PAGES = {
   'customers list': trade('customers', 'CUSTOMER'), 'customer open': trade('customers', 'CUSTOMER', recordOf('CUSTOMER', { name: LONG })), 'customer new': trade('customers', 'CUSTOMER', null), 'supplier open': trade('suppliers', 'SUPPLIER', recordOf('SUPPLIER')),
   'product open': trade('products', 'PRODUCT', recordOf('PRODUCT')), 'taxes list': trade('taxes', 'TAX'), 'tax open': trade('taxes', 'TAX', recordOf('TAX')),
@@ -97,6 +103,12 @@ const PAGES = {
   'change accounts': change(over.draftAnswer(CHECKED), { edit: 'accounts' }), 'change invoices': change(over.draftAnswer({ papers: { INCOME: WRONG, EXPENSE: over.listOf(over.BILLS, 113000) } }), { edit: 'income' }),
   'change new': change(over.newAnswer()), 'change taken': change(over.takenAnswer({ later: 7, later_nos: [2, 3, 4, 5, 6] })),
   'pay run booked': () => periodHtml(ends.payAnswer({ entry_no: 12 }), 'c', CID).body, 'entries of the CPA': () => entriesHtml(AREA, OWN) + codesHtml(AREA, OWN),
+  'reports list': report(told.listAnswer()), 'report of a period': report(longer(told.profitAnswer(), done.SALES, { made: told.madeOf('WRITTEN') }), { report: 'PROFIT_LOSS', span: 'Q2', compare: 'BEFORE' }),
+  'report that fails': report(longer(told.sheetAnswer()), { report: 'BALANCE_SHEET' }), 'report of many columns': report(longer(told.agedAnswer(), told.BIRCH), { report: 'AR_AGING', span: 'Q2' }),
+  'account transactions': report(longer(told.movesAnswer(), done.MAPLE), { report: 'GL_DETAIL', span: 'Q2', accounts: [told.AT.OFFICE] }), 'report of wages': report(longer(told.payAnswer()), { report: 'PAYROLL', span: 'Q2' }),
+  'report not possible': report(told.answerOf('GL_DETAIL', { span: 'DAYS', from: '2026-06-30', to: '2026-06-01' }, { faults: [{ field: 'to', rule: 'F-512', says: 'The last day is before the first.' }, { field: 'accounts', rule: 'F-512', says: 'Choose an account of the list.' }] }), { report: 'GL_DETAIL' }),
+  'figure of a report': report(told.figureAnswer(told.balancesAnswer(), { ...told.PLACES_FIGURE(), names: undefined, texts: ['1060', LONG] }), { report: 'ACCOUNT_BALANCES', line: `A:${told.AT.OWED_US}`, col: 'close' }),
+  'report of Wave': report(told.waveAnswer({ exact: undefined, other_basis: true }), { report: 'PROFIT_LOSS' }), 'reports made': report(undefined, { made: true }, { release: true }, { ok: true, reports: [], versions: MADE }),
   'bank files': banked([...kept.REASONS.map((x) => kept.fileOf(x, { name: `${LONG}.qfx` })), kept.TAKEN, kept.REPEATED, kept.ASIDE]),
 };
 const attr = (t) => t.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
@@ -176,7 +188,8 @@ async function whole(name, lang, width, live) {
 const windows = [];
 for (const name of Object.keys(PAGES)) for (const lang of ['en', 'zh', 'zht']) for (const width of [1440, 1100, 390, 360]) if (lang !== 'zht' || width === 390) windows.push(await whole(name, lang, width, false));
 for (const [name, lang, width] of [['customer new', 'en', 1100], ['customer new', 'zh', 1100], ['product open', 'en', 390], ['look', 'en', 1100], ['invoice draft', 'en', 1440], ['invoice draft', 'zh', 1440], ['plan draft', 'en', 390], ['payment new', 'en', 1100], ['payment new', 'zh', 390], ['bill empty', 'en', 1100], ['bill empty', 'zh', 390],
-  ['transaction empty', 'en', 1100], ['transaction empty', 'zh', 390], ['journal new', 'en', 390], ['account new', 'en', 1100], ['account new', 'zh', 390], ['account below', 'en', 390]]) windows.push(await whole(name, lang, width, true));
+  ['transaction empty', 'en', 1100], ['transaction empty', 'zh', 390], ['journal new', 'en', 390], ['account new', 'en', 1100], ['account new', 'zh', 390], ['account below', 'en', 390],
+  ['report of a period', 'en', 1100], ['report of a period', 'zh', 390]]) windows.push(await whole(name, lang, width, true));
 
 // what one window shows without any step of a person
 function measure(f) {
@@ -216,7 +229,7 @@ async function play(frames) {
     return { win, doc, el, form, sent, msg: (n) => el(n).closest('.field').querySelector('.msg')?.textContent ?? '', bad: (n) => el(n).closest('.field').classList.contains('bad') && el(n).getAttribute('aria-invalid') === 'true',
       put: (n, v, ...events) => { el(n).value = v; for (const k of events) el(n).dispatchEvent(new win.Event(k, { bubbles: true })); }, press: () => { form.requestSubmit(form.querySelector('.save button')); return sent.at(-1); } };
   };
-  const [c, z, p, l, s, h, r, m, n, b, y, g, w, j, added, other, below] = frames.map(tools);
+  const [c, z, p, l, s, h, r, m, n, b, y, g, w, j, added, other, below, q, v] = frames.map(tools);
   c.put('email', 'name@', 'input'); out.while_typing = c.msg('email');
   c.put('email', 'name@', 'change'); out.after = [c.msg('email'), c.bad('email')];
   c.put('email', 'name@company.ca', 'input'); out.corrected = [c.msg('email'), c.el('email').closest('.field').classList.contains('bad')];
@@ -481,6 +494,19 @@ async function play(frames) {
   book.right = [below.press(), new below.win.FormData(below.form).get('version_no')];
   other.press(); other.put('code', '88', 'change'); await soon();
   book.chinese = [other.msg('name'), other.msg('group'), other.msg('code')];
+  // the question of a report: a day that is missing and two days in the wrong order stand beside their field. It keeps nobody on the page, other than a form in which something was entered
+  const leaves = (f) => { const ev = new f.win.Event('beforeunload', { cancelable: true }); f.win.dispatchEvent(ev); return !ev.defaultPrevented; };
+  const asks = {};
+  out.report = asks;
+  q.put('q-to', '', 'input', 'change');
+  asks.none = [q.msg('q-to'), q.press(), at(q)];
+  q.put('q-from', '2026-06-30', 'input', 'change'); q.put('q-to', '2026-06-01', 'input', 'change');
+  asks.order = [q.msg('q-to'), q.press(), at(q)];
+  q.put('q-from', '2026-05-20', 'input', 'change');
+  other.put('name', 'Synthetic paper', 'input');
+  asks.right = [q.msg('q-to'), leaves(q), leaves(other), q.press()];
+  v.put('q-from', '2026-06-30', 'input', 'change'); v.put('q-to', '2026-06-01', 'input', 'change'); await soon();
+  asks.chinese = v.msg('q-to');
   return out;
 }
 process.stdout.write(`<!doctype html><meta charset="utf-8"><pre id="result"></pre>${windows.map((w) => `<iframe width="${w.width}" height="900" data-name="${w.name}" data-lang="${w.lang}"${w.live ? ' data-live' : ''} srcdoc="${attr(w.page)}"></iframe>`).join('')}`

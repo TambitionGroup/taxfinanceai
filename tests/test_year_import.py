@@ -455,6 +455,33 @@ def test_a_further_report_is_kept_and_compared_where_its_period_fits(yw):
     assert balance(yw, co) == {a: (0, m) for a, m in MOVED.items()}  # a kept report changes no figure
 
 
+def test_the_page_of_the_reports_shows_the_report_of_wave_as_it_was_read(yw):
+    """17.26 of the next version, step 7: a year that is kept in Wave shows Wave's own figures; the exact days count first, then the nearest report of the year."""
+    co = firm(yw, "WE")
+
+    def lines(sales, end, basis="Accrual"):
+        return [["Profit and Loss"], [co["legal"]], [f"Date Range: Jun 10, 2025 to {end}"], [f"Report Type: {basis}"], ["Accounts", "Total"], ["Income"], [SALES, sales], ["Operating Expenses"], [OFFICE, "212.50"]]
+    for name, *what in (("quarter.pdf", "700.00", "Aug 31, 2025"), ("year.pdf", "1,000.00", "May 31, 2026"), ("year paid.pdf", "900.00", "May 31, 2026", "Cash Basis")):
+        bring(yw, co, name, [lines(*what)])
+
+    def look(**p):
+        r = do(yw, co, "book_report", report="PROFIT_LOSS", fiscal_year=2025, **p)
+        assert r["books"] == "WAVE" and "table" not in r and r["wave"]["state"] == "READ", r
+        return r["wave"]
+    w = look()
+    assert w["rows"] == [["Accounts", "Total"], ["Income"], [SALES, "1,000.00"], ["Operating Expenses"], [OFFICE, "212.50"]] and (w["count"], w["exact"], "other_basis" in w) == (5, True, False)
+    assert (w["file"]["name"], w["file"]["from"], w["file"]["to"], w["file"]["basis"]) == ("year.pdf", "2025-06-10", "2026-05-31", "ACCRUAL") and w["file"]["source_id"] in w["originals"]
+    assert sorted((x["to"], x["basis"]) for x in w["others"]) == [("2025-08-31", "ACCRUAL"), ("2026-05-31", "CASH")]
+    assert look(basis="PAYMENT")["file"]["name"] == "year paid.pdf"
+    # days without a report of their own get the nearest one, and the page says so; each of the others can be opened
+    x = look(**{"from": "2025-06-10", "to": "2025-08-31"})
+    assert (x["file"]["name"], x["exact"]) == ("quarter.pdf", True)
+    x = look(**{"from": "2025-09-01", "to": "2025-11-30"})
+    assert x["file"]["name"] == "year.pdf" and "exact" not in x
+    assert look(wave=next(o["report_id"] for o in w["others"] if o["to"] == "2025-08-31"))["file"]["name"] == "quarter.pdf"
+    assert [r["wave"] for r in do(yw, co, "book_report", fiscal_year=2025)["reports"] if r.get("wave")] == [{"from": "2025-06-10", "to": "2026-05-31"}]
+
+
 def test_a_stopped_report_holds_the_year_only_when_the_reconciliation_uses_its_figures(yw):
     """A stopped report of another kind, or a trial balance of a day outside the year, stays visible as stopped and holds nothing."""
     co = firm(yw, "WC")

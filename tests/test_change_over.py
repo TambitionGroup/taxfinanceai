@@ -330,7 +330,7 @@ def test_an_entry_of_the_cpa_that_the_trial_balance_lacks_is_named_and_offered(c
     a = adjusted(w, "aje_1", "Depreciation of the year", "5900", "1500", "600.00")
     k, c = found(w, "PRIOR"), plan(w)["cpa"][0]
     assert (k["state"], k["cpa"], "ask" in k, [(i["name"], i["here_minor"], i["prior_minor"], i["difference_minor"]) for i in k["items"]]) == ("STOP", 1, False, [("Computer equipment", 300000, 240000, 60000), ("Depreciation", 0, 60000, -60000)])
-    assert (c["id"], c["day"], c["text"], c["place"], c["taken"]) == (a, LAST, "Depreciation of the year", "NOT_IN_LEDGER", False) and [(x["account"], x.get("debit_minor"), x.get("credit_minor")) for x in c["lines"]] == [("5900", 60000, None), ("1500", None, 60000)]
+    assert (c["id"], c["day"], c["text"], c["place"], c["taken"]) == (a, LAST, "Depreciation of the year", "NOT_IN_LEDGER", False) and [(x["account"], x.get("debit_minor") or 0, x.get("credit_minor") or 0) for x in c["lines"]] == [("5900", 60000, 0), ("1500", 0, 60000)]
     assert stops(w) == ["PRIOR 3000.00 2400.00"]
     x = step(w, "CPA", entry=str(uuid.uuid4()), take="YES")
     assert (x["code"], x["field"]) == ("E-NOT-FOUND", "entry")

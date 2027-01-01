@@ -1,7 +1,7 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
-"""Next version, step 7: the accounts of the own books, and every bank and card account against its last statement (banking 0068: books_run.sql; R-267; criteria 15.27
-and 15.28; field rules F-507 and F-508): an account below another one takes over its group and its CRA code, another code needs a reason, an account with a balance is
+"""Next version, step 7: the accounts of the own books, and every bank and card account against its last statement (banking 0068: books_run.sql; R-267; criteria 15.27,
+15.28 and 17.11; field rules F-507 and F-508): an account below another one takes over its group and its CRA code, another code needs a reason, an account with a balance is
 not archived; what no statement shows yet, what is not in the books yet, and the difference that is left and that keeps the year from being marked as reviewed. The
 pages have their tests in worker/test/accounts.test.mjs. Every name, number and amount is made up; every expected value is worked out here by hand."""
 import itertools
@@ -260,6 +260,32 @@ def test_the_list_shows_balances_groups_and_codes_of_one_year(abk):
     assert (old["year"]["own"], old["outside"], {x["balance_minor"] for x in old["accounts"]}) == (False, [], {0})
     x = listed(w, id=a["Office"]["id"], fiscal_year=2026)["account"]
     assert (x["balance_minor"], x["entries"], x["used"], x["kept"]) == (4300, 2, True, {"reason": "BELOW"})
+
+
+# 17.11: an account that belongs into no line of the return
+def test_an_account_is_left_out_of_the_return_on_purpose_and_says_why(abk):
+    w = company(abk, "ACP")
+    why = "Nothing of it is a cost of the business"
+    a = did(lay(w, "Private part of the phone", group="EXPENSE", code="8810"))
+    did(lay(w, "Private calls", "Private part of the phone"))
+    for values, reason, want in (({"left_out": "MAYBE"}, None, {"left_out": "Choose yes or no."}), ({"left_out": 5}, None, {"left_out": "A text is expected."}), ({"left_out": "YES"}, None, {"reason": WHY}),
+                                 ({"left_out": "YES", "code": "8810"}, why, {"left_out": "An account with a CRA code is not left out. Clear the code or this mark."})):
+        p = {"values": values, **({"reason": reason} if reason else {})}
+        assert says(form(w, id=a["id"], **p)["faults"]) == faults(turn(w, "CHANGE", a, **p)) == want, values
+    x = turn(w, "CHANGE", a, values={"left_out": "YES"}, reason=why)
+    a = did(x)
+    assert (a.get("code"), a["left_out"], a["versions"][0]["left_out"], "left_out" in a["versions"][1], a["versions"][0]["reason"], x["followed"]) == (None, True, True, False, why, ["Private calls"])
+    assert turn(w, "CHANGE", a, values={"left_out": "YES", "code": ""})["outcome"] == "UNCHANGED"
+    # it is no account whose code is missing, in the list as little as in the review of the year
+    enter(w, "OUT", out(w, "2026-06-10", "15.00", part(w, "Private part of the phone")))
+    assert {x["name"] for x in listed(w)["accounts"] if x.get("left_out")} == {"Private part of the phone", "Private calls"}
+    assert listed(w)["counts"]["NO_CODE"] == 0 and "ACCOUNT_WITHOUT_CODE" not in points(w)
+    # without the mark the code is missing; a code ends the mark by itself
+    a = did(turn(w, "CHANGE", a, values={"left_out": ""}))
+    assert ("left_out" in a, listed(w)["counts"]["NO_CODE"], points(w)["ACCOUNT_WITHOUT_CODE"]) == (False, 1, 1)
+    a = did(turn(w, "CHANGE", a, values={"left_out": "YES"}, reason=why))
+    a = did(turn(w, "CHANGE", a, values={"code": "8810"}))
+    assert ("left_out" in a, a["code"], listed(w)["counts"]["NO_CODE"]) == (False, "8810", 0)
 
 
 # ---------------------------------------------------------------- 2. every account against its last statement (R-267)
