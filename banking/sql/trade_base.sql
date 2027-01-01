@@ -354,6 +354,9 @@ CREATE INDEX tfai_line_number_line ON public.tfai_line_number (company_id, line_
 -- a statement comes from a table with its columns, from a reading, or from the file of a bank, which names both itself
 ALTER TABLE public.tfai_statement DROP CONSTRAINT tfai_statement_one_origin;
 ALTER TABLE public.tfai_statement ADD CONSTRAINT tfai_statement_one_origin CHECK (mapping_id IS NULL OR record_id IS NULL);
+-- a statement file of a bank is taken in by the program itself
+GRANT INSERT ON public.tfai_statement, public.tfai_txn_line TO tfai_svc;
+CREATE POLICY tfai_statement_svc_insert ON public.tfai_statement FOR INSERT TO tfai_svc WITH CHECK (true);
 -- What a statement of an investment account says beside its cash (R-274): which of its lines is a purchase or a sale of a security, which units came or left without money (a split, a transfer), and what the account held at the end. The register, the average cost and the gain are counted from these rows and never stored.
 CREATE TABLE public.tfai_security_trade (
   company_id uuid NOT NULL REFERENCES public.tfai_company (id),

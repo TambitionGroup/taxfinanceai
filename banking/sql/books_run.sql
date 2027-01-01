@@ -273,7 +273,7 @@ BEGIN
     SELECT s.* INTO st FROM public.tfai_recon_statements(p_company, a.id) s WHERE s.period_start <= per.end_date AND s.period_end >= per.start_date AND public.tfai_statement_wait(p_company, s.id) IS NULL ORDER BY s.period_end DESC, s.period_start DESC, s.id LIMIT 1;
     SELECT count(*) INTO v_stopped FROM public.tfai_recon_statements(p_company, a.id) s WHERE s.period_start <= per.end_date AND s.period_end >= per.start_date AND public.tfai_statement_wait(p_company, s.id) IS NOT NULL;
     SELECT s.* INTO f FROM public.tfai_recon_statements(p_company, a.id) s WHERE s.period_end >= v_first ORDER BY s.period_start, s.period_end, s.id LIMIT 1;
-    v_day := coalesce(least(st.period_end, per.end_date), least(greatest(public.tfai_today(), per.start_date), per.end_date));
+    v_day := least(coalesce(st.period_end, greatest(public.tfai_today(), per.start_date)), per.end_date);
     -- what the account held when its books began here
     IF a.currency = 'CAD' THEN
       v_since := per.start_date;

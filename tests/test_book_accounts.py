@@ -378,7 +378,7 @@ def test_a_foreign_account_is_compared_in_its_own_currency(abk):
     assert run(w["inst"], "TICK")["ok"]
     assert sums(row(w, "US account")) == ("OK", 35500, 35500, 0, 0, 0) and "LINES_NOT_BOOKED" not in points(w)
     # money moved between two currencies is on no statement yet, on both sides in the currency of each account
-    enter(w, "MOVE", {"day": "2026-06-12", "account": money(w), "to": money(w, "US account"), "amount": "140.00", "to_amount": "100.00"})
+    enter(w, "MOVE", {"day": "2026-06-12", "account": money(w), "to": money(w, "US account"), "amount": "140.00", "to_amount": "100.00"}, separate="YES")
     r = {a["name"]: a for a in check(w)["accounts"]}
     assert sums(r["US account"]) == ("OK", 35500, 45500, 10000, 0, 0) and (r["Chequing"]["open"][0]["amount_minor"], r["US account"]["open"][0]["amount_minor"]) == (-14000, 10000)
 

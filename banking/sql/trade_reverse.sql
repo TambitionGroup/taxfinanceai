@@ -632,15 +632,15 @@ $a$],
     ['public.tfai_source_document_date(uuid,uuid)', $a$  SELECT (f.content ->> 'from')::date AS period_start, (f.content ->> 'to')::date AS period_end INTO s FROM public.tfai_statement_file f WHERE f.company_id = p_company AND f.source_id = p_source AND f.version_no = 1 AND f.content ->> 'to' IS NOT NULL;
   IF FOUND THEN RETURN jsonb_build_object('date', s.period_end, 'start', s.period_start, 'basis', 'STATEMENT_PERIOD'); END IF;
   SELECT r.id INTO v_rec FROM public.tfai_extraction_record r$a$, $a$  SELECT r.id INTO v_rec FROM public.tfai_extraction_record r$a$],
+    ['public.tfai_statement_coverage_check()', $a$    IF public.tfai_ctx_company_id() IS NULL THEN PERFORM public.tfai_recon_raise(NEW.company_id, r.code, 'MEDIUM', 'STATEMENT', NEW.id, jsonb_build_object('period_from', r.f, 'period_to', r.t, 'other_statement_id', r.other)); CONTINUE; END IF;
+    PERFORM public.tfai_exc_raise_system(r.code$a$, $a$    PERFORM public.tfai_exc_raise_system(r.code$a$],
     ['public.tfai_statement_from_reading(jsonb)', $a$    RETURNING id INTO v_lid;
-    IF rd ->> 'kind' = 'INVESTMENT_STATEMENT' THEN PERFORM public.tfai_security_put(v_cid, v_sid, acct.id, v_lid, i, v_date, vals, n); END IF;
   END LOOP;
-  IF rd ->> 'kind' = 'INVESTMENT_STATEMENT' THEN PERFORM public.tfai_security_holdings_put(v_cid, v_sid, vals, acct.currency); END IF;$a$, $a$    RETURNING id INTO v_lid;
+  IF rd ->> 'kind' = 'INVESTMENT_STATEMENT' THEN PERFORM public.tfai_security_put_do(v_cid, public.tfai_ctx_user_id(), v_sid); END IF;$a$, $a$    RETURNING id INTO v_lid;
   END LOOP;$a$],
-    ['public.tfai_statement_from_reading(jsonb)', $a$    IF v_amt = 0 AND rd ->> 'kind' = 'INVESTMENT_STATEMENT' THEN PERFORM public.tfai_security_put(v_cid, v_sid, acct.id, NULL, i, v_date, vals, n); END IF;
-    CONTINUE WHEN v_amt = 0;$a$, $a$    CONTINUE WHEN v_amt = 0;$a$],
     ['public.tfai_statement_from_reading(jsonb)', $a$  IF (rd ->> 'kind' = 'CARD_STATEMENT') <> (acct.kind = 'CARD') OR (rd ->> 'kind' = 'INVESTMENT_STATEMENT' AND acct.kind NOT IN ('OTHER_ASSET', 'BANK')) THEN$a$, $a$  IF (rd ->> 'kind' = 'CARD_STATEMENT') <> (acct.kind = 'CARD') THEN$a$],
     ['public.tfai_statement_from_reading(jsonb)', $a$  IF rd ->> 'kind' NOT IN ('BANK_STATEMENT', 'CARD_STATEMENT', 'INVESTMENT_STATEMENT') THEN$a$, $a$  IF rd ->> 'kind' NOT IN ('BANK_STATEMENT', 'CARD_STATEMENT') THEN$a$],
+    ['public.tfai_statement_wait(uuid,uuid)', $a$ORDER BY e.raised_at, array_position(ARRAY['BALANCE_MISMATCH', 'BALANCE_FAILED', 'CONTINUITY_GAP', 'STATEMENT_CHANGED', 'STATEMENT_OVERLAP', 'COVERAGE_OVERLAP'], e.code::text), e.id LIMIT 1$a$, $a$ORDER BY e.raised_at, e.id LIMIT 1$a$],
     ['public.tfai_store_next(jsonb)', $a$      v_out := v_out || public.tfai_sale_logo(o);
       IF o.report IN ('EMPLOYEE_LIST', 'T4_DRAFTS') AND strpos(o.spec::text, '{{SIN:') > 0 THEN$a$, $a$      IF o.report IN ('EMPLOYEE_LIST', 'T4_DRAFTS') AND strpos(o.spec::text, '{{SIN:') > 0 THEN$a$],
     ['public.tfai_supdoc_classify_do(uuid,bigint,jsonb)', $a$  PERFORM public.tfai_bill_book(p_company, p_user, d.source_id, jsonb_build_object('reason', coalesce(nullif(v_reason, ''), 'The use of the bill was worked out again.')), false);
@@ -1201,10 +1201,9 @@ DROP FUNCTION public.tfai_account_opening(uuid,uuid,text,date),
   public.tfai_second_kind(text),
   public.tfai_second_paper(text),
   public.tfai_security_faults(jsonb),
-  public.tfai_security_holdings_put(uuid,uuid,jsonb,text),
   public.tfai_security_key(text),
   public.tfai_security_name(text),
-  public.tfai_security_put(uuid,uuid,uuid,uuid,integer,date,jsonb,text),
+  public.tfai_security_put_do(uuid,bigint,uuid),
   public.tfai_security_type(text),
   public.tfai_settle_account(uuid,uuid),
   public.tfai_settle_act_do(uuid,bigint,jsonb),
@@ -1351,6 +1350,8 @@ REVOKE EXECUTE ON FUNCTION public.tfai_book_no_change() FROM tfai_migrator;
 RESET ROLE;
 ALTER TABLE public.tfai_statement DROP CONSTRAINT tfai_statement_one_origin;
 ALTER TABLE public.tfai_statement ADD CONSTRAINT tfai_statement_one_origin CHECK (((mapping_id IS NULL) <> (record_id IS NULL)));
+DROP POLICY tfai_statement_svc_insert ON public.tfai_statement;
+REVOKE INSERT ON public.tfai_statement, public.tfai_txn_line FROM tfai_svc;
 DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_trade_version,tfai_trade_record,tfai_trade_logo,tfai_trade_file,tfai_statement_file,tfai_security_trade,tfai_security_holding,tfai_sale_version,tfai_sale_event,tfai_sale_document,tfai_payment,tfai_outlook_look,tfai_mail_connection,tfai_line_number,tfai_line_no_invoice,tfai_invoice_press,tfai_booking_proposal,tfai_booking,tfai_bill}');
 DROP TABLE public.tfai_trade_version, public.tfai_trade_record, public.tfai_trade_logo, public.tfai_trade_file, public.tfai_statement_file, public.tfai_security_trade, public.tfai_security_holding, public.tfai_sale_version, public.tfai_sale_event, public.tfai_sale_document, public.tfai_payment, public.tfai_outlook_look, public.tfai_mail_connection, public.tfai_line_number, public.tfai_line_no_invoice, public.tfai_invoice_press, public.tfai_booking_proposal, public.tfai_booking, public.tfai_bill;
 SET LOCAL ROLE tfai_svc;

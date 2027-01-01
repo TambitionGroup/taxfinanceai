@@ -30,21 +30,29 @@ CREATE FUNCTION public.tfai_security_faults(p jsonb) RETURNS text[] LANGUAGE sql
     UNION ALL SELECT 'holdings' WHERE coalesce(btrim(p ->> 'holdings'), '') !~ '^[0-9]{1,3}$' OR btrim(p ->> 'holdings') <> (SELECT count(*) FROM h)::text)
   SELECT CASE WHEN p ? 'holdings' OR EXISTS (SELECT 1 FROM l) OR EXISTS (SELECT 1 FROM h) THEN ARRAY(SELECT b.k FROM b ORDER BY b.k) END
 $fn$;
--- a line of the reading that buys, sells, brings or takes units
-CREATE FUNCTION public.tfai_security_put(p_company uuid, p_statement uuid, p_account uuid, p_line uuid, p_n int, p_day date, p_values jsonb, p_key text) RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$
+-- what the reading of a statement says about securities: each line that buys, sells, brings or takes units, and what the account held on the last day
+CREATE FUNCTION public.tfai_security_put_do(p_company uuid, p_user bigint, p_statement uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE st public.tfai_statement; v jsonb;
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
+  SELECT s.* INTO st FROM public.tfai_statement s WHERE s.company_id = p_company AND s.id = p_statement;
+  IF st.record_id IS NULL OR EXISTS (SELECT 1 FROM public.tfai_security_trade x WHERE x.company_id = p_company AND x.statement_id = st.id) OR EXISTS (SELECT 1 FROM public.tfai_security_holding x WHERE x.company_id = p_company AND x.statement_id = st.id) THEN RETURN; END IF;
+  v := public.tfai_statement_reading_do(p_company, st.record_id);
+  IF v ->> 'kind' IS DISTINCT FROM 'INVESTMENT_STATEMENT' THEN RETURN; END IF;
+  v := v -> 'values';
   INSERT INTO public.tfai_security_trade (company_id, statement_id, n, line_id, account_id, day, action, security, security_key, units)
-  SELECT p_company, p_statement, p_n, p_line, p_account, p_day, upper(btrim(q.action)), public.tfai_security_name(q.name), public.tfai_security_key(public.tfai_security_name(q.name)), q.units::numeric
-    FROM (SELECT p_values ->> ('line.' || p_key || '.action') AS action, p_values ->> ('line.' || p_key || '.security') AS name, p_values ->> ('line.' || p_key || '.units') AS units) q WHERE q.action IS NOT NULL
-$fn$;
--- what the account held on the last day of the statement
-CREATE FUNCTION public.tfai_security_holdings_put(p_company uuid, p_statement uuid, p_values jsonb, p_currency text) RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT p_company, st.id, q.i, t.id, st.account_id, public.tfai_iso_date(v ->> ('line.' || q.n || '.date')), upper(btrim(v ->> ('line.' || q.n || '.action'))), public.tfai_security_name(v ->> ('line.' || q.n || '.security')),
+         public.tfai_security_key(public.tfai_security_name(v ->> ('line.' || q.n || '.security'))), (v ->> ('line.' || q.n || '.units'))::numeric
+    FROM (SELECT l.n, row_number() OVER (ORDER BY CASE WHEN l.n ~ '^[0-9]{1,9}$' THEN l.n::int END NULLS LAST, l.n)::int AS i  -- the numbers that the import gave the lines
+            FROM (SELECT DISTINCT substring(k.x FROM '^line\.([^.]+)\.amount$') AS n FROM jsonb_object_keys(v) k (x) WHERE k.x ~ '^line\.[^.]+\.amount$') l) q
+    LEFT JOIN public.tfai_txn_line t ON t.company_id = p_company AND t.statement_id = st.id AND t.line_no = q.i WHERE v ->> ('line.' || q.n || '.action') IS NOT NULL;
   INSERT INTO public.tfai_security_holding (company_id, statement_id, n, security, security_key, units, cost_minor, value_minor)
-  SELECT p_company, p_statement, 0, NULL, NULL, 0, NULL, NULL WHERE p_values ? 'holdings'
+  SELECT p_company, st.id, 0, NULL, NULL, 0, NULL, NULL WHERE v ? 'holdings'
   UNION ALL
-  SELECT p_company, p_statement, row_number() OVER (ORDER BY CASE WHEN h.n ~ '^[0-9]{1,9}$' THEN h.n::int END NULLS LAST, h.n)::int, public.tfai_security_name(p_values ->> ('holding.' || h.n || '.name')), public.tfai_security_key(public.tfai_security_name(p_values ->> ('holding.' || h.n || '.name'))),
-         (p_values ->> ('holding.' || h.n || '.units'))::numeric, abs(public.tfai_reading_minor(p_values ->> ('holding.' || h.n || '.cost'), p_currency)), abs(public.tfai_reading_minor(p_values ->> ('holding.' || h.n || '.value'), p_currency))
-    FROM (SELECT DISTINCT substring(k.x FROM '^holding\.([^.]+)\.') AS n FROM jsonb_object_keys(p_values) k (x) WHERE k.x ~ '^holding\.[^.]+\.name$') h
-$fn$;
+  SELECT p_company, st.id, row_number() OVER (ORDER BY CASE WHEN h.n ~ '^[0-9]{1,9}$' THEN h.n::int END NULLS LAST, h.n)::int, public.tfai_security_name(v ->> ('holding.' || h.n || '.name')), public.tfai_security_key(public.tfai_security_name(v ->> ('holding.' || h.n || '.name'))),
+         (v ->> ('holding.' || h.n || '.units'))::numeric, abs(public.tfai_reading_minor(v ->> ('holding.' || h.n || '.cost'), st.currency)), abs(public.tfai_reading_minor(v ->> ('holding.' || h.n || '.value'), st.currency))
+    FROM (SELECT DISTINCT substring(k.x FROM '^holding\.([^.]+)\.') AS n FROM jsonb_object_keys(v) k (x) WHERE k.x ~ '^holding\.[^.]+\.name$') h;
+END $fn$;
 
 -- ---------------------------------------------------------------- 2. Units, average cost, gain
 -- the entries of the register as persons wrote them; without a day as they are now
@@ -271,13 +279,10 @@ DO $do$ DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
   ELSIF p_kind IN ('INVOICE', 'BILL', 'RECEIPT') AND cardinality(bad) = 0 THEN$a$],
   ['public.tfai_statement_from_reading(jsonb)', $a$  IF rd ->> 'kind' NOT IN ('BANK_STATEMENT', 'CARD_STATEMENT') THEN$a$, $a$  IF rd ->> 'kind' NOT IN ('BANK_STATEMENT', 'CARD_STATEMENT', 'INVESTMENT_STATEMENT') THEN$a$],
   ['public.tfai_statement_from_reading(jsonb)', $a$  IF (rd ->> 'kind' = 'CARD_STATEMENT') <> (acct.kind = 'CARD') THEN$a$, $a$  IF (rd ->> 'kind' = 'CARD_STATEMENT') <> (acct.kind = 'CARD') OR (rd ->> 'kind' = 'INVESTMENT_STATEMENT' AND acct.kind NOT IN ('OTHER_ASSET', 'BANK')) THEN$a$],
-  ['public.tfai_statement_from_reading(jsonb)', $a$    CONTINUE WHEN v_amt = 0;$a$, $a$    IF v_amt = 0 AND rd ->> 'kind' = 'INVESTMENT_STATEMENT' THEN PERFORM public.tfai_security_put(v_cid, v_sid, acct.id, NULL, i, v_date, vals, n); END IF;
-    CONTINUE WHEN v_amt = 0;$a$],
   ['public.tfai_statement_from_reading(jsonb)', $a$    RETURNING id INTO v_lid;
   END LOOP;$a$, $a$    RETURNING id INTO v_lid;
-    IF rd ->> 'kind' = 'INVESTMENT_STATEMENT' THEN PERFORM public.tfai_security_put(v_cid, v_sid, acct.id, v_lid, i, v_date, vals, n); END IF;
   END LOOP;
-  IF rd ->> 'kind' = 'INVESTMENT_STATEMENT' THEN PERFORM public.tfai_security_holdings_put(v_cid, v_sid, vals, acct.currency); END IF;$a$],
+  IF rd ->> 'kind' = 'INVESTMENT_STATEMENT' THEN PERFORM public.tfai_security_put_do(v_cid, public.tfai_ctx_user_id(), v_sid); END IF;$a$],
   -- it is entered by the same step as a bank statement, where the books are kept here
   ['public.tfai_ai_steps_do(uuid,bigint,jsonb)', $a$        WHEN x.read_kind IN ('BANK_STATEMENT', 'CARD_STATEMENT') AND x.method LIKE 'AI:%' AND s.accepted_at IS NOT NULL THEN 'ENTER' END AS what$a$,
     $a$        WHEN (x.read_kind IN ('BANK_STATEMENT', 'CARD_STATEMENT') OR x.read_kind = 'INVESTMENT_STATEMENT' AND public.tfai_sale_own_books(p_company)) AND x.method LIKE 'AI:%' AND s.accepted_at IS NOT NULL THEN 'ENTER' END AS what$a$],
@@ -304,6 +309,7 @@ $do$;
 DO $own$ DECLARE f regprocedure; BEGIN
   FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^tfai_(security_|units_|invest_|register_kept$|statement_settled$|line_trade$)' LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    IF f::text ~ '^(public\.)?tfai_security_put_do\(' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO tfai_app', f); END IF;
   END LOOP;
 END $own$;
 RESET ROLE;

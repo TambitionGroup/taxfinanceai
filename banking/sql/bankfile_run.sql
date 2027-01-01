@@ -342,7 +342,12 @@ BEGIN$a$],
     'accounts', $a$],
     ['public.tfai_home_waits(uuid)', $a$    'lines_clarify', $a$, $a$    'bank_files', (SELECT count(*) FROM (SELECT DISTINCT ON (f.source_id) f.state FROM public.tfai_statement_file f WHERE f.company_id = p_company ORDER BY f.source_id, f.version_no DESC) x WHERE x.state IN ('WAITING', 'STOPPED')),
     'lines_clarify', $a$],
-    ['public.tfai_call_entry_app(jsonb,text,text)', $a$'book_check'$a$, $a$'book_check', 'bank_files_do'$a$]];
+    ['public.tfai_call_entry_app(jsonb,text,text)', $a$'book_check'$a$, $a$'book_check', 'bank_files_do'$a$],
+    -- a statement can come in by the agent, where no person is signed in: the gap is written down for the company of the statement
+    ['public.tfai_statement_coverage_check()', $a$    PERFORM public.tfai_exc_raise_system(r.code$a$, $a$    IF public.tfai_ctx_company_id() IS NULL THEN PERFORM public.tfai_recon_raise(NEW.company_id, r.code, 'MEDIUM', 'STATEMENT', NEW.id, jsonb_build_object('period_from', r.f, 'period_to', r.t, 'other_statement_id', r.other)); CONTINUE; END IF;
+    PERFORM public.tfai_exc_raise_system(r.code$a$],
+    -- of two checks that were written in the same moment, always the same one is named
+    ['public.tfai_statement_wait(uuid,uuid)', $a$ORDER BY e.raised_at, e.id LIMIT 1$a$, $a$ORDER BY e.raised_at, array_position(ARRAY['BALANCE_MISMATCH', 'BALANCE_FAILED', 'CONTINUITY_GAP', 'STATEMENT_CHANGED', 'STATEMENT_OVERLAP', 'COVERAGE_OVERLAP'], e.code::text), e.id LIMIT 1$a$]];
 BEGIN
   FOREACH x SLICE 1 IN ARRAY pairs || ARRAY[['', '', '']] LOOP
     IF x[1] IS DISTINCT FROM f THEN IF f IS NOT NULL THEN EXECUTE d; END IF; f := x[1]; EXIT WHEN f = ''; d := pg_get_functiondef(f::regprocedure); END IF;

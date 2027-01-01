@@ -239,6 +239,15 @@ def test_a_file_fills_the_days_between_two_statements_and_changes_neither(bfl):
     assert (f["state"], f["figures"]["lines"], f["from"], f["to"], held(w)) == ("TAKEN", 0, "2026-07-04", "2026-07-08", (5, 5))
 
 
+def test_a_file_that_leaves_days_open_is_taken_and_the_days_are_named(bfl):
+    w = company(bfl, "BFM")
+    bank(w, "2026-04-01", "2026-04-30", [("2026-04-03", "Fee", "-10.00")], "100.00")
+    # May is missing: 90.00 at the end of April, 75.00 at the start of June
+    f = arrives(w, ofx([("2026-06-15", "25.00", "Deposit", "M1")], "100.00", "2026-06-01", "2026-06-20"))
+    assert (f["state"], f["figures"]["opening_from"], held(w)) == ("TAKEN", "FILE", (2, 2))
+    assert w["inst"].sql("SELECT code, evidence_refs ->> 'period_from', evidence_refs ->> 'period_to' FROM tfai_exception WHERE company_id = %s AND subject_id = %s AND status = 'OPEN' AND code = 'COVERAGE_GAP'", [w["bk"].cid, f["statement_id"]]) == [("COVERAGE_GAP", "2026-05-01", "2026-05-31")]
+
+
 def test_a_closed_year_takes_no_line_of_a_file(bfl):
     w = company(bfl, "BFJ")
     lock(w, "2026-01-01", "2026-12-31")
@@ -262,7 +271,7 @@ def test_the_content_of_a_file_is_read_whole_or_not_at_all(bfl):
         "<NAME>Transfer</NAME><MEMO>from 046 454 286</MEMO><CHECKNUM>17</CHECKNUM></STMTTRN><STMTTRN><DTPOSTED>20260606</DTPOSTED><TRNAMT>7</TRNAMT><FITID>3</FITID><TRNTYPE>INT</TRNTYPE></STMTTRN></BANKTRANLIST><LEDGERBAL><BALAMT>,50</BALAMT><DTASOF>20260610</DTASOF></LEDGERBAL></STMTRS></OFX>"
     r = read(bfl, x)
     assert (r["kind"], r["currency"], r["last4"], r["from"], r["to"], r["balance"], r["count"]) == ("BANK", "CAD", "4321", "2026-06-01", "2026-06-10", "0.50", 3)
-    assert [(z["d"], z["a"], z["t"], z.get("r")) for z in r["lines"]][::2] == [("2026-06-04", "-1234.50", "M&M SHOP TORONTO", None), ("2026-06-06", "7", "Int", None)]
+    assert [(z["d"], z["a"], z["t"], z.get("r")) for z in r["lines"]][::2] == [("2026-06-04", "-1234.50", "M&M SHOP TORONTO", ""), ("2026-06-06", "7", "Int", "")]
     # neither the number of the account nor a long number in the words is kept
     assert r["lines"][1]["r"] == "17" and "046 454 286" not in str(r) and re.search("[0-9]{6}", r["lines"][1]["t"]) is None and "1234" not in str({k: v for k, v in r.items() if k != "lines"})
     # a file of an older program with letters of Windows
