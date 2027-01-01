@@ -9,6 +9,7 @@ import { filedYears, reasonAsk, reasonOf, reasonRefusal } from './reason_view.js
 import { driveFile } from './files_view.js';
 import { WAITS, driveLink } from './review_view.js';
 import { OWES, offerText, paysIt, settleLink } from './settle_view.js';
+import { entryLink } from './entry_view.js';
 import { bookParts } from './trade_view.js';
 import { filesHtml } from './bankfile_view.js';
 import { yearName } from './years.js';
@@ -84,13 +85,16 @@ function confirmHtml(ctx, r, q) {
   for (const l of r.lines) if (!l.confirmation) marks.set(l.statement_id, [...(marks.get(l.statement_id) ?? []), l.mark]);
   // the lines that pay an open invoice, or prove a payment that was recorded by hand (R-258, R-259): the person can take each tick off
   const offered = q.question ? [] : r.lines.filter((l) => !l.confirmation && r.offers?.[l.line_id]?.code);
-  const open = r.lines.filter((l) => !l.confirmation && r.offers?.[l.line_id]?.several);
+  const unclear = r.lines.filter((l) => !l.confirmation && r.offers?.[l.line_id]?.several);
+  const open = unclear.filter((l) => !r.offers[l.line_id].owed);
+  const owed = unclear.length - open.length;  // wages, payroll deductions and GST/HST: more lines fit than were approved or filed, or one line fits several
   const several = open.length;
   const wait = [open.some((l) => l.in_minor) && ['INCOME', 'Money received'], open.some((l) => !l.in_minor) && ['EXPENSE', 'Money paid']].filter(Boolean);
   const pays = offered.length ? `<fieldset class="part offers"><legend><h3>What these lines pay</h3></legend>${offered.map((l) => { const o = r.offers[l.line_id]; return `<label class="tick"><input type="checkbox" name="take" value="${e(`${l.statement_id} ${l.mark}.${o.code}`)}" checked><span><span>${e(l.date)}</span> <b translate="no">${e(`${l.in_minor ? '' : '-'}${money(l.in_minor ?? l.out_minor, l.currency)} ${l.currency}`)}</b> ${o.kind === 'TRANSFER' || Object.hasOwn(OWES, o.kind) ? '' : `<span>${paysIt(o) ? 'It pays' : 'It proves'}</span> `}${offerText(o, !!l.in_minor)}</span></label>`; }).join('')}<p class="hint">A line without its tick is confirmed too, and stands under "To be clarified" in the books.</p></fieldset>` : '';
   const more = several && !q.question ? `<p class="notice"><span>${several === 1 ? 'For one line several open invoices fit.' : `For ${several} lines several open invoices fit.`} Choose the right one after the confirmation.</span> ${wait.map(([side, t]) => `<a href="${e(settleLink(ctx.at.replace(/\/bookkeeping$/, ''), { side, lines: true }))}">${wait.length > 1 ? t : 'Bank lines that wait'}</a>`).join(' ')}</p>` : '';
+  const which = owed && !q.question ? `<p class="notice"><span>${owed === 1 ? 'For one line it is not clear which wages, deductions or GST/HST it pays.' : `For ${owed} lines it is not clear which wages, deductions or GST/HST they pay.`} Choose it after the confirmation.</span> <a href="${e(entryLink(ctx.at.replace(/\/bookkeeping$/, ''), { state: 'clarify' }))}">Transactions to be clarified</a></p>` : '';
   const press = q.question ? '<p>The list shows only the lines with a question. Show all lines to confirm them.</p>'
-    : `<form method="post" action="/app/lines/confirm">${ctx.head}${hidden('back', address(q))}${[...marks].map(([id, m]) => hidden('statement', `${id} ${m.join(' ')}`)).join('')}${pays}${more}<button>${icon('yes')}Confirm the lines shown</button></form>`;
+    : `<form method="post" action="/app/lines/confirm">${ctx.head}${hidden('back', address(q))}${[...marks].map(([id, m]) => hidden('statement', `${id} ${m.join(' ')}`)).join('')}${pays}${more}${which}<button>${icon('yes')}Confirm the lines shown</button></form>`;
   return `<section class="panel" id="confirm"><h2>One confirmation</h2><p>These lines wait. Look through the list below, then confirm it once. A line whose purpose is not known is confirmed as a movement of the bank, and its question stays open. Before the confirmation no line counts in a report, a paper or a reconciliation.</p>`
     + `<table class="wide"><tr><th>Account</th><th class="num">Statements</th><th class="num">Lines</th><th class="num">Money in</th><th class="num">Money out</th><th>Currency</th><th class="num">${OPEN}</th></tr>${rows}</table>${r.more ? '<p class="notice warn">There are more lines than one list holds. Confirm these; the others follow.</p>' : ''}${press}</section>`;
 }

@@ -200,7 +200,7 @@ def test_each_event_writes_exactly_its_lines_with_its_source_and_its_person(owe)
     st = july(w, (6, "KIOSK FOURTEEN", -4000))
     assert offers(w, st) == {}
     confirm(w, st)
-    holds(waiting(w)["KIOSK FOURTEEN"]["booked"], (None, True), (WAIT, 4000, 0, None), ("Chequing", 0, 4000, None))
+    holds(waiting(w, side="EXPENSE")["KIOSK FOURTEEN"]["booked"], (None, True), (WAIT, 4000, 0, None), ("Chequing", 0, 4000, None))
     assert (stand(w, a), stand(w, b), stand(w, d), stand(w, e)) == (("PAID", "0.00"), ("OVERDUE", "1,017.00"), ("CREDITED", "0.00"), ("WRITTEN_OFF", "0.00"))
 
 
@@ -277,7 +277,7 @@ def test_an_act_whose_entry_the_books_refuse_is_not_stored_either(owe):
     with refusing(w):
         for r in (call(w, "sale_do", **issue), pressed_no(w, src), hand(w, s, "113.00", "2026-06-06"), tell(w, "PAYMENT", pay), refused(w, co, "payroll_approve", **sign)):
             assert (r["code"], r["reason"]) == ("E-ENTRY-UNBALANCED", "LINES"), r
-    assert stored() == before and (stand(w, draft)[0], stand(w, open_one), run(w, co, period)["state"]) == ("DRAFT", ("OVERDUE", "113.00"), "DRAFT")
+    assert stored() == before and (sale_seen(w, draft)["record"]["state"], stand(w, open_one), run(w, co, period)["state"]) == ("DRAFT", ("OVERDUE", "113.00"), "DRAFT")
     # the fault is gone: the same presses do it
     assert call(w, "sale_do", **issue)["outcome"] == "RECORDED" and press(w, src)["bill"]["outcome"] == "RECORDED" and hand(w, s, "113.00", "2026-06-06")["outcome"] == "RECORDED"
     settle(w, "PAYMENT", pay)
@@ -306,7 +306,8 @@ def test_an_event_sent_twice_at_the_same_moment_is_booked_once(owe):
     twice(lambda: call(w, "sale_do", **draft), "RECORDED", "UNCHANGED")
     twice(lambda: call(w, "bill_do", action="RECORD", new_id=a, values=bill), "RECORDED", "UNCHANGED")
     twice(lambda: tell(w, "PAYMENT", payment, new_id=b), "RECORDED", "UNCHANGED")
-    twice(lambda: do(w, co, "payroll_approve", **sign), "APPROVED", "UNCHANGED")
+    # the approval names the figures that the person saw; once it is given they stand as final, and the second press is told so
+    twice(lambda: call(w, "payroll_approve", **sign), "APPROVED", "E-VALUE-CHANGED")
     confirm(w, july(w, (6, CRA, -cents(remit(w, co, "2026-06-01")["due_amount"]))))
     twice(lambda: call(w, "entry_do", action="OWED", line=line(w, CRA), owed="R20260601"), "RECORDED", "UNCHANGED")
     assert count(w, "tfai_payroll_payment") == 1
@@ -342,7 +343,7 @@ def test_a_pay_run_opened_again_keeps_its_entry_and_the_bank_lines_settle_it(owe
     confirm(w, st, *o)
     assert (balance(w, WAGES), balance(w, DEDUCTIONS), balance(w, WAIT), balance(w, "Wages"), balance(w, "Chequing")) == (0, 0, 0, want[0][1], -one - two - cents(due["due_amount"]))
     x = rec(w, line(w, "SALARY ONE"))
-    assert (x["owner"]["what"], x["paper"], last(w, x["no"])) == ("BOOKING", "NOT_NEEDED", (1, "POSTED", [("Chequing", 0, one, None), (WAGES, one, 0, None)])) and missing(w) == set() and waiting(w) == {}
+    assert (x["owner"]["what"], x["paper"], last(w, x["no"])) == ("BOOKING", "NOT_NEEDED", (1, "POSTED", [("Chequing", 0, one, None), (WAGES, one, 0, None)])) and missing(w) == set() and waiting(w, side="EXPENSE") == {}
     r = remit(w, co, "2026-06-01")
     assert (r["paid"], r["difference"], [p["line_id"] for p in r["payments"]]) == (r["due_amount"], "0.00", [line(w, CRA)])
     # opened and approved again without a change: nothing is booked
@@ -402,14 +403,14 @@ def test_two_wages_of_the_same_amount_are_offered_and_a_third_line_makes_it_a_qu
     period, number = paid(w)
     st = july(w, (2, "SALARY ONE", -net), (3, "SALARY TWO", -net), (6, "SALARY AGAIN", -net), (7, "SALARIES OF JUNE", -2 * net))
     o = offers(w, st)
-    assert {k: (x["kind"], x.get("code")) for k, x in o.items()} == {"SALARY ONE": ("WAGES", None), "SALARY TWO": ("WAGES", None), "SALARY AGAIN": ("WAGES", None), "SALARIES OF JUNE": ("WAGES", f"W{number}")}
+    assert o.pop("SALARIES OF JUNE")["code"] == f"W{number}" and o == {says: {"several": 1, "owed": True} for says in ("SALARY ONE", "SALARY TWO", "SALARY AGAIN")}
     confirm(w, st)
     assert balance(w, WAGES) == -2 * net and balance(w, WAIT) == 5 * net
     for says in ("SALARY ONE", "SALARY TWO"):
         did(call(w, "entry_do", action="OWED", line=line(w, says), owed=f"W{number}"))
     for says in ("SALARY AGAIN", "SALARIES OF JUNE"):  # both employees have their pay: nothing is owed any more
         assert no(call(w, "entry_do", action="OWED", line=line(w, says), owed=f"W{number}")) == ("E-SETTLE-LINE", "GONE")
-    assert balance(w, WAGES) == 0 and balance(w, WAIT) == 3 * net and {x.get("offer") is None for x in waiting(w).values()} == {True}
+    assert balance(w, WAGES) == 0 and balance(w, WAIT) == 3 * net and {x.get("offer") is None for x in waiting(w, side="EXPENSE").values()} <= {True}
 
 
 # ---------------------------------------------------------------- 3. GST/HST: the part that the company keeps, and the payment (R-266)

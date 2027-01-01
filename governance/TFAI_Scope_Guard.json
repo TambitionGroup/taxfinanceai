@@ -2491,6 +2491,7 @@
   "bookkeeping_view.js": {
    "imports": [
     "./bankfile_view.js: filesHtml",
+    "./entry_view.js: entryLink",
     "./files_view.js: driveFile",
     "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
     "./look.js: icon, unknown, when",
@@ -2503,6 +2504,7 @@
    ],
    "literals": [
     "/\\/bookkeeping$/",
+    "/\\/bookkeeping$/",
     "`/app/c/`",
     "`/bookkeeping`",
     "`/confirm/`",
@@ -2513,7 +2515,7 @@
    ],
    "names": {
     "export": 7,
-    "import": 10,
+    "import": 11,
     "searchParams": 4
    },
    "outbound": [],

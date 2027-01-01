@@ -162,7 +162,7 @@ BEGIN
   PERFORM public.tfai_year_closed(p_company, per);
   v_n := public.tfai_year_end_count(p_company, per.end_date);
   IF p_undo THEN
-    IF length(v_reason) < 3 THEN PERFORM public.tfai_refuse('E-FIELDS', jsonb_build_object('faults', jsonb_build_array(public.tfai_trade_fault('reason', 'F-507', 'Enter the reason, at least 3 characters.')))); END IF;
+    IF length(v_reason) < 3 THEN PERFORM public.tfai_refuse('E-FIELDS', jsonb_build_object('faults', public.tfai_trade_fault('reason', 'F-507', 'Enter the reason, at least 3 characters.'))); END IF;
     FOR r IN SELECT a.key, (z.e).entry_date AS day FROM public.tfai_book_act a CROSS JOIN LATERAL (SELECT public.tfai_act_entry(p_company, 'YEAR_END', a.key) AS e) z WHERE a.company_id = p_company AND a.act = 'YEAR_END' AND a.key LIKE per.end_date || '|%' AND (z.e).state = 'POSTED' ORDER BY a.key DESC LOOP
       PERFORM public.tfai_act_book(p_company, p_user, 'YEAR_END', r.key, 'JOURNAL', r.day, NULL, NULL, NULL, v_reason);
     END LOOP;

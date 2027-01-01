@@ -618,6 +618,11 @@ test('the confirmation of bank lines pays bills too, and names the lines of each
   const both = show({ [id(91)]: { several: 2 }, [id(92)]: { several: 3 } }, [line(1), line(2, { out_minor: null, in_minor: 100 })]);
   assert.deepEqual(links(both), [`${BASE}/payments?show=lines`, `${BASE}/payments?side=EXPENSE&show=lines`]);
   has(plain(both), 'Money received', 'Money paid');
+  // wages, deductions and GST/HST have no list of open papers: the choice is made on the transaction
+  const wages = show({ [id(91)]: { several: 1, owed: true }, [id(92)]: { several: 2, owed: true } });
+  has(plain(wages), 'For 2 lines it is not clear which wages, deductions or GST/HST they pay. Choose it after the confirmation.');
+  assert.deepEqual(links(wages), [`${BASE}/transactions?state=clarify`]);
+  assert.ok(!plain(wages).includes('open invoices'));
 });
 
 test('the page of a supplier shows the account: what is open, what was paid, the credit, and the next steps', () => {

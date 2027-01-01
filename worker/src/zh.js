@@ -4791,4 +4791,7 @@ export const ZH = {
   'The year-end entry changed.': '年结分录有变动。',
   'Entry of the CPA.': 'CPA 的分录。',
   'Open the transaction': '打开这笔交易',
+  'For one line it is not clear which wages, deductions or GST/HST it pays. Choose it after the confirmation.': '有 1 笔交易无法确定支付的是哪一期工资、代扣款或 GST/HST。请在确认后选择。',
+  'For {n1} lines it is not clear which wages, deductions or GST/HST they pay. Choose it after the confirmation.': '有 {n1} 笔交易无法确定支付的是哪一期工资、代扣款或 GST/HST。请在确认后选择。',
+  'Transactions to be clarified': '待澄清的交易',
 };

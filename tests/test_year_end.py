@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import pytest
 
 from .b19_world import Books
+from .coa_seed import NO_CHART
 from .platform_world import platform
 from .test_bill_papers import acc, owed
 from .test_book_accounts import check, one, points, turn
@@ -256,8 +257,8 @@ def test_a_running_a_foreign_a_reviewed_and_a_closed_year(yre):
     at(w["inst"], AFTER)
     assert press(w)["outcome"] == "BOOKED"
     # a year that was marked as reviewed takes another entry with a reason, and the mark is gone then
-    reviewed(w)
     put(w, "DEFERRAL", type="PREPAID", party="Harbour Parking", amount="200.00", account="Vehicle costs", **days("2026-12-01", "2027-01-31"))
+    reviewed(w)
     assert check(w)["year"]["stage"] == "REVIEWED"
     assert faults(press(w)) == {"reason": "The year 2026 is marked as reviewed. Enter the reason for the change, at least 3 characters."}
     assert press(w, reason="The parking was missing")["outcome"] == "BOOKED" and review(w) == ("WITHDRAWN", "The parking was missing")
@@ -304,6 +305,7 @@ def test_confirmed_lines_and_approved_pay_runs_are_booked_later_with_one_press(y
 # ---------------------------------------------------------------- 6. the entries of the CPA stand in the books themselves (R-266)
 def test_an_entry_of_the_cpa_is_an_entry_of_the_books(yre):
     w = books(yre, "YEH")
+    NO_CHART.add(w["bk"].cid)  # the company keeps its books here: no outside chart of accounts is brought in
     at(w["inst"], AFTER)
     tell = lambda **p: web(w, "cpa_adjustment_record", action="ENTER", **{**fee, **p})
     bad = lambda *lines: call(w, "cpa_adjustment_record", action="ENTER", **{**fee, "reference": "AJE 9", "lines": [*lines, {"account": "Office", "credit": "10.00"}]})
