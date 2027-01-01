@@ -1,11 +1,12 @@
 // The page Reconcile (TFAI-DEC-NEXT-007; R-267, R-274): the balance of the books against the last statement of every bank, card, loan and investment account, what stands on one
-// side only, and the units of the securities. Every figure is the database's (book_check); nothing here can hide a difference.
+// side only, the units of the securities and the year-end entries (yearend_view.js). Every figure is the database's (book_check); nothing here can hide a difference.
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { data, minor } from './invoice_view.js';
 import { accountName, bookParts, link } from './trade_view.js';
 import { sumsHtml } from './paper_view.js';
 import { entryLink } from './entry_view.js';
 import { accountRefusal, accountsLink } from './accounts_view.js';
+import { restHtml, yearEndHtml } from './yearend_view.js';
 
 const STATE = { OK: ['Agrees', ' accepted'], DIFFERENCE: ['Difference', ' rejected'], WAITS: ['Lines wait', ' waiting'], NO_STATEMENT: ['No statement', ''], OPENING_OPEN: ['Opening balance open', ' waiting'] };
 const HELD = { OK: ['Agrees', ' accepted'], DIFFERS: ['Units differ', ' rejected'], SHORT: ['More sold than held', ' rejected'], LEFT: ['Cost without units', ' rejected'], OPEN: ['Not on a statement', ''] };
@@ -57,10 +58,10 @@ function heldHtml(ctx, rows) {
     + `${rows.map((x) => `<tr><td>${data(x.name)}</td><td>${data(x.currency)}</td><td class="num" translate="no">${e(x.units)}</td><td class="num" translate="no">${e(x.average ?? '')}</td><td class="num" translate="no">${m(x, x.cost_minor)}${x.cost_cad_minor === undefined ? '' : `<br><small>${minor(x.cost_cad_minor, 'CAD')} CAD</small>`}</td><td class="num" translate="no">${e(x.stated ?? '')}</td><td>${chip(HELD[x.state])}${x.short_day ? ` <small>${e(x.short_day)}</small>` : ''}</td></tr>`).join('')}</table><p class="row">${link(`${ctx.base}/registers#investment`, 'Register of investments', 'registers')}</p></section>`;
 }
 
-// got: the answer of compareReads
-export function compareHtml(r, cid, { lang = 'en' } = {}) {
+// r: the answer of compareReads; typed: { form, values, faults } of a refused press
+export function compareHtml(r, cid, { lang = 'en', csrf = '', typed = null } = {}) {
   const base = `/app/c/${e(cid)}`;
-  const ctx = { base, lang, money: (a, n) => minor(n, a.currency) };
+  const ctx = { base, lang, cid, csrf, typed, may: Boolean(r?.may), money: (a, n) => minor(n, a.currency) };
   const parts = bookParts(cid, 'reconcile');
   if (!r?.ok) return { status: 409, body: `${parts}<p class="notice warn"><span>Nothing can be shown:</span> <span>${e(CODES[r?.code] ?? accountRefusal(r))}.</span></p><p class="row">${link(`${base}/settings`, 'Open the settings', 'settings')}</p>` };
   const y = r.year;
@@ -70,5 +71,5 @@ export function compareHtml(r, cid, { lang = 'en' } = {}) {
   const rest = r.accounts.filter((a) => !['OK', 'DIFFERENCE'].includes(a.state)).length;
   const says = !r.accounts.length ? '<p>The company has no bank account in its books yet.</p>' : wrong ? `<p class="notice bad">${wrong === 1 ? 'The balance of one account differs from its statement.' : `The balances of ${wrong} accounts differ from their statements.`}</p>` : rest ? `<p class="notice warn">${rest === 1 ? 'One account cannot be compared to the end yet.' : `${rest} accounts cannot be compared to the end yet.`}</p>` : '<p class="notice ok">Every balance agrees with its statement.</p>';
   const clarify = Number(r.clarify) ? `<p class="notice warn"><span>${Number(r.clarify) === 1 ? 'One bank line of this year stands under "To be clarified".' : `${Number(r.clarify)} bank lines of this year stand under "To be clarified".`}</span> <a href="${base}/transactions?state=clarify">Say what they are for</a></p>` : '';
-  return { status: 200, body: `${parts}${lead}<p class="hint">Fiscal year from ${e(y.from)} to ${e(y.to)}.</p>${says}${clarify}<div class="cards wide">${r.accounts.map((a) => cardHtml(ctx, a)).join('')}</div>${heldHtml(ctx, r.securities)}<p class="row">${link(`${base}/cpa`, 'Review of the year', 'cpa')}</p>` };
+  return { status: 200, body: `${parts}${lead}<p class="hint">Fiscal year from ${e(y.from)} to ${e(y.to)}.</p>${says}${clarify}${restHtml(ctx, y, r.rest)}<div class="cards wide">${r.accounts.map((a) => cardHtml(ctx, a)).join('')}</div>${heldHtml(ctx, r.securities)}${yearEndHtml(ctx, y, r.year_end)}<p class="row">${link(`${base}/cpa`, 'Review of the year', 'cpa')}</p>` };
 }

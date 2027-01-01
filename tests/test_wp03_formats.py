@@ -478,7 +478,7 @@ def test_the_migration_is_reversible_only_while_no_derivation_container_or_parse
     # the file of a bank that was read above belongs to the bookkeeping: its migration is on top and stops first
     res = inst.manage("migrate", "--database", "operator", "sources", "0012_wp03_exceptions", check=False)
     assert res.returncode != 0 and "E-TRADE-HISTORY" in res.stdout + res.stderr
-    inst.sql("SET session_replication_role = replica; DELETE FROM tfai_statement_file; SET session_replication_role = origin")
+    inst.sql("SET session_replication_role = replica; DELETE FROM tfai_line_number; DELETE FROM tfai_statement_file; SET session_replication_role = origin")
     res = inst.manage("migrate", "--database", "operator", "sources", "0012_wp03_exceptions", check=False)
     assert res.returncode != 0 and "E-FORMATS-HISTORY" in res.stdout + res.stderr
     assert inst.sql("SELECT schema_head FROM tfai_instance") == [(15,)]  # increment F (0014) was reversed first

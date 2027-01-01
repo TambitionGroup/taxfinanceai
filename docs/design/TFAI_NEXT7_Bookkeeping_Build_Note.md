@@ -19,7 +19,7 @@
 | 7.2 | Quotes, invoices, recurring invoices, credit notes | In the code (section 9) |
 | 7.3 | Payments, deposits, credits, refunds, receipts, statements of account, write-off | In the code (section 10) |
 | 7.4 | Bills, bank lines, posting | In the code: bills, what is to be paid, payments to suppliers (section 11); all transactions on one page, entries by hand, parts, lines that belong together, one change for many (section 12); accounts, reconciliation, files in the formats OFX, QBO and QFX, investment accounts (section 13) |
-| 7.5 | Year-end, change to own books | Not begun |
+| 7.5 | Entries of payroll, GST/HST and the year-end, entries of the CPA in own books; change to own books | The entries are in the code (section 14); the change to own books is in work |
 | 7.6 | The 15 reports | Not begun |
 | 7.7 | Internal reports, dividend plan | Not begun |
 | 7.8 | List of the new standard, look, one invented year | Not begun |
@@ -124,6 +124,11 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 12.25, 12.26 | The question with its asset and lines; gone when it is answered | "Calculated" with an empty list | `test_t2_draft`: an open question; `cpa_papers.test.mjs` |
 | 12.27, 12.28 | The entry is stored and counts once; an account without a fitting code is refused | An account without a code in the T2 draft | `test_t2_draft`: the CPA corrects the books; `cpa_papers.test.mjs` |
 | 12.29 | "Ledger" is open and names the stopped report | Shown as done | `test_year_import`; `settings_papers.test.mjs` |
+| 14.14 | Each event of the table in section 14 writes exactly its lines, with source and person | An event without its entry | `test_owed_entries`: each event writes exactly its lines; an approved pay run is booked; `test_year_end`: confirmed lines and approved pay runs are booked later; `yearend.test.mjs` |
+| 14.15 | "Issue", "Accept", "Approve" and a payment whose entry the books refuse leave neither act nor entry, and the page says why | Half of a step is stored | `test_owed_entries`: an act whose entry the books refuse |
+| 14.16 | Each event that arrives twice at the same moment has one entry | Two entries | `test_owed_entries`: an event sent twice at the same moment |
+| 14.17 | A pay run that is opened, changed and approved again has one entry in its second version; after the bank lines "Wages owed" and "Payroll deductions owed" are 0.00 | The wages count twice | `test_owed_entries`: a pay run opened again; the payment to the CRA; two wages of the same amount; `yearend.test.mjs`, `step7_browser.mjs` |
+| 14.18 | 420.00 of 1,300.00 is other income, and "HST" is 0.00 after the payment of 880.00 | The kept part stays owed | `test_owed_entries`: the part kept under the Quick Method; the regular method; `yearend.test.mjs` |
 | 15.17 | The new codes from the open year on | A code chosen by a person, or a closed year, is changed | `test_ledger_book`: a new code of the ready chart |
 | 15.18 | The same lines in both windows; the sum above the list equals the lines | A filter is lost on the next page | `test_transactions`: the list filters, adds up and reads the same; the list finds an entry; `entry.test.mjs` |
 | 15.19 | Cost 100.00 and HST 13.00; with the invoice the HST stands in the return, without it it waits and the paper is on the missing list | HST without a paper | `test_transactions`: the tax of a cost counts only with its invoice; `entry.test.mjs`, `step7_browser.mjs` |
@@ -149,6 +154,7 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 16.16 | 8.00 on 30 June and 9.00 on 1 July; the tax on top counts on 108.00 and 109.00 | The rate of today is used for both | `test_sale_papers`: an own tax takes the rate of the day; the rates themselves: `test_trade_records` |
 | 16.17 | The invoice of 28 February with HST is refused with the day of the registration | It is stored in any way | `test_sale_papers`: before the day of the registration |
 | 16.18 | Both invoices keep 80.00; a new line takes 90.00 | A stored invoice changes | `test_sale_papers`: a new price of a product; `sale.test.mjs` |
+| 15.36 | 1,000.00 is cost and 200.00 prepaid; the gain on US$5,000.00 is 100.00; a second press after a change replaces the first set | Two sets of entries | `test_year_end`: one press books the set; by months or by days; accrued and prepaid amounts; open invoices and bills; a missing rate; `yearend.test.mjs`, `step7_browser.mjs` |
 | 16.19 | 150.00, 15.00, 17.55, 152.55 on the page, on the paper and in the entry | A second calculation somewhere else | `test_sale_papers`: an invoice shows and books the same amounts; `sale.test.mjs`, `step7_browser.mjs` |
 | 16.20 | Tax 0.02, total 0.17 | 0.03 from rounding each line | `test_sale_papers`: the tax is counted once |
 | 16.21 | Number, second version with the first one readable, the file beside the answer, one invoice draft | A second draft; a version is lost | `test_sale_papers`: a quote from the draft to the invoice; an answer counts for the version; `sale.test.mjs`, `platform_people.test.mjs` |
@@ -210,20 +216,20 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 ## 7. Known limits
 
 1. A statement of an investment account whose balance moves with the market fails the check of its totals and waits for a person. Block 7.4 reads such statements by their own rule.
-2. An entry of the CPA in a year with own books still needs an imported chart. Block 7.5 uses the accounts of the own books.
+2. An entry of the CPA that was recorded while the year was kept in Wave stays a request for Wave, also when the year changes to own books later. It is taken back and entered again.
 3. A vehicle of class 10.1 that was sold is a question that the CPA answers outside the program.
 4. Match invoices: with books in Wave the entries to make are written only after one run of the invoice check of that year; before it they come with the next run. An employee who paid is treated like a shareholder in that list.
 5. Outlook: more than 2,000 messages in one folder are not looked through; a link to a file in a cloud store is counted as not taken; the same paper sent in two different messages is found by the check for second copies, not by the mail list.
 6. `MAIL_INTAKE_V1` also stands in the list of packages of a company of a CPA. Its first step is refused there.
 7. Payments (block 7.3): a deposit that is kept because the customer withdrew is subject to GST/HST by the rule of the CRA; the program does not offer this case, the CPA enters it. A tax other than GST/HST that stands in a written-off invoice becomes part of the cost. Under the Quick Method no write-off changes the return, also not for the rare sales that the method leaves out; the CPA enters such an adjustment.
-8. The entry of an invoice can still be made void by hand in the ledger. Block 7.5 refuses that and points to the credit note.
+8. Payroll and GST/HST (block 7.5): what an assessment adds to a return, interest and penalties reach the books when a person enters them; an adjustment that a person types into the lines 104 or 107 of a return is not booked either. A payment to the CRA with a credit card, or one without a bank line, stays a fact on the page of the payroll or the GST/HST. A filed return that is changed after its year was closed leaves its entry as it was, and a pay slip that is corrected on its own asks for a new approval of the pay run.
 9. A credit in another currency is carried at the average rate of its receipts.
 10. A payment for an invoice that was written off later can be changed only after the write-off was taken back. An invoice that was credited in full and whose payment is then taken out stays "Credited" with an open amount; a new payment closes it.
 11. Bills (block 7.4): the lines that a person entered win over an account that the review of the invoice gets later; the person changes the lines. A credit note asks for no class and changes no entry of the register of assets; the CPA enters the return of an asset.
 12. A payment of a bill may be dated before the bill. When a year ends between the two days, "We owe suppliers" shows an amount on the other side at that year-end.
 13. A bill in another currency takes a credit note only as a credit of the supplier, not as a share of the bill.
 14. A year that is marked as reviewed: a change of a transaction, a bill or a payment asks for a reason, which stands beside the end of the mark. Accepting an invoice, confirming bank lines, issuing an invoice, joining a paper and taking a bank line as the proof of a transaction ask for none; there the mark ends by itself, because the figures of the year are no longer those that were reviewed.
-15. A transfer between two accounts in different currencies takes its rate from the two amounts. The valuation of the balance at the end of the year comes with block 7.5.
+15. A transfer between two accounts in different currencies takes its rate from the two amounts. Customer deposits, credits at suppliers and securities in another currency are not valued at the year-end; they keep the amount of their day, and the CPA adjusts them where a rule asks for it.
 16. Files of the bank (block 7.4): a file fills days that no statement covers. A line that the bank adds later to a day that is covered already stops the file; a person checks the day and enters the line by hand, or sets the file aside. A file with new lines before and after a stored statement is downloaded again in two parts. The monthly PDF of an account whose files came first covers the same days; it waits as an overlap for a person.
 17. Investment accounts: the amount of a purchase or a sale holds its commission, as the statement prints it. Units that were misread cannot be corrected by hand; the paper is read again. A return of capital is not taken off the average cost; the CPA adjusts it. The same security in accounts of two currencies is counted in two pools. A merger, a split and a transfer in kind are entered in the register of investments; the value of units that left without money is then a difference that the page names until an entry is made. On one day purchases and sales count in the order in which the statement prints them.
 18. A purchase that comes in late changes the average cost of the sales after it, also in a year that is marked as reviewed; the mark then ends by itself. In a closed year nothing changes, and the difference is named.
@@ -390,3 +396,41 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | Files of the bank | `bankfile_run.sql`; the agent passes the file on (`agent/k4/intake.js`) | `bankfile_view.js`, `bookkeeping_view.js`, `upload_view.js`, `home_view.js` |
 | Securities | `invest_run.sql` | `compare_view.js`, `register_view.js`, `entry_view.js` |
 | Offers, proofs, the year review | `settle_run.sql`, `post_run.sql` | `settle_view.js`, `review_view.js` |
+
+## 14. Entries of payroll, GST/HST, the year-end and the CPA (block 7.5, first two parts)
+
+**An act and its entry are one step.** In own books everything that a person approves, files or confirms writes its entry in the same step, or nothing is stored:
+
+| Event | Act of a person | Debit | Credit |
+|---|---|---|---|
+| Pay run | "Approve" | Wages (gross), Benefits (share of the employer) | Payroll deductions owed, Wages owed (net); vacation pay on its own account |
+| Return of GST/HST, Quick Method | The return is recorded as filed | HST, the part that the company keeps | Other income |
+| Return of GST/HST, regular method | The return is recorded as filed | no entry: the invoices and bills hold the tax already | |
+| Entry of the CPA | Recorded by the CPA or the owner | as entered | as entered |
+| Year-end | "Book the year-end entries" | see below | see below |
+
+A table (`tfai_book_act`) holds which act wrote which entry; an act has one entry at most, however often it arrives. A pay run that is opened again keeps its entry until it is approved again; then the same entry gets its next version. Such an entry is changed only where the act stands, never by hand in the list of transactions, and the same holds for the entry of an invoice. No AI connection causes an entry; an act that an AI prepares for a person is tried and rolled back whole, and it counts when the person confirms it in the web app.
+
+**What was owed is paid by a bank line.** The confirmation of the bank lines and the page of a waiting line also offer the net wages of a pay run, the payroll deductions of a month and a GST/HST return, by amount, day and direction. Two pay slips with the same net amount are offered to two lines and a third line of that amount stays a question; the sum of a whole run is offered too. When a person takes the offer, the line books against the account where the amount stands, and the page of the payroll or of the GST/HST knows the payment. In the other direction a payment that is matched on those pages gives its bank line its purpose. Taking one back takes back the other.
+
+**Year-end entries.** The page "Reconcile" shows the whole set of a year before it is booked: what each amount is for, how it was worked out, both accounts and the state. One press books it. The set holds
+
+- costs paid in advance, income received in advance, costs not billed yet and income not invoiced yet, from the register: the share that belongs to other years, by the same share for every month or by days, as the register says; on the first day of the next year each is taken back;
+- bank accounts in another currency at the rate of the last day, with the difference on "Exchange differences"; this stays;
+- open invoices and bills in another currency, the same way; on the first day of the next year this is taken back, so that the payment meets the amount of the invoice.
+
+The press stands for the set that the page shows; when anything changed since, it is refused and the new set is shown. A press after a change replaces the earlier set and takes out what is no longer needed; each entry keeps its number and its history. The press waits while a rate is missing, while an amount of the register has no account, or while an account in another currency has no opening entry; the page names each with the way to it. A year that is still running has no set, a closed year shows what was booked, a reviewed or filed year asks for the reason. A year that is over and whose set is not booked, or no longer right, cannot be marked as reviewed. When the next year opens, the daily run writes the entries that take the set back.
+
+**What was confirmed and has no entry.** Bank lines that were confirmed and pay runs that were approved before their books were open, or whose rate came later, are named on the same page with their number; one press books them.
+
+**Entries of the CPA.** In a year with own books an entry of the CPA is an entry of the books at once: it takes the accounts of the own chart, creates an account when the CPA writes a new name with its group and its CRA code, and stands on the list of transactions with its reference. There is no request for an outside ledger and no comparison afterwards. Taking it back takes the entry out. The papers and the draft of the return read it with the origin "CPA", as before. In a year with the books in Wave nothing changes.
+
+**Who may do what.** The owner and the CPA press; the user of a CPA and a reviewer read, and the controls are grey.
+
+**Differences from the private design,** each inside its rules. The set is booked and replaced only by a person; the daily run writes nothing but the entries of the next year that take a booked set back. When a figure changes after the press, the page and the review of the year name it, and the set waits for the next press. The value of customer deposits and of credits at suppliers is left as it is (section 7, number 15).
+
+| Part | SQL | Worker |
+|---|---|---|
+| Table of acts | `trade_base.sql` | – |
+| Pay run, GST/HST, what a bank line pays | `owed_run.sql`, `settle_run.sql`, `post_run.sql` | `settle_view.js`, `bookkeeping_view.js`, `entry_view.js`, `payroll_view.js`, `gst_view.js` |
+| Year-end entries, entries of the CPA | `year_run.sql`, `books_run.sql` | `yearend_view.js`, `compare_view.js`, `cpa_papers_view.js`, `register_view.js` |

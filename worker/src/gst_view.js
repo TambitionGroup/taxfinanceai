@@ -85,7 +85,8 @@ function accountHtml(ctx, st) {
   const rows = st.account ?? [];
   const events = [...(st.events ?? [])].reverse();
   const name = Object.fromEntries(KIND);
-  return `<h2 id="account">Account with the CRA</h2>${rows.length ? `<p>A plus is owed to the CRA, a minus to the company.</p>${table(['Day', 'What', 'Reporting period', '#Amount', '#Balance'], rows.map((a) => `<tr><td>${e(a.day)}</td><td>${e(name[a.kind])}</td><td>${e(a.period_end ?? '')}</td>${num(a.amount)}${num(a.balance)}</tr>`))}` : '<p>Nothing is recorded yet.</p>'}`
+  const entryOf = Object.fromEntries(events.map((x) => [x.event_id, x.entry_no]));
+  return `<h2 id="account">Account with the CRA</h2>${rows.length ? `<p>A plus is owed to the CRA, a minus to the company.</p>${table(['Day', 'What', 'Reporting period', '#Amount', '#Balance'], rows.map((a) => `<tr><td>${e(a.day)}</td><td>${e(name[a.kind])}${entryOf[a.event_id] ? `<br><a href="/app/c/${ctx.id}/transactions?id=${e(entryOf[a.event_id])}">Entry in the books</a>` : ''}</td><td>${e(a.period_end ?? '')}</td>${num(a.amount)}${num(a.balance)}</tr>`))}` : '<p>Nothing is recorded yet.</p>'}`
     + (events.length ? `<details><summary>Take a record back</summary>${ctx.form('void', `<div class="fields">${select('event_id', 'Record', events.map((x) => `<option translate="no" value="${e(x.event_id)}">${e(`${x.day} ${x.kind} ${x.period_end ?? ''}`)} ${minor(x.amount_minor)}</option>`).join(''))}${text('reason', 'Reason')}</div>`, 'Take it back')}</details>` : '');
 }
 

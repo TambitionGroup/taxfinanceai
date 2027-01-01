@@ -162,7 +162,7 @@ def test_more_sold_than_held_waits_until_a_person_enters_what_was_there_before(i
     s = stock(w)[CORP, "CAD"]
     assert (s["state"], s["short_day"], s["units"], s["stated"], list(counted(w))) == ("SHORT", "2026-06-20", "50", "20", ["held"])
     p = points(w)
-    assert (p["SECURITY_SHORT"], p["LINES_CLARIFY"], "HOLDING_DIFFERS" in p) == (1, 2, False)
+    assert (p["SECURITY_SHORT"], p["LINES_CLARIFY"], "HOLDING_DIFFERS" in p) == (1, 1, False)  # one point each, however many lines wait
     # 50 units bought for 400.00 the year before: 900.00 for 100 are 9.00 each; 80 of them cost 720.00, and 960.00 - 720.00 = 240.00
     item = by_hand(w, name="EXAMPLE CORP", bought="2025-11-03", quantity="50", cost="400.00")
     assert booked(w, "Sold 80") == (2, "POSTED", [(CASH, 96000, 0), (HELD, 0, 72000), (GAIN, 0, 24000)])

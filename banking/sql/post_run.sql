@@ -363,15 +363,17 @@ BEGIN
   head := jsonb_strip_nulls(jsonb_build_object('kind', p_kind, 'day', v_day, 'account', CASE WHEN p_kind <> 'JOURNAL' THEN a.id END, 'currency', v_cur, 'amount', v_minor, 'party', v_party.id, 'name', coalesce(v_who, CASE WHEN p_kind IN ('IN', 'OUT', 'PRIVATE') THEN left(public.tfai_bank_says(coalesce(content ->> 'what', v_text, v_name)), 120) END),
     'description', left(CASE WHEN content ? 'what' THEN public.tfai_bank_says(content ->> 'what') ELSE coalesce(v_text, v_who, v_name) END, 400)));
   figures := jsonb_strip_nulls(jsonb_build_object('value', v_value, 'currency', v_cur, 'amount', v_minor, 'to', CASE WHEN p_kind = 'MOVE' AND v_minor2 IS NOT NULL THEN jsonb_build_object('minor', v_minor2, 'currency', v_cur2, 'rate', v_rate2) END, 'sides', v_sides, 'proofs', nullif(v_proofs, '[]'::jsonb), 'lines', nullif(v_lines, '[]'::jsonb),
-    'hst', nullif(v_hst, 0), 'cost_hst', nullif(v_cost_hst, 0), 'says', v_text, 'key', CASE WHEN p_kind IN ('IN', 'OUT') THEN coalesce(public.tfai_booking_key(v_text), p_old.figures ->> 'key') END,
+    'hst', nullif(v_hst, 0), 'cost_hst', nullif(v_cost_hst, 0), 'says', v_text, 'owed', p_fixed -> 'owed', 'key', CASE WHEN p_kind IN ('IN', 'OUT') THEN coalesce(public.tfai_booking_key(v_text), p_old.figures ->> 'key') END,
     'paper', CASE WHEN p_kind = 'MOVE' OR NOT EXISTS (SELECT 1 FROM public.tfai_chart_account k JOIN public.tfai_invoice_roles(p_company) i ON lower(k.name) IN (lower(i.name), lower(i.account)) WHERE k.company_id = p_company AND k.id = ANY (v_accounts) AND i.role IN ('COST', 'ASSET', 'INCOME')) THEN 'NOT_NEEDED' WHEN v_no_paper THEN 'NONE' WHEN content ? 'files' AND v_hst = 0 AND v_cost_hst = 0 THEN 'ADDED' ELSE 'MISSING' END));
 END $fn$;
 
 -- ---- writing
 CREATE FUNCTION public.tfai_booking_next(p_company uuid, p_user bigint, b public.tfai_booking, p_more jsonb, p_reason text) RETURNS public.tfai_booking LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
-DECLARE n public.tfai_booking;
+DECLARE n public.tfai_booking; f jsonb := coalesce(p_more -> 'figures', b.figures);
 BEGIN
-  INSERT INTO public.tfai_booking SELECT (z.r).* FROM (SELECT jsonb_populate_record(b, p_more || jsonb_build_object('version_no', b.version_no + 1, 'reason', p_reason, 'set_by_id', p_user, 'set_at', public.tfai_clock())) AS r) z RETURNING * INTO n;
+  IF p_more ->> 'state' IS DISTINCT FROM 'VOID' THEN f := public.tfai_owed_mark(p_company, b.kind, b.content, f, b.day, b.currency, b.amount_minor, b.figures -> 'owed'); END IF;
+  INSERT INTO public.tfai_booking SELECT (z.r).* FROM (SELECT jsonb_populate_record(b, p_more || jsonb_build_object('figures', f, 'version_no', b.version_no + 1, 'reason', p_reason, 'set_by_id', p_user, 'set_at', public.tfai_clock())) AS r) z RETURNING * INTO n;
+  PERFORM public.tfai_owed_follow(p_company, p_user, b, n);
   RETURN n;
 END $fn$;
 -- Writes what tfai_booking_plan worked out (c): registers, entry and record. p_line is the bank line it comes from, p_entry_no the entry under which that line waited. The caller holds tfai_bill_locks and the lock of the books.
@@ -390,9 +392,10 @@ BEGIN
     || CASE WHEN v_no IS NOT NULL THEN jsonb_build_object('entry_no', v_no, 'version_no', (SELECT max(x.version_no) FROM public.tfai_entry x WHERE x.company_id = p_company AND x.entry_no = v_no), 'reason', coalesce(p_reason, 'The purpose of the bank line is known.')) ELSE '{}'::jsonb END;
   e := public.tfai_entry_write(p_company, p_user, e);
   INSERT INTO public.tfai_booking (company_id, id, version_no, no, kind, state, party_id, day, account_id, currency, amount_minor, content, figures, entry_no, origin, reason, set_by_id, set_at)
-  VALUES (p_company, coalesce(p_old.id, p_id), coalesce(p_old.version_no, 0) + 1, v_num, p_kind, 'POSTED', (c.head ->> 'party')::uuid, (c.head ->> 'day')::date, (c.head ->> 'account')::uuid, v_cur, (c.head ->> 'amount')::bigint, c.content, c.figures || CASE WHEN v_items <> '[]'::jsonb THEN jsonb_build_object('items', v_items) ELSE '{}'::jsonb END,
+  VALUES (p_company, coalesce(p_old.id, p_id), coalesce(p_old.version_no, 0) + 1, v_num, p_kind, 'POSTED', (c.head ->> 'party')::uuid, (c.head ->> 'day')::date, (c.head ->> 'account')::uuid, v_cur, (c.head ->> 'amount')::bigint, c.content, public.tfai_owed_mark(p_company, p_kind, c.content, c.figures, (c.head ->> 'day')::date, v_cur, (c.head ->> 'amount')::bigint, p_old.figures -> 'owed') || CASE WHEN v_items <> '[]'::jsonb THEN jsonb_build_object('items', v_items) ELSE '{}'::jsonb END,
           (e ->> 'entry_no')::bigint, coalesce(p_old.origin, p_origin), CASE WHEN p_old.id IS NOT NULL THEN coalesce(p_reason, 'The entry was changed.') END, p_user, public.tfai_clock()) RETURNING * INTO b;
   PERFORM public.tfai_audit(p_company, p_user, CASE WHEN p_old.id IS NULL THEN 'BOOKING_RECORDED' ELSE 'BOOKING_CHANGED' END, 'booking:' || b.id, jsonb_build_object('kind', b.kind, 'number', public.tfai_booking_number(b.no), 'version_no', b.version_no, 'entry_no', b.entry_no, 'origin', b.origin));
+  PERFORM public.tfai_owed_follow(p_company, p_user, p_old, b);
   RETURN b;
 END $fn$;
 -- takes an entry out. p_entry: its entry leaves the books too; not when the bank line behind it waits again under the same number
@@ -678,13 +681,14 @@ CREATE FUNCTION public.tfai_entry_rows(p_company uuid, p_from date, p_to date, p
          CASE WHEN n.state = 'VOID' OR n.kind = 'CLARIFY' THEN NULL ELSE coalesce(b.paper, i.paper, CASE WHEN n.kind IN ('INVOICE', 'CREDIT_NOTE') THEN 'THERE' WHEN n.kind IN ('COST', 'INCOME') AND n.origin = 'PROGRAM' THEN 'NONE' ELSE 'NOT_NEEDED' END) END
     FROM n JOIN l ON l.entry_id = n.id LEFT JOIN b ON b.entry_no = n.entry_no LEFT JOIN i ON i.entry_no = n.entry_no
 $fn$;
--- What an entry belongs to: a payment, a bill or invoice that came as a paper, an invoice made here, or an entry of a person. The one in force comes first when two had the same number.
+-- What an entry belongs to: a payment, a bill or invoice that came as a paper, an invoice made here, an entry of a person, or an act of the company such as a pay run. The one in force comes first when two had the same number.
 CREATE FUNCTION public.tfai_entry_owner(p_company uuid, p_nos bigint[]) RETURNS TABLE (entry_no bigint, owner text, side text, kind text, id uuid, number text, live boolean) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT DISTINCT ON (q.entry_no) q.* FROM (
     SELECT y.entry_no, 'PAYMENT' AS owner, y.side, y.kind, y.id, y.no::text AS number, y.state = 'POSTED' AS live FROM public.tfai_settle_now(p_company) y
     UNION ALL SELECT b.entry_no, 'BILL', b.side, b.kind, b.id, public.tfai_bill_number(b.no, b.number), b.state = 'POSTED' FROM public.tfai_bill_now(p_company) b
     UNION ALL SELECT k.entry_no, 'BOOKING', NULL, k.kind, k.id, public.tfai_booking_number(k.no), k.state = 'POSTED' FROM public.tfai_booking_now(p_company) k
-    UNION ALL SELECT s.entry_no, 'SALE', 'INCOME', d.kind, d.id, NULL, true FROM public.tfai_entry_source s JOIN public.tfai_sale_document d ON d.company_id = s.company_id AND d.id = public.tfai_uuid(s.source_id) WHERE s.company_id = p_company AND s.entry_no = ANY (p_nos) AND s.source_kind = 'CUSTOMER_INVOICE') q
+    UNION ALL SELECT s.entry_no, 'SALE', 'INCOME', d.kind, d.id, NULL, true FROM public.tfai_entry_source s JOIN public.tfai_sale_document d ON d.company_id = s.company_id AND d.id = public.tfai_uuid(s.source_id) WHERE s.company_id = p_company AND s.entry_no = ANY (p_nos) AND s.source_kind = 'CUSTOMER_INVOICE'
+    UNION ALL SELECT t.entry_no, 'ACT', NULL, t.act, NULL, t.key, true FROM public.tfai_book_act t WHERE t.company_id = p_company AND t.entry_no = ANY (p_nos)) q
    WHERE q.entry_no = ANY (p_nos) ORDER BY q.entry_no, q.live DESC
 $fn$;
 -- the accounts to name for an entry: what it was for; the tax, the open invoices and the money itself only when there is nothing else
@@ -932,7 +936,7 @@ BEGIN
   PERFORM public.tfai_booking_open(p_company, ARRAY[b.day]);
   SELECT * INTO c FROM public.tfai_booking_plan(p_company, b.kind, p_vals, public.tfai_booking_fixed(b), b);
   v_faults := c.faults; v_days := ARRAY[b.day, coalesce((c.head ->> 'day')::date, b.day)];
-  IF v_faults = '[]'::jsonb AND c.content = b.content AND c.figures - 'items' = b.figures - 'items' THEN RETURN b; END IF;
+  IF v_faults = '[]'::jsonb AND c.content = b.content AND c.figures - '{items,owed}'::text[] = b.figures - '{items,owed}'::text[] THEN RETURN b; END IF;
   IF length(coalesce(p_reason, '')) < 3 THEN v_faults := v_faults || public.tfai_trade_fault('reason', 'F-507', 'Enter the reason, at least 3 characters.'); END IF;
   IF v_faults <> '[]'::jsonb THEN PERFORM public.tfai_refuse('E-FIELDS', jsonb_build_object('faults', v_faults)); END IF;
   PERFORM public.tfai_booking_year(p_company, p_user, v_days, p_reason, true);
@@ -998,7 +1002,7 @@ DECLARE
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   PERFORM public.tfai_web_only();
-  IF v_action <> ALL ('{RECORD,CHANGE,VOID,PROVE,TRANSFER,DOUBLE,BACK,MANY}'::text[]) THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "action", "allowed": ["RECORD", "CHANGE", "VOID", "PROVE", "TRANSFER", "DOUBLE", "BACK", "MANY"]}'); END IF;
+  IF v_action <> ALL ('{RECORD,CHANGE,VOID,PROVE,TRANSFER,OWED,DOUBLE,BACK,MANY}'::text[]) THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "action", "allowed": ["RECORD", "CHANGE", "VOID", "PROVE", "TRANSFER", "OWED", "DOUBLE", "BACK", "MANY"]}'); END IF;
   FOREACH f IN ARRAY '{id,new_id,line,other}'::text[] LOOP IF p ? f AND public.tfai_uuid(p ->> f) IS NULL THEN PERFORM public.tfai_refuse('E-INPUT', jsonb_build_object('field', f)); END IF; END LOOP;
   IF NOT public.tfai_line_confirm_right(p_company, p_user) THEN RAISE EXCEPTION 'E-AUTH-ROLE' USING ERRCODE = 'TFA01'; END IF;
   PERFORM public.tfai_bill_locks(p_company);
@@ -1015,8 +1019,9 @@ BEGIN
     IF b.state <> 'POSTED' THEN PERFORM public.tfai_refuse('E-BOOKING-STATE', jsonb_build_object('number', public.tfai_booking_number(b.no), 'state', b.state)); END IF;
     IF (v_action = 'CHANGE' OR p ? 'version_no') AND public.tfai_int_field(p, 'version_no', 1, 1000000) IS DISTINCT FROM b.version_no THEN PERFORM public.tfai_refuse('E-STATE-TRANSITION', jsonb_build_object('version_no', b.version_no)); END IF;
   END IF;
-  IF v_action IN ('PROVE', 'TRANSFER', 'DOUBLE') AND v_line IS NULL OR v_action = 'BACK' AND b.id IS NULL AND v_line IS NULL THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "line"}'); END IF;
+  IF v_action IN ('PROVE', 'TRANSFER', 'OWED', 'DOUBLE') AND v_line IS NULL OR v_action = 'BACK' AND b.id IS NULL AND v_line IS NULL THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "line"}'); END IF;
   IF v_action IN ('TRANSFER', 'DOUBLE') AND v_other IS NULL THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "other"}'); END IF;
+  IF v_action = 'OWED' AND coalesce(p ->> 'owed', '') !~ '^[WRG][0-9]{1,9}$' THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "owed"}'); END IF;
 
   IF v_action = 'RECORD' THEN
     IF v_new IS NULL THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "new_id"}'); END IF;
@@ -1061,6 +1066,10 @@ BEGIN
       SELECT x.* INTO b FROM public.tfai_booking_now(p_company) x WHERE x.state = 'POSTED' AND x.figures -> 'proofs' @> jsonb_build_array(jsonb_build_object('line', v_line), jsonb_build_object('line', v_other)) LIMIT 1;
       IF b.id IS NOT NULL THEN RETURN jsonb_build_object('outcome', 'UNCHANGED', 'action', v_action, 'record', public.tfai_booking_json(p_company, b)); END IF;
     END IF;
+    IF v_action = 'OWED' THEN
+      SELECT x.* INTO b FROM public.tfai_booking_now(p_company) x WHERE x.state = 'POSTED' AND x.figures #>> '{owed,line}' = v_line::text LIMIT 1;
+      IF b.id IS NOT NULL THEN RETURN jsonb_build_object('outcome', 'UNCHANGED', 'action', v_action, 'record', public.tfai_booking_json(p_company, b)); END IF;
+    END IF;
     IF v_action = 'DOUBLE' AND EXISTS (SELECT 1 FROM public.tfai_txn_line t WHERE t.company_id = p_company AND t.id = v_other AND t.duplicate_of_id = v_line) THEN RETURN jsonb_build_object('outcome', 'UNCHANGED', 'action', v_action); END IF;
     PERFORM public.tfai_booking_open(p_company, v_days);
     IF v_action = 'PROVE' THEN  -- the books stay as they are, only their proof is new
@@ -1070,6 +1079,9 @@ BEGIN
     IF v_faults <> '[]'::jsonb THEN PERFORM public.tfai_refuse('E-FIELDS', jsonb_build_object('faults', v_faults)); END IF;
     PERFORM public.tfai_booking_year(p_company, p_user, v_days, v_reason, true);
     IF v_action = 'TRANSFER' THEN n := public.tfai_booking_pair(p_company, p_user, v_line, v_other);
+    ELSIF v_action = 'OWED' THEN
+      n := public.tfai_owed_take(p_company, p_user, v_line, p ->> 'owed', v_reason);
+      IF n.id IS NULL THEN PERFORM public.tfai_refuse('E-SETTLE-LINE', jsonb_build_object('reason', 'GONE', 'line', v_line)); END IF;
     ELSIF v_action = 'DOUBLE' THEN PERFORM public.tfai_line_double(p_company, p_user, v_line, v_other); RETURN jsonb_build_object('outcome', 'RECORDED', 'action', v_action);
     ELSIF b.id IS NULL THEN RETURN jsonb_build_object('outcome', CASE WHEN public.tfai_line_single(p_company, p_user, v_line) THEN 'RECORDED' ELSE 'UNCHANGED' END, 'action', v_action);
     ELSE
@@ -1168,7 +1180,7 @@ REVOKE CREATE ON SCHEMA public FROM tfai_svc;
 INSERT INTO public.tfai_tool (name, fn, needs_company, deny_action, subject_prefix, subject_key, read_only, action, locks_company, quarantine_allowed, params, types, client_use, allowed_to, description) VALUES
   ('entry_list', 'tfai_tool_entry_list', true, 'DENY_ENTRY_LIST', NULL, NULL, true, 'IMPORT_SOURCES', false, false, '{view,id,kind,account,state,party,paper,tag,from,to,fiscal_year,period_end,since,q,offset,line,copy,values}', '{"offset": {"type": "integer"}, "fiscal_year": {"type": "integer"}, "values": {"type": "object"}}', 'READ', 'ANY',
    'Every transaction in the ledger of the company, newest first. view LIST (state ACTIVE, POSTED, CLARIFY for bank lines whose purpose is not known yet, VOID, ALL; kind; account; party; paper THERE, ADDED, MISSING, NONE, NOT_NEEDED; tag; from, to or fiscal_year; since, the day of the last change; q for words, a number or an amount). With id, the number of the entry: its lines, bank lines, links, history, and for a waiting bank line what it could be. view FORM counts what a person would record (kind IN, OUT, PRIVATE for what a person paid, JOURNAL; line; copy) and stores nothing.'),
-  ('entry_do', 'tfai_tool_entry_do', true, 'DENY_ENTRY_DO', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{action,id,version_no,new_id,kind,line,other,values,rows,reason,separate}', '{"version_no": {"type": "integer"}, "values": {"type": "object"}, "rows": {"type": "array"}}', 'NO', 'ANY',
-   'Only for a person in the web app: say what a bank line was for or record a transaction by hand (RECORD), change it (CHANGE), take one out that no bank statement shows (VOID), join it with its bank line (PROVE), join the two halves of a transfer (TRANSFER), mark a line that stands on two statements (DOUBLE), undo one of these (BACK), and give up to 200 transactions the same account, tax, party or tag (MANY).'),
+  ('entry_do', 'tfai_tool_entry_do', true, 'DENY_ENTRY_DO', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{action,id,version_no,new_id,kind,line,other,owed,values,rows,reason,separate}', '{"version_no": {"type": "integer"}, "values": {"type": "object"}, "rows": {"type": "array"}}', 'NO', 'ANY',
+   'Only for a person in the web app: say what a bank line was for or record a transaction by hand (RECORD), change it (CHANGE), take one out that no bank statement shows (VOID), join it with its bank line (PROVE), join the two halves of a transfer (TRANSFER), say that a bank line is the net wages of a payroll run, the payroll deductions for the CRA or a GST/HST return (OWED, with the code of the offer), mark a line that stands on two statements (DOUBLE), undo one of these (BACK), and give up to 200 transactions the same account, tax, party or tag (MANY).'),
   ('entry_propose', 'tfai_tool_entry_propose', true, 'DENY_ENTRY_PROPOSE', NULL, NULL, false, 'EDIT_DRAFT', false, false, '{lines}', '{"lines": {"type": "array"}}', 'NO', 'ANY',
    'Propose what bank lines were for that wait in the ledger without a purpose: lines is a list of up to 200 with line, account (the id or the exact name of an account of the chart), and if known tax (0, 5, 13, 14 or 15), party (the id of a supplier or customer) and what. A person decides in the web app; nothing is entered in the ledger.');

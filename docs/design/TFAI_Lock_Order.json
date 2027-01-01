@@ -503,11 +503,13 @@
     "WP-12 wake-up of the agent desk (tfai_bk.desk_wake)": [
       "backup"
     ],
-    "WP-14 payroll (tfai_api_call: the payroll tools, with payroll_approve, timesheet_submit, timesheet_decide and wage_outside_set; tfai_output_order inside)": [
+    "WP-14 payroll (tfai_api_call: the payroll tools, with payroll_approve, timesheet_submit, timesheet_decide and wage_outside_set; tfai_output_order inside; TFAI-DEC-NEXT-007: tfai_pay_book and tfai_owed_follow inside payroll_approve and payroll_remittance_match in a company that keeps its own books)": [
       "backup",
       "company_row",
       "payroll",
-      "output"
+      "output",
+      "book",
+      "year_lock"
     ],
     "WP-14 timesheet read by the agent (tfai_agent_call: agent_parse_source, agent_format_text; tfai_timesheet_read inside)": [
       "backup",
@@ -688,7 +690,7 @@
     "TFAI-DEC-NEXT-004 reconciliation of a year (tfai_api_call: reconcile_year, difference_explain, difference_propose, ledger_account_link; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
     "TFAI-DEC-NEXT-004 list of the papers and reasons beside the filed return (tfai_api_call: paper_propose, paper_choose, tax_difference_explain)": ["backup", "company_row", "year_lock"],
     "TFAI-DEC-NEXT-004 papers of the CPA (tfai_api_call: paper_make; tfai_output_order inside)": ["backup", "company_row", "output"],
-    "TFAI-DEC-NEXT-004 an entry of the CPA typed in (tfai_api_call: cpa_adjustment_record)": ["backup", "company_row", "cpa_adjustment"],
+    "TFAI-DEC-NEXT-004 an entry of the CPA typed in (tfai_api_call: cpa_adjustment_record; TFAI-DEC-NEXT-007: in own books tfai_cpa_books takes the locks of the books and of the year first, and tfai_act_book books the entry)": ["backup", "company_row", "book", "year_lock", "cpa_adjustment"],
     "TFAI-DEC-NEXT-004 firm of the CPA (tfai_api_call: cpa_firm_set)": ["backup", "company_row", "cpa_firm"],
     "TFAI-DEC-NEXT-004 text of a letter (tfai_api_call: letter_text_set)": ["backup", "company_row", "letter_text"],
     "TFAI-DEC-NEXT-006 connection of the platform's Drive (tfai_api_call: platform_drive_set; tfai_store_open_all inside)": [
@@ -714,7 +716,7 @@
     "TFAI-DEC-NEXT-006 end of the access of a client, another CPA (tfai_api_call: leave_confirm, cpa_change, cpa_change_end)": ["backup", "company_row", "clients"],
     "TFAI-DEC-NEXT-007 customers, suppliers, products, sales taxes, look and texts (tfai_api_call: catalog_set, catalog_take, catalog_csv_add, catalog_csv_take, catalog_logo_set; tfai_register_set_do inside for a supplier)": ["backup", "company_row", "trade", "register"],
     "TFAI-DEC-NEXT-007 quotes, invoices, recurring invoices and credit notes (tfai_api_call: sale_set, sale_do; tfai_invoice_number_give, tfai_output_order and tfai_entry_write inside when an invoice or a credit note is issued)": ["backup", "company_row", "sale", "invoice_check", "output", "book"],
-    "TFAI-DEC-NEXT-007 daily run of the recurring invoices and the own books (tfai_bk.calendar_step TICK: the lock of the bills first, tfai_sale_due, then the calendars, then tfai_bill_due for the accepted papers that wait and tfai_bank_due for the confirmed bank lines without an entry)": ["backup", "trade", "sale", "calendar", "register", "book"],
+    "TFAI-DEC-NEXT-007 daily run of the recurring invoices and the own books (tfai_bk.calendar_step TICK: the lock of the bills first, tfai_sale_due, then the calendars, then tfai_bill_due for the accepted papers that wait and tfai_bank_due for the confirmed bank lines without an entry and the year-end entries that changed)": ["backup", "trade", "sale", "calendar", "register", "book", "year_lock"],
     "TFAI-DEC-NEXT-007 payments received, credits, refunds, write-offs (tfai_api_call: settle_do RECORD, CHANGE, VOID, BACK, PROVE, ASIDE; tfai_entry_write inside, tfai_year_review_set_do before a change in a reviewed year)": ["backup", "company_row", "book", "year_lock"],
     "TFAI-DEC-NEXT-007 receipt and statement of account as PDF (tfai_api_call: settle_do PAPER, STATEMENT; tfai_output_order inside)": ["backup", "company_row", "output"],
     "TFAI-DEC-NEXT-007 bank lines enter the company's own books (tfai_api_call: line_confirm, line_answer, line_classify, line_correct, invoice_press_confirm; the comparison of the invoices is made first, then tfai_bank_book or tfai_bank_unbook)": ["backup", "company_row", "invoice_check", "book"],
@@ -723,6 +725,8 @@
     "TFAI-DEC-NEXT-007 transactions by hand and from bank lines (tfai_api_call: entry_do RECORD, CHANGE, VOID, PROVE, TRANSFER, DOUBLE, BACK, MANY; tfai_register_set_do and tfai_entry_write inside, tfai_year_review_set_do before a change in a reviewed year)": ["backup", "company_row", "trade", "register", "invoice_check", "book", "year_lock"],
     "TFAI-DEC-NEXT-007 purposes that an AI proposes for bank lines (tfai_api_call: entry_propose)": ["backup", "company_row", "book"],
     "TFAI-DEC-NEXT-007 accounts of the company's own books (tfai_api_call: book_account_do)": ["backup", "company_row", "book"],
+    "TFAI-DEC-NEXT-007 a GST/HST return, its assessment and its payments in the company's own books (tfai_api_call: gst_record; tfai_gst_book, tfai_gst_unbook and tfai_owed_follow inside)": ["backup", "company_row", "invoice_check", "book", "year_lock"],
+    "TFAI-DEC-NEXT-007 year-end entries, and the entries of what was confirmed before (tfai_api_call: book_entries_do YEAR_END, UNDO, REST; tfai_bank_book, tfai_pay_book and tfai_gst_book inside REST)": ["backup", "company_row", "payroll", "book", "year_lock"],
     "TFAI-DEC-NEXT-007 statement file of a bank read by the agent (tfai_agent_call: agent_parse_source, agent_format_text; tfai_bank_file_take inside)": ["backup", "bk_agent", "compliance", "company_row", "source_use", "account_lines"],
     "TFAI-DEC-NEXT-007 answer about a statement file of a bank (tfai_api_call: bank_files_do)": ["backup", "company_row", "source_use", "account_lines"],
     "TFAI-DEC-NEXT-006 company documents (tfai_api_call: company_document_set)": ["backup", "company_row", "company_document"],

@@ -8,7 +8,7 @@ import { data, get, hidden, invoiceRefusal, minor } from './invoice_view.js';
 import { filedYears, reasonAsk, reasonOf, reasonRefusal } from './reason_view.js';
 import { driveFile } from './files_view.js';
 import { WAITS, driveLink } from './review_view.js';
-import { offerText, paysIt, settleLink } from './settle_view.js';
+import { OWES, offerText, paysIt, settleLink } from './settle_view.js';
 import { bookParts } from './trade_view.js';
 import { filesHtml } from './bankfile_view.js';
 import { yearName } from './years.js';
@@ -87,7 +87,7 @@ function confirmHtml(ctx, r, q) {
   const open = r.lines.filter((l) => !l.confirmation && r.offers?.[l.line_id]?.several);
   const several = open.length;
   const wait = [open.some((l) => l.in_minor) && ['INCOME', 'Money received'], open.some((l) => !l.in_minor) && ['EXPENSE', 'Money paid']].filter(Boolean);
-  const pays = offered.length ? `<fieldset class="part offers"><legend><h3>What these lines pay</h3></legend>${offered.map((l) => { const o = r.offers[l.line_id]; return `<label class="tick"><input type="checkbox" name="take" value="${e(`${l.statement_id} ${l.mark}.${o.code}`)}" checked><span><span>${e(l.date)}</span> <b translate="no">${e(`${l.in_minor ? '' : '-'}${money(l.in_minor ?? l.out_minor, l.currency)} ${l.currency}`)}</b> ${o.kind === 'TRANSFER' ? '' : `<span>${paysIt(o) ? 'It pays' : 'It proves'}</span> `}${offerText(o, !!l.in_minor)}</span></label>`; }).join('')}<p class="hint">A line without its tick is confirmed too, and stands under "To be clarified" in the books.</p></fieldset>` : '';
+  const pays = offered.length ? `<fieldset class="part offers"><legend><h3>What these lines pay</h3></legend>${offered.map((l) => { const o = r.offers[l.line_id]; return `<label class="tick"><input type="checkbox" name="take" value="${e(`${l.statement_id} ${l.mark}.${o.code}`)}" checked><span><span>${e(l.date)}</span> <b translate="no">${e(`${l.in_minor ? '' : '-'}${money(l.in_minor ?? l.out_minor, l.currency)} ${l.currency}`)}</b> ${o.kind === 'TRANSFER' || Object.hasOwn(OWES, o.kind) ? '' : `<span>${paysIt(o) ? 'It pays' : 'It proves'}</span> `}${offerText(o, !!l.in_minor)}</span></label>`; }).join('')}<p class="hint">A line without its tick is confirmed too, and stands under "To be clarified" in the books.</p></fieldset>` : '';
   const more = several && !q.question ? `<p class="notice"><span>${several === 1 ? 'For one line several open invoices fit.' : `For ${several} lines several open invoices fit.`} Choose the right one after the confirmation.</span> ${wait.map(([side, t]) => `<a href="${e(settleLink(ctx.at.replace(/\/bookkeeping$/, ''), { side, lines: true }))}">${wait.length > 1 ? t : 'Bank lines that wait'}</a>`).join(' ')}</p>` : '';
   const press = q.question ? '<p>The list shows only the lines with a question. Show all lines to confirm them.</p>'
     : `<form method="post" action="/app/lines/confirm">${ctx.head}${hidden('back', address(q))}${[...marks].map(([id, m]) => hidden('statement', `${id} ${m.join(' ')}`)).join('')}${pays}${more}<button>${icon('yes')}Confirm the lines shown</button></form>`;
@@ -182,7 +182,7 @@ export async function linesPost(action, form, cid, { call }) {
   const no = (r, view = back) => ({ view, ok: false, text: `Not done: ${lineRefusal(r)}.`, bad: r.code === 'E-LINE-CHANGED' ? r.items ?? [] : [] });
   if (action === 'confirm') {
     // a ticked offer goes with the mark of its line: <line>.<version>.<class>.<offer>
-    const taken = new Map(form.getAll('take').map(String).filter((x) => /^[0-9a-f-]{36} [0-9]+\.[0-9]+\.[0-9]+\.[IPBT][0-9]{1,9}$/.test(x)).map((x) => [x.slice(0, x.lastIndexOf('.')), x.slice(37)]));
+    const taken = new Map(form.getAll('take').map(String).filter((x) => /^[0-9a-f-]{36} [0-9]+\.[0-9]+\.[0-9]+\.[IPBTWRG][0-9]{1,9}$/.test(x)).map((x) => [x.slice(0, x.lastIndexOf('.')), x.slice(37)]));
     const statements = form.getAll('statement').map((x) => { const [id, ...m] = String(x).split(' '); return { statement_id: id, lines: m.map((k) => taken.get(`${id} ${k}`) ?? k).join(' ') }; });
     if (!statements.length) return no({ code: 'NOTHING' });
     const r = await call('line_confirm', { company_id: cid, statements });

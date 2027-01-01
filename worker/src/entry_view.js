@@ -7,7 +7,7 @@ import { ENTRY_STEPS } from './role_view.js';
 import { billSays, reasonText } from './bill_codes.js';
 import { accountName, bookParts, formTools, kept, link, opened } from './trade_view.js';
 import { OFFLINE, dateField, press } from './paper_view.js';
-import { offerText, paysIt, settleLink, settleRefusal } from './settle_view.js';
+import { OWES, offerText, paysIt, settleLink, settleRefusal } from './settle_view.js';
 import { billLink } from './bill_view.js';
 import { BY, KINDS, NEW, PAGE, SOURCE, STEPS, accountField, askFor, booksHtml, editHtml, facts, formHtml, formLabels, formOf, idOf, kindOf, money, partyField, reasonField, step, valuesOf } from './entry_form.js';
 
@@ -15,7 +15,7 @@ const KIND = { INVOICE: 'Invoice', BILL: 'Bill', PAYMENT: 'Payment', CREDIT_NOTE
 const PAPER = { THERE: 'Paper there', ADDED: 'Paper added', MISSING: 'Paper missing', NONE: 'No invoice', NOT_NEEDED: 'No paper needed' };
 const STATE = { posted: 'With a purpose', clarify: 'To be clarified', void: 'Taken out', all: 'With those taken out' };
 const TABS = [[{}, 'All', ''], [{ state: 'clarify' }, 'To be clarified', 'clarify'], [{ paper: 'missing' }, 'Paper missing', 'missing'], [{ state: 'void' }, 'Taken out', '']];
-const DONE = { record: 'The transaction is recorded.', change: 'The change is saved.', void: 'It is taken out. It no longer counts.', prove: 'The bank statement now proves it.', transfer: 'Both bank lines are one transfer now.', double: 'The payment counts once now.', back: 'The step is undone.' };
+const DONE = { record: 'The transaction is recorded.', change: 'The change is saved.', void: 'It is taken out. It no longer counts.', prove: 'The bank statement now proves it.', transfer: 'Both bank lines are one transfer now.', double: 'The payment counts once now.', back: 'The step is undone.', owed: 'The bank line pays what was owed.' };
 const LINE = { USED: 'this bank line belongs to another entry already', RECORDED: 'this amount is recorded already. Open it and take the bank line there, or mark that this is other money', FITS: 'the bank statement shows this amount already. Take its line, or mark that this is other money',
   SAME_ACCOUNT: 'both lines stand on the same account', AMOUNT: 'the two amounts are different', DAYS: 'the two days are too far apart', STATEMENT: 'the two statements do not overlap, so these are two payments' };
 export const entryRefusal = (r) => (r?.code === 'E-SETTLE-LINE' ? LINE[r.reason] : null) ?? billSays(r) ?? settleRefusal(r);
@@ -146,6 +146,7 @@ function waitHtml(ctx, r, x) {
     const text = `<span>${offerText(o, incoming)}</span>`;
     if (paysIt(o)) return `<div class="row">${r.may ? link(settleLink(ctx.base, { side, fresh: 'payment', line, invoice: o.id }), incoming ? 'It pays this invoice' : 'It pays this bill', 'yes') : ''}${text}</div>`;
     if (o.kind === 'TRANSFER') return stepHtml(ctx, 'line', 'transfer', [['line', line], ['other', o.id]], 'It is one transfer', 'yes', r.may, text);
+    if (Object.hasOwn(OWES, o.kind)) return stepHtml(ctx, 'line', 'owed', [['line', line], ['owed', `${OWES[o.kind][0]}${o.no}`]], 'It is this one', 'yes', r.may, text);
     if (o.kind === 'BOOKING') return stepHtml(ctx, 'line', 'prove', [['id', o.id], ['line', line]], 'It is this one', 'yes', r.may, text);
     return `<div class="row">${link(settleLink(ctx.base, { side, id: o.id }), 'Open it', 'link')}${text}</div>`;
   }).join('');
@@ -158,10 +159,13 @@ function waitHtml(ctx, r, x) {
     + `${half ? `<h4>The other half of a transfer</h4><p class="hint">Money that went from one account of the company to another stands on two statements. Both lines become one transaction.</p>${half}` : ''}${twice ? `<h4>The same payment on two statements</h4><p class="hint">Two statements that overlap can show one payment twice. Then it counts once.</p>${twice}` : ''}</section>`;
 }
 const SALE = { INVOICE: 'invoices', CREDIT_NOTE: 'invoices' };
+// an entry that an act of a person wrote: the page of the act
+const ACT = { PAYROLL: (key) => [`payroll/${key}`, 'Open the pay run'], GST: () => ['gst', 'Open the GST/HST page'], YEAR_END: (key, ctx) => { const y = ctx.years.find((x) => x.end === key.slice(0, 10)); return [`reconcile${y ? `?year=${encodeURIComponent(y.name)}` : ''}#year-end`, 'Open the year-end entries']; }, CPA: () => ['cpa#entries', 'Open the entries of the CPA'] };
 // what the entry comes from: its own page is the place to change it
 function ownerLink(ctx, x) {
   const o = x.owner;
   if (!o || o.what === 'BOOKING') return '';
+  if (o.what === 'ACT') return Object.hasOwn(ACT, o.kind) ? (([at, label]) => link(`${ctx.base}/${at}`, label, 'link', false))(ACT[o.kind](encodeURIComponent(o.number), ctx)) : '';
   const [href, label] = o.what === 'BILL' ? [billLink(ctx.base, { side: o.side, id: o.id }), o.side === 'INCOME' ? 'Open the invoice' : 'Open the bill'] : o.what === 'SALE' ? [`${ctx.base}/sales?kind=${SALE[o.kind] ?? 'invoices'}&id=${o.id}`, o.kind === 'CREDIT_NOTE' ? 'Open the credit note' : 'Open the invoice'] : [settleLink(ctx.base, { side: o.side, id: o.id }), 'Open the payment'];
   return link(href, label, 'link', false);
 }
@@ -198,10 +202,10 @@ function shownHtml(ctx, r) {
 }
 
 // got: the answers of entryReads; typed: { form, values, faults, key } of a small form, { form: 'many', values, left } of a change for many, or { answer, keep, more, items, pressed } of the form
-export function entryHtml({ entries, record, choices }, csrf, cid, q, { lang = 'en', typed = null } = {}) {
+export function entryHtml({ entries, record, choices }, csrf, cid, q, { lang = 'en', typed = null, years = [] } = {}) {
   const base = `/app/c/${e(cid)}`;
   const shown = typed?.answer ?? record;
-  const ctx = { csrf, cid, q, lang, typed, base, keep: typed?.keep ?? null, more: typed?.more, items: typed?.items, pressed: typed?.pressed, asset: typed?.keep ? !!typed.keep.asset : q.fresh === 'asset', kind: PAGE[shown?.kind] ?? 'out', at: (x) => entryLink(base, x),
+  const ctx = { csrf, cid, q, lang, typed, base, years: years ?? [], keep: typed?.keep ?? null, more: typed?.more, items: typed?.items, pressed: typed?.pressed, asset: typed?.keep ? !!typed.keep.asset : q.fresh === 'asset', kind: PAGE[shown?.kind] ?? 'out', at: (x) => entryLink(base, x),
     openNo: record?.record?.no, picked: new Set(typed?.values?.pick ?? []), left: typed?.left };
   const parts = bookParts(cid, 'entries');
   const scripts = '<script type="module" src="/app/assets/form.js"></script>';
@@ -287,9 +291,9 @@ export async function entryPost(kind, action, form, cid, { call }) {
   }
   // the small steps: a proof, a transfer of two lines, a payment that stands twice, taking out and taking back
   const other = idOf(form, 'other');
-  const r = await act({ action: action.toUpperCase(), ...(id ? { id } : {}), ...(['prove', 'transfer', 'double', 'back'].includes(action) && line ? { line } : {}), ...(other ? { other } : {}), ...(['void', 'back'].includes(action) ? version : {}), ...reason });
+  const r = await act({ action: action.toUpperCase(), ...(id ? { id } : {}), ...(['prove', 'transfer', 'double', 'back', 'owed'].includes(action) && line ? { line } : {}), ...(action === 'owed' && /^[WRG][0-9]{1,9}$/.test(get(form, 'owed')) ? { owed: get(form, 'owed') } : {}), ...(other ? { other } : {}), ...(['void', 'back'].includes(action) ? version : {}), ...reason });
   const here = /^[1-9][0-9]{0,14}$/.test(get(form, 'here')) ? get(form, 'here') : idOf(form, 'here') || id;  // the page on which the button stands
   if (r.ok) return { ok: true, text: r.outcome === 'UNCHANGED' ? 'Nothing was changed.' : DONE[action], view: address(r.record ? { id: String(r.record.no) } : action === 'back' && here ? { id: here } : { state: 'clarify' }) };
-  const key = [...form.entries()].filter(([k]) => ['id', 'line', 'other'].includes(k)).map(([, v]) => v).join('|');
+  const key = [...form.entries()].filter(([k]) => ['id', 'line', 'other', 'owed'].includes(k)).map(([, v]) => v).join('|');
   return { ok: false, text: `Nothing was done: ${entryRefusal(r)}.`, view: r.code === 'E-NOT-FOUND' || !here ? address({}) : address({ id: here }), typed: { form: action, values: kept(form), faults: r.faults ?? [], key } };
 }

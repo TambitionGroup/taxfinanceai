@@ -258,6 +258,18 @@ CREATE FUNCTION public.tfai_book_check_day(p_company uuid, p_account uuid, p_cha
     FROM n
 $fn$;
 
+-- What an account in another currency held when its books began here, in that currency, a debt with a minus sign. The balances that are carried into a year are in Canadian dollars only: the foreign amounts are counted from the last
+-- opening that a person recorded (known), else from the beginning of the books with what the first statement says about that day.
+CREATE FUNCTION public.tfai_book_base(p_company uuid, a public.tfai_account, p_chart uuid, p_first date, p_to date, OUT since date, OUT known boolean, OUT stated boolean, OUT base bigint) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE f public.tfai_statement;
+BEGIN
+  SELECT s.* INTO f FROM public.tfai_recon_statements(p_company, a.id) s WHERE s.period_end >= p_first ORDER BY s.period_start, s.period_end, s.id LIMIT 1;
+  SELECT coalesce(max(q.day), p_first), max(q.day) IS NOT NULL INTO since, known FROM public.tfai_book_money(p_company, p_chart, a.currency, p_first, p_to) q WHERE q.kind = 'OPENING';
+  stated := NOT known AND f.id IS NOT NULL;
+  base := CASE WHEN stated THEN CASE WHEN a.kind IN ('BANK', 'OTHER_ASSET') THEN 1 ELSE -1 END * (f.opening_minor + coalesce((SELECT sum(CASE t.effect WHEN 'INCREASE' THEN t.amount_minor ELSE -t.amount_minor END) FROM public.tfai_txn_line t
+            WHERE t.company_id = p_company AND t.statement_id = f.id AND t.posted_on < p_first), 0)) ELSE 0 END;
+END $fn$;
+
 -- Every bank account, card, investment account, line of credit and loan of the company in a year whose books are kept here. The balances have the sign of the statement: what is owed on a card is positive.
 CREATE FUNCTION public.tfai_book_check_rows(p_company uuid, per public.tfai_fiscal_period, p_account uuid DEFAULT NULL) RETURNS SETOF jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE k record; a public.tfai_account; st public.tfai_statement; f public.tfai_statement; v_open jsonb; v_first date; v_since date; v_sign int; v_day date; v_bal bigint; v_then bigint; v_from text; v_base bigint; v_known boolean; v_stopped int; j jsonb; b jsonb; d0 date; v_state text;
@@ -272,16 +284,13 @@ BEGIN
     v_sign := CASE WHEN a.kind IN ('BANK', 'OTHER_ASSET') THEN 1 ELSE -1 END; v_from := NULL;
     SELECT s.* INTO st FROM public.tfai_recon_statements(p_company, a.id) s WHERE s.period_start <= per.end_date AND s.period_end >= per.start_date AND public.tfai_statement_wait(p_company, s.id) IS NULL ORDER BY s.period_end DESC, s.period_start DESC, s.id LIMIT 1;
     SELECT count(*) INTO v_stopped FROM public.tfai_recon_statements(p_company, a.id) s WHERE s.period_start <= per.end_date AND s.period_end >= per.start_date AND public.tfai_statement_wait(p_company, s.id) IS NOT NULL;
-    SELECT s.* INTO f FROM public.tfai_recon_statements(p_company, a.id) s WHERE s.period_end >= v_first ORDER BY s.period_start, s.period_end, s.id LIMIT 1;
     v_day := least(coalesce(st.period_end, greatest(public.tfai_today(), per.start_date)), per.end_date);
     -- what the account held when its books began here
     IF a.currency = 'CAD' THEN
       v_since := per.start_date;
       SELECT coalesce(sum((o.value ->> 2)::bigint), 0), coalesce(bool_and(o.value ->> 2 IS NOT NULL), true) INTO v_base, v_known FROM jsonb_array_elements(v_open) o WHERE public.tfai_uuid(o.value ->> 0) = k.chart;
-    ELSE  -- the carried balances are in Canadian dollars: the foreign amounts are counted from the first year here, or from the last opening that a person recorded
-      SELECT coalesce(max(q.day), v_first), max(q.day) IS NOT NULL INTO v_since, v_known FROM public.tfai_book_money(p_company, k.chart, a.currency, v_first, per.end_date) q WHERE q.kind = 'OPENING';
-      v_base := CASE WHEN v_known OR f.id IS NULL THEN 0 ELSE v_sign * (f.opening_minor + coalesce((SELECT sum(CASE t.effect WHEN 'INCREASE' THEN t.amount_minor ELSE -t.amount_minor END) FROM public.tfai_txn_line t WHERE t.company_id = p_company AND t.statement_id = f.id AND t.posted_on < v_first), 0)) END;
-      v_from := CASE WHEN NOT v_known AND f.id IS NOT NULL THEN 'STATEMENT' END;
+    ELSE
+      SELECT x.since, x.base, CASE WHEN x.stated THEN 'STATEMENT' END INTO v_since, v_base, v_from FROM public.tfai_book_base(p_company, a, k.chart, v_first, per.end_date) x;
       v_known := true;
     END IF;
     v_bal := CASE WHEN st.id IS NULL THEN NULL WHEN st.period_end <= per.end_date THEN st.closing_minor
@@ -314,6 +323,8 @@ CREATE FUNCTION public.tfai_book_check_points(p_company uuid, per public.tfai_fi
   UNION ALL SELECT jsonb_build_object('code', 'LINES_CLARIFY', 'count', count(*), 'from', min(e.entry_date), 'to', max(e.entry_date)) FROM public.tfai_entry e WHERE e.company_id = p_company AND e.period_id = per.id AND e.kind = 'CLARIFY' AND e.state = 'POSTED'
      AND NOT EXISTS (SELECT 1 FROM public.tfai_entry n WHERE n.company_id = p_company AND n.entry_no = e.entry_no AND n.version_no > e.version_no) HAVING count(*) > 0
   UNION ALL SELECT jsonb_build_object('code', 'BILLS_WAIT', 'count', count(*)) FROM public.tfai_bill_waiting(p_company, NULL) b WHERE public.tfai_iso_date(b.doc ->> 'issue') BETWEEN per.start_date AND per.end_date HAVING count(*) > 0
+  UNION ALL SELECT jsonb_build_object('code', 'PAY_RUNS_NOT_BOOKED', 'count', count(*), 'from', min(t.pay_date), 'to', max(t.pay_date)) FROM public.tfai_pay_period t WHERE t.company_id = p_company AND t.pay_date BETWEEN per.start_date AND per.end_date
+     AND EXISTS (SELECT 1 FROM public.tfai_pay_line l WHERE l.company_id = p_company AND l.period_id = t.id AND l.state = 'FINAL') AND (public.tfai_act_entry(p_company, 'PAYROLL', t.id::text)).state IS DISTINCT FROM 'POSTED' HAVING count(*) > 0
 $fn$;
 
 CREATE FUNCTION public.tfai_book_check_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
@@ -327,7 +338,10 @@ BEGIN
   RETURN jsonb_build_object('today', public.tfai_today(), 'may', public.tfai_line_confirm_right(p_company, p_user), 'own_books', public.tfai_sale_own_books(p_company),
     'year', jsonb_build_object('fiscal_year', public.tfai_fiscal_year_no(per), 'from', per.start_date, 'to', per.end_date, 'own', v_own, 'stage', public.tfai_year_stage(p_company, per)), 'accounts', v_rows,
     'clarify', (SELECT count(*) FROM public.tfai_entry e WHERE e.company_id = p_company AND e.period_id = per.id AND e.kind = 'CLARIFY' AND e.state = 'POSTED' AND NOT EXISTS (SELECT 1 FROM public.tfai_entry n WHERE n.company_id = p_company AND n.entry_no = e.entry_no AND n.version_no > e.version_no)),
-    'securities', public.tfai_invest_shown(p_company, per));
+    'securities', public.tfai_invest_shown(p_company, per))
+    || CASE WHEN v_own AND v_account IS NULL THEN jsonb_build_object('year_end', public.tfai_year_end_shown(p_company, per),
+         'rest', jsonb_build_object('lines', (SELECT coalesce(sum((x.value ->> 'confirmed_count')::int), 0) FROM jsonb_array_elements(v_rows) x),
+           'pay_runs', (SELECT coalesce(sum((x ->> 'count')::int), 0) FROM public.tfai_book_check_points(p_company, per) x WHERE x ->> 'code' = 'PAY_RUNS_NOT_BOOKED'))) ELSE '{}'::jsonb END;
 END $fn$;
 
 CREATE FUNCTION public.tfai_tool_book_account_list(p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -384,7 +398,7 @@ $a$],
 $do$;
 
 DO $own$ DECLARE f regprocedure; BEGIN
-  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^tfai_(acct_|book_money$|book_check_|tool_book_(account_(list|do)|check)$)' LOOP
+  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^tfai_(acct_|book_money$|book_base$|book_check_|tool_book_(account_(list|do)|check)$)' LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     IF f::text ~ '^(public\.)?tfai_(tool_book_|acct_(list|act|open)_do\(|book_check_do\()' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO tfai_app', f); END IF;
   END LOOP;

@@ -14,6 +14,8 @@ import { billHtml, billLive } from '../src/bill_view.js';
 import { entryHtml, entryLive } from '../src/entry_view.js';
 import { accountsHtml, accountsLive } from '../src/accounts_view.js';
 import { compareHtml } from '../src/compare_view.js';
+import { periodHtml } from '../src/payroll_view.js';
+import { codesHtml, entriesHtml } from '../src/cpa_papers_view.js';
 import { bookkeepingHtml } from '../src/bookkeeping_view.js';
 import { CID, FILE, VALUES, formAnswer, id, listAnswer, recordOf } from './trade_world.mjs';
 import * as sold from './sale_world.mjs';
@@ -21,6 +23,7 @@ import * as paid from './settle_world.mjs';
 import * as due from './bill_world.mjs';
 import * as done from './entry_world.mjs';
 import * as kept from './accounts_world.mjs';
+import * as ends from './yearend_world.mjs';
 
 const LONG = 'Synthetic Company With A Very Long Name That Goes On For Quite A While Incorporated';
 const records = (k) => Array.from({ length: 9 }, (_, i) => recordOf(k, { id: id(i + 1), no: i + 1, name: i === 2 ? LONG : `${VALUES[k].name} ${i + 1}` }));
@@ -51,6 +54,11 @@ const CHART = { accounts: kept.listAnswer([...kept.ALL.map((k) => kept.rowOf(k))
 const OTHER = { field: 'code', rule: 'F-508', says: '1002 is an asset code. The group is Costs.' };
 const MANY = { open_count: 240, old_count: 2, waits_count: 240, confirmed_count: 9, stopped: 2, waits: kept.comparedOf('CARD').waits, opening: { day: '2026-01-01', statement_minor: 1, books_minor: 2, difference_minor: 1 } };
 const agreed = (rows, over) => (lang) => compareHtml(kept.compareAnswer(rows, over), CID, { lang }).body;
+// the year-end entries after a change and with everything that can be missing, a pay run with its entry, and the entries of the CPA in own books
+const ended = (plan, over, stage) => (lang) => compareHtml(ends.yearAnswer(plan, over, stage), CID, { csrf: 'c', lang }).body;
+const SET = ends.planOf([{ ...ends.BOOKED[0], label: LONG, state: 'CHANGED' }, ...ends.BOOKED.slice(1), ends.GONE], { ...ends.PRESSED, carried: ends.CARRIED });
+const OWN = { own: true, entries: [{ ...ends.ENTRIES[0], description: LONG }], chart: [...ends.CHART, { id: id(67), account: LONG, name: '' }], gate: [] };
+const AREA = { at: `/app/c/${CID}`, head: '', y: { name: '2026', year: 2026, start: '2026-01-01', end: '2026-12-31' }, client: false, open: true, closed: false };
 const banked = (files) => (lang) => bookkeepingHtml(kept.linesAnswer(files), 'c', CID, { line: '', statement: '', account: '', month: '', all: false, question: false }, { y: { name: '2026', year: 2026, start: '2026-01-01', end: '2026-12-31' }, lang }).body;
 const PAGES = {
   'customers list': trade('customers', 'CUSTOMER'), 'customer open': trade('customers', 'CUSTOMER', recordOf('CUSTOMER', { name: LONG })), 'customer new': trade('customers', 'CUSTOMER', null), 'supplier open': trade('suppliers', 'SUPPLIER', recordOf('SUPPLIER')),
@@ -78,6 +86,8 @@ const PAGES = {
   'accounts list': chart({}, CHART), 'account open': chart({ id: kept.ACCOUNT.INK }, { ...CHART, record: kept.recordAnswer('INK', { name: LONG }) }), 'account new': chart({ fresh: true }, { record: kept.formAnswer() }),
   'account below': chart({ id: kept.ACCOUNT.INK, edit: true }, { record: kept.changeAnswer('INK') }), 'account changed': chart({ id: kept.ACCOUNT.INK, edit: true }, { record: kept.changeAnswer('INK', { code: '1002' }, { asks: true, faults: [OTHER] }) }),
   'reconcile': agreed([kept.comparedOf('CHEQUING', { ...kept.TOO_MUCH, ...MANY, name: LONG }), ...['CARD', 'DOLLARS', 'LOAN', 'BROKER'].map((k) => kept.comparedOf(k))], { securities: kept.SECURITIES, clarify: 3 }),
+  'year-end entries': ended(SET, { rest: { lines: 3, pay_runs: 1 } }, 'REVIEWED'), 'year-end missing': ended(ends.planOf([ends.ROWS.BANK], { stops: ends.STOPS })),
+  'pay run booked': () => periodHtml(ends.payAnswer({ entry_no: 12 }), 'c', CID).body, 'entries of the CPA': () => entriesHtml(AREA, OWN) + codesHtml(AREA, OWN),
   'bank files': banked([...kept.REASONS.map((x) => kept.fileOf(x, { name: `${LONG}.qfx` })), kept.TAKEN, kept.REPEATED, kept.ASIDE]),
 };
 const attr = (t) => t.replaceAll('&', '&amp;').replaceAll('"', '&quot;');

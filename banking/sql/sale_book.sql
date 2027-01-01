@@ -6,7 +6,8 @@ SET LOCAL ROLE tfai_svc;
 DO $do$
 DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
     ['public.tfai_chart_standard()', $a$'ASSET', NULL, 'CLARIFY', false),$a$, $a$'ASSET', NULL, 'CLARIFY', false),
-    (121, 'Supplier credits and money paid ahead', '供应商余额和预付款', '供應商餘額和預付款', 'ASSET', '1484', NULL, true),$a$],
+    (121, 'Supplier credits and money paid ahead', '供应商余额和预付款', '供應商餘額和預付款', 'ASSET', '1484', NULL, true),
+    (122, 'Accrued income', '应计收入', '應計收入', 'ASSET', '1060', NULL, true),$a$],
     ['public.tfai_chart_standard()', $a$'LIABILITY', '3140', NULL, false),$a$, $a$'LIABILITY', '3140', NULL, false),
     (209, 'Customer deposits and credits', '客户预付款和余额', '客戶預付款和餘額', 'LIABILITY', '2961', NULL, true),
     (210, 'Wages owed', '应付工资', '應付薪資', 'LIABILITY', '2624', NULL, true),
@@ -14,7 +15,9 @@ DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
     (212, 'Payroll deductions owed', '应付工资代扣款', '應付薪資代扣款', 'LIABILITY', '2680', NULL, true),
     (213, 'Income tax owed', '应付所得税', '應付所得稅', 'LIABILITY', '2680', NULL, true),
     (214, 'Other taxes on sales owed', '其他应付销售税', '其他應付銷售稅', 'LIABILITY', '2680', NULL, true),
-    (215, 'Company owes employees', '公司欠员工', '公司欠員工', 'LIABILITY', '2620', NULL, true),$a$],
+    (215, 'Company owes employees', '公司欠员工', '公司欠員工', 'LIABILITY', '2620', NULL, true),
+    (216, 'Vacation pay owed', '应付休假工资', '應付休假薪資', 'LIABILITY', '2624', NULL, true),
+    (217, 'Accrued costs', '应计费用', '應計費用', 'LIABILITY', '2620', NULL, true),$a$],
     ['public.tfai_chart_standard()', $a$'匯兌差額', 'INCOME', '8231', NULL, true),$a$, $a$'匯兌差額', 'INCOME', '8231', NULL, true),
     (408, 'Discounts given', '给予的折扣', '給予的折扣', 'INCOME', '8000', NULL, true),
     (409, 'Gains and losses on investments', '投资买卖损益', '投資買賣損益', 'INCOME', '8211', NULL, false),$a$]];
@@ -36,11 +39,12 @@ $do$;
 CREATE FUNCTION public.tfai_book_purposes() RETURNS TABLE (purpose text, name text, parent text) LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$
   VALUES ('RECEIVABLE', 'Customers owe us', NULL), ('PAYABLE', 'We owe suppliers', NULL), ('SALES', 'Sales and services', NULL), ('DISCOUNT', 'Discounts given', NULL),
     ('HST', 'HST', 'HST and payroll deductions owed'), ('PAYROLL', 'Payroll deductions owed', 'HST and payroll deductions owed'), ('INCOME_TAX_OWED', 'Income tax owed', 'HST and payroll deductions owed'),
-    ('OTHER_TAX', 'Other taxes on sales owed', 'HST and payroll deductions owed'), ('DEPOSIT', 'Customer deposits and credits', NULL), ('WAGES_OWED', 'Wages owed', NULL), ('WAGES', 'Wages', NULL),
+    ('OTHER_TAX', 'Other taxes on sales owed', 'HST and payroll deductions owed'), ('DEPOSIT', 'Customer deposits and credits', NULL), ('WAGES_OWED', 'Wages owed', NULL), ('VACATION', 'Vacation pay owed', NULL), ('WAGES', 'Wages', NULL),
     ('BENEFITS', 'Benefits', NULL), ('BAD_DEBT', 'Bad debts', NULL), ('EXCHANGE', 'Exchange differences', NULL), ('OTHER_INCOME', 'Other income', NULL), ('DIVIDEND', 'Dividends', NULL),
     ('DIVIDEND_OWED', 'Dividends declared, not yet paid', NULL), ('OWNER', 'Company owes the owner', NULL), ('CLARIFY', 'To be clarified', NULL), ('INCOME_TAX', 'Income tax', NULL),
     ('BANK_FEE', 'Bank fees and interest', NULL), ('CASH', 'Cash', NULL), ('SUPPLIER_CREDIT', 'Supplier credits and money paid ahead', NULL), ('STAFF', 'Company owes employees', NULL),
-    ('INVESTMENT', 'Investments', NULL), ('INVEST_GAIN', 'Gains and losses on investments', NULL), ('INTEREST', 'Interest and investment income', NULL)
+    ('INVESTMENT', 'Investments', NULL), ('INVEST_GAIN', 'Gains and losses on investments', NULL), ('INTEREST', 'Interest and investment income', NULL),
+    ('PREPAID', 'Prepaid expenses', NULL), ('DEFERRED_INCOME', 'Income received in advance', NULL), ('ACCRUED_COST', 'Accrued costs', NULL), ('ACCRUED_INCOME', 'Accrued income', NULL)
 $fn$;
 
 -- The account for a purpose: the one that has it, else the one with the standard name, else (customers, suppliers, to be clarified) the one with that place in the books, else a new one.
@@ -136,6 +140,7 @@ CREATE OR REPLACE FUNCTION public.tfai_entry_post_do(p_company uuid, p_user bigi
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   IF NOT public.tfai_line_confirm_right(p_company, p_user) THEN RAISE EXCEPTION 'E-AUTH-ROLE' USING ERRCODE = 'TFA01'; END IF;
+  IF p ? 'entry_no' AND EXISTS (SELECT 1 FROM public.tfai_entry_owner(p_company, ARRAY[(p ->> 'entry_no')::bigint]) o WHERE o.owner IN ('SALE', 'ACT')) THEN PERFORM public.tfai_refuse('E-STATE-TRANSITION', '{"field": "entry_no"}'); END IF;  -- it follows its invoice or the act that wrote it
   RETURN public.tfai_entry_write(p_company, p_user, p);
 END $fn$;
 -- What settles the entries p_targets (all of them when NULL): the links of the entries that stand now, with the amount in Canadian cents and in the currency of the invoice.

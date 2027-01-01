@@ -56,6 +56,7 @@ import { noticePost, noticesHtml } from './notice_view.js';
 import { entryHtml, entryLive, entryPost, entryQuery, entryTitle } from './entry_view.js';
 import { accountsHtml, accountsLive, accountsPost, accountsQuery, accountsTitle } from './accounts_view.js';
 import { compareHtml } from './compare_view.js';
+import { yearEndPost } from './yearend_view.js';
 import { bankFilePost } from './bankfile_view.js';
 import { bookkeepingHtml, bookkeepingQuery, linesPost } from './bookkeeping_view.js';
 import { registerPost, registerQuery, registersHtml } from './register_view.js';
@@ -647,7 +648,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (name === 'entries') {  // next version, step 7 (R-263 to R-265): all transactions, entered by a person or booked from invoices, bills and bank lines
       const q = entryQuery(url);
       ctx.part = 'bookkeeping';
-      return viewed(entryTitle(q), entryHtml({ entries: got('entries'), record: got('record'), choices: got('choices') }, csrf, cid, q, { lang, typed: note.typed }));
+      return viewed(entryTitle(q), entryHtml({ entries: got('entries'), record: got('record'), choices: got('choices') }, csrf, cid, q, { lang, typed: note.typed, years: a.years }));
     }
     if (name === 'accounts') {  // next version, step 7 (R-267): the accounts of the books with balance, CRA code and number of entries
       const q = accountsQuery(url);
@@ -656,7 +657,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     }
     if (name === 'compare') {  // next version, step 7 (R-267, R-274): the books against the last statement of each account
       ctx.part = 'bookkeeping';
-      return viewed('Reconcile', compareHtml(got('compare'), cid, { lang }));
+      return viewed('Reconcile', compareHtml(got('compare'), cid, { lang, csrf, typed: note.typed }));
     }
     if (name === 'match') {  // next version, step 7 (OD-200 to OD-206): the press for the invoices of the Inbox and their list
       const q = matchQuery(url);
@@ -1052,6 +1053,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (bankFile) {
       const r = await bankFilePost(bankFile[1], form, cid, { call });
       if (r) return show(at('bookkeeping'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(at('bookkeeping'), origin));
+    }
+    // … the year-end entries and what was confirmed and has no entry yet (R-266, R-275)
+    const closing = path.match(/^\/app\/yearend\/([a-z]+)$/);
+    if (closing) {
+      const r = await yearEndPost(closing[1], form, cid, { call });
+      if (r) return show(at('reconcile'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(`${at('reconcile')}${r.view}`, origin));
     }
     if (path === '/app/papers/generate') return land('cpa', await papersPost(form, cid, { call }));
     if (path === '/app/papers/lock') return land('cpa', await lockPost(form, cid, { call }));

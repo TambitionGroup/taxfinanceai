@@ -6,7 +6,9 @@ not archived; what no statement shows yet, what is not in the books yet, and the
 pages have their tests in worker/test/accounts.test.mjs. Every name, number and amount is made up; every expected value is worked out here by hand."""
 import itertools
 import json
+import re
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -461,3 +463,11 @@ def test_the_user_of_a_cpa_reads_accounts_and_changes_none(tmp_path_factory, boo
     assert by(w, "uma", "book_check", "K1", fiscal_year=2026)["may"] is False
     # another company of the same CPA stays closed to this user
     assert [by(w, "uma", t, "K2", **q)["code"] for t, q in (("book_account_list", {}), ("book_check", {"fiscal_year": 2026}), ("book_account_do", p()))] == ["E-NOT-FOUND", "E-NOT-FOUND", "E-AUTH-ROLE"]
+
+
+def test_every_name_of_a_standard_account_can_be_written_with_the_fonts_of_the_pages(abk):
+    """The pages bring only the characters that they use; a name that comes from the database must be among them."""
+    js = (Path(__file__).resolve().parent.parent / "worker" / "src" / "kai_fonts.js").read_text(encoding="utf-8")
+    simplified, more = (set(re.search(rf"export const {n} = '([^']*)'", js).group(1)) for n in ("KAI_CHARS", "KAIT_CHARS"))
+    names = abk["inst"].sql("SELECT zh_hans, zh_hant FROM tfai_chart_standard()")
+    assert len(names) > 60 and {c for a, _ in names for c in a if ord(c) > 127} <= simplified and {c for _, b in names for c in b if ord(c) > 127} <= simplified | more

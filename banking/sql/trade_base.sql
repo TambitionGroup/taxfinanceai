@@ -388,12 +388,25 @@ CREATE TABLE public.tfai_security_holding (
   PRIMARY KEY (company_id, statement_id, n),
   CHECK ((n = 0) = (security IS NULL) AND (n = 0) = (security_key IS NULL)),
   FOREIGN KEY (company_id, statement_id) REFERENCES public.tfai_statement (company_id, id));
+-- The entry that the program makes of an act of a person that is no invoice, bill or payment: an approved pay run, a filed GST/HST return, the year-end entries, the opening balances, an entry of the CPA, a dividend (R-266). One act has one entry, whatever its versions; key names the act: the pay period, the last day of the return, the entry of the CPA.
+CREATE TABLE public.tfai_book_act (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  act text NOT NULL CHECK (act IN ('PAYROLL', 'GST', 'YEAR_END', 'OPENING', 'CPA', 'DIVIDEND')),
+  key text NOT NULL CHECK (length(key) BETWEEN 1 AND 80),
+  entry_no bigint NOT NULL CHECK (entry_no >= 1),
+  made_by_id integer NOT NULL REFERENCES public.auth_user (id),
+  made_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, act, key),
+  UNIQUE (company_id, entry_no));
 -- the share of an invoice in its own currency; NULL when that is the Canadian dollar
 ALTER TABLE public.tfai_payment_link ADD COLUMN foreign_minor bigint CHECK (foreign_minor > 0);
+-- An entry of the CPA in a year whose books are kept here is written in these books: no request goes to an outside ledger.
+ALTER TABLE public.tfai_cpa_adjustment DROP CONSTRAINT tfai_cpa_adjustment_check;
+ALTER TABLE public.tfai_cpa_adjustment ADD CONSTRAINT tfai_cpa_adjustment_check CHECK ((kind = 'BOOK') = (lines IS NOT NULL) AND (change_request_id IS NULL OR kind = 'BOOK'));
 
 DO $rls$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_mail_connection', 'tfai_outlook_look', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file',
-                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding'] LOOP
+                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding', 'tfai_book_act'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO tfai_svc USING (true) WITH CHECK (true)', t || '_svc_all', t);
@@ -413,10 +426,10 @@ SET LOCAL ROLE tfai_svc;
 GRANT EXECUTE ON FUNCTION public.tfai_book_no_change() TO tfai_migrator;
 RESET ROLE;
 DO $trg$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding', 'tfai_book_act'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.tfai_book_no_change()', t || '_keep_row', t);
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding', 'tfai_book_act'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON public.%I FOR EACH ROW WHEN (NOT public.tfai_reset_clearing(OLD.company_id)) EXECUTE FUNCTION public.tfai_book_no_change()', t || '_no_delete', t);
   END LOOP;
 END $trg$;

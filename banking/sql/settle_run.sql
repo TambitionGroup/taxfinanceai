@@ -391,7 +391,53 @@ CREATE FUNCTION public.tfai_booking_sides(p_company uuid) RETURNS TABLE (id uuid
     FROM public.tfai_booking_now(p_company) b CROSS JOIN LATERAL jsonb_array_elements(coalesce(b.figures -> 'sides', '[]')) WITH ORDINALITY s (v, n)
    WHERE b.state = 'POSTED' AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(b.figures -> 'proofs', '[]')) z WHERE (z.value ->> 'side')::int = s.n)
 $fn$;
+-- the entry of an act of the program's own pages: an approved pay run, a filed return (table tfai_book_act)
+CREATE FUNCTION public.tfai_act_entry(p_company uuid, p_act text, p_key text) RETURNS public.tfai_entry LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT e.* FROM public.tfai_book_act a JOIN public.tfai_entry e ON e.company_id = a.company_id AND e.entry_no = a.entry_no WHERE a.company_id = p_company AND a.act = p_act AND a.key = p_key ORDER BY e.version_no DESC LIMIT 1
+$fn$;
+-- ---- what the company owes to its employees and to the CRA
+-- The account of such a debt as it stands in the chart now; tfai_book_account finds it by the same rule and would make it.
+CREATE FUNCTION public.tfai_owed_account(p_company uuid, p_purpose text) RETURNS uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT a.id FROM public.tfai_book_purposes() p JOIN public.tfai_chart_standard() s ON s.name = p.name JOIN public.tfai_chart_account a ON a.company_id = p_company AND a.state = 'ACTIVE' AND a.grp = s.grp
+          AND (a.purpose = p_purpose OR (a.purpose IS NULL AND (lower(a.name) = lower(p.name) OR (p_purpose IN ('RECEIVABLE', 'PAYABLE', 'CLARIFY') AND a.special = p_purpose))))
+   WHERE p.purpose = p_purpose ORDER BY a.purpose IS NOT NULL DESC, lower(a.name) = lower(p.name) DESC, a.changed_at, a.id LIMIT 1
+$fn$;
+-- What is open there and how a bank line would pay it. W: the net pay of an approved pay run that stands in the books, each amount as often as it is not paid yet, and all of them in one payment; R: the payroll deductions of a period that the CRA gets; G: a GST/HST return that was filed or assessed, to pay or to be refunded.
+-- lo and hi bound the day of the bank line, says is a pattern its text has to meet, n counts how many lines of this amount are open. Nothing is worked out for a company without pay runs and returns.
+CREATE FUNCTION public.tfai_owed(p_company uuid) RETURNS TABLE (code text, kind text, key text, no int, label text, day date, lo date, hi date, incoming boolean, minor bigint, n int, purpose text, says text) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE v_from int; v_to int;
+BEGIN
+  SELECT extract(year FROM min(y.start_date))::int - 1, extract(year FROM max(y.end_date))::int INTO v_from, v_to FROM public.tfai_book_years(p_company) y;
+  IF v_from IS NULL THEN RETURN; END IF;
+  IF EXISTS (SELECT 1 FROM public.tfai_book_act a WHERE a.company_id = p_company AND a.act = 'PAYROLL') THEN
+    RETURN QUERY
+    WITH b AS MATERIALIZED (SELECT k.figures #>> '{owed,key}' AS key, k.amount_minor AS minor FROM public.tfai_booking_now(p_company) k WHERE k.state = 'POSTED' AND k.figures #>> '{owed,what}' = 'WAGES'),
+    r AS MATERIALIZED (SELECT a.entry_no, a.key, t.id, t.start_date, t.end_date, t.pay_date, (e.owed - coalesce((SELECT sum(b.minor) FROM b WHERE b.key = a.key), 0))::bigint AS open
+        FROM public.tfai_book_act a JOIN public.tfai_pay_period t ON t.company_id = a.company_id AND t.id = a.key::uuid
+        CROSS JOIN LATERAL (SELECT (SELECT coalesce(sum(l.credit_minor - l.debit_minor), 0) FROM public.tfai_entry_line l JOIN public.tfai_chart_account c ON c.company_id = l.company_id AND c.id = l.account_id
+                    WHERE l.company_id = p_company AND l.entry_id = x.id AND (c.purpose = 'WAGES_OWED' OR (c.purpose IS NULL AND lower(c.name) = 'wages owed'))) AS owed, x.state FROM public.tfai_entry x WHERE x.company_id = p_company AND x.entry_no = a.entry_no ORDER BY x.version_no DESC LIMIT 1) e
+       WHERE a.company_id = p_company AND a.act = 'PAYROLL' AND e.state = 'POSTED'),
+    m AS MATERIALIZED (SELECT r.key, (l.result ->> 'net')::bigint AS net, count(*) AS n FROM r JOIN public.tfai_pay_line l ON l.company_id = p_company AND l.period_id = r.id AND l.state = 'FINAL' WHERE r.open > 0 GROUP BY 1, 2)
+    SELECT 'W' || r.entry_no, 'WAGES', r.key, r.entry_no::int, r.start_date || ' – ' || r.end_date, r.pay_date, r.pay_date - 10, r.pay_date + 10, false, q.net, q.n::int, 'WAGES_OWED', NULL::text
+      FROM r JOIN LATERAL (SELECT m.net, m.n - (SELECT count(*) FROM b WHERE b.key = r.key AND b.minor = m.net) AS n FROM m WHERE m.key = r.key AND m.net <= r.open
+          UNION ALL SELECT r.open, 1 WHERE NOT EXISTS (SELECT 1 FROM m WHERE m.key = r.key AND m.net = r.open)) q ON q.n > 0 AND q.net > 0
+     WHERE r.open > 0;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.tfai_pay_line l WHERE l.company_id = p_company AND l.state = 'FINAL') THEN
+    RETURN QUERY SELECT 'R' || to_char(m.period_from, 'YYYYMMDD'), 'REMITTANCE', m.period_from::text, to_char(m.period_from, 'YYYYMMDD')::int, m.period_from || ' – ' || m.period_to, m.due, m.period_from, m.due + 60, false, m.total - m.paid, 1, 'PAYROLL', NULL::text
+      FROM generate_series(v_from, v_to) g (y) CROSS JOIN LATERAL public.tfai_payroll_remit(p_company, g.y) m WHERE m.total > m.paid AND m.open_lines = 0;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.tfai_gst_event g WHERE g.company_id = p_company AND g.kind = 'FILED') THEN
+    RETURN QUERY
+    WITH e AS MATERIALIZED (SELECT * FROM public.tfai_gst_events(p_company)),
+    f AS (SELECT DISTINCT ON (e.to_date) e.from_date, e.to_date, e.day, e.amount_minor + coalesce((e.detail ->> 'interest_minor')::bigint, 0) + coalesce((e.detail ->> 'penalty_minor')::bigint, 0) AS v FROM e WHERE e.kind IN ('FILED', 'ASSESSED') ORDER BY e.to_date, e.kind = 'ASSESSED' DESC, e.id DESC),
+    o AS (SELECT f.*, (f.v + coalesce((SELECT sum(CASE e.kind WHEN 'REFUND' THEN e.amount_minor ELSE -e.amount_minor END) FROM e WHERE e.to_date = f.to_date AND e.kind IN ('PAID', 'INSTALMENT', 'REFUND')), 0))::bigint AS open FROM f)
+    SELECT 'G' || to_char(o.to_date, 'YYYYMMDD'), 'GST', o.to_date::text, to_char(o.to_date, 'YYYYMMDD')::int, o.from_date || ' – ' || o.to_date, o.day, o.to_date, o.to_date + 540, o.open < 0, abs(o.open), 1, 'HST', '\m(receiver general|canada revenue|revenue canada|cra|canada|gst|hst|tps|tvh)(34)?\M'
+      FROM o WHERE o.open <> 0;
+  END IF;
+END $fn$;
 -- What a waiting line could be. P: a payment or refund a person recorded by hand, T: an entry a person made by hand, same account, direction and amount, within ten days. I: an open invoice of exactly that amount, B: an open bill, or an invoice of a customer that came as a file; the number or the name in the text decides between several.
+-- W, R, G: what the company owes to its employees and to the CRA (tfai_owed), of two that fit the one whose day is nearer.
 -- T also names the other half of money that moved: a line of another own account, the same amount the other way, within five days, that waits in the books already. An invoice always comes before it.
 -- code is there only when the pair is the only one on both sides; several that fit are for a person to decide.
 CREATE FUNCTION public.tfai_settle_offers(p_company uuid) RETURNS TABLE (line_id uuid, code text, kind text, id uuid, no int, number text, customer_id uuid, customer text, day date) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -406,11 +452,16 @@ CREATE FUNCTION public.tfai_settle_offers(p_company uuid) RETURNS TABLE (line_id
       FROM l JOIN v ON v.incoming = l.incoming AND v.currency = l.currency AND v.open_minor = l.minor AND v.doc_date <= l.day + CASE v.mark WHEN 'I' THEN 0 ELSE 10 END WHERE NOT EXISTS (SELECT 1 FROM p WHERE p.line_id = l.line_id) AND coalesce(public.tfai_line_used(p_company, l.line_id), 'EXCHANGE_RATE') = 'EXCHANGE_RATE'),
   b AS (SELECT i.*, rank() OVER (PARTITION BY i.line_id ORDER BY i.score DESC) AS rl, rank() OVER (PARTITION BY i.id ORDER BY i.score DESC) AS ri FROM i),
   u AS (SELECT b.*, count(*) OVER (PARTITION BY b.line_id) AS nl, count(*) OVER (PARTITION BY b.id) AS ni FROM b WHERE b.rl = 1 AND b.ri = 1),
-  w AS MATERIALIZED (SELECT l.* FROM l WHERE l.account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM p WHERE p.line_id = l.line_id) AND NOT EXISTS (SELECT 1 FROM i WHERE i.line_id = l.line_id)),
+  d AS MATERIALIZED (SELECT * FROM public.tfai_owed(p_company)),
+  q AS MATERIALIZED (SELECT l.line_id, d.*, rank() OVER (PARTITION BY l.line_id ORDER BY abs(l.day - d.day)) AS near FROM l JOIN d ON d.incoming = l.incoming AND d.minor = l.minor AND l.day BETWEEN d.lo AND d.hi AND (d.says IS NULL OR l.says ~* d.says) JOIN public.tfai_account a ON a.company_id = p_company AND a.id = l.bank_id AND a.kind = 'BANK'
+      WHERE l.currency = 'CAD' AND NOT EXISTS (SELECT 1 FROM p WHERE p.line_id = l.line_id) AND NOT EXISTS (SELECT 1 FROM i WHERE i.line_id = l.line_id) AND coalesce(public.tfai_line_used(p_company, l.line_id), 'EXCHANGE_RATE') = 'EXCHANGE_RATE'),
+  k AS (SELECT q.*, count(*) OVER (PARTITION BY q.line_id) AS nl, count(*) OVER (PARTITION BY q.kind, q.key, q.minor) AS nk FROM q WHERE q.near = 1),
+  w AS MATERIALIZED (SELECT l.* FROM l WHERE l.account_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM p WHERE p.line_id = l.line_id) AND NOT EXISTS (SELECT 1 FROM i WHERE i.line_id = l.line_id) AND NOT EXISTS (SELECT 1 FROM q WHERE q.line_id = l.line_id)),
   m AS MATERIALIZED (SELECT x.line_id, o.line_id AS id, o.entry_no, o.entry_state, o.account, o.day, count(*) OVER (PARTITION BY x.line_id) AS nl, count(*) OVER (PARTITION BY o.line_id) AS nh
       FROM w x JOIN w o ON o.currency = x.currency AND o.minor = x.minor AND o.incoming <> x.incoming AND o.account_id <> x.account_id AND o.day BETWEEN x.day - 5 AND x.day + 5 WHERE public.tfai_booking_pairs(p_company, x.line_id, o.line_id))
   SELECT p.line_id, CASE WHEN p.nl = 1 AND p.nh = 1 THEN p.code END, p.kind, p.id, p.no, p.number, p.party_id, c.name, p.day FROM p LEFT JOIN public.tfai_trade_now(p_company, NULL) c ON c.id = p.party_id
   UNION ALL SELECT u.line_id, u.mark || u.no, u.kind, u.id, u.no, u.number, u.customer_id, u.customer, u.doc_date FROM u WHERE u.nl = 1 AND u.ni = 1
+  UNION ALL SELECT k.line_id, CASE WHEN k.nl = 1 AND k.nk <= k.n THEN k.code END, k.kind, CASE k.kind WHEN 'WAGES' THEN k.key::uuid END, k.no, k.label, NULL, NULL, k.day FROM k
   UNION ALL SELECT m.line_id, 'T' || m.entry_no, 'TRANSFER', m.id, m.entry_no::int, NULL, NULL, m.account, m.day FROM m WHERE m.nl = 1 AND m.nh = 1 AND m.entry_state = 'POSTED'
 $fn$;
 -- the words of a bank line as an entry may carry them
@@ -453,10 +504,10 @@ DECLARE v_user bigint := coalesce(p_user, public.tfai_holder(p_company)); r reco
 BEGIN
   IF v_user IS NULL OR NOT EXISTS (SELECT 1 FROM public.tfai_book_years(p_company)) THEN RETURN 0; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-book:' || p_company, 0));
-  IF NOT EXISTS (SELECT 1 FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.counts AND l.entry_state IS DISTINCT FROM 'POSTED') THEN n := public.tfai_line_costs(p_company, p_user, p_lines); RETURN n + public.tfai_invest_book(p_company, p_user); END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.counts AND l.entry_state IS DISTINCT FROM 'POSTED') THEN RETURN public.tfai_bank_follow(p_company, p_user, p_lines); END IF;
   IF EXISTS (SELECT 1 FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.counts AND l.account_id IS NULL) THEN PERFORM public.tfai_chart_open(p_company, v_user); END IF;
   IF p_take IS NOT NULL AND p_take <> '{}'::jsonb THEN
-    FOR r IN SELECT o.line_id, o.kind, o.id, o.customer_id, l.account_id, l.day, l.currency, l.minor, l.entry_no FROM public.tfai_settle_offers(p_company) o JOIN public.tfai_bank_lines(p_company, p_lines) l ON l.line_id = o.line_id WHERE l.counts AND o.code = p_take ->> o.line_id::text LOOP
+    FOR r IN SELECT o.line_id, o.kind, o.code, o.id, o.customer_id, l.account_id, l.day, l.currency, l.minor, l.entry_no FROM public.tfai_settle_offers(p_company) o JOIN public.tfai_bank_lines(p_company, p_lines) l ON l.line_id = o.line_id WHERE l.counts AND o.code = p_take ->> o.line_id::text LOOP
       IF r.kind IN ('PAYMENT', 'REFUND') THEN
         SELECT * INTO y FROM public.tfai_settle_now(p_company) x WHERE x.id = r.id;
         PERFORM public.tfai_settle_prove(p_company, v_user, y, r.line_id); n := n + 1;
@@ -464,6 +515,8 @@ BEGIN
         PERFORM public.tfai_booking_prove(p_company, v_user, r.id, r.line_id, NULL); n := n + 1;
       ELSIF r.kind = 'TRANSFER' THEN
         PERFORM public.tfai_booking_pair(p_company, v_user, r.line_id, r.id); n := n + 1;
+      ELSIF r.kind IN ('WAGES', 'REMITTANCE', 'GST') THEN
+        n := n + ((public.tfai_owed_take(p_company, v_user, r.line_id, r.code, NULL)).id IS NOT NULL)::int;
       ELSE
         y := NULL;
         SELECT * INTO c FROM public.tfai_settle_check(p_company, CASE r.kind WHEN 'BILL' THEN 'EXPENSE' ELSE 'INCOME' END, 'PAYMENT', jsonb_build_object('customer', r.customer_id, 'day', r.day, 'account', r.account_id, 'amount', public.tfai_minor_decimal(r.minor, r.currency), 'shares', jsonb_build_array(jsonb_build_object('invoice', r.id, 'amount', public.tfai_minor_decimal(r.minor, r.currency)))), y, r.line_id);
@@ -495,8 +548,12 @@ BEGIN
     n := n + jsonb_array_length(v_rows);
     PERFORM public.tfai_audit(p_company, v_user, 'BANK_LINES_BOOKED', 'book', jsonb_build_object('lines', jsonb_array_length(v_rows), 'number', v_next + 1, 'until', v_next + jsonb_array_length(v_rows)));
   END IF;
-  n := n + public.tfai_line_costs(p_company, p_user, p_lines);
-  RETURN n + public.tfai_invest_book(p_company, p_user);  -- what a line bought or sold
+  RETURN n + public.tfai_bank_follow(p_company, p_user, p_lines);
+END $fn$;
+-- what is known of booked lines already: a payment that was matched to what is owed, a line without an invoice and its account, a security that was bought or sold
+CREATE FUNCTION public.tfai_bank_follow(p_company uuid, p_user bigint, p_lines uuid[]) RETURNS int LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  RETURN public.tfai_owed_lines(p_company, p_user, p_lines) + public.tfai_line_costs(p_company, p_user, p_lines) + public.tfai_invest_book(p_company, p_user);
 END $fn$;
 -- a line that was corrected no longer counts: its waiting entry leaves the books until the line is confirmed again
 CREATE FUNCTION public.tfai_bank_unbook(p_company uuid, p_user bigint, p_lines uuid[]) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
@@ -510,13 +567,16 @@ BEGIN
   END LOOP;
   PERFORM public.tfai_invest_book(p_company, p_user);  -- the average cost of later sales follows
 END $fn$;
--- the daily run: lines that waited for a rate, and lines confirmed in another way
+-- the daily run: lines that waited for a rate, and lines confirmed in another way; and the year-end entries that are taken back on the first day of a year that was opened since
 CREATE FUNCTION public.tfai_bank_due() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE c uuid;
 BEGIN
   FOR c IN SELECT DISTINCT b.company_id FROM public.tfai_book b JOIN public.tfai_company k ON k.id = b.company_id WHERE b.source = 'OWN' ORDER BY 1 LOOP
     BEGIN PERFORM public.tfai_bank_book(c, NULL, NULL, '{}', false);
     EXCEPTION WHEN OTHERS THEN PERFORM public.tfai_log_put(c, 'FAULT', 'E-CALENDAR', 'SYSTEM', false, 'The daily run could not book the confirmed bank lines (' || SQLSTATE || ').', 'calendar', NULL, NULL);
+    END;
+    BEGIN PERFORM public.tfai_year_end_due(c);
+    EXCEPTION WHEN OTHERS THEN PERFORM public.tfai_log_put(c, 'FAULT', 'E-CALENDAR', 'SYSTEM', false, 'The daily run could not take the year-end entries back (' || SQLSTATE || ').', 'calendar', NULL, NULL);
     END;
   END LOOP;
 END $fn$;

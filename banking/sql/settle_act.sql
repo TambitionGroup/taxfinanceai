@@ -143,7 +143,7 @@ BEGIN
   IF y.id IS NULL THEN  -- what is known before a person types
     v_day := coalesce(l.day, v_today); v_want := coalesce(n.currency, c.currency, 'CAD');
     IF v_line IS NOT NULL THEN
-      SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', o.id, 'no', o.no, 'kind', o.kind, 'customer', o.customer, 'day', o.day)) ORDER BY o.day, o.no) FILTER (WHERE o.kind IN ('PAYMENT', 'REFUND')), array_agg(DISTINCT o.customer_id) FILTER (WHERE o.kind NOT IN ('BOOKING', 'TRANSFER')), max(o.id::text) FILTER (WHERE o.kind IN ('INVOICE', 'BILL')) INTO v_offers, v_ids, v_ask FROM public.tfai_settle_offers(p_company) o WHERE o.line_id = v_line;
+      SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', o.id, 'no', o.no, 'kind', o.kind, 'customer', o.customer, 'day', o.day)) ORDER BY o.day, o.no) FILTER (WHERE o.kind IN ('PAYMENT', 'REFUND')), array_agg(DISTINCT o.customer_id) FILTER (WHERE o.kind IN ('INVOICE', 'BILL', 'PAYMENT', 'REFUND')), max(o.id::text) FILTER (WHERE o.kind IN ('INVOICE', 'BILL')) INTO v_offers, v_ids, v_ask FROM public.tfai_settle_offers(p_company) o WHERE o.line_id = v_line;
       IF v_party IS NULL AND v_kind = 'PAYMENT' THEN
         IF cardinality(v_ids) = 1 THEN v_party := v_ids[1]; v_first := coalesce(v_first, v_ask::uuid);
         ELSE
@@ -522,7 +522,7 @@ BEGIN
         'rows', (SELECT coalesce(jsonb_agg(public.tfai_settle_json(p_company, z) ORDER BY z.k), '[]'::jsonb) FROM (SELECT y.*, row_number() OVER (ORDER BY y.day DESC, y.no DESC) AS k FROM y WHERE y.state = 'POSTED') z WHERE z.k <= 50), 'rows_all', (SELECT count(*) FROM y WHERE y.state = 'POSTED')));
   END IF;
   IF v_view = 'LINES' THEN
-    RETURN v_out || (WITH o AS MATERIALIZED (SELECT x.line_id, count(*) AS n, max(x.code) AS code, (jsonb_agg(jsonb_strip_nulls(jsonb_build_object('code', x.code, 'kind', x.kind, 'id', x.id, 'no', x.no, 'number', x.number, 'customer', x.customer, 'day', x.day)) ORDER BY x.day, x.no)) AS list FROM public.tfai_settle_offers(p_company) x WHERE x.kind NOT IN ('BOOKING', 'TRANSFER') GROUP BY x.line_id),
+    RETURN v_out || (WITH o AS MATERIALIZED (SELECT x.line_id, count(*) AS n, max(x.code) AS code, (jsonb_agg(jsonb_strip_nulls(jsonb_build_object('code', x.code, 'kind', x.kind, 'id', x.id, 'no', x.no, 'number', x.number, 'customer', x.customer, 'day', x.day)) ORDER BY x.day, x.no)) AS list FROM public.tfai_settle_offers(p_company) x WHERE x.kind IN ('INVOICE', 'BILL', 'PAYMENT', 'REFUND') GROUP BY x.line_id),
         w AS MATERIALIZED (SELECT x.*, o.n, o.code, o.list FROM public.tfai_settle_waits(p_company) x LEFT JOIN o ON o.line_id = x.line_id WHERE x.incoming = (v_side = 'INCOME') AND (o.line_id IS NOT NULL OR public.tfai_settle_lists(v_side, x.incoming, x.card, x.class))),
         h AS (SELECT w.*, row_number() OVER (ORDER BY w.list IS NULL, w.day DESC, w.line_id) AS k FROM w WHERE v_q = '' OR position(v_q IN lower(concat_ws(' ', w.says, w.account, public.tfai_sale_money(w.minor, w.currency), public.tfai_minor_decimal(w.minor, w.currency)))) > 0)
       SELECT jsonb_build_object('q', nullif(v_q, ''), 'offset', v_offset, 'count', (SELECT count(*) FROM h), 'all', (SELECT count(*) FROM w),
@@ -596,7 +596,7 @@ DO $do$ DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
 BEGIN$a$, $a$  v_id uuid;
   v_take jsonb;
 BEGIN$a$],
-  ['public.tfai_line_confirm_do(uuid,bigint,jsonb)', $a$'^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})*$'$a$, $a$'^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(\.[IPBT][0-9]{1,9})?( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(\.[IPBT][0-9]{1,9})?)*$'$a$],
+  ['public.tfai_line_confirm_do(uuid,bigint,jsonb)', $a$'^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})*$'$a$, $a$'^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(\.[IPBTWRG][0-9]{1,9})?( [0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(\.[IPBTWRG][0-9]{1,9})?)*$'$a$],
   ['public.tfai_line_confirm_do(uuid,bigint,jsonb)', $a$split_part(k, '.', 3)::int AS c$a$, $a$split_part(k, '.', 3)::int AS c, nullif(split_part(k, '.', 4), '') AS o$a$],
   ['public.tfai_line_confirm_do(uuid,bigint,jsonb)', $a$  r AS MATERIALIZED (SELECT * FROM public.tfai_line_confirm_rows(p_company, NULL, NULL, NULL, NULL) x WHERE x.statement_id = ANY (v_ids)),$a$, $a$  r AS MATERIALIZED (SELECT * FROM public.tfai_line_confirm_rows(p_company, NULL, NULL, NULL, NULL) x WHERE x.statement_id = ANY (v_ids)),
   f AS MATERIALIZED (SELECT * FROM public.tfai_settle_offers(p_company) WHERE EXISTS (SELECT 1 FROM m WHERE m.o IS NOT NULL)),$a$],

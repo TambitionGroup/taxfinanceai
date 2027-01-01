@@ -10,10 +10,12 @@ export const PAID_STEPS = { payment: ['record', 'check', 'change', 'void', 'back
 export const BILL_STEPS = { hand: ['record', 'check', 'change', 'void', 'join'], paper: ['book', 'check', 'change', 'join', 'apart'], all: ['book'] };
 // the same for a transaction that a person enters, for a bank line that waits and for many at once (R-263, R-264)
 const ENTERED = ['record', 'check', 'change', 'void', 'prove', 'back'];
-export const ENTRY_STEPS = { in: ENTERED, out: ENTERED, move: ENTERED, private: ENTERED, journal: ENTERED, line: ['transfer', 'double', 'back', 'prove'], many: ['change'] };
+export const ENTRY_STEPS = { in: ENTERED, out: ENTERED, move: ENTERED, private: ENTERED, journal: ENTERED, line: ['transfer', 'double', 'back', 'prove', 'owed'], many: ['change'] };
 // the same for the accounts of the books and for a file of the bank that could not be taken over by itself (R-267, R-268)
 export const ACCOUNT_STEPS = ['add', 'check', 'change', 'archive', 'restore'];
 export const BANK_FILE_STEPS = ['again', 'account', 'owed', 'credit', 'aside'];
+// the same for the year-end entries and for what was confirmed and has no entry yet (R-266, R-275)
+export const YEAR_END_STEPS = ['book', 'undo', 'rest'];
 const ALLOWED = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area', '/app/lines/answer', '/app/upload/begin',
   '/app/messages/add', '/app/leave/begin', '/app/leave/confirm', '/app/people/change', '/app/people/stay',
   // step 7 (section 16 of the design): a user of a CPA keeps customers, products and the look of the papers, not suppliers and taxes

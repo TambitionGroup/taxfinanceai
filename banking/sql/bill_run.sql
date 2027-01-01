@@ -323,7 +323,7 @@ BEGIN
       v := CASE v_kind WHEN 'ASSET' THEN jsonb_strip_nulls(jsonb_build_object('name', left(v_name, 120), 'how', CASE WHEN p_content #>> '{payer,what}' = 'PERSON' THEN 'OWNER_PAID' ELSE 'PURCHASE' END)) || jsonb_build_object('category', coalesce(r.l ->> 'category', g ->> 'category'), 'acquired', least(v_day, (r.l ->> 'in_service')::date),
               'cost', public.tfai_minor_decimal(v_cad::bigint, 'CAD'), 'supplier', v_who, 'currency', CASE WHEN p_head ->> 'currency' <> 'CAD' THEN p_head ->> 'currency' ELSE '' END, 'original', CASE WHEN p_head ->> 'currency' <> 'CAD' THEN r.l ->> 'amount' ELSE '' END, 'in_service', coalesce(r.l ->> 'in_service', ''),
               'account', v_account, 'tax_class', coalesce(r.l ->> 'class', ''), 'note', v_says || ', line ' || r.n)
-            ELSE jsonb_build_object('type', CASE p_side WHEN 'EXPENSE' THEN 'PREPAID' ELSE 'DEFERRED_INCOME' END, 'party', v_who, 'amount', public.tfai_minor_decimal(v_cad::bigint, 'CAD'), 'from', r.l -> 'from', 'to', r.l -> 'to', 'booked', v_day, 'account', v_account, 'note', v_says || ', line ' || r.n) END;
+            ELSE jsonb_build_object('type', CASE p_side WHEN 'EXPENSE' THEN 'PREPAID' ELSE 'DEFERRED_INCOME' END, 'party', v_who, 'amount', public.tfai_minor_decimal(v_cad::bigint, 'CAD'), 'from', r.l -> 'from', 'to', r.l -> 'to', 'split', 'MONTHS', 'booked', v_day, 'account', v_account, 'note', v_says || ', line ' || r.n) END;
       v_give := v_give || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('kind', v_kind, 'item_id', v_item, 'values', v, 'source_id', p_source, 'reason', v_reason)));
       v_keys := v_keys || jsonb_build_array(jsonb_build_object('line', r.n, 'kind', v_kind));
     END LOOP;

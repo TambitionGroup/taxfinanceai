@@ -32,7 +32,10 @@ MORE = """
 版面颜色左右顶底边框线条样式浅深洁素逗号州街道收货送货联系人网站定期重复周期模板副本复制草稿作废坏账贷记冲销预付订金押金部分付清余款找零汇兑损益试算平衡反向结转期初期末
 合并拆分转账未清已清核销批准分配每股宣派派发股息比率流动速动毛利净利占比同比环比增长下降柱饼折线图例账龄现金流量经营投资筹资活动净额附注单价规格型号抬头收件抄送附件正文预览缩放旋转拖动
 周一二三四五六七八九十百千万亿零星期早晚上下午正常异常必须可能已经没有正在如果因为所以但是或者以及其中已经请先然后最后感谢再见你好
+佣金广告差旅盈余跨年度超越偿还真实按键
 """
+# the same for the Traditional pages: names of the chart of accounts are data and stand in no dictionary
+MORE_TRADITIONAL = "廣告償還按鍵盈餘應計費用"
 PUNCTUATION = "\u3001\u3002\u300a\u300b\u300c\u300d\uff01\uff08\uff09\uff0c\uff0f\uff1a\uff1b\uff1f\u201c\u201d\u2018\u2019\u2026\u2014\u00b7"
 CJK = re.compile(r"[\u3001-\u303f\u4e00-\u9fff\uff00-\uffef]")
 
@@ -43,7 +46,7 @@ def wanted():
 
 
 def traditional(have):
-    return "".join(sorted({c for c in (SRC / "zht.js").read_text(encoding="utf-8") if CJK.match(c)} - set(have)))
+    return "".join(sorted({c for c in MORE_TRADITIONAL + (SRC / "zht.js").read_text(encoding="utf-8") if CJK.match(c)} - set(have)))
 
 
 def subset(path, weight, chars):
