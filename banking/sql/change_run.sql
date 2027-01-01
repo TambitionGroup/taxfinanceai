@@ -386,7 +386,7 @@ BEGIN
   END IF;
   SELECT f.* INTO per FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.id = h.period_id;
   FOR x IN SELECT f.id FROM public.tfai_fiscal_period f WHERE f.company_id = p_company AND f.status <> 'WITHDRAWN' AND f.start_date >= per.start_date ORDER BY f.start_date LOOP
-    INSERT INTO public.tfai_book (company_id, period_id) VALUES (p_company, x.id) ON CONFLICT DO NOTHING;
+    INSERT INTO public.tfai_book (company_id, period_id, set_at) VALUES (p_company, x.id, public.tfai_clock()) ON CONFLICT DO NOTHING;
     PERFORM public.tfai_book_source_set_do(p_company, p_user, x.id, 'OWN', v_reason);
   END LOOP;
   -- the accounts that are taken over under their own name, then the accounts of the earlier books against the ones here

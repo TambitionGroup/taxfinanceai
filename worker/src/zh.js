@@ -4989,4 +4989,5 @@ export const ZH = {
   'In the trial balance': '已在试算表中',
   'Change to own books: the account of this bank account or card.': '改为在本系统记账：此银行账户或信用卡的账户。',
   'Chart of accounts of the ledger': '账本的会计科目表',
+  'File:': '文件：',
 };
