@@ -475,6 +475,10 @@ def test_the_new_tables_are_k3s_and_the_runtime_reaches_them_only_through_the_to
 @pytest.mark.req("OPS-015")
 def test_the_migration_is_reversible_only_while_no_derivation_container_or_parse_request_exists(fw, tmp_path_factory):
     inst = fw["inst"]
+    # the file of a bank that was read above belongs to the bookkeeping: its migration is on top and stops first
+    res = inst.manage("migrate", "--database", "operator", "sources", "0012_wp03_exceptions", check=False)
+    assert res.returncode != 0 and "E-TRADE-HISTORY" in res.stdout + res.stderr
+    inst.sql("SET session_replication_role = replica; DELETE FROM tfai_statement_file; SET session_replication_role = origin")
     res = inst.manage("migrate", "--database", "operator", "sources", "0012_wp03_exceptions", check=False)
     assert res.returncode != 0 and "E-FORMATS-HISTORY" in res.stdout + res.stderr
     assert inst.sql("SELECT schema_head FROM tfai_instance") == [(15,)]  # increment F (0014) was reversed first

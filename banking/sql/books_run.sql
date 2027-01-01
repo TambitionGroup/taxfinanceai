@@ -337,6 +337,13 @@ BEGIN PERFORM public.tfai_require('EDIT_DRAFT'); RETURN public.tfai_acct_act_do(
 CREATE FUNCTION public.tfai_tool_book_check(p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN PERFORM public.tfai_require('IMPORT_SOURCES'); RETURN public.tfai_book_check_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id(), p); END $fn$;
 
+-- the two functions that open an account of the company run with the rights of the caller, and the caller sees no ledger
+CREATE FUNCTION public.tfai_acct_open_do(p_company uuid, p_user bigint) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
+BEGIN
+  PERFORM public.tfai_call_guard(p_company, p_user);
+  IF public.tfai_sale_own_books(p_company) THEN PERFORM public.tfai_chart_open(p_company, p_user); END IF;
+END $fn$;
+
 DO $do$ DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
   -- an account below another one may have a code of its own; the web app names the id of a new account; an account with a balance, with accounts below it or with an open bank account behind it stays
   ['public.tfai_chart_account_set_do(uuid,bigint,jsonb)', $a$      a.grp := u.grp; a.gifi_code := u.gifi_code;
@@ -360,9 +367,9 @@ $a$],
                       WHEN b.currency = 'CAD' THEN CASE WHEN b.kind IN ('BANK', 'OTHER_ASSET') THEN '1002' ELSE '2707' END END AS code,$a$],
   ['public.tfai_chart_open(uuid,bigint)', $a$FROM public.tfai_account b WHERE b.company_id = p_company AND b.kind IN ('BANK', 'CARD')$a$, $a$FROM public.tfai_account b WHERE b.company_id = p_company$a$],
   -- a new bank, card or investment account stands in the own books at once, not only with its first confirmed line
-  ['public.tfai_r0_account_register(jsonb)', $a$  RETURN jsonb_build_object('account_id', v_id,$a$, $a$  IF public.tfai_sale_own_books(public.tfai_ctx_company_id()) THEN PERFORM public.tfai_chart_open(public.tfai_ctx_company_id(), public.tfai_ctx_user_id()); END IF;
+  ['public.tfai_r0_account_register(jsonb)', $a$  RETURN jsonb_build_object('account_id', v_id,$a$, $a$  PERFORM public.tfai_acct_open_do(public.tfai_ctx_company_id(), public.tfai_ctx_user_id());
   RETURN jsonb_build_object('account_id', v_id,$a$],
-  ['public.tfai_settings_accept(integer,text,text[])', $a$  RETURN jsonb_build_object('version_no', v.version_no, 'state', 'ACCEPTED',$a$, $a$  IF v_applied ? 'accounts' AND public.tfai_sale_own_books(v_cid) THEN PERFORM public.tfai_chart_open(v_cid, public.tfai_ctx_user_id()); END IF;
+  ['public.tfai_settings_accept(integer,text,text[])', $a$  RETURN jsonb_build_object('version_no', v.version_no, 'state', 'ACCEPTED',$a$, $a$  IF v_applied ? 'accounts' THEN PERFORM public.tfai_acct_open_do(v_cid, public.tfai_ctx_user_id()); END IF;
   RETURN jsonb_build_object('version_no', v.version_no, 'state', 'ACCEPTED',$a$],
   ['public.tfai_rec_link(uuid)', $a$a AS (SELECT a.id, a.display_name, a.kind, a.currency,$a$, $a$a AS (SELECT a.id, a.display_name, CASE a.kind WHEN 'OTHER_ASSET' THEN 'BANK' WHEN 'OTHER_LIABILITY' THEN 'CARD' ELSE a.kind END AS kind, a.currency,$a$],
   ['public.tfai_rec_link(uuid)', $a$WHERE a.company_id = p_company AND a.kind IN ('BANK', 'CARD'))$a$, $a$WHERE a.company_id = p_company AND (a.kind IN ('BANK', 'CARD') OR c.id IS NOT NULL AND EXISTS (SELECT 1 FROM public.tfai_book_years(p_company))))$a$],
@@ -379,7 +386,7 @@ $do$;
 DO $own$ DECLARE f regprocedure; BEGIN
   FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^tfai_(acct_|book_money$|book_check_|tool_book_(account_(list|do)|check)$)' LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
-    IF f::text ~ '^(public\.)?tfai_(tool_book_|acct_(list|act)_do\(|book_check_do\()' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO tfai_app', f); END IF;
+    IF f::text ~ '^(public\.)?tfai_(tool_book_|acct_(list|act|open)_do\(|book_check_do\()' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO tfai_app', f); END IF;
   END LOOP;
 END $own$;
 RESET ROLE;

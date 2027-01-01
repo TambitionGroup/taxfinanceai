@@ -34,7 +34,7 @@ function figuresHtml(f) {
   if (f.reason === 'CARD_BALANCE') return sums([['Balance of the file', m(g.balance)]]);
   if (f.reason === 'INSIDE') return `<table><tr><th>Date</th><th>Text</th><th class="num">Amount</th></tr>${(g.rows ?? []).map((x) => `<tr><td>${e(x.day)}</td><td>${data(x.says ?? '')}</td><td class="num" translate="no">${m(x.minor)}</td></tr>`).join('')}</table>${Number(g.count) > (g.rows ?? []).length ? `<p class="hint">${e(g.count)} lines in total.</p>` : ''}`;
   if (f.reason === 'AROUND') return `<p><span>Statement from ${e(g.between_from)} to ${e(g.between_to)}</span></p>`;
-  if (g.day) return `<p><span>Day:</span> <span translate="no">${e(g.day)}</span></p>`;
+  if (g.day) return `<p><span>Day</span> <span translate="no">${e(g.day)}</span></p>`;
   if (g.line) return `<p><span>Line ${e(g.line)}</span></p>`;
   if (g.code) return `<p>${e(unknown(g.code))}</p>`;
   return '';

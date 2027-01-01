@@ -627,7 +627,7 @@ $a$],
 $a$, $a$  IF jsonb_array_length(r.validation -> 'failed') > 0
 $a$],
     ['public.tfai_second_reading_holds(uuid,uuid)', $a$public.tfai_second_kind(r.kind)$a$, $a$r.kind IN ('BANK_STATEMENT', 'CARD_STATEMENT')$a$],
-    ['public.tfai_settings_accept(integer,text,text[])', $a$  IF v_applied ? 'accounts' AND public.tfai_sale_own_books(v_cid) THEN PERFORM public.tfai_chart_open(v_cid, public.tfai_ctx_user_id()); END IF;
+    ['public.tfai_settings_accept(integer,text,text[])', $a$  IF v_applied ? 'accounts' THEN PERFORM public.tfai_acct_open_do(v_cid, public.tfai_ctx_user_id()); END IF;
   RETURN jsonb_build_object('version_no', v.version_no, 'state', 'ACCEPTED',$a$, $a$  RETURN jsonb_build_object('version_no', v.version_no, 'state', 'ACCEPTED',$a$],
     ['public.tfai_source_document_date(uuid,uuid)', $a$  SELECT (f.content ->> 'from')::date AS period_start, (f.content ->> 'to')::date AS period_end INTO s FROM public.tfai_statement_file f WHERE f.company_id = p_company AND f.source_id = p_source AND f.version_no = 1 AND f.content ->> 'to' IS NOT NULL;
   IF FOUND THEN RETURN jsonb_build_object('date', s.period_end, 'start', s.period_start, 'basis', 'STATEMENT_PERIOD'); END IF;
@@ -929,6 +929,7 @@ DROP FUNCTION public.tfai_account_opening(uuid,uuid,text,date),
   public.tfai_acct_group_name(text),
   public.tfai_acct_kept(uuid,public.tfai_chart_account),
   public.tfai_acct_list_do(uuid,bigint,jsonb),
+  public.tfai_acct_open_do(uuid,bigint),
   public.tfai_acct_record(uuid,public.tfai_chart_account),
   public.tfai_acct_rows(uuid,public.tfai_fiscal_period),
   public.tfai_acct_value(uuid,public.tfai_chart_account,jsonb,text),
