@@ -16,7 +16,7 @@ const LEAD = { out: 'For a cost or another payment without a bill. A purchase wh
   move: 'For money that went from one account of the company to another, also the payment of a credit card.', private: 'For a purchase of the company that a person paid. The company owes the amount to this person.',
   asset: 'For something that is used for years. It goes into the register of assets with its class and its first day of use.', journal: 'For an entry with debit and credit. Both sides must be equal.' };
 export const BY = { LAST: 'The account is proposed as it was the last time.', AI: 'The account is proposed by the AI.', PARTY: 'The account is the usual one of this supplier.' };
-const GROUPS = { ASSET: 'Assets', LIABILITY: 'Liabilities', EQUITY: 'Equity', INCOME: 'Income', EXPENSE: 'Costs' };
+export const GROUPS = { ASSET: 'Assets', LIABILITY: 'Liabilities', EQUITY: 'Equity', INCOME: 'Income', EXPENSE: 'Costs' };
 const TAX = { IN: [['', 'Not a sale'], ['0', 'A sale without GST/HST']], OUT: [['', 'No GST/HST']] };
 const RATES = [['5', '5 % in the amount'], ['13', '13 % in the amount'], ['14', '14 % in the amount'], ['15', '15 % in the amount'], ['AMOUNT', 'Another amount']];
 export const SOURCE = { OWN: 'Own rate', STATEMENT: 'Bank statement', BANK_OF_CANADA: 'Bank of Canada' };
@@ -225,7 +225,7 @@ export function formHtml(ctx, r, { live = false } = {}) {
   const list = faultsOf(r, values.line, ctx.more ?? []);
   const t = formTools({ faults: ctx.pressed && !live ? list : softly(list, values) }, values);
   const change = !!r.id;
-  const key = change ? hidden('id', r.id) + hidden('version_no', r.version_no) : hidden('new_id', first(ctx.keep, 'new_id') || crypto.randomUUID()) + (r.line ? hidden('bank', r.line.line) : '');
+  const key = change ? hidden('id', r.id) + hidden('version_no', first(ctx.keep, 'version_no') || r.version_no) : hidden('new_id', first(ctx.keep, 'new_id') || crypto.randomUUID()) + (r.line ? hidden('bank', r.line.line) : '');
   const shut = r.may && r.own_books ? '' : ' disabled';
   // a change says why; a new entry only when its year was reviewed or filed
   const asks = change || first(ctx.keep, 'ask_reason') || t.fault.has('reason');

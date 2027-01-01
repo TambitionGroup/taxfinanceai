@@ -317,12 +317,80 @@ CREATE TABLE public.tfai_booking_proposal (
   PRIMARY KEY (company_id, line_id, version_no),
   FOREIGN KEY (company_id, line_id) REFERENCES public.tfai_txn_line (company_id, id),
   FOREIGN KEY (company_id, account_id) REFERENCES public.tfai_chart_account (company_id, id));
+-- A statement of a bank as an OFX, QBO or QFX file (R-268). One row for each try; the first holds what the file says. TAKEN: its statement is there. REPEATED: every line of it was known. WAITING: a person has to say something. STOPPED: it does not fit, and nothing of it was taken over.
+CREATE TABLE public.tfai_statement_file (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  source_id uuid NOT NULL,
+  version_no int NOT NULL CHECK (version_no >= 1),
+  state text NOT NULL CHECK (state IN ('TAKEN', 'REPEATED', 'WAITING', 'STOPPED', 'SET_ASIDE')),
+  reason text CHECK (reason ~ '^[A-Z_]{3,30}$'),
+  account_id uuid,
+  statement_id uuid,
+  content jsonb CHECK (jsonb_typeof(content) = 'object'),
+  figures jsonb NOT NULL CHECK (jsonb_typeof(figures) = 'object'),
+  note text CHECK (length(note) BETWEEN 3 AND 400),
+  set_by_id integer NOT NULL REFERENCES public.auth_user (id),
+  set_at timestamptz NOT NULL,
+  PRIMARY KEY (company_id, source_id, version_no),
+  FOREIGN KEY (company_id, source_id) REFERENCES public.tfai_source_record (company_id, id),
+  FOREIGN KEY (company_id, account_id) REFERENCES public.tfai_account (company_id, id),
+  FOREIGN KEY (company_id, statement_id) REFERENCES public.tfai_statement (company_id, id),
+  CHECK ((version_no = 1) = (content IS NOT NULL)),
+  CHECK ((state = 'TAKEN') = (statement_id IS NOT NULL)),
+  CHECK ((state IN ('WAITING', 'STOPPED')) = (reason IS NOT NULL)),
+  CHECK ((state = 'SET_ASIDE') = (note IS NOT NULL)));
+-- The number that the bank gave a line, as a digest: the same line in the next file is known by it.
+CREATE TABLE public.tfai_line_number (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  account_id uuid NOT NULL,
+  number_key text NOT NULL CHECK (number_key ~ '^[0-9a-f]{64}$'),
+  line_id uuid NOT NULL,
+  source_id uuid NOT NULL,
+  PRIMARY KEY (company_id, account_id, number_key),
+  FOREIGN KEY (company_id, account_id) REFERENCES public.tfai_account (company_id, id),
+  FOREIGN KEY (company_id, line_id) REFERENCES public.tfai_txn_line (company_id, id),
+  FOREIGN KEY (company_id, source_id) REFERENCES public.tfai_source_record (company_id, id));
+CREATE INDEX tfai_line_number_line ON public.tfai_line_number (company_id, line_id);
+-- a statement comes from a table with its columns, from a reading, or from the file of a bank, which names both itself
+ALTER TABLE public.tfai_statement DROP CONSTRAINT tfai_statement_one_origin;
+ALTER TABLE public.tfai_statement ADD CONSTRAINT tfai_statement_one_origin CHECK (mapping_id IS NULL OR record_id IS NULL);
+-- What a statement of an investment account says beside its cash (R-274): which of its lines is a purchase or a sale of a security, which units came or left without money (a split, a transfer), and what the account held at the end. The register, the average cost and the gain are counted from these rows and never stored.
+CREATE TABLE public.tfai_security_trade (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  statement_id uuid NOT NULL,
+  n int NOT NULL CHECK (n >= 1),
+  line_id uuid,
+  account_id uuid NOT NULL,
+  day date NOT NULL,
+  action text NOT NULL CHECK (action IN ('BUY', 'SELL', 'IN', 'OUT')),
+  security text NOT NULL CHECK (length(security) BETWEEN 1 AND 120),
+  security_key text NOT NULL CHECK (length(security_key) BETWEEN 1 AND 120),
+  units numeric(24,10) NOT NULL CHECK (units > 0),
+  PRIMARY KEY (company_id, statement_id, n),
+  UNIQUE (company_id, line_id),
+  CHECK ((line_id IS NULL) = (action IN ('IN', 'OUT'))),
+  FOREIGN KEY (company_id, statement_id) REFERENCES public.tfai_statement (company_id, id),
+  FOREIGN KEY (company_id, line_id) REFERENCES public.tfai_txn_line (company_id, id),
+  FOREIGN KEY (company_id, account_id) REFERENCES public.tfai_account (company_id, id));
+-- row 0 says that the statement lists its securities, also when there is none
+CREATE TABLE public.tfai_security_holding (
+  company_id uuid NOT NULL REFERENCES public.tfai_company (id),
+  statement_id uuid NOT NULL,
+  n int NOT NULL CHECK (n >= 0),
+  security text CHECK (length(security) BETWEEN 1 AND 120),
+  security_key text CHECK (length(security_key) BETWEEN 1 AND 120),
+  units numeric(24,10) NOT NULL CHECK (units >= 0),
+  cost_minor bigint CHECK (cost_minor >= 0),
+  value_minor bigint CHECK (value_minor >= 0),
+  PRIMARY KEY (company_id, statement_id, n),
+  CHECK ((n = 0) = (security IS NULL) AND (n = 0) = (security_key IS NULL)),
+  FOREIGN KEY (company_id, statement_id) REFERENCES public.tfai_statement (company_id, id));
 -- the share of an invoice in its own currency; NULL when that is the Canadian dollar
 ALTER TABLE public.tfai_payment_link ADD COLUMN foreign_minor bigint CHECK (foreign_minor > 0);
 
 DO $rls$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_mail_connection', 'tfai_outlook_look', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file',
-                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal'] LOOP
+                              'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO tfai_svc USING (true) WITH CHECK (true)', t || '_svc_all', t);
@@ -342,10 +410,10 @@ SET LOCAL ROLE tfai_svc;
 GRANT EXECUTE ON FUNCTION public.tfai_book_no_change() TO tfai_migrator;
 RESET ROLE;
 DO $trg$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.tfai_book_no_change()', t || '_keep_row', t);
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal'] LOOP
+  FOREACH t IN ARRAY ARRAY['tfai_invoice_press', 'tfai_line_no_invoice', 'tfai_trade_record', 'tfai_trade_version', 'tfai_trade_file', 'tfai_trade_logo', 'tfai_sale_document', 'tfai_sale_version', 'tfai_sale_event', 'tfai_payment', 'tfai_bill', 'tfai_booking', 'tfai_booking_proposal', 'tfai_statement_file', 'tfai_line_number', 'tfai_security_trade', 'tfai_security_holding'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON public.%I FOR EACH ROW WHEN (NOT public.tfai_reset_clearing(OLD.company_id)) EXECUTE FUNCTION public.tfai_book_no_change()', t || '_no_delete', t);
   END LOOP;
 END $trg$;

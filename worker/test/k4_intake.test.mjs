@@ -295,6 +295,23 @@ test('folders below the Inbox: every level is read, the folder kept as a hint; a
   drive.items.get(files.top).trashed = true;
 });
 
+test('a statement file of a bank is known by its name, whatever type Drive gives it, and is read in the same run', async () => {
+  const text = 'OFXHEADER:100\nDATA:OFXSGML\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>CAD<BANKACCTFROM><BANKID>000400<ACCTID>0012349990<ACCTTYPE>CHECKING</BANKACCTFROM>'
+    + '<BANKTRANLIST><DTSTART>20261101<DTEND>20261130<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261103<TRNAMT>12.50<FITID>K1<NAME>Synthetic credit</STMTTRN></BANKTRANLIST>'
+    + '<LEDGERBAL><BALAMT>12.50<DTASOF>20261130</LEDGERBAL></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n';
+  const files = [['november.QBO', 'application/vnd.intu.qbo'], ['november.qfx', 'application/octet-stream'], ['november.ofx', 'text/plain']]
+    .map(([name, mimeType], i) => drive.mkfile(INBOX.b, name, text.replace('K1', `K${i}`), { mimeType }));
+  const id = await request('b');
+  const { res } = run();
+  const r = res.requests.find((x) => x.request_id === id);
+  assert.deepEqual([r.registered, r.rejected, r.failed, r.state, res.work.done, res.work.failed], [3, 0, 0, 'DONE', 3, 0], JSON.stringify(res));
+  const by = Object.fromEntries((await sources('b')).map((s) => [s.inbox_file_id, s]));
+  assert.deepEqual(files.map((f) => by[f].evidence_class), ['BYTE_IDENTICAL', 'BYTE_IDENTICAL', 'BYTE_IDENTICAL']);
+  assert.deepEqual(await q('SELECT s.media_type, s.processing_state, f.state, f.reason FROM tfai_source_record s JOIN tfai_statement_file f ON f.source_id = s.id WHERE s.inbox_file_id = ANY ($1)', [files]),
+    files.map(() => ({ media_type: 'application/x-ofx', processing_state: 'EXTRACTED', state: 'WAITING', reason: 'ACCOUNT_NONE' })));
+  for (const f of files) drive.items.get(f).trashed = true;
+});
+
 test('OD-114: the copy lies in the year folder of the Processed folder that the Inbox folder names; an earlier copy is used again', async () => {
   const y = drive.mkdir(INBOX.b, '2025');
   const bank = drive.mkdir(y, '25-Banking');

@@ -22,7 +22,9 @@ export const billSays = (r) => (Object.hasOwn(SAYS, String(r?.code)) ? SAYS[r.co
 // Why the program itself changed a bill or a payment: these sentences are the database's own and have their Chinese; what a person wrote stays as it was written
 const REASONS = new Set(['The invoice was changed.', 'The invoice is a double.', 'The invoice needs no entry.', 'The invoice is no longer accepted.', 'The invoice was accepted again.', 'The cost is private.', 'The books of this day are not kept here.', 'The paper arrived.', 'The paper belongs to another bill.',
   'The use of the bill was worked out again.', 'The mark No invoice ended.', 'The bank line is this payment.', 'Found on the bank statement.', 'The bank line was confirmed again.', 'The bank line was corrected.',
-  'The purpose of the bank line is known.', 'The entry was changed.', 'The invoice arrived.', 'There is no invoice.', 'The step was undone.', 'The bank line pays an invoice.', 'This line stands twice on the statements.']);
+  'The purpose of the bank line is known.', 'The entry was changed.', 'The invoice arrived.', 'There is no invoice.', 'The step was undone.', 'The bank line pays an invoice.', 'This line stands twice on the statements.',
+  'A purchase of securities.', 'A sale of securities.', 'The average cost or the rate changed.', 'The units of this line no longer fit.',
+  'Account added.', 'Name changed.', 'Account changed.', 'Account archived.', 'Account in use again.']);
 export const reasonText = (x) => `<span${REASONS.has(x) ? '' : ' translate="no"'}>${e(x)}</span>`;
 export const billSaysLabels = () => [...REASONS, ...Object.values(OUT), ...Object.values(STATE), ASSET, ...Object.keys(OUT).map((reason) => billSays({ code: 'E-BILL-STATE', reason })), billSays({ code: 'E-BILL-PAID', number: 'B-0001' }),
   ...['E-BOOKING-STATE', 'E-BOOKING-PROVED', 'E-BOOKING-KIND'].map((code) => billSays({ code, number: 'T-0001' })), billSays({ code: 'E-BOOKING-KIND', number: 'T-0001', reason: 'PARTS' }),

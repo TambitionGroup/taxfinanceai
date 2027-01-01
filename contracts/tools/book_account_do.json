@@ -1,0 +1,50 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:book_account_do",
+ "title": "book_account_do",
+ "description": "Only for a person in the web app: add an account to the ledger, alone or below another one (ADD), change its name, place or CRA code (CHANGE), archive one whose balance is 0.00 (ARCHIVE) or use it again (RESTORE).",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "id": {
+   "type": "string"
+  },
+  "action": {
+   "type": "string"
+  },
+  "new_id": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "values": {
+   "type": "object"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

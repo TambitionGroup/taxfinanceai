@@ -6,7 +6,7 @@ import { icon, unknown, when } from './look.js';
 import { data, get, hidden, original } from './invoice_view.js';
 import { BILL_STEPS } from './role_view.js';
 import { OUT, billSays, billSaysLabels, reasonText } from './bill_codes.js';
-import { accountName, formTools, kept, link, names, partsHtml } from './trade_view.js';
+import { accountName, formTools, kept, link, names, opened, partsHtml } from './trade_view.js';
 import { OFFLINE, dateField, press, sumsHtml } from './paper_view.js';
 import { chip } from './sale_view.js';
 import { paidName, settleLink } from './settle_view.js';
@@ -188,7 +188,7 @@ function formHtml(ctx, r, { live = false } = {}) {
   const list = faultsOf(r, values.line, ctx.more ?? []);
   const t = formTools({ faults: all ? list : softly(list, values) }, values);
   const change = !!r.booked;
-  const key = change ? hidden('id', r.id) + hidden('version_no', r.version_no) : r.paper ? '' : hidden('new_id', ctx.keep.new_id?.[0] || crypto.randomUUID());
+  const key = change ? hidden('id', r.id) + hidden('version_no', ctx.keep.version_no?.[0] || r.version_no) : r.paper ? '' : hidden('new_id', ctx.keep.new_id?.[0] || crypto.randomUUID());
   const shown = r.paper ? hidden('auto_line', values['k1.account'] && r.values?.auto !== 'YES' ? 'NO' : ctx.keep.auto_line?.[0] ?? (r.values?.auto === 'YES' ? `YES:${own(r.lines?.[0]?.account)}` : 'NO')) : '';
   const shut = r.may && r.own_books ? '' : ' disabled';
   // a new bill asks for a reason only when its year was reviewed or its return filed
@@ -374,7 +374,7 @@ const steps = (kind) => (Object.hasOwn(BILL_STEPS, kind) ? BILL_STEPS[kind] : []
 // The answer to what is typed: the same form with its figures and what is wrong. Nothing is stored
 export async function billLive(kind, form, cid, csrf, { call, lang = 'en' }) {
   if (!steps(kind).includes('check')) return null;
-  const typed = await step(kind, form, kept(form), cid, call);
+  const typed = await step(kind, form, opened(form), cid, call);
   const r = await call('bill_list', { company_id: cid, ...askFor(form, typed, kind === 'paper') });
   if (!r.ok || r.state === 'OUT') return { ok: false, html: '' };  // the form stays as it is; the press gives the reason
   const base = `/app/c/${e(cid)}`;
@@ -397,7 +397,7 @@ export async function billPost(kind, action, form, cid, { call }) {
   }
   const again = id ? to({ id, edit: true }) : paper ? to({ source }) : to({ fresh: true });
   if (action === 'check') {
-    const typed = await step(kind, form, kept(form), cid, call);
+    const typed = await step(kind, form, opened(form), cid, call);
     const answer = await call('bill_list', { company_id: cid, ...askFor(form, typed, paper) });
     if (!answer.ok) return { ok: false, text: `Nothing was done: ${billRefusal(answer)}.`, view: to({}) };
     const more = ['add', 'drop', 'read'].some((k) => get(form, k));
@@ -417,7 +417,7 @@ export async function billPost(kind, action, form, cid, { call }) {
     if (r.code === 'E-NOT-FOUND') return { ok: false, text, view: to({}) };
     const now = await call('bill_list', { company_id: cid, ...askFor(form, typed, paper, false) });
     if (!now.ok) return { ok: false, text, view: to({}) };
-    return { ok: false, text, view: again, typed: { answer: now, keep: typed, more: (r.faults ?? []).filter((x) => x.field === 'reason'), pressed: true } };
+    return { ok: false, text, view: again, typed: { answer: now, keep: opened(form, r), more: (r.faults ?? []).filter((x) => x.field === 'reason'), pressed: true } };
   }
   const r = await act({ action: action.toUpperCase(), id, ...version, ...(action === 'join' ? { source } : { reason: get(form, 'reason') }) });
   if (r.ok && r.outcome !== 'WAIT') return { ok: true, text: r.outcome === 'UNCHANGED' ? 'Nothing was changed.' : DONE[action], view: to({ id: r.record?.id ?? id, side: r.record?.side ?? side }) };

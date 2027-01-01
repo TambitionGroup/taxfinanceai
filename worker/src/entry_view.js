@@ -5,7 +5,7 @@ import { icon, when } from './look.js';
 import { data, get, hidden, original } from './invoice_view.js';
 import { ENTRY_STEPS } from './role_view.js';
 import { billSays, reasonText } from './bill_codes.js';
-import { accountName, bookParts, formTools, kept, link } from './trade_view.js';
+import { accountName, bookParts, formTools, kept, link, opened } from './trade_view.js';
 import { OFFLINE, dateField, press } from './paper_view.js';
 import { offerText, paysIt, settleLink, settleRefusal } from './settle_view.js';
 import { billLink } from './bill_view.js';
@@ -187,11 +187,13 @@ function shownHtml(ctx, r) {
   const waits = live && x.line && !x.marked ? waitHtml(ctx, r, x) : live && x.marked ? `<section class="notice" id="waits"><p>This bank line has no invoice; it stands on the account that was chosen for it.</p><div class="row">${r.may ? link(ctx.at({ line: x.line }), 'Say more about it', 'edit') : `<button class="quiet" disabled>${icon('edit')}Say more about it</button>`}</div></section>` : '';
   const free = r.may && !x.closed;
   const button = (q, label, ic) => (free ? link(ctx.at(q), label, ic) : `<button class="quiet" disabled>${icon(ic)}${label}</button>`);
+  // R-274: the program booked a purchase or a sale of securities from its bank line; the average cost and the gain are the database's
+  const trade = live && x.trade ? `<section class="part" id="trade"><h3>${x.trade.action === 'BUY' ? 'Purchase of securities' : 'Sale of securities'}</h3><p>${data(x.trade.security)} <span>${e(x.trade.units)} units</span></p><p>The program books it from the confirmed line of the investment account. The cost of a sale is the average cost on its day. Correct the line of the statement to change it.</p><p class="row"><a href="${ctx.base}/reconcile#securities">Securities</a> <a href="${ctx.base}/registers#investment">Register of investments</a></p></section>` : '';
   const buttons = [ownerLink(ctx, x), mine ? button({ id: String(x.no), edit: true }, 'Change', 'edit') : '', b ? (r.may ? link(ctx.at({ copy: String(x.no) }), 'Copy', 'copy') : `<button class="quiet" disabled>${icon('copy')}Copy</button>`) : ''].filter(Boolean).join('');
   const acts = !mine ? '' : b.proved ? actHtml(ctx, free, 'back', b.origin === 'BANK' ? 'Take the purpose back' : 'Part it from the bank line', b.origin === 'BANK' ? 'The bank line waits for its purpose again. The history keeps this step.' : 'The transaction stays and waits for its proof again; the bank line waits for its purpose.', 'reset', [['id', b.id], ['version_no', b.version_no]], kind) : actHtml(ctx, free, 'void', 'Take out', 'It no longer counts. The history keeps it.', 'no', [['id', b.id], ['version_no', b.version_no]], kind);
   const links = (x.links ?? []).map((l) => `<li><a href="${e(ctx.at({ id: String(l.no) }))}"><b><span>${KIND[l.kind] ?? ''}</span> <span translate="no">${e(l.says ?? '')}</span></b><span class="sum" translate="no">CAD ${e(l.amount)}</span><small><span>${e(l.day)}</span></small></a></li>`).join('');
   const log = (x.history ?? []).map((y, i, all) => `<li><b>${y.state === 'VOID' ? 'Taken out' : i === all.length - 1 ? 'Booked' : 'Changed'}</b> <small>${e(when(y.at))} ${y.origin === 'PROGRAM' ? '<span>The program</span>' : data(y.by ?? '')}</small> <span translate="no">${e([y.day, y.says, `CAD ${y.total}`].filter(Boolean).join(' · '))}</span>${y.reason ? ` ${reasonText(y.reason)}` : ''}</li>`).join('');
-  return `<section class="record" id="record"><p class="back">${link(ctx.at({ ...ctx.q, id: '' }), 'Back to the list', 'back')}</p><h2><span>${x.kind === 'CLARIFY' ? 'Bank line' : KIND[x.kind] ?? ''}</span> <span translate="no">${e(b?.number ?? no4(x.no))}</span> ${chipsOf(x)}</h2>${x.closed ? '<p class="notice">The fiscal year is closed. The transaction can be read, not changed.</p>' : ''}${waits}${fits}${rows}${buttons ? `<div class="row acts">${buttons}</div>` : ''}${parts}${items ? `<ul class="plain">${items}</ul>` : ''}${bank}`
+  return `<section class="record" id="record"><p class="back">${link(ctx.at({ ...ctx.q, id: '' }), 'Back to the list', 'back')}</p><h2><span>${x.kind === 'CLARIFY' ? 'Bank line' : KIND[x.kind] ?? ''}</span> <span translate="no">${e(b?.number ?? no4(x.no))}</span> ${chipsOf(x)}</h2>${x.closed ? '<p class="notice">The fiscal year is closed. The transaction can be read, not changed.</p>' : ''}${waits}${fits}${rows}${buttons ? `<div class="row acts">${buttons}</div>` : ''}${parts}${trade}${items ? `<ul class="plain">${items}</ul>` : ''}${bank}`
     + `${links ? `<section class="related"><h3>Belongs to</h3><ul class="records">${links}</ul></section>` : ''}${acts}<details class="part"${b ? '' : ' open'}><summary>Entry in the books <span translate="no">${e(x.no)}</span></summary>${linesTable(ctx, x.lines ?? [])}</details><details class="part"><summary>What happened</summary><ul class="log">${log}</ul></details></section>`;
 }
 
@@ -217,7 +219,7 @@ const steps = (kind) => (Object.hasOwn(ENTRY_STEPS, kind) ? ENTRY_STEPS[kind] : 
 // The answer to what is typed: the same form with its figures and what is wrong. Nothing is stored
 export async function entryLive(kind, form, cid, csrf, { call, lang = 'en' }) {
   if (!steps(kind).includes('check')) return null;
-  const typed = step(kind, form, kept(form));
+  const typed = step(kind, form, opened(form));
   const r = await call('entry_list', { company_id: cid, ...askFor(kind, form, typed) });
   if (!r.ok) return { ok: false, html: '' };  // the form stays as it is; the press gives the reason
   const base = `/app/c/${e(cid)}`;
@@ -263,7 +265,7 @@ export async function entryPost(kind, action, form, cid, { call }) {
   const version = /^[0-9]{1,9}$/.test(get(form, 'version_no')) ? { version_no: Number(get(form, 'version_no')) } : {};
   const reason = get(form, 'reason') ? { reason: get(form, 'reason') } : {};
   if (['record', 'check', 'change'].includes(action)) {
-    const typed = action === 'check' ? step(kind, form, kept(form)) : kept(form);
+    const typed = action === 'check' ? step(kind, form, opened(form)) : kept(form);
     const bank = typed.bank?.[0] ?? '';
     const again = address(id ? { id, edit: true } : { fresh: get(form, 'asset') ? 'asset' : kind, line: bank });
     const read = () => call('entry_list', { company_id: cid, ...askFor(kind, form, typed) });
@@ -281,7 +283,7 @@ export async function entryPost(kind, action, form, cid, { call }) {
     if (r.code === 'E-NOT-FOUND') return { ok: false, text, view: address({}) };
     const answer = await read();
     if (!answer.ok) return { ok: false, text, view: address(id ? { id } : {}) };
-    return { ok: false, text, view: again, typed: { answer, keep: typed, more: (r.faults ?? []).filter((x) => x.field === 'reason'), items: r.reason === 'RECORDED' ? r.items : null, pressed: true } };
+    return { ok: false, text, view: again, typed: { answer, keep: opened(form, r), more: (r.faults ?? []).filter((x) => x.field === 'reason'), items: r.reason === 'RECORDED' ? r.items : null, pressed: true } };
   }
   // the small steps: a proof, a transfer of two lines, a payment that stands twice, taking out and taking back
   const other = idOf(form, 'other');

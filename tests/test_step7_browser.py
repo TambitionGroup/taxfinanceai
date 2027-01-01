@@ -1,7 +1,7 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
-"""Next version, step 7: its pages in a real browser (R-250, R-251, R-253, R-254, R-256, R-258, R-260 to R-264;
-criteria 15.19, 15.21, 15.22, 16.13, 16.19, 16.26, 16.33, 16.37, 16.43 and 16.46; section 4 of the design). The runner of GitHub has the browser; the pages are
+"""Next version, step 7: its pages in a real browser (R-250, R-251, R-253, R-254, R-256, R-258, R-260 to R-264,
+R-267, R-268; criteria 15.19, 15.21, 15.22, 15.27, 15.28, 15.30, 16.13, 16.19, 16.26, 16.33, 16.37, 16.43 and 16.46; section 4 of the design). The runner of GitHub has the browser; the pages are
 made by the views, the style sheet and the script of the Worker (worker/test/step7_browser.mjs), with invented values and without a server."""
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def where(w):
 
 
 def test_no_page_goes_sideways_and_no_field_lies_over_another(seen):
-    assert len(seen["windows"]) == 47 * 9 + 14
+    assert len(seen["windows"]) == 54 * 9 + 17
     assert [(where(w), w["sideways"], w["over"]) for w in seen["windows"] if w["sideways"] > 0] == []
     assert [(where(w), w["twice"]) for w in seen["windows"] if w["twice"]] == []
     assert [(where(w), w["small"]) for w in seen["windows"] if w["small"]] == []  # 16 pixels in every field of a form, so that a phone does not zoom into it
@@ -44,7 +44,7 @@ def test_no_page_goes_sideways_and_no_field_lies_over_another(seen):
 
 def test_the_list_stands_beside_the_record_on_a_wide_screen_and_makes_room_on_a_phone(seen):
     both = [w for w in seen["windows"] if w["beside"]]
-    assert {w["name"] for w in both} == {"customer open", "customer new", "supplier open", "product open", "tax open", "invoice issued", "quote open", "plan active", "customer account", "payment open", "bill open", "transaction open", "bank line open"}
+    assert {w["name"] for w in both} == {"customer open", "customer new", "supplier open", "product open", "tax open", "invoice issued", "quote open", "plan active", "customer account", "payment open", "bill open", "transaction open", "bank line open", "account open"}
     for w in both:
         assert w["beside"]["list"] is (w["width"] >= 1100) and (w["width"] < 1100 or w["beside"]["left"]), where(w)
 
@@ -53,14 +53,14 @@ def test_the_paper_stands_beside_the_form_on_a_wide_screen_and_below_it_on_a_pho
     both = [w for w in seen["windows"] if w["paper"]]
     assert {w["name"] for w in both} == {"invoice new", "invoice draft", "plan draft", "payment new", "payment asked", "refund new", "write-off new",
                                          "payment made new", "bill empty", "bill by hand", "bill with lines", "bill of a computer", "bill twice", "transactions many",
-                                         "transaction empty", "transaction in parts", "transfer new", "asset bought", "journal new", "transaction changed"}
+                                         "transaction empty", "transaction in parts", "transfer new", "asset bought", "journal new", "transaction changed", "account new", "account below", "account changed"}
     for w in both:
         assert w["paper"] == {"beside": w["width"] >= 1100, "below": w["width"] < 1100}, where(w)
 
 
 def test_the_button_save_stays_in_view_and_above_the_bar_of_a_phone(seen):
     forms = [w for w in seen["windows"] if w["save"]]
-    assert len({w["name"] for w in forms}) == 26
+    assert len({w["name"] for w in forms}) == 29
     for w in forms:
         assert 0 <= w["save"]["top"] and w["save"]["bottom"] <= 900, (where(w), w["save"])
         if w["width"] < 700:
@@ -188,3 +188,17 @@ def test_a_journal_shows_the_difference_of_its_two_sides_while_a_person_types(se
     assert s["even"] == [True, ["CAD 100.10", "CAD 100.10", "CAD 0.00"], "/app/entries/journal/check", True]
     assert s["third"] == [True, "k3.account", 3, False, "Choose an account."]
     assert s["dollars"] == [True, "USD"]
+
+
+# criterion 15.27: an account below another one takes over its group and code; a code of another group is refused beside the field, and a change asks for its reason
+def test_an_account_takes_over_the_group_and_the_code_of_the_account_above(seen):
+    s = seen.get("steps")
+    assert s and "failed" not in seen, seen.get("failed")
+    s = s["account"]
+    assert s["empty"] == [False, "Enter the name of the account.", "Choose the group of the account.", "name", 0]
+    assert s["below"] == [True, "8810", "", ["8810"], "parent", "Synthetic paper", 1, "/app/accounts/check", "1", True]  # the name asks for nothing, the cursor stays
+    assert s["short"] == ["A CRA code has four digits.", False, "code"]
+    assert s["other"] == [True, "1002 is an asset code. The group is Costs.", "1002"]
+    assert s["asks"] == [True, "2", False, "Enter the reason, at least 3 characters.", "reason"]
+    assert s["right"] == [True, "2"]
+    assert len(s["chinese"]) == 3 and all(re.search(r"[\u4e00-\u9fff]", x) for x in s["chinese"]), s["chinese"]

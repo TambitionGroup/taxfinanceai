@@ -446,7 +446,7 @@ BEGIN
   PERFORM public.tfai_booking_open(p_company, ARRAY(SELECT t.posted_on FROM public.tfai_txn_line t WHERE t.company_id = p_company AND t.id = p_line));
   SELECT x.* INTO l FROM public.tfai_bank_lines(p_company, ARRAY[p_line], true) x;
   IF l.counts AND public.tfai_line_used(p_company, p_line) = 'BOOKED' AND NOT EXISTS (SELECT 1 FROM public.tfai_booking_lines(p_company) z WHERE z.line_id = p_line)
-     AND EXISTS (SELECT 1 FROM public.tfai_entry x WHERE x.company_id = p_company AND x.entry_no = l.entry_no AND x.version_no = l.entry_version AND x.kind IN ('COST', 'INCOME') AND x.origin = 'PROGRAM') THEN
+     AND EXISTS (SELECT 1 FROM public.tfai_entry x WHERE x.company_id = p_company AND x.entry_no = l.entry_no AND x.version_no = l.entry_version AND x.kind IN ('COST', 'INCOME', 'TRANSFER') AND x.origin = 'PROGRAM') THEN
     IF l.incoming <> p_incoming THEN PERFORM public.tfai_refuse('E-SETTLE-LINE', jsonb_build_object('reason', 'OTHER_SIDE', 'line', p_line)); END IF;
     RETURN;
   END IF;
@@ -515,6 +515,7 @@ BEGIN
     PERFORM public.tfai_line_apart(p_company, p_user, r.line, CASE WHEN r.own THEN b.entry_no ELSE r.was END, p_reason);
   END LOOP;
   PERFORM public.tfai_line_costs(p_company, p_user, v_lines);  -- a line that was marked "No invoice" before goes back to its account
+  PERFORM public.tfai_invest_book(p_company, p_user);  -- and one that bought or sold a security to its entry
   RETURN n;
 END $fn$;
 -- The same payment stands on two statements whose periods overlap. Only a person can say so: two payments of the same amount are two payments.
@@ -527,11 +528,12 @@ BEGIN
   IF a.id IS NULL OR o.id IS NULL THEN PERFORM public.tfai_refuse('E-SETTLE-LINE', jsonb_build_object('reason', 'GONE', 'line', CASE WHEN a.id IS NULL THEN p_line ELSE p_other END)); END IF;
   IF (SELECT count(*) FROM public.tfai_bank_lines(p_company, ARRAY[p_line, p_other], true) z WHERE z.counts) < 2 THEN PERFORM public.tfai_refuse('E-LINE-UNCONFIRMED', '{"field": "line"}'); END IF;
   v_reason := CASE WHEN a.account_id <> o.account_id OR a.effect <> o.effect OR a.currency <> o.currency OR a.amount_minor <> o.amount_minor THEN 'OTHER_LINE' WHEN abs(a.posted_on - o.posted_on) > 10 THEN 'DAYS' WHEN a.statement_id = o.statement_id OR a.period_start > o.period_end OR o.period_start > a.period_end THEN 'STATEMENT'
-    WHEN coalesce(public.tfai_line_used(p_company, p_other), 'EXCHANGE_RATE') <> 'EXCHANGE_RATE' THEN 'USED' END;
+    WHEN coalesce(public.tfai_line_used(p_company, p_other), 'EXCHANGE_RATE') <> 'EXCHANGE_RATE' AND NOT public.tfai_line_trade(p_company, p_other) THEN 'USED' END;
   IF v_reason IS NOT NULL THEN PERFORM public.tfai_refuse('E-SETTLE-LINE', jsonb_build_object('reason', v_reason, 'line', p_other)); END IF;
-  SELECT z.entry_no, z.entry_version, z.entry_state INTO e FROM public.tfai_bank_lines(p_company, ARRAY[p_other]) z;
+  SELECT z.entry_no, z.entry_version, z.entry_state INTO e FROM public.tfai_bank_lines(p_company, ARRAY[p_other], public.tfai_line_trade(p_company, p_other)) z;
   IF e.entry_state = 'POSTED' THEN PERFORM public.tfai_entry_write(p_company, p_user, jsonb_build_object('entry_no', e.entry_no, 'version_no', e.entry_version, 'void', true, 'reason', 'This line stands twice on the statements.')); END IF;
   UPDATE public.tfai_txn_line t SET duplicate_of_id = p_line WHERE t.company_id = p_company AND (t.id = p_other OR t.duplicate_of_id = p_other);
+  PERFORM public.tfai_invest_book(p_company, p_user);
   PERFORM public.tfai_audit(p_company, p_user, 'LINE_DOUBLE', 'line:' || p_other, jsonb_build_object('day', o.posted_on, 'number', e.entry_no));
 END $fn$;
 -- The line counts again. A line that the import itself knew as a repetition of the same file stays out.
@@ -785,7 +787,10 @@ BEGIN
     v := v || jsonb_build_object('line', v_waits, 'offers', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('code', q.code, 'kind', q.kind, 'id', q.id, 'no', q.no, 'number', q.number, 'customer', q.customer, 'day', q.day)) ORDER BY q.day, q.no), '[]'::jsonb) FROM public.tfai_settle_offers(p_company) q WHERE q.line_id = v_waits),
       'proposal', (SELECT jsonb_strip_nulls(jsonb_build_object('account', jsonb_build_object('id', a.id, 'name', a.name, 'names', a.names), 'tax', q.tax, 'party', (SELECT t.name FROM public.tfai_trade_now(p_company, NULL) t WHERE t.id = q.party_id), 'what', q.what, 'by', q.by)) FROM public.tfai_booking_proposals(p_company, ARRAY[v_waits]) q JOIN public.tfai_chart_account a ON a.company_id = p_company AND a.id = q.account_id),
       'near', (SELECT coalesce(jsonb_agg(jsonb_build_object('what', q.what, 'line', q.line_id, 'account', q.account, 'day', q.day, 'says', q.says, 'incoming', q.incoming, 'amount', q.amount, 'currency', q.currency, 'no', q.entry_no) ORDER BY q.what, q.day), '[]'::jsonb) FROM public.tfai_booking_near(p_company, v_waits) q));
-  ELSIF r.state = 'POSTED' AND r.origin = 'PROGRAM' AND r.kind IN ('COST', 'INCOME') AND o.owner IS NULL AND cardinality(v_lines) = 1 THEN v := v || jsonb_build_object('line', v_lines[1], 'marked', true); END IF;
+  ELSIF r.state = 'POSTED' AND r.origin = 'PROGRAM' AND r.kind IN ('COST', 'INCOME') AND o.owner IS NULL AND cardinality(v_lines) = 1 THEN v := v || jsonb_build_object('line', v_lines[1], 'marked', true);
+  ELSIF cardinality(v_lines) = 1 AND public.tfai_line_trade(p_company, v_lines[1]) THEN
+    v := v || (SELECT jsonb_build_object('line', v_lines[1], 'trade', jsonb_build_object('action', t.action, 'security', t.security, 'units', public.tfai_units_text(t.units))) FROM public.tfai_security_trade t WHERE t.company_id = p_company AND t.line_id = v_lines[1]);
+  END IF;
   RETURN v;
 END $fn$;
 

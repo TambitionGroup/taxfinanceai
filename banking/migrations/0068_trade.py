@@ -13,6 +13,9 @@ bank lines that prove them; settle_act.sql shows them and holds the receipt, the
 bill_run.sql enters the accepted invoices in the company's own ledger: lines, assets, costs paid ahead, bills whose paper follows.
 post_run.sql is the one list of all transactions, and the entries that a person makes by hand or from a bank line: parts,
 transfers, journals, two proofs of one entry, many at once.
+books_run.sql holds the accounts of the ledger, and the comparison of every bank and card account with its last statement.
+bankfile_run.sql takes in the OFX, QBO and QFX files of the banks: known lines are recognised, and a file that does not fit stops.
+invest_run.sql counts the securities of the investment accounts from their confirmed lines: units, average cost, gain and entries.
 """
 import hashlib
 import json
@@ -32,6 +35,9 @@ SETTLE = (Path(__file__).resolve().parent.parent / "sql" / "settle_run.sql").rea
 SETTLE_ACT = (Path(__file__).resolve().parent.parent / "sql" / "settle_act.sql").read_text(encoding="utf-8")
 BILL = (Path(__file__).resolve().parent.parent / "sql" / "bill_run.sql").read_text(encoding="utf-8")
 POST = (Path(__file__).resolve().parent.parent / "sql" / "post_run.sql").read_text(encoding="utf-8")
+BOOKS = (Path(__file__).resolve().parent.parent / "sql" / "books_run.sql").read_text(encoding="utf-8")
+BANK_FILE = (Path(__file__).resolve().parent.parent / "sql" / "bankfile_run.sql").read_text(encoding="utf-8")
+INVEST = (Path(__file__).resolve().parent.parent / "sql" / "invest_run.sql").read_text(encoding="utf-8")
 OUT = (Path(__file__).resolve().parent.parent / "sql" / "trade_out.sql").read_text(encoding="utf-8")
 REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "trade_reverse.sql").read_text(encoding="utf-8")
 
@@ -54,5 +60,5 @@ class Migration(migrations.Migration):
     dependencies = [("banking", "0067_platform_store")]
 
     operations = [migrations.RunSQL(sql=[FIRST, BASE, PRESS, MAIL, TRADE, SALE_BOOK, SALE, SALE_ACT, SETTLE,
-                                         SETTLE_ACT, BILL, POST, OUT], reverse_sql=[REVERSE]),
+                                         SETTLE_ACT, BILL, POST, BOOKS, BANK_FILE, INVEST, OUT], reverse_sql=[REVERSE]),
                   migrations.RunPython(add_package, migrations.RunPython.noop)]

@@ -224,6 +224,9 @@ def test_the_chart_keeps_every_state_of_an_account_and_a_used_one_is_archived_no
     post(own, kind="JOURNAL", date="2026-03-03", description="Policy", lines=[dr(sub["account_id"], "12.00"), cr(a["Cash"], "12.00")])
     assert refused(own, "chart_account_set", account_id=sub["account_id"], version_no=2, parent_id="", group="ASSET", gifi_code="1484", reason="Prepaid")[0] == "E-ACCOUNT-USED"
     assert no(own, "DELETE FROM tfai_chart_account WHERE id = %s", sub["account_id"])[0] == "E-IMMUTABLE"
+    # TFAI-DEC-NEXT-007 (R-267): not with a balance; the entry that takes it to 0.00 comes first
+    assert refused(own, "chart_account_set", account_id=sub["account_id"], version_no=2, action="ARCHIVE", reason="Policy ended")[0] == "E-ACCOUNT-USED"
+    post(own, kind="JOURNAL", date="2026-03-05", description="Policy returned", lines=[dr(a["Cash"], "12.00"), cr(sub["account_id"], "12.00")])
     web(own, "chart_account_set", account_id=sub["account_id"], version_no=2, action="ARCHIVE", reason="Policy ended")
     assert no_post(own, kind="JOURNAL", date="2026-03-04", description="Policy", lines=[dr(sub["account_id"], "1.00"), cr(a["Cash"], "1.00")]) == ("E-ACCOUNT-ARCHIVED", {"row": 1})
     assert inst.sql("SELECT sum(debit) FROM tfai_book_row(%s, '2026-03-03', '2026-03-03') WHERE account_id = %s", [cid, sub["account_id"]]) == [(1200,)]

@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:book_check",
+ "title": "book_check",
+ "description": "Compare every bank, card, investment and loan account with its last statement of a fiscal year whose ledger is kept here: the balance of the statement, the balance of the ledger on that day, the entries that no statement shows yet (one older than 60 days is marked), the statement lines that are not in the ledger yet, and the difference that is left. It changes nothing.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "account_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

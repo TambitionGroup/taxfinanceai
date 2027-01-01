@@ -363,7 +363,7 @@ CREATE FUNCTION public.tfai_bank_lines(p_company uuid, p_lines uuid[], p_all boo
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH y AS MATERIALIZED (SELECT b.start_date, b.end_date FROM public.tfai_book_years(p_company) b WHERE public.tfai_year_locked(p_company, b.end_date) IS NULL)
   SELECT t.id, t.statement_id, t.line_no, a.id, c.id, coalesce(c.name, a.display_name), t.posted_on, t.description, NOT public.tfai_line_out(a.kind, t.effect), t.currency, t.amount_minor, s.balance_state = 'BALANCED' AND i.line_id IS NOT NULL, e.entry_no, e.version_no, e.state
-    FROM public.tfai_txn_line t JOIN y ON t.posted_on BETWEEN y.start_date AND y.end_date JOIN public.tfai_account a ON a.company_id = t.company_id AND a.id = t.account_id AND a.kind IN ('BANK', 'CARD')
+    FROM public.tfai_txn_line t JOIN y ON t.posted_on BETWEEN y.start_date AND y.end_date JOIN public.tfai_account a ON a.company_id = t.company_id AND a.id = t.account_id
     JOIN public.tfai_statement s ON s.company_id = t.company_id AND s.id = t.statement_id
     LEFT JOIN public.tfai_chart_account c ON c.company_id = t.company_id AND c.bank_account_id = a.id AND c.state = 'ACTIVE'
     LEFT JOIN public.tfai_line_confirmation_item i ON i.company_id = t.company_id AND i.line_id = t.id AND i.line_version = t.version_no
@@ -376,9 +376,10 @@ CREATE FUNCTION public.tfai_booking_now(p_company uuid) RETURNS SETOF public.tfa
   SELECT DISTINCT ON (x.id) x.* FROM public.tfai_booking x WHERE x.company_id = p_company ORDER BY x.id, x.version_no DESC
 $fn$;
 CREATE FUNCTION public.tfai_booking_number(p_no int) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $fn$ SELECT 'T-' || CASE WHEN p_no > 9999 THEN p_no::text ELSE lpad(p_no::text, 4, '0') END $fn$;
--- the bank lines of entries that need no invoice: money moved, journals, and what is neither a cost nor an income
+-- the bank lines of entries that need no invoice: money moved, journals, purchases and sales of securities, and what is neither a cost nor an income
 CREATE FUNCTION public.tfai_booking_moves(p_company uuid) RETURNS SETOF uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT (z.value ->> 'line')::uuid FROM public.tfai_booking_now(p_company) b CROSS JOIN LATERAL jsonb_array_elements(coalesce(b.figures -> 'proofs', '[]')) z WHERE b.state = 'POSTED' AND (b.kind IN ('MOVE', 'JOURNAL') OR b.figures ->> 'paper' = 'NOT_NEEDED')
+  UNION SELECT t.line_id FROM public.tfai_security_trade t WHERE t.company_id = p_company AND t.line_id IS NOT NULL
 $fn$;
 -- two lines that may be the two halves of one transfer: free, or named as a pair before
 CREATE FUNCTION public.tfai_booking_pairs(p_company uuid, p_one uuid, p_other uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -394,7 +395,7 @@ $fn$;
 -- T also names the other half of money that moved: a line of another own account, the same amount the other way, within five days, that waits in the books already. An invoice always comes before it.
 -- code is there only when the pair is the only one on both sides; several that fit are for a person to decide.
 CREATE FUNCTION public.tfai_settle_offers(p_company uuid) RETURNS TABLE (line_id uuid, code text, kind text, id uuid, no int, number text, customer_id uuid, customer text, day date) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  WITH l AS MATERIALIZED (SELECT x.* FROM public.tfai_bank_lines(p_company, NULL) x),
+  WITH l AS MATERIALIZED (SELECT x.* FROM public.tfai_bank_lines(p_company, NULL) x WHERE NOT EXISTS (SELECT 1 FROM public.tfai_security_trade t WHERE t.company_id = p_company AND t.line_id = x.line_id)),
   h AS MATERIALIZED (SELECT 'P' || s.no AS code, s.kind, s.id, s.no, 0 AS side, NULL::text AS number, s.party_id, s.day, s.account_id, s.amount_minor AS minor, public.tfai_settle_in(s.side, s.kind) AS incoming FROM public.tfai_settle_now(p_company) s
       WHERE s.state = 'POSTED' AND s.kind IN ('PAYMENT', 'REFUND') AND NOT EXISTS (SELECT 1 FROM public.tfai_entry_source q WHERE q.company_id = p_company AND q.entry_no = s.entry_no AND q.source_kind = 'STATEMENT_LINE')
     UNION ALL SELECT 'T' || b.entry_no, 'BOOKING', b.id, b.no, b.side, left(b.says, 120), b.party_id, b.day, b.account_id, b.minor, b.incoming FROM public.tfai_booking_sides(p_company) b),
@@ -452,7 +453,7 @@ DECLARE v_user bigint := coalesce(p_user, public.tfai_holder(p_company)); r reco
 BEGIN
   IF v_user IS NULL OR NOT EXISTS (SELECT 1 FROM public.tfai_book_years(p_company)) THEN RETURN 0; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-book:' || p_company, 0));
-  IF NOT EXISTS (SELECT 1 FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.counts AND l.entry_state IS DISTINCT FROM 'POSTED') THEN RETURN public.tfai_line_costs(p_company, p_user, p_lines); END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.counts AND l.entry_state IS DISTINCT FROM 'POSTED') THEN n := public.tfai_line_costs(p_company, p_user, p_lines); RETURN n + public.tfai_invest_book(p_company, p_user); END IF;
   IF EXISTS (SELECT 1 FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.counts AND l.account_id IS NULL) THEN PERFORM public.tfai_chart_open(p_company, v_user); END IF;
   IF p_take IS NOT NULL AND p_take <> '{}'::jsonb THEN
     FOR r IN SELECT o.line_id, o.kind, o.id, o.customer_id, l.account_id, l.day, l.currency, l.minor, l.entry_no FROM public.tfai_settle_offers(p_company) o JOIN public.tfai_bank_lines(p_company, p_lines) l ON l.line_id = o.line_id WHERE l.counts AND o.code = p_take ->> o.line_id::text LOOP
@@ -494,7 +495,8 @@ BEGIN
     n := n + jsonb_array_length(v_rows);
     PERFORM public.tfai_audit(p_company, v_user, 'BANK_LINES_BOOKED', 'book', jsonb_build_object('lines', jsonb_array_length(v_rows), 'number', v_next + 1, 'until', v_next + jsonb_array_length(v_rows)));
   END IF;
-  RETURN n + public.tfai_line_costs(p_company, p_user, p_lines);
+  n := n + public.tfai_line_costs(p_company, p_user, p_lines);
+  RETURN n + public.tfai_invest_book(p_company, p_user);  -- what a line bought or sold
 END $fn$;
 -- a line that was corrected no longer counts: its waiting entry leaves the books until the line is confirmed again
 CREATE FUNCTION public.tfai_bank_unbook(p_company uuid, p_user bigint, p_lines uuid[]) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
@@ -502,9 +504,11 @@ DECLARE r record;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.tfai_book_years(p_company)) THEN RETURN; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('tfai-book:' || p_company, 0));
-  FOR r IN SELECT l.entry_no, l.entry_version FROM public.tfai_bank_lines(p_company, p_lines) l WHERE l.entry_state = 'POSTED' AND NOT l.counts LOOP
+  FOR r IN SELECT l.entry_no, l.entry_version FROM public.tfai_bank_lines(p_company, p_lines, true) l JOIN public.tfai_entry e ON e.company_id = p_company AND e.entry_no = l.entry_no AND e.version_no = l.entry_version
+      WHERE l.entry_state = 'POSTED' AND NOT l.counts AND (e.kind = 'CLARIFY' OR public.tfai_line_trade(p_company, l.line_id)) LOOP
     PERFORM public.tfai_entry_write(p_company, p_user, jsonb_build_object('entry_no', r.entry_no, 'version_no', r.entry_version, 'void', true, 'reason', 'The bank line was corrected.'));
   END LOOP;
+  PERFORM public.tfai_invest_book(p_company, p_user);  -- the average cost of later sales follows
 END $fn$;
 -- the daily run: lines that waited for a rate, and lines confirmed in another way
 CREATE FUNCTION public.tfai_bank_due() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$

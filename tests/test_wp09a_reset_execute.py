@@ -386,6 +386,9 @@ SHAPES = {
     "tfai_sale_document": {"kind": "INVOICE", "origin": "PERSON", "from_id": None, "plan_day": None}, "tfai_sale_event": {"event": "SENT", "number": None, "data": Jsonb({})},
     "tfai_payment": {"side": "INCOME", "kind": "WRITE_OFF", "state": "POSTED", "account_id": None}, "tfai_bill": {"side": "EXPENSE", "kind": "BILL", "state": "POSTED", "origin": "PERSON"},
     "tfai_booking": {"kind": "JOURNAL", "state": "POSTED", "account_id": None, "party_id": None, "version_no": 1, "reason": None, "origin": "PERSON"},
+    # TFAI-DEC-NEXT-007: the files of the bank, the securities of investment accounts
+    "tfai_statement_file": {"version_no": 1, "state": "TAKEN", "reason": None, "note": None, "content": Jsonb({}), "figures": Jsonb({})},
+    "tfai_security_trade": {"action": "BUY", "units": 1}, "tfai_security_holding": {"n": 1, "security": "Synthetic Fund", "security_key": "SYNTHETIC FUND"},
     # TFAI-DEC-NEXT-004: the reconciliation of a year
     "tfai_rec_run": {"fiscal_year": 2026, "result": Jsonb({})},
     "tfai_rec_answer": {"item_key": "BALANCE:synthetic", "item_sha": "0" * 24, "kind": "EXPLAIN", "reason_code": "NO_DOCUMENT", "reason": "synthetic", "adjustment_id": None},

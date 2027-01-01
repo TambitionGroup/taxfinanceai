@@ -10,13 +10,13 @@ import { KIND_TEXT } from './inbox_view.js';
 import { DRIVE_ORIGIN } from './drive.js';
 
 export const UPLOAD_KINDS = { ...KIND_TEXT, CONTRACT: 'Contracts', OTHER: 'Other papers' };
-export const UPLOAD_TYPES = ['pdf', 'jpg', 'jpeg', 'png', 'csv', 'txt', 'xlsx', 'xls', 'docx', 'doc'];
+export const UPLOAD_TYPES = ['pdf', 'jpg', 'jpeg', 'png', 'csv', 'ofx', 'qbo', 'qfx', 'txt', 'xlsx', 'xls', 'docx', 'doc'];
 export const UPLOAD_MB = 20;
 // the page with the box may send to Google, no other page may
 export const UPLOAD_CSP = `default-src 'self'; connect-src 'self' ${DRIVE_ORIGIN}; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
 
 const CODES = {
-  'E-UPLOAD-TYPE': 'this type is not accepted. Accepted are PDF, JPG, PNG, Excel, Word, CSV and text files', 'E-UPLOAD-EMPTY': 'the file is empty', 'E-UPLOAD-EXPIRED': 'the time for sending has passed. Choose the file again',
+  'E-UPLOAD-TYPE': 'this type is not accepted. Accepted are PDF, JPG, PNG, Excel, Word, CSV, OFX, QBO, QFX and text files', 'E-UPLOAD-EMPTY': 'the file is empty', 'E-UPLOAD-EXPIRED': 'the time for sending has passed. Choose the file again',
   'E-UPLOAD-DIFFERENT': 'what arrived is not the file that was chosen. Please choose the file again', 'E-YEAR-LOCKED': 'the fiscal year is closed and takes no further file', 'E-STORE-ENDED': 'the storage of the platform is not available. The administrator has been notified; please try again later',
   'E-STORE-KEY': 'the storage of the platform is not available. The administrator has been notified; please try again later', 'E-STORE-BUSY': 'the storage does not answer at present. Please try again in a few minutes', 'E-STORE-DRIVE': 'the storage did not accept the file. Please try again in a few minutes',
   'E-STORE-REFUSED': 'the storage did not accept the file. Please contact the administrator', 'E-STORE-OWN-DRIVE': 'the files of this company lie in the Google Drive of its owner; put the file into the Inbox folder there', 'E-FILE-MISSING': 'the file is not available at present. The administrator has been notified',
@@ -48,7 +48,7 @@ export function uploadHtml(csrf, cid, { years = [], y, kind = '' } = {}) {
   return `<section class="panel upload" id="upload"><h2>Upload files</h2><form method="post" action="/app/upload/begin" data-upload data-max="${UPLOAD_MB}" data-types="${UPLOAD_TYPES.join(' ')}"><input type="hidden" name="csrf" value="${e(csrf)}"><input type="hidden" name="company_id" value="${e(cid)}">`
     + `<div class="fields"><div class="field"><label for="up-year">Fiscal year</label>${year}<span class="hint">The year in which the fiscal year starts</span></div>`
     + `<div class="field"><label for="up-kind">Kind</label><select id="up-kind" name="kind" required><option value="">Choose</option>${Object.entries(UPLOAD_KINDS).map(([k, t]) => `<option value="${k}"${k === kind ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`
-    + `<div class="field"><label for="up-files">Files</label><input type="file" id="up-files" multiple accept="${UPLOAD_TYPES.map((t) => `.${t}`).join(',')},image/jpeg,image/png,application/pdf"><span class="hint">PDF, JPG, PNG, Excel, Word, CSV or text, at most ${UPLOAD_MB} MB each. A phone can take a picture here.</span></div></div>`
+    + `<div class="field"><label for="up-files">Files</label><input type="file" id="up-files" multiple accept="${UPLOAD_TYPES.map((t) => `.${t}`).join(',')},image/jpeg,image/png,application/pdf"><span class="hint">PDF, JPG, PNG, Excel, Word, CSV, OFX, QBO, QFX or text, at most ${UPLOAD_MB} MB each. A phone can take a picture here.</span></div></div>`
     + `<p class="row"><button data-start disabled>${icon('send')}Upload</button> <a class="button quiet" href="/app/c/${e(cid)}/inbox" data-again hidden>${icon('refresh')}Show the files</a></p><p class="msg" role="alert" data-note></p><ul class="uploads" aria-live="polite"></ul>`
     + `${Object.entries(SAY).map(([k, t]) => `<span data-say="${k}" hidden>${t}</span>`).join('')}</form><noscript><p class="notice warn">Files can be uploaded only when the browser allows scripts for this site.</p></noscript>`
     + '<script type="module" src="/app/assets/upload.js"></script></section>';

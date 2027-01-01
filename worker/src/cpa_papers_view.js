@@ -21,7 +21,11 @@ const POINT = { ...OPEN, BANK_ACCOUNT_NOT_LINKED: [OPEN.BANK_ACCOUNT_NOT_LINKED[
   ADJUSTMENT_UNCLEAR: [TB.ADJUSTMENT_UNCLEAR, '#entries'], NOT_RECONCILED: ['The year is not reconciled', 'ledger#reconcile'], ACCOUNT_WITHOUT_CODE: ['Accounts have no CRA code', '#codes'],
   TAX_YEAR_UNSUPPORTED: ['This tax year is not supported yet', ''], TAX_NOT_CALCULATED: ['Answers for the tax return are missing', '#missing'], ACCOUNT_WITHOUT_PAPER: ['No paper covers an account', '#uncovered'],
   LINE_NEEDS_ANSWER: ['A bank or card line needs an answer', 'bookkeeping'], INVOICES_NOT_CHECKED: ['The invoices of this year have not been checked', 'invoices'], INVOICES_OPEN: ['Questions about invoices are open', 'invoices'],
-  EXCEPTION_OPEN: ['An exception is open', 'exceptions'], RATE_FETCHING: ['An exchange rate is being fetched', 'rates'], RATE_PROVISIONAL: ['An exchange rate is provisional', 'rates'] };
+  EXCEPTION_OPEN: ['An exception is open', 'exceptions'], RATE_FETCHING: ['An exchange rate is being fetched', 'rates'], RATE_PROVISIONAL: ['An exchange rate is provisional', 'rates'],
+  // the books that are kept here (R-267, R-274)
+  BOOKS_DIFFERENCE: ['The balance of an account differs from its statement', 'reconcile'], BOOKS_OPENING_OPEN: ['The opening balance of an account is not known', 'reconcile'], LINES_NOT_BOOKED: ['Confirmed bank lines are not booked yet', 'reconcile'],
+  LINES_CLARIFY: ['Bank lines stand under "To be clarified"', 'transactions?state=clarify'], BILLS_WAIT: ['Accepted invoices are not booked yet', 'bills?view=waits'], SECURITY_SHORT: ['More units of a security were sold than are held', 'reconcile#securities'],
+  HOLDING_DIFFERS: ['The units of a security differ from its statement', 'reconcile#securities'], SECURITY_LEFT: ['A security without units still has a cost', 'reconcile#securities'] };
 const NOT_RECONCILED = { NO_RUN: 'no reconciliation yet', OUT_OF_DATE: 'something changed after the last reconciliation', DIFFERENCES: 'differences without a reason' };
 const FACT = { SETTING: ['Settings', () => 'settings'], PAYROLL: ['Payroll', () => 'payroll'], ANSWER: ['Answers for the tax return', () => 'registers?new=TAX_YEAR#form'], REGISTER: ['Registers', (x) => `registers#${x.toLowerCase()}`], CURRENCY: ['Exchange rates', () => 'rates'],
   INSTALMENTS: ['Instalments', (x) => (x === 'HST' ? 'gst' : '#instalments')], SCHEDULE: ['Schedules of the T2', () => '#schedules'], ACCOUNT: ['Account in the ledger', () => 'ledger'] };
@@ -66,10 +70,10 @@ export function setRefusal(r) {
 export function pointHtml(ctx, x) {
   const [says, to] = POINT[x.code] ?? [];
   if (!says) return '';
-  const q = { LINE_NEEDS_ANSWER: x.line_id && `?line=${x.line_id}`, STATEMENT_OPEN: x.statement_id && `?statement=${x.statement_id}`, LINES_UNCONFIRMED: x.statement_id && `?statement=${x.statement_id}`, INVOICES_NOT_CHECKED: x.side && `?side=${x.side}`, INVOICES_OPEN: x.side && `?side=${x.side}`, EARLY_ROWS: `${x.year ? `?year=${x.year}` : ''}#early` }[x.code] ?? '';
+  const q = { LINE_NEEDS_ANSWER: x.line_id && `?line=${x.line_id}`, STATEMENT_OPEN: x.statement_id && `?statement=${x.statement_id}`, LINES_UNCONFIRMED: x.statement_id && `?statement=${x.statement_id}`, INVOICES_NOT_CHECKED: x.side && `?side=${x.side}`, INVOICES_OPEN: x.side && `?side=${x.side}`, EARLY_ROWS: `${x.year ? `?year=${x.year}` : ''}#early`, BOOKS_DIFFERENCE: x.account_id && `#a-${x.account_id}`, BOOKS_OPENING_OPEN: x.account_id && `#a-${x.account_id}`, LINES_NOT_BOOKED: x.account_id && `#a-${x.account_id}` }[x.code] ?? '';
   const href = !to ? '' : to.startsWith('#') ? to : `${ctx.at}/${to}${q}`;
   const more = [x.reason && NOT_RECONCILED[x.reason] ? `<span>${NOT_RECONCILED[x.reason]}</span>` : '', x.day && x.code !== 'NO_TRIAL_BALANCE' ? `<span class="day">${e(x.day)}</span>` : '', x.from ? `<span>${e(x.from)} to ${e(x.to)}</span>` : '', x.text ? data(x.text) : '',
-    x.accounts ? data(x.accounts.join(', ')) : '', x.account ? data([x.account, x.name].filter(Boolean).join(' ')) : '', x.name && !x.account ? data(x.name) : '', x.amount_minor !== undefined ? `<span translate="no">${minor(x.amount_minor, x.currency)}${x.currency && x.currency !== 'CAD' ? ` ${e(x.currency)}` : ''}</span>` : ''].filter(Boolean).join(' ');
+    x.accounts ? data(x.accounts.join(', ')) : '', x.account ? data([x.account, x.name].filter(Boolean).join(' ')) : '', x.name && !x.account ? data(x.name) : '', x.amount_minor !== undefined ? `<span translate="no">${minor(x.amount_minor, x.currency)}${x.currency && x.currency !== 'CAD' ? ` ${e(x.currency)}` : ''}</span>` : '', x.units !== undefined ? `<span translate="no">${e(x.units)} / ${e(x.held)}</span>` : ''].filter(Boolean).join(' ');
   return `<li>${href ? `<a href="${e(href)}"><span>${says}</span></a>` : `<span>${says}</span>`}${more ? `: ${more}` : ''}${x.count > 1 ? ` (${e(x.count)})` : ''}</li>`;
 }
 

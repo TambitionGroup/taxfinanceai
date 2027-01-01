@@ -175,13 +175,14 @@ test('each value is checked while it is typed with the words of the database', (
     ['DAYS', ['', '7', '-3, 7, 14', '-60 180'], { 181: 'days', '-61': 'days', '1,2,3,4,5,6,7': 'days', 'a': 'days', 1.5: 'days' }],
     ['RATE', ['0', '13', '9.975', '100', '8 %'], { 101: 'rate', '9.97555': 'rate', '-1': 'rate', x: 'rate' }],
     ['PART', ['', '0', '120.00', '1,250.5', '-20.00', '$ 12.10'], { ten: 'part', '1,2': 'part', '1234567890': 'part', '--5': 'part' }],
+    ['GIFI', ['', '8810', '1002'], { 88: 'gifi', 88101: 'gifi', '88a0': 'gifi', '88 10': 'gifi' }],
     ['CLASS', ['', '8', '50', '14.1'], { 150: 'cls', '14.10': 'cls', computers: 'cls' }]]) {
     for (const v of right) assert.equal(says(spec, v), '', `${spec} ${v}`);
     for (const [v, k] of Object.entries(wrong)) assert.equal(says(spec, v), k, `${spec} ${v}`);
   }
   assert.deepEqual([checkField('INT:0:365', '365', SAYS), checkField('INT:0:365', '366', SAYS), checkField('INT:0:365', '1.5', SAYS)], ['', 'Enter 0 to 365 days.', 'Enter 0 to 365 days.']);
   assert.deepEqual([says('POSTAL', 'm5v2t6', 'CA'), says('POSTAL', 'M5V', 'CA'), says('POSTAL', '10001', 'US'), says('POSTAL', 'D1A 1A1', 'CA')], ['', 'postal', '', 'postal']);
-  const sql = ['trade_run', 'sale_run', 'sale_act', 'settle_run', 'bill_run', 'post_run'].map((f) => readFileSync(new URL(`../../banking/sql/${f}.sql`, import.meta.url), 'utf8')).join('');
+  const sql = ['trade_run', 'sale_run', 'sale_act', 'settle_run', 'bill_run', 'post_run', 'books_run'].map((f) => readFileSync(new URL(`../../banking/sql/${f}.sql`, import.meta.url), 'utf8')).join('');
   for (const [k, t] of Object.entries(SAYS)) if (!['big', 'csv'].includes(k)) assert.ok(sql.includes(`'${t}'`), `the database says it with other words: ${t}`);
   const checks = new Set(Object.keys(KINDS).flatMap((kind) => [...page(kind, undefined).body.matchAll(/data-check="([^"]+)"/g)].flatMap((m) => m[1].split(' '))));
   assert.deepEqual([...checks].map((c) => c.split(':')[0]).filter((c, i, a) => a.indexOf(c) === i).sort(), ['COLOUR', 'DAYS', 'EMAIL', 'GSTNO', 'INT', 'NEED', 'PHONE', 'POSTAL', 'PRICE', 'RATE', 'URL']);

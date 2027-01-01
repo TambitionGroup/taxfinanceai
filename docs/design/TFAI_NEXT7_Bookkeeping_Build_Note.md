@@ -18,7 +18,7 @@
 | 7.1 | Customers, suppliers, products, sales tax, look and texts, lists as CSV | In the code (section 8) |
 | 7.2 | Quotes, invoices, recurring invoices, credit notes | In the code (section 9) |
 | 7.3 | Payments, deposits, credits, refunds, receipts, statements of account, write-off | In the code (section 10) |
-| 7.4 | Bills, bank lines, posting | In work. In the code: bills, what is to be paid, payments to suppliers (section 11); all transactions on one page, entries by hand, parts, lines that belong together, one change for many (section 12). To come: accounts, reconciliation, more kinds of statement files, investment accounts |
+| 7.4 | Bills, bank lines, posting | In the code: bills, what is to be paid, payments to suppliers (section 11); all transactions on one page, entries by hand, parts, lines that belong together, one change for many (section 12); accounts, reconciliation, files in the formats OFX, QBO and QFX, investment accounts (section 13) |
 | 7.5 | Year-end, change to own books | Not begun |
 | 7.6 | The 15 reports | Not begun |
 | 7.7 | Internal reports, dividend plan | Not begun |
@@ -134,9 +134,15 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 15.24 | 58 of 60 are changed, two are named with the reason | All or nothing without a word | `test_transactions`: many lines get their purpose at once; `entry.test.mjs` |
 | 15.25 | The entry by hand stays readable as taken out; for a bank line the control is grey and the call refused | A bank line is gone | `test_transactions`: an entry by hand is changed and taken out; `entry.test.mjs` |
 | 15.26 | Reviewed: a reason is asked for and the mark is taken away. Closed: refused | A reviewed year changes without a trace | `test_transactions`: a reviewed year asks a reason; `entry.test.mjs` |
+| 15.27 | The account below "Office" takes over group and code; a code of another group and an account with a balance are refused with the reason | An account without a group | `test_book_accounts`: an account below another one; every field names its fault; archived at nil; `accounts.test.mjs`, `step7_browser.mjs` |
+| 15.28 | Difference 0.00 with the payment of 50.00 listed; then a difference of 10.00, and the mark "reviewed" is refused | A difference hidden in a balancing entry | `test_book_accounts`: the books agree with the statement or the year stays open; `accounts.test.mjs` |
+| 15.29 | 35 lines; the 5 are recognised by the number of the bank | A line twice | `test_bank_files`: the lines of two files that overlap |
+| 15.30 | Both files stop with the figures or the currencies, and nothing is taken over | Lines of a file that does not fit | `test_bank_files`: a balance that does not follow; a file in US dollars; `accounts.test.mjs` |
+| 15.31 | Average cost 11.00, gain 400.00, 100 units with a cost of 1,100.00 in the register, cash as on the statement | A purchase counted as a cost | `test_securities`: two purchases and a sale; `accounts.test.mjs` |
 | 15.32 | The 21st file is refused with the limit; the copy has the day of today and no paper | A copied proof | `test_transactions`: an entry holds twenty files; `entry.test.mjs` |
 | 15.33 | An AI proposes a purpose; everything else is refused | An entry caused by an AI | `test_transactions`: an AI proposes a purpose |
 | 15.34 | One entry; the form shows its number | Two entries | `test_transactions`: the same request makes one entry; `entry.test.mjs` |
+| 15.35 | A page of 50 opens within 300 milliseconds at 20,000 entry lines | A page that holds all lines | `test_book_speed`: a page of fifty, ten times each in five filters |
 | 16.13 | Three messages beside the three fields; what was typed stays | One general message, or a lost entry | `test_trade_records`: every field; a form with three faults; `trade.test.mjs`, `step7_browser.mjs` |
 | 16.14 | "Open it, or add a second one"; a customer with an invoice offers only Archive | An invoice without a customer | `test_trade_records`: the same name is a question; `trade.test.mjs` |
 | 16.15 | 47 of 50 are taken, three lines come back with their reasons, a name that begins with "=" is text | A formula reaches a later export as a formula | `test_trade_records`: fifty customers from a file; `trade.test.mjs` |
@@ -218,6 +224,11 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 13. A bill in another currency takes a credit note only as a credit of the supplier, not as a share of the bill.
 14. A year that is marked as reviewed: a change of a transaction, a bill or a payment asks for a reason, which stands beside the end of the mark. Accepting an invoice, confirming bank lines, issuing an invoice, joining a paper and taking a bank line as the proof of a transaction ask for none; there the mark ends by itself, because the figures of the year are no longer those that were reviewed.
 15. A transfer between two accounts in different currencies takes its rate from the two amounts. The valuation of the balance at the end of the year comes with block 7.5.
+16. Files of the bank (block 7.4): a file fills days that no statement covers. A line that the bank adds later to a day that is covered already stops the file; a person checks the day and enters the line by hand, or sets the file aside. A file with new lines before and after a stored statement is downloaded again in two parts. The monthly PDF of an account whose files came first covers the same days; it waits as an overlap for a person.
+17. Investment accounts: the amount of a purchase or a sale holds its commission, as the statement prints it. Units that were misread cannot be corrected by hand; the paper is read again. A return of capital is not taken off the average cost; the CPA adjusts it. The same security in accounts of two currencies is counted in two pools. A merger, a split and a transfer in kind are entered in the register of investments; the value of units that left without money is then a difference that the page names until an entry is made. On one day purchases and sales count in the order in which the statement prints them.
+18. A purchase that comes in late changes the average cost of the sales after it, also in a year that is marked as reviewed; the mark then ends by itself. In a closed year nothing changes, and the difference is named.
+19. The check of a CRA code knows the ranges of the groups and the totals of the list, not every single code.
+20. Lists of the page "Reconcile" show at most 200 entries or lines for each account; the count above them is whole.
 
 ## 8. Customers, suppliers, products, sales tax, look and texts (block 7.1)
 
@@ -355,3 +366,27 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | List, record, forms, entries by hand, lines that belong together, one change for many, proposals, tools | `post_run.sql` | `entry_view.js`, `entry_form.js`, `form_script.js`, `web.js`, `page_reads.js` |
 | Offers for bank lines, proofs | `settle_run.sql`, `settle_act.sql` | `settle_view.js`, `bookkeeping_view.js` |
 | The invoice that arrives later | `bill_run.sql`, `press_run.sql` | `bill_view.js`, `match_view.js` |
+
+## 13. Accounts, reconciliation, files of the bank, investment accounts (block 7.4, third part)
+
+**Accounts.** The page "Accounts" shows the five groups with balance, CRA code and number of entries for one year, and the accounts below another one under it. An account that a person adds below another one takes over its group and its code; a code that belongs to another group is refused, and a change of the code or the group asks for a reason. Each version stays readable. An account that the program itself needs, that has accounts below it or that has a balance cannot be archived; the page says which of the three it is. When the code of an account changes, the accounts below it that carried the same code follow, and the answer names them.
+
+**Reconcile.** One card for each bank, card and investment account: the balance of the books on the last day of the statement, the entries that no statement shows yet, the confirmed or open lines that the books do not hold yet, and the balance of the statement. What remains is the difference. Nothing balances it: the page names the entries whose amount is not the one of their bank line and the entries by hand on the account of the money, and the year cannot be marked as reviewed until every difference is 0.00. An entry that no statement shows after 60 days is named. An account whose first statement begins with a balance asks for its opening entry. The comparison with an outside ledger stays where it was, on the page "Ledger".
+
+**Files of the bank.** OFX, QBO and QFX are read by the database itself, without an AI: the version with tags that are not closed and the version in XML. A file is taken over only when its account, its currency, its days and its balance fit; otherwise it waits with its figures, and a person chooses the account, says on which side the balance of a card stands, has it read again or sets it aside. The number that the bank gives each line is stored with the line, so a line that comes in a second file is recognised; a bank that gives no numbers, or other ones each time, is recognised by day, amount, text and count. The number of the account is used for the comparison and not stored. The lines of such a file wait for the same confirmation as those of every statement.
+
+**Investment accounts.** A statement of an investment account is read twice like every other statement, with its cash movements and its holdings, and its lines are confirmed like bank lines. A purchase or a sale of a security is not a cost and not an income: it moves money between the account and the investments. The cost of a sale is the average cost of all units of that security in the company; gain or loss is the difference. The register of investments is counted from the confirmed lines each time it is read and never typed. More sold than held, other units than the statement prints, and a value that stays without units are named and keep the year open. What a person has already booked or registered for the same purchase is not counted a second time.
+
+**The average cost.** The CRA has the average cost of each unit of identical properties counted at the time of each purchase, and counts the expenses of the purchase to the cost (guide T4037, "Capital Gains 2025", Rev. 25, chapter on line 4 and the definition of the adjusted cost base; read on 2026-12-31: https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/t4037/capital-gains.html). That a sale leaves the average of the remaining units as it was follows from the same rule; the part of the guide on identical properties could not be opened in full and is to be read again in the final pass.
+
+**Who may do what.** The owner and the CPA add, change and archive accounts and settle a file of the bank; the user of a CPA and a reviewer read. An AI connection reads both pages and changes nothing. In a company with its books in Wave the accounts can be read, and the controls are grey.
+
+**Differences from the private design,** each inside its rules. In the example of criterion 15.28 the books hold 50.00 less than the statement, so the entry that is not on a statement yet is a payment and not a deposit; both directions have their test. The balance of a file follows from the statement before it or from the opening balance of the settings; without both, the first file is taken as the start.
+
+| Part | SQL | Worker |
+|---|---|---|
+| Tables | `trade_base.sql` | – |
+| Accounts and reconciliation | `books_run.sql` | `accounts_view.js`, `compare_view.js`, `cpa_papers_view.js` |
+| Files of the bank | `bankfile_run.sql`; the agent passes the file on (`agent/k4/intake.js`) | `bankfile_view.js`, `bookkeeping_view.js`, `upload_view.js`, `home_view.js` |
+| Securities | `invest_run.sql` | `compare_view.js`, `register_view.js`, `entry_view.js` |
+| Offers, proofs, the year review | `settle_run.sql`, `post_run.sql` | `settle_view.js`, `review_view.js` |

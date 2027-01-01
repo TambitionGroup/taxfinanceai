@@ -34,7 +34,7 @@ How to work
 
 const WORK = {
   CHECK: (x) => `Look at the waiting file of the Inbox and say with inbox_check what it is: its fiscal year (named by the year in which it starts), its kind, whether it names this company and whether it can be read. File: ${x.id}.`,
-  COMPARE: (x) => `Do the second reading of the document with the source_id ${x.id}: call extraction_verify with the source_id alone to see its record_id and which keys are needed, open the document, read every value anew from the pages and submit them with extraction_verify. If it is a bank or card statement and the reading is accepted, enter the statement with statement_import.`,
+  COMPARE: (x) => `Do the second reading of the document with the source_id ${x.id}: call extraction_verify with the source_id alone to see its record_id and which keys are needed, open the document, read every value anew from the pages and submit them with extraction_verify. If it is a bank, card or investment statement and the reading is accepted, enter the statement with statement_import.`,
   ENTER: (x) => `The reading of the statement with the source_id ${x.id} is accepted. Take its record from extraction_get and enter it with statement_import.`,
   REVIEW: (x) => `Review the invoice with the source_id ${x.id}: take its record from extraction_get, open the document, compare every value with the pages, and give your result with invoice_review.`,
   EXPLAIN: (x) => `Look at the open problem ${x.id} (exception_list) with its papers and find out what it comes from. If it is a difference of the reconciliation, propose its reason with difference_propose; otherwise end with one sentence that says what you found.`,
@@ -45,7 +45,7 @@ const WORK = {
   ANSWER: (x) => `The client of the CPA asked a question: message ${x.id}, to be read with message_list. Draft the answer to it with message_draft, in the language of the question, short and polite, and only with facts that the tools show. If the facts are not there, say in the draft what the CPA has to look at. The client sees nothing before the CPA has approved it.`,
 };
 const READ = {
-  STATEMENTS: 'Submit it with extraction_submit as a bank or card statement, with every line in the printed order. The second reading is a separate piece of work.',
+  STATEMENTS: 'Submit it with extraction_submit as a bank, card or investment statement, with every line in the printed order; for an investment statement also with its purchases and sales of securities and what the account holds, as the tool describes. The second reading is a separate piece of work.',
   INVOICES: 'Submit it with extraction_submit. If it is no invoice, bill or receipt, submit it as what it is.',
   TIMESHEETS: 'Take the employees from payroll_status and submit the hours of the sheet with timesheet_submit.',
   LEDGER: 'Submit it with extraction_submit as a table and enter it with ledger_report_import. A CSV file is entered with ledger_report_import alone.',

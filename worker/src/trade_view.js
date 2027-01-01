@@ -80,7 +80,7 @@ export function partsHtml(cid, side, on) {
   return `<nav class="parts" aria-label="Areas of this page">${list.map(([k, t, href]) => `<a href="${href}"${k === on ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 }
 // the areas of Bookkeeping; on: the area that is open
-export const bookParts = (cid, on) => `<nav class="parts" aria-label="Areas of this page">${[['entries', 'Transactions', 'transactions'], ['lines', 'Bank lines', 'bookkeeping']].map(([k, t, to]) => `<a href="/app/c/${e(cid)}/${to}"${k === on ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
+export const bookParts = (cid, on) => `<nav class="parts" aria-label="Areas of this page">${[['entries', 'Transactions', 'transactions'], ['lines', 'Bank lines', 'bookkeeping'], ['accounts', 'Accounts', 'accounts'], ['reconcile', 'Reconcile', 'reconcile']].map(([k, t, to]) => `<a href="/app/c/${e(cid)}/${to}"${k === on ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 export const link = (href, label, ic, quiet = true) => `<a class="button${quiet ? ' quiet' : ''}" href="${e(href)}">${icon(ic)}${label}</a>`;
 const LOCALE = { zh: 'zh-Hans', zht: 'zh-Hant' };
 // the name of a country or a currency in the language of the page, from the tables of the platform
@@ -370,6 +370,8 @@ export function tradeValues(kind, form, mail = {}) {
   return v;
 }
 export const kept = (form) => { const out = {}; for (const [k, x] of form.entries()) if (typeof x === 'string' && !['csrf', 'company_id', 'page_year', 'id', 'version_no', 'second'].includes(k)) (out[k] ??= []).push(x); return out; };
+// The same with the version that was opened: a form that is counted anew must not take over the version of somebody else’s change. Only the refusal that names that change shows the new one
+export const opened = (form, r) => ({ ...kept(form), ...(r?.code !== 'E-STATE-TRANSITION' && /^[0-9]{1,9}$/.test(String(form.get('version_no') ?? '')) ? { version_no: [String(form.get('version_no'))] } : {}) });
 const no = (r, view, more = {}) => ({ ok: false, text: `Nothing was saved: ${tradeRefusal(r)}.`, view, ...more });
 // the bytes of a CSV file as text: UTF-8, or the "Unicode text" of Excel; null when its letters cannot be read
 export function csvText(bytes) {

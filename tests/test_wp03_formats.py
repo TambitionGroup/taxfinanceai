@@ -177,6 +177,38 @@ def test_a_file_that_is_not_utf8_text_fails_extraction_with_a_targeted_item(fw):
     assert refused(parse(fw, b, sid, copy, data)) == "E-NOT-FOUND"
 
 
+@pytest.mark.req("INT-002")
+def test_a_statement_file_of_a_bank_is_read_from_its_checked_bytes_and_waits_for_its_account(fw):
+    """TFAI-DEC-NEXT-007, R-268: OFX, QBO and QFX come in like a CSV; what the file says is kept, the number of the account is not."""
+    inst, c = fw["inst"], fw["cos"]["C"]
+    start(fw, c)
+    rows = "".join(f"<STMTTRN><TRNTYPE>OTHER<DTPOSTED>202603{d}<TRNAMT>{a}<FITID>{k}<NAME>{t}</STMTTRN>" for d, a, k, t in
+                   (("05", "25.00", "F1", "Synthetic café"), ("09", "-4.00", "F2", "Synthetic fee")))
+    data = ("OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nCHARSET:1252\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>CAD<BANKACCTFROM><BANKID>000400"
+            f"<ACCTID>{ACCT12}<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST><DTSTART>20260301<DTEND>20260331{rows}</BANKTRANLIST>"
+            "<LEDGERBAL><BALAMT>121.00<DTASOF>20260331</LEDGERBAL></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n").encode("cp1252")
+    sid, copy = source(fw, c, data, media="application/x-ofx", name="march.qbo")
+    item, = mine(work(fw), sid)
+    assert (item["action"], item["copy_file_id"]) == ("PARSE", copy["file_id"])
+    res = ok(parse(fw, c, sid, copy, data))
+    assert res["outcome"] == "EXTRACTED", res
+    assert mine(work(fw), sid) == []
+    f, = inst.ok(c["owner"], "line_confirm_list", company_id=c["cid"])["files"]
+    assert (f["source_id"], f["state"], f["reason"], f["last4"], f["currency"], f["from"], f["to"], f["count"]) == (
+        sid, "WAITING", "ACCOUNT_NONE", "4321", "CAD", "2026-03-01", "2026-03-31", 2)
+    # neither the stored text nor what was read from it holds the number of the account
+    stored, = inst.sql("SELECT t.body FROM tfai_source_text t JOIN tfai_source_record s ON s.company_id = t.company_id AND s.extracted_text_sha256 = t.sha256 WHERE s.id = %s", [sid])[0]
+    assert ACCT12 not in stored and "Synthetic café" in stored
+    assert not [r for r in inst.sql("SELECT to_jsonb(x)::text FROM tfai_statement_file x WHERE x.source_id = %s", [sid]) if ACCT12 in r[0]]
+    # the account comes later: a person has the file read again, and the lines are there
+    inst.settle(c["owner"], "profile_set", company_id=c["cid"], fiscal_year_end="12-31", fiscal_period_start="2026-01-01", functional_currency="CAD")
+    acct = inst.settle(c["owner"], "account_register", company_id=c["cid"], kind="BANK", currency="CAD", institution="Synthetic Bank", display_name="Chequing", identifier="4321")["account_id"]
+    done = inst.web_call(c["owner"], "bank_files_do", company_id=c["cid"], source_id=sid, version_no=f["version_no"], action="AGAIN")
+    assert (done["ok"], done["outcome"]) == (True, "TAKEN"), done
+    assert inst.sql("SELECT description, effect, amount_minor FROM tfai_txn_line WHERE account_id = %s ORDER BY line_no", [acct]) == [
+        ("Synthetic café", "INCREASE", 2500), ("Synthetic fee", "DECREASE", 400)]
+
+
 # ---------------------------------------------------------------- derived sources and containers
 @pytest.mark.req("INT-017")
 @pytest.mark.req("SRC-007")

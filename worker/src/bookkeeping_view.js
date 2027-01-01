@@ -10,6 +10,7 @@ import { driveFile } from './files_view.js';
 import { WAITS, driveLink } from './review_view.js';
 import { offerText, paysIt, settleLink } from './settle_view.js';
 import { bookParts } from './trade_view.js';
+import { filesHtml } from './bankfile_view.js';
 import { yearName } from './years.js';
 
 export const WHAT = { OPERATING_EXPENSE: 'Cost of the business', REVENUE_RECEIPT: 'Income', CARD_SETTLEMENT: 'Credit card payment', TRANSFER: 'Transfer', LOAN_PRINCIPAL: 'Loan', CAPITAL_EXPENDITURE: 'Purchase of an asset',
@@ -159,9 +160,9 @@ function correctHtml(ctx, r) {
 }
 
 // r: line_confirm_list; q: bookkeepingQuery; docs: the invoices of the year; bad: the lines a refusal names; y: the fiscal year of the page
-export function bookkeepingHtml(r, csrf, cid, q, { y, years = [], docs = [], bad = [] } = {}) {
+export function bookkeepingHtml(r, csrf, cid, q, { y, years = [], docs = [], bad = [], typed = null } = {}) {
   if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(lineRefusal(r))}</p>` };
-  const ctx = { cid, at: `/app/c/${e(cid)}/bookkeeping`, head: `${hidden('csrf', csrf)}${hidden('company_id', cid)}`, filed: y ? filedYears(years).has(Number(y.year)) : false };
+  const ctx = { cid, at: `/app/c/${e(cid)}/bookkeeping`, head: `${hidden('csrf', csrf)}${hidden('company_id', cid)}`, filed: y ? filedYears(years).has(Number(y.year)) : false, typed };
   if (q.line) return { status: 200, body: lineHtml(ctx, r) };
   if (q.statement) return { status: 200, frame: true, body: correctHtml(ctx, r) };
   const marked = new Set(bad.map((x) => `${x.statement_id} ${x.line_no}`));
@@ -169,7 +170,7 @@ export function bookkeepingHtml(r, csrf, cid, q, { y, years = [], docs = [], bad
   const by = new Map();
   for (const l of shown) by.set(l.statement_id, [...(by.get(l.statement_id) ?? []), l]);
   const list = r.statements.filter((s) => by.has(s.statement_id)).map((s) => linesHtml(ctx, r, by.get(s.statement_id), s, marked)).join('');
-  return { status: 200, body: `${bookParts(cid, 'lines')}<p class="lead">All bank and card statements of the fiscal year in one list. The system reads and checks them; you look through the lines and confirm them once.</p>${y ? `<p>${yearName(y)}</p>` : ''}${outsideHtml(ctx, r)}${confirmHtml(ctx, r, q)}${filterHtml(ctx, r, q, y)}`
+  return { status: 200, body: `${bookParts(cid, 'lines')}<p class="lead">All bank and card statements of the fiscal year in one list. The system reads and checks them; you look through the lines and confirm them once.</p>${y ? `<p>${yearName(y)}</p>` : ''}${outsideHtml(ctx, r)}${filesHtml(ctx, r)}${confirmHtml(ctx, r, q)}${filterHtml(ctx, r, q, y)}`
     + `${list ? `<form method="post" action="/app/lines/answer" class="book">${ctx.head}${hidden('back', address(q))}${list}${answerHtml(ctx, docs)}</form>` : `<p>${q.all || q.question || q.month || q.account ? 'No line fits this choice.' : 'No line waits.'}</p>`}`
     + `<p>The books of a company on Wave stand on the page Ledger and comparison, read-only, with the date of each report. <a href="/app/c/${e(cid)}/ledger">Ledger and comparison</a></p>` };
 }

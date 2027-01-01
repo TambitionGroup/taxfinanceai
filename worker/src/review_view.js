@@ -114,7 +114,7 @@ export const WAITS = {
   AMOUNT_FORMAT: 'An amount has more decimals than its currency.',
   ACCOUNT_UNKNOWN: 'No account has these last four digits on these days. On the page Settings you say whether it is a new number of an account or another account.',
   ACCOUNT_AMBIGUOUS: 'Several accounts have these last four digits.',
-  ACCOUNT_KIND_DIFFERS: 'A card statement was read for a bank account, or a bank statement for a card.',
+  ACCOUNT_KIND_DIFFERS: 'The statement and the account are of different kinds: bank, credit card, loan or investment.',
   ACCOUNT_CURRENCY_DIFFERS: 'The statement and the account have different currencies.',
   PERIOD_OVERLAPS: 'Another statement of the account covers a part of the same period.',
   PREVIOUS_STATEMENT_MISSING: 'The statement before this one is not in yet.',

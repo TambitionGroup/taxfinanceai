@@ -16,7 +16,8 @@ DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
     (214, 'Other taxes on sales owed', '其他应付销售税', '其他應付銷售稅', 'LIABILITY', '2680', NULL, true),
     (215, 'Company owes employees', '公司欠员工', '公司欠員工', 'LIABILITY', '2620', NULL, true),$a$],
     ['public.tfai_chart_standard()', $a$'匯兌差額', 'INCOME', '8231', NULL, true),$a$, $a$'匯兌差額', 'INCOME', '8231', NULL, true),
-    (408, 'Discounts given', '给予的折扣', '給予的折扣', 'INCOME', '8000', NULL, true),$a$]];
+    (408, 'Discounts given', '给予的折扣', '給予的折扣', 'INCOME', '8000', NULL, true),
+    (409, 'Gains and losses on investments', '投资买卖损益', '投資買賣損益', 'INCOME', '8211', NULL, false),$a$]];
 BEGIN
   FOREACH x SLICE 1 IN ARRAY pairs || ARRAY[['', '', '']] LOOP
     IF x[1] IS DISTINCT FROM f THEN
@@ -38,7 +39,8 @@ CREATE FUNCTION public.tfai_book_purposes() RETURNS TABLE (purpose text, name te
     ('OTHER_TAX', 'Other taxes on sales owed', 'HST and payroll deductions owed'), ('DEPOSIT', 'Customer deposits and credits', NULL), ('WAGES_OWED', 'Wages owed', NULL), ('WAGES', 'Wages', NULL),
     ('BENEFITS', 'Benefits', NULL), ('BAD_DEBT', 'Bad debts', NULL), ('EXCHANGE', 'Exchange differences', NULL), ('OTHER_INCOME', 'Other income', NULL), ('DIVIDEND', 'Dividends', NULL),
     ('DIVIDEND_OWED', 'Dividends declared, not yet paid', NULL), ('OWNER', 'Company owes the owner', NULL), ('CLARIFY', 'To be clarified', NULL), ('INCOME_TAX', 'Income tax', NULL),
-    ('BANK_FEE', 'Bank fees and interest', NULL), ('CASH', 'Cash', NULL), ('SUPPLIER_CREDIT', 'Supplier credits and money paid ahead', NULL), ('STAFF', 'Company owes employees', NULL)
+    ('BANK_FEE', 'Bank fees and interest', NULL), ('CASH', 'Cash', NULL), ('SUPPLIER_CREDIT', 'Supplier credits and money paid ahead', NULL), ('STAFF', 'Company owes employees', NULL),
+    ('INVESTMENT', 'Investments', NULL), ('INVEST_GAIN', 'Gains and losses on investments', NULL), ('INTEREST', 'Interest and investment income', NULL)
 $fn$;
 
 -- The account for a purpose: the one that has it, else the one with the standard name, else (customers, suppliers, to be clarified) the one with that place in the books, else a new one.

@@ -5,7 +5,7 @@ import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, unknown, when, words } from './look.js';
 import { data, get, hidden } from './invoice_view.js';
 import { PAID_STEPS, SETTLE_STEPS } from './role_view.js';
-import { accountName, formTools, kept, link, partsHtml } from './trade_view.js';
+import { accountName, formTools, kept, link, opened, partsHtml } from './trade_view.js';
 import { OFFLINE, dateField, mailHtml, noMail, pdfHtml, press, sumsHtml } from './paper_view.js';
 import { chip } from './sale_view.js';
 import { reasonText } from './bill_codes.js';
@@ -204,7 +204,7 @@ function formHtml(ctx, r, { live = false } = {}) {
   const all = ctx.typed?.pressed && !live;
   const t = formTools({ faults: all ? r.faults ?? [] : soft(r) }, r.values ?? {});
   const proved = !!r.line || r.proved;
-  const edit = r.id ? hidden('id', r.id) + hidden('version_no', r.version_no) : hidden('new_id', ctx.keep.new_id?.[0] || crypto.randomUUID());
+  const edit = r.id ? hidden('id', r.id) + hidden('version_no', ctx.keep.version_no?.[0] || r.version_no) : hidden('new_id', ctx.keep.new_id?.[0] || crypto.randomUUID());
   const proposed = r.proposed ? hidden('basis', basisOf(t.was)) + hidden('proposed', sharesText(r.invoices.filter((i) => i.share).map((i) => ({ invoice: i.id, amount: i.share })))) : '';
   const f = r.figures ?? {};
   // whose invoices and credit stand here: when another customer is chosen, they are asked for anew
@@ -434,7 +434,7 @@ export async function settleLive(kind, form, cid, csrf, { call, lang = 'en', sid
   const r = await call('settle_list', { company_id: cid, ...askFor(kind, form, valuesOf(kind, form, true), side) });
   if (!r.ok) return { ok: false, html: '' };  // the form stays as it is; the press gives the reason
   const base = `/app/c/${e(cid)}`;
-  return { ok: true, html: formHtml({ csrf, cid, q: { line: idOf(form, 'line') }, lang, base, keep: kept(form), side, w: wordsOf(side), kind, at: (x) => settleLink(base, { side, ...x }) }, r, { live: true }) };
+  return { ok: true, html: formHtml({ csrf, cid, q: { line: idOf(form, 'line') }, lang, base, keep: opened(form), side, w: wordsOf(side), kind, at: (x) => settleLink(base, { side, ...x }) }, r, { live: true }) };
 }
 
 // deps.call: one tool of K3. The answer names the page that follows, with what was typed when a field needs a correction
@@ -460,8 +460,8 @@ export async function settlePost(kind, action, form, cid, { call, side = 'INCOME
   if (action === 'check' || (['record', 'change'].includes(action) && outdated(form))) {
     const answer = await call('settle_list', { company_id: cid, ...askFor(kind, form, valuesOf(kind, form, true), side) });
     if (!answer.ok) return { ok: false, text: `Nothing was done: ${why(answer)}.`, view: to({}) };
-    if (action !== 'check') return { ok: false, text: ANEW, view: again, typed: { answer, keep: kept(form) } };
-    return { ok: !answer.faults?.length, text: answer.faults?.length ? 'Some fields need a correction; the reason stands beside each.' : 'The figures are counted anew. Nothing is saved yet.', view: again, typed: { answer, keep: kept(form), pressed: true } };
+    if (action !== 'check') return { ok: false, text: ANEW, view: again, typed: { answer, keep: opened(form) } };
+    return { ok: !answer.faults?.length, text: answer.faults?.length ? 'Some fields need a correction; the reason stands beside each.' : 'The figures are counted anew. Nothing is saved yet.', view: again, typed: { answer, keep: opened(form), pressed: true } };
   }
   if (action === 'record' || action === 'change') {
     const values = valuesOf(kind, form);
@@ -477,7 +477,7 @@ export async function settlePost(kind, action, form, cid, { call, side = 'INCOME
     if (!now.ok) return { ok: false, text, view: to({}) };
     const answer = { ...now, faults: [...(now.faults ?? []), ...(r.faults ?? []).filter((x) => x.field === 'reason')] };
     const fixed = r.code === 'E-FIELDS' && !answer.faults.length;  // the database fills the empty shares: the person looks at them first
-    return { ok: false, text: fixed ? ANEW : text, view: again, typed: { answer, keep: kept(form), pressed: true } };
+    return { ok: false, text: fixed ? ANEW : text, view: again, typed: { answer, keep: opened(form, r), pressed: true } };
   }
   const reason = ['void', 'back'].includes(action) ? { reason: get(form, 'reason') } : {};
   const r = await act({ action: action.toUpperCase(), id, ...(action === 'prove' ? { line } : {}), ...version, ...reason });
