@@ -36,7 +36,7 @@ Status: Builder record, 2026-12-11. Proposed; not independently reviewed. Based 
 
 | Connector | Setting | Reason |
 |---|---|---|
-| TaxFinanceAI (custom, `https://taxfinanceai.walter-luo.workers.dev/mcp`) | On | The only way the operations assistant touches the system. Custom connectors are added per claude.ai account (runbook §6), so the existing connector should already be available in the new project. **UNVERIFIED** in a new project: check with `company_list` on the first day. |
+| TaxFinanceAI (custom, `https://<production web address>/mcp`) | On | The only way the operations assistant touches the system. Custom connectors are added per claude.ai account (runbook §6), so the existing connector should already be available in the new project. **UNVERIFIED** in a new project: check with `company_list` on the first day. |
 | Google Drive | **Off** | Compliance decision `AI_DRIVE_CONNECTOR` = `NOT_USED` (KI-11). Files reach the processed folder only through `tfai_drive_copy`. |
 | Gmail, Calendar, QuickBooks, Balnexa, Neon, GitHub | Off | Not part of TaxFinanceAI operations; avoids mixing other ledgers or real data into other systems. |
 
@@ -68,7 +68,7 @@ ChatGPT acts as an **independent cross-check** in operations, consistent with th
 ### 3.2 Setup
 
 - Project name: `TaxFinanceAI Operations Check`.
-- Connector: Plugins → Add → *Add custom MCP server*, URL `https://taxfinanceai.walter-luo.workers.dev/mcp`, OAuth (KI-06, runbook §6). If the existing ChatGPT connection from 2026-12-05 is still present, reuse it. Whether a ChatGPT custom MCP server can be limited to one project is **UNVERIFIED** (OpenAI menus change).
+- Connector: Plugins → Add → *Add custom MCP server*, URL `https://<production web address>/mcp`, OAuth (KI-06, runbook §6). If the existing ChatGPT connection from 2026-12-05 is still present, reuse it. Whether a ChatGPT custom MCP server can be limited to one project is **UNVERIFIED** (OpenAI menus change).
 - ChatGPT's own Google Drive connector: **off** (KI-11).
 - Each ChatGPT connection is its own OAuth client and appears in the audit by client id (KI-16).
 

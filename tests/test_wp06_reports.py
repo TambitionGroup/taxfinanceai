@@ -214,8 +214,9 @@ def test_an_older_snapshot_never_replaces_a_newer_one_and_status_warns(users):
         assert code(users["u"]["OWNER-A"], "ledger_snapshot_status", company_id=cid, max_age_days=bad) == "E-INPUT"
     # the year-end trial balance arrives: its warning goes
     trial_balance(users, cid, [("1000", "Cash", "10.00", "")], "2025-12-31")
-    warn = {(w["warning"], w["kind"]) for w in status(users, cid)["warnings"]}
-    assert ("YEAR_END_SNAPSHOT_MISSING", "TRIAL_BALANCE") not in warn
+    # (only the one of that year: since 2027-01-01 the year 2026 has ended without one, and that is rightly reported)
+    warn = {(w["warning"], w["kind"], w.get("period")) for w in status(users, cid)["warnings"]}
+    assert ("YEAR_END_SNAPSHOT_MISSING", "TRIAL_BALANCE", "FY2025-12-31") not in warn
 
 
 # ---------------------------------------------------------------- REL-R1-KI-001

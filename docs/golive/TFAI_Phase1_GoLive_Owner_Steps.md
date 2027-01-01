@@ -113,7 +113,7 @@ sed -i 's/^DATA_CLASS = "SYNTHETIC"/DATA_CLASS = "REAL"/' wrangler.toml
 grep -n '^DATA_CLASS' wrangler.toml                 # DATA_CLASS = "REAL"   # ...
 npx wrangler deploy 2>&1 | tee ~/wrangler_deploy_real.out
 grep -i "version id" ~/wrangler_deploy_real.out     # note the Version ID
-curl -s https://taxfinanceai.walter-luo.workers.dev/healthz; echo
+curl -s "https://<production web address>/healthz"; echo   # put in the address of your installation; it is not kept in this repository
 cd ~/taxfinanceai
 git status --porcelain                              # still only:  M worker/wrangler.toml  (never commit it)
 ```
