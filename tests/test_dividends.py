@@ -148,6 +148,11 @@ def said(w, d):
     return [r[0] for r in spec(w, d)["sheets"][0]["rows"]]
 
 
+def days(w):
+    """The day on which each holder was paid, as the register has it."""
+    return {x["recipient"]: x.get("paid") for x in register(w, "DIVIDEND")}
+
+
 def untouched(w):
     """What a plan must never change: the number of entries and of dividends in the register."""
     return count(w, "tfai_entry"), register(w, "DIVIDEND")
@@ -341,7 +346,7 @@ def test_a_dividend_goes_from_proposed_to_verified_and_no_state_is_skipped(dvd):
     e = rec(w, d["entry_no"])
     assert (e["day"], e["says"], [x.get("party") for x in e["lines"]]) == ("2026-10-02", "Dividend 1 declared: Common shares", [None, "Robin Birch", "Sam Cedar"])
     assert (e["owner"]["kind"], e["owner"]["number"], e["paper_source"]) == ("DIVIDEND", d["id"], {"source_id": d["source"]["source_id"]})  # the entry leads to the plan and to the signed resolution
-    assert [(x["recipient"], x["amount"], x["declared"], x["shares"], x["designation"], x.get("paid"), x["note"]) for x in register(w, "DIVIDEND")] == [
+    assert sorted((x["recipient"], x["amount"], x["declared"], x["shares"], x["designation"], x.get("paid"), x["note"]) for x in register(w, "DIVIDEND")) == [
         ("Robin Birch", 1200000, "2026-10-02", "Common shares", "NOT_ELIGIBLE", None, "Dividend 1, part 1 of 2"), ("Sam Cedar", 800000, "2026-10-02", "Common shares", "NOT_ELIGIBLE", None, "Dividend 1, part 2 of 2")]
     assert count(w, "tfai_entry") == before[0] + 1 and home(w) == [] and "T5 slips" not in {k for k, v in sheets(w, "T5_DRAFTS").items() if v}
     assert step(w, "DECLARE", d, values={"declared": "2026-10-02", "source": d["source"]["source_id"]})["outcome"] == "UNCHANGED"
@@ -356,7 +361,8 @@ def test_a_dividend_goes_from_proposed_to_verified_and_no_state_is_skipped(dvd):
     assert {k: (x["kind"], x["code"], x["number"]) for k, x in o.items()} == {"TRANSFER ROBIN BIRCH": ("DIVIDEND", "D101", "Robin Birch"), "CHEQUE 0042": ("DIVIDEND", "D102", "Sam Cedar")}
     confirm(w, st, *o)
     d = one(w, d)
-    assert (d["stage"], d["open"], balance(w, OWED), [x["paid"] for x in register(w, "DIVIDEND")]) == ("PAID", 0, 0, ["2026-10-15", "2026-10-16"])
+    paid = {"Robin Birch": "2026-10-15", "Sam Cedar": "2026-10-16"}
+    assert (d["stage"], d["open"], balance(w, OWED), days(w)) == ("PAID", 0, 0, paid)
     assert [(x["paid_on"], x["bank_says"], x["names"], x["in_time"], x["agrees"]) for x in d["shares"]] == [("2026-10-15", "TRANSFER ROBIN BIRCH", True, True, True), ("2026-10-16", "CHEQUE 0042", False, True, False)]
     assert last(w, rec(w, line(w, "CHEQUE 0042"))["no"])[2] == [("Chequing", 0, 800000, None), (OWED, 800000, 0, None)]
     # the T5 drafts of the calendar year of the payment: 115 percent, and 9.0301 percent of that
@@ -371,11 +377,10 @@ def test_a_dividend_goes_from_proposed_to_verified_and_no_state_is_skipped(dvd):
     r = step(w, "WITHDRAW", d, reason="It was a mistake")
     assert (r["code"], r["number"], r["name"]) == ("E-DIVIDEND-PAID", "1", "Robin Birch")
     # the line was something else: the debt, the register and the state go back, and it can be taken again
-    b = rec(w, line(w, "TRANSFER ROBIN BIRCH"))
-    did(act(w, b, "BACK"))
-    assert (one(w, d)["stage"], balance(w, OWED), [x.get("paid") for x in register(w, "DIVIDEND")]) == ("PAYABLE", -1200000, [None, "2026-10-16"])
+    did(act(w, rec(w, line(w, "TRANSFER ROBIN BIRCH"))["booking"], "BACK"))
+    assert (one(w, d)["stage"], balance(w, OWED), days(w)) == ("PAYABLE", -1200000, {**paid, "Robin Birch": None})
     did(call(w, "entry_do", action="OWED", line=line(w, "TRANSFER ROBIN BIRCH"), owed="D101"))
-    assert (one(w, d)["stage"], balance(w, OWED), [x.get("paid") for x in register(w, "DIVIDEND")]) == ("VERIFIED", 0, ["2026-10-15", "2026-10-16"])
+    assert (one(w, d)["stage"], balance(w, OWED), days(w)) == ("VERIFIED", 0, paid)
 
 
 # 17.8, what must not happen

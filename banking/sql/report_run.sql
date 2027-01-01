@@ -6,19 +6,19 @@ GRANT CREATE ON SCHEMA public TO tfai_svc;
 SET LOCAL ROLE tfai_svc;
 
 -- ---- the movements
--- by invoice: every line of every entry that counts, on its day, and the entries of the CPA that the books do not hold. An amount is debit less credit
-CREATE FUNCTION public.tfai_rpt_own(p_company uuid, p_from date, p_to date)
+-- by invoice: every line of every entry that counts, on its day, and the entries of the CPA that the books do not hold. An amount is debit less credit. `p_accounts`: only the lines of these accounts
+CREATE FUNCTION public.tfai_rpt_own(p_company uuid, p_from date, p_to date, p_accounts uuid[] DEFAULT NULL)
 RETURNS TABLE (day date, account_id uuid, amount bigint, says text, party text, tag text, tax_code text, currency text, foreign_minor bigint, entry_no bigint, line_no int, kind text, act text, ref jsonb, doc_no bigint)
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT e.entry_date, l.account_id, l.debit_minor - l.credit_minor, coalesce(l.note, e.description), l.party, l.tag, l.tax_code, l.currency, CASE WHEN l.debit_minor > 0 THEN l.foreign_minor ELSE -l.foreign_minor END, e.entry_no, l.line_no, e.kind, t.act || '|' || t.key, NULL::jsonb, e.entry_no
     FROM public.tfai_book_years(p_company) y JOIN public.tfai_entry e ON e.company_id = p_company AND e.period_id = y.period_id AND e.state = 'POSTED' AND e.entry_date BETWEEN p_from AND p_to
-    JOIN public.tfai_entry_line l ON l.company_id = p_company AND l.entry_id = e.id LEFT JOIN public.tfai_book_act t ON t.company_id = p_company AND t.entry_no = e.entry_no
+    JOIN public.tfai_entry_line l ON l.company_id = p_company AND l.entry_id = e.id AND (p_accounts IS NULL OR l.account_id = ANY (p_accounts)) LEFT JOIN public.tfai_book_act t ON t.company_id = p_company AND t.entry_no = e.entry_no
    WHERE NOT EXISTS (SELECT 1 FROM public.tfai_entry n WHERE n.company_id = p_company AND n.entry_no = e.entry_no AND n.version_no > e.version_no)
   UNION ALL
   SELECT r.entry_date, r.account_id, r.debit - r.credit, coalesce(r.description, 'Entry of the CPA'), r.party, NULL, NULL, NULL, NULL, NULL, NULL, 'JOURNAL', 'CPA|' || (r.evidence ->> 'adjustment_id'), r.evidence, NULL
     FROM public.tfai_book_row(p_company, p_from, p_to) r
    WHERE EXISTS (SELECT 1 FROM public.tfai_cpa_adjustment a JOIN public.tfai_book_years(p_company) y ON y.period_id = a.period_id WHERE a.company_id = p_company AND a.kind = 'BOOK' AND a.entry_date BETWEEN p_from AND p_to)
-     AND r.origin = 'CPA' AND r.entry_no IS NULL AND r.period_id IN (SELECT y.period_id FROM public.tfai_book_years(p_company) y)
+     AND r.origin = 'CPA' AND r.entry_no IS NULL AND r.period_id IN (SELECT y.period_id FROM public.tfai_book_years(p_company) y) AND (p_accounts IS NULL OR r.account_id = ANY (p_accounts))
 $fn$;
 
 -- by payment: an invoice or bill counts with the share that was settled, on the day it was settled, and each of its accounts gets its part. The largest part takes the cent of a payment, and the payment that settles the rest takes what is left of every part,
@@ -52,12 +52,12 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT g.day, g.account_id, sum(g.amount)::bigint, coalesce(max(g.says), 'Settled'), max(g.party), NULL, NULL, NULL, NULL, g.entry_no, max(g.line_no), coalesce(max(g.kind), 'PAYMENT'), max(g.act), NULL, g.entry_no FROM g WHERE g.day >= p_from GROUP BY g.day, g.account_id, g.entry_no HAVING sum(g.amount) <> 0
 $fn$;
 
-CREATE FUNCTION public.tfai_rpt_lines(p_company uuid, p_from date, p_to date, p_basis text)
+CREATE FUNCTION public.tfai_rpt_lines(p_company uuid, p_from date, p_to date, p_basis text, p_accounts uuid[] DEFAULT NULL)
 RETURNS TABLE (day date, account_id uuid, amount bigint, says text, party text, tag text, tax_code text, currency text, foreign_minor bigint, entry_no bigint, line_no int, kind text, act text, ref jsonb, doc_no bigint)
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
-  IF p_basis = 'PAYMENT' THEN RETURN QUERY SELECT x.* FROM public.tfai_rpt_paid(p_company, p_from, p_to) x;
-  ELSE RETURN QUERY SELECT x.* FROM public.tfai_rpt_own(p_company, p_from, p_to) x; END IF;
+  IF p_basis = 'PAYMENT' THEN RETURN QUERY SELECT x.* FROM public.tfai_rpt_paid(p_company, p_from, p_to) x WHERE p_accounts IS NULL OR x.account_id = ANY (p_accounts);
+  ELSE RETURN QUERY SELECT x.* FROM public.tfai_rpt_own(p_company, p_from, p_to, p_accounts) x; END IF;
 END
 $fn$;
 
@@ -95,7 +95,8 @@ BEGIN
 END
 $fn$;
 -- Every movement that makes up the balances of a day. Income and costs of the years before the fiscal year of p_year stand in the retained earnings, as after a year-end. An amount that is not known is NULL. `opens`: it came with the opening
-CREATE FUNCTION public.tfai_rpt_balance(p_company uuid, p_day date, p_year date, p_basis text)
+-- `p_accounts`: only these accounts. Not for the retained earnings, because the results of the earlier years come to them from the accounts of income and costs
+CREATE FUNCTION public.tfai_rpt_balance(p_company uuid, p_day date, p_year date, p_basis text, p_accounts uuid[] DEFAULT NULL)
 RETURNS TABLE (account_id uuid, amount bigint, day date, says text, party text, entry_no bigint, line_no int, kind text, ref jsonb, currency text, foreign_minor bigint, opens boolean) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE v_base date; v_carried jsonb; v_start date; v_kept uuid; v_only boolean;
 BEGIN
@@ -107,10 +108,11 @@ BEGIN
   v_kept := (SELECT a.id FROM public.tfai_chart_account a WHERE a.company_id = p_company AND a.special = 'RETAINED' AND a.state = 'ACTIVE' LIMIT 1);
   RETURN QUERY
   SELECT CASE WHEN a.grp IN ('INCOME', 'EXPENSE') AND (l.day < v_start OR v_only) THEN v_kept ELSE l.account_id END, l.amount, l.day, l.says, l.party, l.entry_no, l.line_no, l.kind, l.ref, l.currency, l.foreign_minor, l.kind = 'OPENING'
-    FROM public.tfai_rpt_lines(p_company, v_base, CASE WHEN v_only THEN v_base ELSE p_day END, CASE WHEN v_only THEN 'INVOICE' ELSE p_basis END) l JOIN public.tfai_chart_account a ON a.company_id = p_company AND a.id = l.account_id
+    FROM public.tfai_rpt_lines(p_company, v_base, CASE WHEN v_only THEN v_base ELSE p_day END, CASE WHEN v_only THEN 'INVOICE' ELSE p_basis END, p_accounts) l JOIN public.tfai_chart_account a ON a.company_id = p_company AND a.id = l.account_id
    WHERE NOT v_only OR l.kind = 'OPENING'
   UNION ALL
-  SELECT public.tfai_uuid(o.value ->> 0), (o.value ->> 2)::bigint, v_base - 1, 'Brought forward: ' || (o.value ->> 1), NULL, NULL, NULL, 'OPENING', NULL, NULL, NULL, true FROM jsonb_array_elements(coalesce(v_carried, '[]'::jsonb)) o;
+  SELECT public.tfai_uuid(o.value ->> 0), (o.value ->> 2)::bigint, v_base - 1, 'Brought forward: ' || (o.value ->> 1), NULL, NULL, NULL, 'OPENING', NULL, NULL, NULL, true FROM jsonb_array_elements(coalesce(v_carried, '[]'::jsonb)) o
+   WHERE p_accounts IS NULL OR public.tfai_uuid(o.value ->> 0) = ANY (p_accounts);
 END
 $fn$;
 -- the accounts whose opening balance nobody told the books, and those of the earlier books that belong to no account

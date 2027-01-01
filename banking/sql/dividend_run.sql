@@ -153,7 +153,7 @@ BEGIN
   SELECT x.* INTO g FROM public.tfai_gst_periods(p_company) x WHERE p_day BETWEEN x.from_date AND x.to_date LIMIT 1;
   SELECT x.* INTO w FROM public.tfai_gst_periods(p_company) x WHERE x.to_date < p_day ORDER BY x.to_date DESC LIMIT 1;
   IF g.to_date IS NOT NULL AND v_hst IS NOT NULL THEN
-    SELECT coalesce(-sum(x.amount), 0)::bigint INTO v_run FROM public.tfai_rpt_own(p_company, g.from_date, p_day) x WHERE x.account_id = v_hst AND x.kind <> 'OPENING' AND coalesce(x.act, '') !~ '^GST'
+    SELECT coalesce(-sum(x.amount), 0)::bigint INTO v_run FROM public.tfai_rpt_own(p_company, g.from_date, p_day, ARRAY[v_hst]) x WHERE x.account_id = v_hst AND x.kind <> 'OPENING' AND coalesce(x.act, '') !~ '^GST'
        AND NOT EXISTS (SELECT 1 FROM public.tfai_booking_now(p_company) k WHERE k.entry_no = x.entry_no AND k.figures #>> '{owed,what}' = 'GST');
   END IF;
   FOR r IN SELECT x.* FROM (VALUES (v_open - v_run, public.tfai_cra_due(w.due), w.to_date, false), (v_run, public.tfai_cra_due(g.due), g.to_date, true)) x (v, due, upto, open) WHERE x.v <> 0 LOOP

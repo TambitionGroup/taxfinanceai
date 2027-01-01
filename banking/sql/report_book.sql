@@ -19,11 +19,12 @@ $fn$;
 -- balance sheet. GST/HST and other taxes that stand in favour of the company are an asset (17.20); the profit of the year has a line of its own
 CREATE FUNCTION public.tfai_rpt_sheet(p_company uuid, o jsonb) RETURNS TABLE (keys text[], cols text[], amount bigint, day date, says text, party text, entry_no bigint, ref jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH a AS MATERIALIZED (SELECT x.*, public.tfai_rpt_part(x.grp, x.code, x.money) AS part FROM public.tfai_rpt_accounts(p_company, coalesce(o ->> 'chart', o ->> 'to')::date) x),
-  b AS (SELECT x.*, sum(x.amount) OVER (PARTITION BY x.account_id) AS stands FROM public.tfai_rpt_balance(p_company, (o ->> 'to')::date, (o ->> 'to')::date, o ->> 'basis') x)
-  SELECT CASE WHEN a.grp IN ('INCOME', 'EXPENSE') THEN ARRAY['YEAR', 'EQUITY', 'BOTH'] WHEN a.grp = 'LIABILITY' AND a.special = 'TAX' AND b.stands > 0 THEN ARRAY['R:' || a.id, 'CURRENT', 'ASSETS'] WHEN a.grp = 'ASSET' THEN ARRAY['A:' || a.id, a.part, 'ASSETS']
+  b AS MATERIALIZED (SELECT x.* FROM public.tfai_rpt_balance(p_company, (o ->> 'to')::date, (o ->> 'to')::date, o ->> 'basis') x WHERE x.amount IS NOT NULL),
+  t AS MATERIALIZED (SELECT b.account_id, sum(b.amount) AS stands FROM b GROUP BY b.account_id)
+  SELECT CASE WHEN a.grp IN ('INCOME', 'EXPENSE') THEN ARRAY['YEAR', 'EQUITY', 'BOTH'] WHEN a.grp = 'LIABILITY' AND a.special = 'TAX' AND t.stands > 0 THEN ARRAY['R:' || a.id, 'CURRENT', 'ASSETS'] WHEN a.grp = 'ASSET' THEN ARRAY['A:' || a.id, a.part, 'ASSETS']
               WHEN a.grp = 'LIABILITY' THEN ARRAY['A:' || a.id, a.part, 'DEBTS', 'BOTH'] ELSE ARRAY['A:' || a.id, 'EQUITY', 'BOTH'] END,
          ARRAY['v'], b.amount, b.day, b.says, b.party, b.entry_no, b.ref
-    FROM b JOIN a ON a.id = b.account_id WHERE b.amount IS NOT NULL
+    FROM b JOIN a ON a.id = b.account_id JOIN t ON t.account_id = b.account_id
 $fn$;
 
 -- cash flow: the other side of every entry that moved money. An invoice or bill that was paid shows what it was for, whichever way the other reports are made; a transfer between own accounts has no other side
@@ -34,9 +35,9 @@ CREATE FUNCTION public.tfai_rpt_cash(p_company uuid, o jsonb) RETURNS TABLE (key
   SELECT CASE WHEN l.act ~ '^YEAR_END[|][^|]*[|]BANK[|]' THEN ARRAY['RATE', 'CHANGE', 'CLOSE'] ELSE ARRAY[a.flow || ':' || a.id, a.flow, 'CHANGE', 'CLOSE'] END, ARRAY['v'], -l.amount, l.day, l.says, l.party, l.entry_no, l.ref
     FROM l JOIN e ON e.no = l.no JOIN a ON a.id = l.account_id AND NOT a.money
   UNION ALL
-  SELECT ARRAY['OPEN', 'CLOSE'], ARRAY['v'], b.amount, b.day, b.says, b.party, b.entry_no, b.ref FROM public.tfai_rpt_balance(p_company, (o ->> 'from')::date - 1, (o ->> 'from')::date, 'INVOICE') b JOIN a ON a.id = b.account_id AND a.money WHERE b.amount IS NOT NULL
+  SELECT ARRAY['OPEN', 'CLOSE'], ARRAY['v'], b.amount, b.day, b.says, b.party, b.entry_no, b.ref FROM public.tfai_rpt_balance(p_company, (o ->> 'from')::date - 1, (o ->> 'from')::date, 'INVOICE', ARRAY(SELECT a.id FROM a WHERE a.money)) b JOIN a ON a.id = b.account_id AND a.money WHERE b.amount IS NOT NULL
   UNION ALL
-  SELECT ARRAY['MONEY'], ARRAY['v'], b.amount, b.day, b.says, b.party, b.entry_no, b.ref FROM public.tfai_rpt_balance(p_company, (o ->> 'to')::date, (o ->> 'to')::date, 'INVOICE') b JOIN a ON a.id = b.account_id AND a.money WHERE b.amount IS NOT NULL
+  SELECT ARRAY['MONEY'], ARRAY['v'], b.amount, b.day, b.says, b.party, b.entry_no, b.ref FROM public.tfai_rpt_balance(p_company, (o ->> 'to')::date, (o ->> 'to')::date, 'INVOICE', ARRAY(SELECT a.id FROM a WHERE a.money)) b JOIN a ON a.id = b.account_id AND a.money WHERE b.amount IS NOT NULL
 $fn$;
 
 -- what each invoice, bill or taxed booking was before its tax: which accounts hold the amount, and the share of it that each tax was charged on
@@ -81,7 +82,7 @@ CREATE FUNCTION public.tfai_rpt_tax(p_company uuid, o jsonb) RETURNS TABLE (keys
     FROM l JOIN a ON a.id = l.account_id AND a.tax WHERE l.kind <> 'OPENING' AND l.day >= (o ->> 'from')::date
   UNION ALL
   SELECT CASE WHEN a.other THEN ARRAY['TOPEN', 'TCLOSE'] ELSE ARRAY['OPEN', 'CLOSE'] END, ARRAY['tax'], b.amount, b.day, b.says, b.party, b.entry_no, b.ref
-    FROM public.tfai_rpt_balance(p_company, (o ->> 'from')::date - 1, (o ->> 'from')::date, o ->> 'basis') b JOIN a ON a.id = b.account_id AND a.tax WHERE b.amount IS NOT NULL
+    FROM public.tfai_rpt_balance(p_company, (o ->> 'from')::date - 1, (o ->> 'from')::date, o ->> 'basis', ARRAY(SELECT a.id FROM a WHERE a.tax)) b JOIN a ON a.id = b.account_id AND a.tax WHERE b.amount IS NOT NULL
 $fn$;
 
 -- tax lines: the balances of the last day under the codes of Schedule 100, income and costs of the period under those of Schedule 125
@@ -124,15 +125,18 @@ $fn$;
 CREATE FUNCTION public.tfai_rpt_aged(p_company uuid, o jsonb) RETURNS TABLE (keys text[], cols text[], amount bigint, day date, says text, party text, entry_no bigint, ref jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH g AS MATERIALIZED (SELECT (o ->> 'to')::date AS d, CASE o ->> 'report' WHEN 'AR_AGING' THEN 'INCOME' ELSE 'EXPENSE' END AS side, CASE o ->> 'report' WHEN 'AR_AGING' THEN 'RECEIVABLE' ELSE 'PAYABLE' END AS special, CASE o ->> 'report' WHEN 'AR_AGING' THEN 1 ELSE -1 END AS s),
   c AS MATERIALIZED (SELECT a.id FROM public.tfai_chart_account a CROSS JOIN g WHERE a.company_id = p_company AND a.special = g.special),
-  b AS MATERIALIZED (SELECT x.* FROM g CROSS JOIN LATERAL public.tfai_rpt_balance(p_company, g.d, g.d, 'INVOICE') x JOIN c ON c.id = x.account_id WHERE x.amount IS NOT NULL),
-  e AS MATERIALIZED (SELECT x.entry_no, x.entry_date, x.description, x.total_minor FROM public.tfai_entry x CROSS JOIN g WHERE x.company_id = p_company AND x.state = 'POSTED' AND x.entry_date <= g.d AND NOT EXISTS (SELECT 1 FROM public.tfai_entry n WHERE n.company_id = x.company_id AND n.entry_no = x.entry_no AND n.version_no > x.version_no)),
+  b AS MATERIALIZED (SELECT x.* FROM g CROSS JOIN LATERAL public.tfai_rpt_balance(p_company, g.d, g.d, 'INVOICE', ARRAY(SELECT c.id FROM c)) x JOIN c ON c.id = x.account_id WHERE x.amount IS NOT NULL),
+  t AS MATERIALIZED (SELECT b.entry_no, sum(b.amount) AS amount FROM b WHERE b.entry_no IS NOT NULL GROUP BY b.entry_no),
+  r AS MATERIALIZED (SELECT x.* FROM public.tfai_rpt_papers(p_company) x JOIN g ON g.side = x.side),
+  k AS MATERIALIZED (SELECT x.* FROM public.tfai_book_links(p_company, NULL) x WHERE x.kind IN ('PAYMENT', 'CREDIT_NOTE', 'WRITE_OFF')),
+  e AS MATERIALIZED (SELECT x.entry_no, x.entry_date, x.description, x.total_minor FROM public.tfai_entry x CROSS JOIN g WHERE x.company_id = p_company AND x.entry_no IN (SELECT r.entry_no FROM r UNION ALL SELECT k.entry_no FROM k) AND x.state = 'POSTED' AND x.entry_date <= g.d AND NOT EXISTS (SELECT 1 FROM public.tfai_entry n WHERE n.company_id = x.company_id AND n.entry_no = x.entry_no AND n.version_no > x.version_no)),
   p AS MATERIALIZED (SELECT x.entry_no, x.opening, e.entry_date, e.description, ARRAY['D:' || x.entry_no, 'P:' || x.party_id, 'ALL'] AS keys, CASE WHEN g.d <= x.due THEN 'b0' WHEN g.d - x.due <= 30 THEN 'b1' WHEN g.d - x.due <= 60 THEN 'b2' WHEN g.d - x.due <= 90 THEN 'b3' ELSE 'b4' END AS bucket,
-                            CASE WHEN x.opening THEN g.s * e.total_minor ELSE coalesce((SELECT sum(b.amount) FROM b WHERE b.entry_no = x.entry_no), 0) END::bigint AS amount
-                       FROM public.tfai_rpt_papers(p_company) x JOIN g ON g.side = x.side JOIN e ON e.entry_no = x.entry_no),
-  z AS MATERIALIZED (SELECT x.entry_no, x.target_no, x.day, e.entry_date, e.description, x.cad FROM public.tfai_book_links(p_company, NULL) x JOIN e ON e.entry_no = x.entry_no WHERE x.kind IN ('PAYMENT', 'CREDIT_NOTE', 'WRITE_OFF'))
+                            CASE WHEN x.opening THEN g.s * e.total_minor ELSE coalesce(t.amount, 0) END::bigint AS amount
+                       FROM r x CROSS JOIN g JOIN e ON e.entry_no = x.entry_no LEFT JOIN t ON t.entry_no = x.entry_no),
+  z AS MATERIALIZED (SELECT x.entry_no, x.target_no, x.day, e.entry_date, e.description, x.cad FROM k x JOIN e ON e.entry_no = x.entry_no)
   SELECT p.keys, ARRAY[p.bucket, 'all'], p.amount, p.entry_date, p.description, NULL::text, p.entry_no, NULL::jsonb FROM p
   UNION ALL SELECT p.keys, ARRAY[p.bucket, 'all'], -g.s * z.cad, z.day, z.description, NULL, z.entry_no, NULL FROM z JOIN p ON p.entry_no = z.target_no CROSS JOIN g WHERE z.day <= g.d
-  UNION ALL SELECT ARRAY['AHEAD', 'ALL'], ARRAY['all'], -g.s * z.cad, z.entry_date, z.description, NULL, z.entry_no, NULL FROM z CROSS JOIN g WHERE z.day > g.d AND z.target_no IN (SELECT x.entry_no FROM public.tfai_rpt_papers(p_company) x WHERE x.side = g.side)
+  UNION ALL SELECT ARRAY['AHEAD', 'ALL'], ARRAY['all'], -g.s * z.cad, z.entry_date, z.description, NULL, z.entry_no, NULL FROM z CROSS JOIN g WHERE z.day > g.d AND z.target_no IN (SELECT r.entry_no FROM r)
   UNION ALL SELECT ARRAY['RATE', 'ALL'], ARRAY['all'], b.amount, b.day, b.says, b.party, b.entry_no, b.ref FROM b JOIN public.tfai_book_act t ON t.company_id = p_company AND t.entry_no = b.entry_no AND t.act = 'YEAR_END' AND t.key ~ '^[^|]*[|](RECEIVABLE|PAYABLE)[|]'
   UNION ALL SELECT ARRAY['REST', 'ALL'], ARRAY['all'], b.amount, b.day, b.says, b.party, b.entry_no, b.ref FROM b WHERE b.opens
   UNION ALL SELECT ARRAY['REST', 'ALL'], ARRAY['all'], -p.amount, p.entry_date, p.description, NULL, p.entry_no, NULL FROM p WHERE p.opening
@@ -142,11 +146,11 @@ $fn$;
 -- the credit of each customer: what was there, what came in, what was used and what was paid back
 CREATE FUNCTION public.tfai_rpt_credit(p_company uuid, o jsonb) RETURNS TABLE (keys text[], cols text[], amount bigint, day date, says text, party text, entry_no bigint, ref jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH a AS MATERIALIZED (SELECT x.id FROM public.tfai_book_deposits(p_company) x (id)), w AS MATERIALIZED (SELECT x.* FROM public.tfai_rpt_whose(p_company) x), t AS MATERIALIZED (SELECT x.* FROM public.tfai_rpt_party(p_company, 'INCOME') x),
-  q AS (SELECT ARRAY['open', 'close'] AS cols, b.amount, b.day, b.says, b.party, b.entry_no, b.ref FROM public.tfai_rpt_balance(p_company, (o ->> 'from')::date - 1, (o ->> 'from')::date, 'INVOICE') b JOIN a ON a.id = b.account_id WHERE b.amount IS NOT NULL
+  q AS (SELECT ARRAY['open', 'close'] AS cols, b.amount, b.day, b.says, b.party, b.entry_no, b.ref FROM public.tfai_rpt_balance(p_company, (o ->> 'from')::date - 1, (o ->> 'from')::date, 'INVOICE', ARRAY(SELECT a.id FROM a)) b JOIN a ON a.id = b.account_id WHERE b.amount IS NOT NULL
         UNION ALL SELECT ARRAY[CASE WHEN l.kind = 'CREDIT_NOTE' THEN 'notes' WHEN l.kind = 'REFUND' THEN 'back' WHEN l.amount < 0 THEN 'ahead' ELSE 'used' END, 'close'], l.amount, l.day, l.says, l.party, l.entry_no, l.ref
-                    FROM public.tfai_rpt_own(p_company, (o ->> 'from')::date, (o ->> 'to')::date) l JOIN a ON a.id = l.account_id WHERE l.kind <> 'OPENING')
+                    FROM public.tfai_rpt_own(p_company, (o ->> 'from')::date, (o ->> 'to')::date, ARRAY(SELECT a.id FROM a)) l JOIN a ON a.id = l.account_id WHERE l.kind <> 'OPENING')
   SELECT ARRAY[coalesce('P:' || w.party_id, 'P:' || t.id, 'N:' || q.party, 'NONE'), 'ALL'], q.cols, q.amount, q.day, q.says, q.party, q.entry_no, q.ref FROM q LEFT JOIN w ON w.entry_no = q.entry_no LEFT JOIN t ON t.name_key = lower(q.party)
-  UNION ALL SELECT ARRAY['BOOK'], ARRAY['close'], b.amount, b.day, b.says, b.party, b.entry_no, b.ref FROM public.tfai_rpt_balance(p_company, (o ->> 'to')::date, (o ->> 'to')::date, 'INVOICE') b JOIN a ON a.id = b.account_id WHERE b.amount IS NOT NULL
+  UNION ALL SELECT ARRAY['BOOK'], ARRAY['close'], b.amount, b.day, b.says, b.party, b.entry_no, b.ref FROM public.tfai_rpt_balance(p_company, (o ->> 'to')::date, (o ->> 'to')::date, 'INVOICE', ARRAY(SELECT a.id FROM a)) b JOIN a ON a.id = b.account_id WHERE b.amount IS NOT NULL
 $fn$;
 
 -- the balance of each account before the period and what the period moved. `foreign`: the same in the currency of the account, where it has one
@@ -160,8 +164,9 @@ $fn$;
 
 -- the trial balance of a day: every account on the side on which it stands
 CREATE FUNCTION public.tfai_rpt_trial(p_company uuid, o jsonb) RETURNS TABLE (keys text[], cols text[], amount bigint, day date, says text, party text, entry_no bigint, ref jsonb) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  SELECT ARRAY['A:' || b.account_id, 'ALL'], ARRAY[CASE WHEN b.stands > 0 THEN 'debit' ELSE 'credit' END], b.amount, b.day, b.says, b.party, b.entry_no, b.ref
-    FROM (SELECT x.*, sum(x.amount) OVER (PARTITION BY x.account_id) AS stands FROM public.tfai_rpt_balance(p_company, (o ->> 'to')::date, (o ->> 'to')::date, o ->> 'basis') x WHERE x.amount IS NOT NULL AND x.account_id IS NOT NULL) b WHERE b.stands <> 0
+  WITH b AS MATERIALIZED (SELECT x.* FROM public.tfai_rpt_balance(p_company, (o ->> 'to')::date, (o ->> 'to')::date, o ->> 'basis') x WHERE x.amount IS NOT NULL AND x.account_id IS NOT NULL),
+  t AS MATERIALIZED (SELECT b.account_id, sum(b.amount) AS stands FROM b GROUP BY b.account_id HAVING sum(b.amount) <> 0)
+  SELECT ARRAY['A:' || b.account_id, 'ALL'], ARRAY[CASE WHEN t.stands > 0 THEN 'debit' ELSE 'credit' END], b.amount, b.day, b.says, b.party, b.entry_no, b.ref FROM b JOIN t ON t.account_id = b.account_id
 $fn$;
 
 -- ---- the tables
@@ -368,25 +373,36 @@ BEGIN
 END
 $fn$;
 
--- account transactions: every entry of the chosen accounts with the balance after it. The figures are the entries themselves
+-- account transactions: every entry of the chosen accounts with the balance after it. The figures are the entries themselves. With `page` only the 500 rows after that number are written out; the sums, the number of rows (`count`) and the `mark` are always of all rows.
+-- `mark` changes when one of the rows changes: the page with 500 rows and the file with all of them compare it
 CREATE FUNCTION public.tfai_rpt_make_entries(p_company uuid, o jsonb, a jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-DECLARE r jsonb; v_rows int; v_one bigint; v_two bigint; v_from date := o ->> 'from'; v_to date := o ->> 'to';
+DECLARE r jsonb; v_rows int; v_count int; v_mark text; v_one bigint; v_two bigint; v_from date := o ->> 'from'; v_to date := o ->> 'to'; v_page bigint := (o ->> 'page')::bigint;
   cols jsonb := '[{"title": "Day", "type": "DATE"}, {"title": "Number", "type": "INT"}, {"title": "Account", "type": "TEXT"}, {"title": "Description", "type": "TEXT"}, {"title": "Name", "type": "TEXT"}, {"title": "Debit", "type": "MONEY", "col": "debit"}, {"title": "Credit", "type": "MONEY", "col": "credit"}, {"title": "Balance", "type": "MONEY", "col": "close"}]';
 BEGIN
   WITH k AS MATERIALIZED (SELECT (x.value ->> 'id')::uuid AS id, x.value AS a, x.n, CASE WHEN x.value ->> 'grp' IN ('ASSET', 'EXPENSE') THEN 1 ELSE -1 END AS s FROM jsonb_array_elements(a) WITH ORDINALITY x (value, n) WHERE NOT o ? 'accounts' OR o -> 'accounts' ? (x.value ->> 'id')),
   b AS MATERIALIZED (SELECT x.account_id, sum(x.amount) AS amount FROM public.tfai_rpt_balance(p_company, v_from - 1, v_from, o ->> 'basis') x WHERE NOT o ? 'tag' GROUP BY 1),
   l AS MATERIALIZED (SELECT x.*, coalesce(b.amount, 0) + sum(x.amount) OVER (PARTITION BY x.account_id ORDER BY x.day, x.entry_no NULLS LAST, x.line_no, x.doc_no, x.act ROWS UNBOUNDED PRECEDING) AS after, row_number() OVER (PARTITION BY x.account_id ORDER BY x.day, x.entry_no NULLS LAST, x.line_no, x.doc_no, x.act) AS no
-                       FROM public.tfai_rpt_lines(p_company, v_from, v_to, o ->> 'basis') x LEFT JOIN b ON b.account_id = x.account_id WHERE x.kind <> 'OPENING' AND x.account_id IN (SELECT k.id FROM k) AND (NOT o ? 'tag' OR lower(x.tag) = lower(o ->> 'tag'))),
-  u AS MATERIALIZED (SELECT k.*, coalesce(b.amount, 0) AS opening, coalesce((SELECT sum(l.amount) FROM l WHERE l.account_id = k.id), 0) AS moved, EXISTS (SELECT 1 FROM l WHERE l.account_id = k.id) AS some FROM k LEFT JOIN b ON b.account_id = k.id),
+                       FROM public.tfai_rpt_lines(p_company, v_from, v_to, o ->> 'basis', CASE WHEN o ? 'accounts' THEN ARRAY(SELECT k.id FROM k) END) x LEFT JOIN b ON b.account_id = x.account_id
+                      WHERE x.kind <> 'OPENING' AND x.account_id IN (SELECT k.id FROM k) AND (NOT o ? 'tag' OR lower(x.tag) = lower(o ->> 'tag'))),
+  t AS MATERIALIZED (SELECT l.account_id, sum(l.amount) AS moved, sum(l.amount) FILTER (WHERE l.amount > 0)::bigint AS debit, -sum(l.amount) FILTER (WHERE l.amount < 0)::bigint AS credit, count(*) AS entries,
+                            string_agg(concat_ws('|', l.day, l.entry_no, l.says, l.party, l.amount), E'\n' ORDER BY l.no) AS says FROM l GROUP BY l.account_id),
+  -- an account takes a row for its heading, one for each entry and one for its sum; `over`: the rows of the accounts before it
+  u AS MATERIALIZED (SELECT z.*, (sum(z.entries + 2) OVER (ORDER BY z.n) - z.entries - 2)::bigint AS over FROM (
+                       SELECT k.*, coalesce(b.amount, 0) AS opening, coalesce(t.moved, 0) AS moved, t.debit, t.credit, coalesce(t.entries, 0) AS entries, t.says FROM k LEFT JOIN b ON b.account_id = k.id LEFT JOIN t ON t.account_id = k.id) z WHERE z.entries > 0 OR z.opening <> 0),
   q AS (
-    SELECT u.n, 0 AS part, 0::bigint AS no, jsonb_build_object('m', 'H', 'd', true, 'n', u.a -> 'names', 'k', CASE WHEN u.opening <> 0 THEN 'A:' || u.id END, 'at', 'open', 's', jsonb_build_object('open', u.s), 'c', jsonb_build_array(NULL, NULL, u.a -> 'name', NULL, NULL, NULL, NULL, CASE WHEN o ? 'tag' THEN NULL ELSE (u.s * u.opening)::bigint END)) AS r FROM u WHERE u.some OR u.opening <> 0
-    UNION ALL SELECT u.n, 1, l.no, jsonb_build_object('d', true, 'n', u.a -> 'names', 'e', l.entry_no, 'ref', l.ref, 'c', jsonb_build_array(l.day, l.entry_no, u.a -> 'name', l.says, l.party, CASE WHEN l.amount > 0 THEN l.amount END, CASE WHEN l.amount < 0 THEN -l.amount END, (u.s * l.after)::bigint)) FROM l JOIN u ON u.id = l.account_id
-    UNION ALL SELECT u.n, 2, 0, jsonb_build_object('m', 'S', 'd', true, 'n', u.a -> 'names', 'k', 'A:' || u.id, 's', jsonb_build_object('credit', -1, 'close', u.s), 'c', jsonb_build_array(NULL, NULL, u.a -> 'name', NULL, NULL, (SELECT sum(l.amount) FROM l WHERE l.account_id = u.id AND l.amount > 0)::bigint, -(SELECT sum(l.amount) FROM l WHERE l.account_id = u.id AND l.amount < 0)::bigint, (u.s * (u.opening + u.moved))::bigint)) FROM u WHERE u.some OR u.opening <> 0)
-  SELECT coalesce(jsonb_agg(jsonb_strip_nulls(q.r - 'c') || jsonb_build_object('c', q.r -> 'c') ORDER BY q.n, q.part, q.no), '[]'), count(*) FILTER (WHERE q.part = 1), (SELECT sum(greatest(u.opening + u.moved, 0)) FROM u)::bigint INTO r, v_rows, v_one FROM q;
+    SELECT u.over + 1 AS place, jsonb_build_object('m', 'H', 'd', true, 'n', u.a -> 'names', 'k', CASE WHEN u.opening <> 0 THEN 'A:' || u.id END, 'at', 'open', 's', jsonb_build_object('open', u.s), 'c', jsonb_build_array(NULL, NULL, u.a -> 'name', NULL, NULL, NULL, NULL, CASE WHEN o ? 'tag' THEN NULL ELSE (u.s * u.opening)::bigint END)) AS r
+      FROM u WHERE v_page IS NULL OR u.over + 1 BETWEEN v_page + 1 AND v_page + 500
+    UNION ALL SELECT u.over + 1 + l.no, jsonb_build_object('d', true, 'n', u.a -> 'names', 'e', l.entry_no, 'ref', l.ref, 'c', jsonb_build_array(l.day, l.entry_no, u.a -> 'name', l.says, l.party, CASE WHEN l.amount > 0 THEN l.amount END, CASE WHEN l.amount < 0 THEN -l.amount END, (u.s * l.after)::bigint))
+      FROM l JOIN u ON u.id = l.account_id WHERE v_page IS NULL OR u.over + 1 + l.no BETWEEN v_page + 1 AND v_page + 500
+    UNION ALL SELECT u.over + u.entries + 2, jsonb_build_object('m', 'S', 'd', true, 'n', u.a -> 'names', 'k', 'A:' || u.id, 's', jsonb_build_object('credit', -1, 'close', u.s), 'c', jsonb_build_array(NULL, NULL, u.a -> 'name', NULL, NULL, u.debit, u.credit, (u.s * (u.opening + u.moved))::bigint))
+      FROM u WHERE v_page IS NULL OR u.over + u.entries + 2 BETWEEN v_page + 1 AND v_page + 500)
+  SELECT coalesce((SELECT jsonb_agg(jsonb_strip_nulls(q.r - 'c') || jsonb_build_object('c', q.r -> 'c') ORDER BY q.place) FROM q), '[]'), x.entries, x.rows, x.mark, x.stands INTO r, v_rows, v_count, v_mark, v_one
+    FROM (SELECT coalesce(sum(u.entries), 0)::int AS entries, coalesce(sum(u.entries + 2), 0)::int AS rows, coalesce(sum(greatest(u.opening + u.moved, 0)), 0)::bigint AS stands,
+                 encode(sha256(convert_to(coalesce(string_agg(concat_ws('|', u.a ->> 'name', u.opening, u.says), E'\n' ORDER BY u.n), ''), 'UTF8')), 'hex') AS mark FROM u) x;
   IF NOT o ? 'tag' THEN
     v_two := (SELECT sum(greatest(z.amount, 0)) FROM (SELECT sum(x.amount) AS amount FROM public.tfai_rpt_trial(p_company, o) x WHERE NOT o ? 'accounts' OR substr(x.keys[1], 3) IN (SELECT jsonb_array_elements_text(o -> 'accounts')) GROUP BY x.keys[1]) z)::bigint;
   END IF;
-  RETURN jsonb_build_object('sheets', jsonb_build_array(jsonb_build_object('name', 'Account transactions', 'columns', cols, 'rows', r)), 'entries', v_rows,
+  RETURN jsonb_build_object('sheets', jsonb_build_array(jsonb_build_object('name', 'Account transactions', 'columns', cols, 'rows', r)), 'entries', v_rows, 'count', v_count, 'mark', v_mark,
     'checks', CASE WHEN o ? 'tag' THEN '[]' ELSE public.tfai_rpt_check('The closing balances equal the trial balance.', 'Accounts that stand on the debit side', v_one, 'The same accounts in the trial balance', v_two) END);
 END
 $fn$;

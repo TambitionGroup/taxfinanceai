@@ -1478,7 +1478,7 @@ export const ZH = {
   'Acquired on or after 2026-09-15: a larger first-year deduction is announced, not enacted, and not used.': '2026-09-15 或以后取得：更高的首年扣除已宣布但未立法，这里不采用。',
   'Active business income is worked out as net income less investment income. The CPA confirms it.': '积极营业收入按净收入减投资收入计算，由 CPA 确认。', 'Additional tax on a personal services business': '个人服务业务的附加税',
   'Aggregate investment income and active business income': '总投资收入和积极营业收入', 'Agreement among associated corporations on the business limit': '关联公司之间的小企业限额分配协议',
-  'Amortization of tangible and intangible assets': '有形和无形资产的摊销', 'An asset has no tax class or no day of first use.': '有资产缺税务类别或首次使用日期。', 'An associated corporation is stated for the year.': '这一年回答了有关联公司。',
+  'Amortization of tangible assets': '有形资产的摊销', 'Amortization of intangible assets': '无形资产的摊销', 'An asset has no tax class or no day of first use.': '有资产缺税务类别或首次使用日期。', 'An associated corporation is stated for the year.': '这一年回答了有关联公司。',
   'An eligible dividend was paid.': '已付合资格股息。', 'An establishment outside Ontario: the tax is not worked out.': '安大略省外有营业机构：不计算税额。', 'Are all establishments in Ontario?': '营业机构全部在安大略省吗？',
   'Assets are below 50 million or revenue is below 100 million.': '资产低于五千万，或收入低于一亿。', 'Assets differ from liabilities and equity with the result of the year.': '资产与负债加权益（含本年损益）不相等。',
   'Assets of 50 million and revenue of 100 million or more.': '资产五千万以上，并且收入一亿以上。', 'Balance sheet information': '资产负债表信息', 'Basic federal tax': '联邦基本税', 'Buildings': '建筑物',
@@ -1496,7 +1496,7 @@ export const ZH = {
   'Federal and provincial tax are each $3,000 or less, in this year or the year before.': '联邦税和省税在本年或上一年各不超过 $3,000。', 'Federal and provincial tax are each above $3,000.': '联邦税和省税各超过 $3,000。',
   'Federal tax abatement': '联邦税减免', 'The federal tax is above $3,000. The provincial tax is not, in this year or the year before, and is left out.': '联邦税超过 $3,000。省税在本年或上一年没有超过，不计入。', 'Furniture, equipment and other property': '家具、设备和其他财产',
   'GIFI 8210 and 8211, a gain is deducted': 'GIFI 8210 和 8211，利得扣除', 'GIFI 8210 and 8211, a loss is added': 'GIFI 8210 和 8211，损失加回',
-  'GIFI 8522, added; deducted from taxable income when claimed': 'GIFI 8522，加回；申报时从应税收入扣除', 'GIFI 8523, one half added': 'GIFI 8523，加回一半', 'GIFI 8570 and 8670, added': 'GIFI 8570 和 8670，加回',
+  'GIFI 8522, added; deducted from taxable income when claimed': 'GIFI 8522，加回；申报时从应税收入扣除', 'GIFI 8523, one half added': 'GIFI 8523，加回一半', 'GIFI 8670, added': 'GIFI 8670，加回', 'GIFI 8570, added': 'GIFI 8570，加回',
   'GIFI 9990, added': 'GIFI 9990，加回', 'GIFI 9995, added': 'GIFI 9995，加回', 'GIFI codes 9370 to 9899 are for farming.': 'GIFI 代码 9370 至 9899 用于农业。', 'GST-HST return': 'GST-HST 申报表', 'Gain on disposal of assets': '处置资产的利得',
   'General index of financial information, additional information': '财务信息总索引（GIFI）补充信息', 'General tax reduction': '一般税率减免', 'Given by the CPA': '由 CPA 给出', 'Given for the year': '这一年给出的数字',
   'Given for the year, times {n1} days over 365': '这一年给出的数字，乘以 {n1}/365 天', '500,000, times {n1} days over 365': '500,000 乘以 {n1}/365 天', 'Goodwill and other eligible capital': '商誉和其他合资格资本',
@@ -5564,4 +5564,5 @@ export const ZH = {
   'Write the comments of the internal reports of {v1} for the fiscal year {n1} in TaxFinanceAI, one part after the other, and the part YEAR last.': '请在 TaxFinanceAI 中撰写 {v1} {n1} 财年内部报表的说明，逐个部分进行，最后撰写 YEAR 部分。',
   'Comments of the internal reports': '内部报表的说明',
   'Enter an amount with at most 2 decimals.': '请输入金额，最多两位小数。',
+  'Open the dividend plan': '打开股息方案',
 };

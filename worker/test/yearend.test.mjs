@@ -205,7 +205,8 @@ test('a bank line that waits is given to what it pays, with one press; the entry
   await entryPost('line', 'owed', withValues(sent(forms[0]), { owed: "W12'; x" }), CID, k);
   assert.ok(!('owed' in k.calls[1][1]));
   const owner = (kind, number) => ({ owner: { what: 'ACT', kind, number, live: true } });
-  for (const [kind, number, to, label] of [['PAYROLL', PERIOD, `payroll/${PERIOD}`, 'Open the pay run'], ['GST', '2026-06-30', 'gst', 'Open the GST/HST page'], ['YEAR_END', ROWS.BANK.key, 'reconcile?year=2026#year-end', 'Open the year-end entries'], ['CPA', id(330), 'cpa#entries', 'Open the entries of the CPA']]) {
+  for (const [kind, number, to, label] of [['PAYROLL', PERIOD, `payroll/${PERIOD}`, 'Open the pay run'], ['GST', '2026-06-30', 'gst', 'Open the GST/HST page'], ['YEAR_END', ROWS.BANK.key, 'reconcile?year=2026#year-end', 'Open the year-end entries'], ['CPA', id(330), 'cpa#entries', 'Open the entries of the CPA'],
+    ['DIVIDEND', id(701), `dividends?id=${id(701)}`, 'Open the dividend plan']]) {
     const act = shown('BILL', owner(kind, number));
     assert.ok(links(act).includes(`${BASE}/${to}`), `${kind} ${links(act)}`);
     has(plain(act), label);

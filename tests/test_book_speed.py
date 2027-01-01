@@ -4,6 +4,7 @@
 database that GitHub gives to the test run. Every name, number and amount is made up."""
 import json
 import time
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -16,6 +17,7 @@ from .test_wp02_intake import at
 from .test_wp15_registers import made
 
 ENTRIES = 9800
+EVIDENCE = Path(__file__).resolve().parents[1] / "ci-evidence"
 
 
 @pytest.fixture(scope="module")
@@ -61,6 +63,33 @@ def opened(w, tool, times=10, **p):
     return r, slowest
 
 
+def inside(w, tool, **p):
+    """The functions of the database that take the time of a page: calls, milliseconds with and without the functions that they call. Counting slows the page, so its time is taken apart from this."""
+    i = w["inst"]
+    db = i.sql("SELECT current_database()")[0][0]
+    with psycopg.connect(i.super_url(), autocommit=True) as c:
+        c.execute(f'ALTER ROLE tfai_app IN DATABASE "{db}" SET track_functions = \'all\'')
+        c.execute("SELECT pg_stat_reset()")
+    opened(w, tool, 1, **p)
+    with psycopg.connect(i.super_url(), autocommit=True) as c:
+        c.execute(f'ALTER ROLE tfai_app IN DATABASE "{db}" RESET track_functions')
+        rows = []
+        for _ in range(50):  # the counts arrive when the connection of the page has ended
+            rows = rows or c.execute("SELECT funcname, calls, total_time, self_time FROM pg_stat_user_functions WHERE total_time >= 20 ORDER BY total_time DESC LIMIT 40").fetchall()
+            if not rows:
+                time.sleep(0.1)
+        return ["{} {}x {:.0f} {:.0f}".format(*x) for x in rows]
+
+
+def quick(w, name, tool, times, **p):
+    """Each part opens within a second. The times of a run are kept with its evidence; for a part that needs more than half of that the functions that take it are listed."""
+    slow = {k: inside(w, tool, **{**p, **v}) for k, (v, s) in times.items() if s >= 0.5}
+    kept = {"seconds": {k: round(s, 3) for k, (_, s) in times.items()}, "functions": slow}
+    if EVIDENCE.is_dir():
+        (EVIDENCE / f"speed_{name}.json").write_text(json.dumps(kept, indent=1))
+    assert max(s for _, s in times.values()) < 1, json.dumps(kept)
+
+
 # 15.35
 # n of the entries 1 to 9,800: 77, 770 to 779 and 7700 to 7799; the parties 17 and 170 to 179 have 49 entries each
 @pytest.mark.parametrize("p,count", [({}, ENTRIES + 201), ({"offset": 5000}, ENTRIES + 201), ({"q": "synthetic entry 77"}, 111), ({"state": "CLARIFY"}, 201), ({"party": "Synthetic party 17"}, 539)],
@@ -90,21 +119,30 @@ def test_one_entry_one_account_the_accounts_and_the_reconciliation_open_within_a
 def test_every_report_opens_within_a_second(big):
     times = {}
     for report in (*ALL, "PAYROLL", "PAYROLL_BENEFITS"):
-        r, times[report] = opened(big, "book_report", 3, report=report)
+        r, seconds = opened(big, "book_report", 3, report=report)
+        times[report] = {"report": report}, seconds
         assert (r["view"], r["books"]) == ("REPORT", "PAY" if report.startswith("PAYROLL") else "OWN"), report
-    assert len(times) == 15 and max(times.values()) < 1, times
+    assert len(times) == 15
+    quick(big, "reports", "book_report", times)
 
 
 # The nine in one answer are what the PDF holds and what an assistant reads; no page asks for them together.
-def test_every_internal_report_and_the_dividend_plan_open_within_a_second(big):
+def test_every_internal_report_opens_within_a_second(big):
     times = {}
     parts = [x["part"] for x in opened(big, "internal_report", 1)[0]["parts"]]
     for part in parts:
-        r, times[part] = opened(big, "internal_report", 3, part=part)
+        r, seconds = opened(big, "internal_report", 3, part=part)
+        times[part] = {"part": part}, seconds
         assert r["report"]["part"] == part and r["report"]["sheets"], part
-    r, times["dividends"] = opened(big, "dividend_get", 3, fiscal_year=None)
-    assert len(r["limits"]["tests"]) == 3
-    r, times["overview"] = opened(big, "worklist", 3)
-    assert len(parts) == 9 and max(times.values()) < 1, times
+    assert len(parts) == 9
+    quick(big, "internal_reports", "internal_report", times)
     r, together = opened(big, "internal_report", 2, part="ALL")
     assert [x["part"] for x in r["reports"]] == parts and together < 5, together
+
+
+def test_the_dividend_plan_and_the_overview_open_within_a_second(big):
+    r, seconds = opened(big, "dividend_get", 3, fiscal_year=None)
+    assert len(r["limits"]["tests"]) == 3
+    quick(big, "dividends", "dividend_get", {"dividends": ({"fiscal_year": None}, seconds)})
+    r, seconds = opened(big, "worklist", 3)
+    quick(big, "overview", "worklist", {"overview": ({}, seconds)})

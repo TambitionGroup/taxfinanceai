@@ -123,7 +123,7 @@ BEGIN
   -- the sums of each month: '<month>|<line>', and '|<line>' for all months
   SELECT coalesce(jsonb_object_agg(z.k, z.v), '{}') INTO s FROM (
     SELECT coalesce(y.n::text, '') || '|' || k.key AS k, sum(a.amount)::bigint AS v
-      FROM public.tfai_rpt_atoms(p_company, jsonb_build_object('report', 'PROFIT_LOSS', 'from', c -> 'from', 'to', c -> 'to', 'basis', 'INVOICE', 'view', 'ALL')) a JOIN public.tfai_pack_months(c) y ON a.day BETWEEN y.lo AND y.hi CROSS JOIN LATERAL unnest(a.keys) k (key)
+      FROM (SELECT z.keys, z.day, sum(z.amount) AS amount FROM public.tfai_rpt_atoms(p_company, jsonb_build_object('report', 'PROFIT_LOSS', 'from', c -> 'from', 'to', c -> 'to', 'basis', 'INVOICE', 'view', 'ALL')) z GROUP BY z.keys, z.day) a JOIN public.tfai_pack_months(c) y ON a.day BETWEEN y.lo AND y.hi CROSS JOIN LATERAL unnest(a.keys) k (key)
      WHERE k.key IN ('INCOME', 'SOLD', 'COSTS', 'TAX', 'BEFORE') GROUP BY GROUPING SETS ((y.n, k.key), (k.key))) z;
   v_sold := s ? '|SOLD';
   SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('m', q.mark)) || jsonb_build_object('c', jsonb_build_array(q.label, q.income) || CASE WHEN v_sold THEN jsonb_build_array(q.sold) ELSE '[]' END || jsonb_build_array(q.costs, q.profit),
@@ -177,7 +177,7 @@ DECLARE s jsonb; v_open bigint; v_rate boolean; v_rows jsonb; v_asks jsonb; v_sh
 BEGIN
   SELECT coalesce(jsonb_object_agg(z.k, z.v), '{}') INTO s FROM (
     SELECT CASE WHEN k.key IN ('OPEN', 'MONEY') THEN k.key ELSE y.n || '|' || k.key END AS k, sum(x.amount)::bigint AS v
-      FROM public.tfai_rpt_atoms(p_company, jsonb_build_object('report', 'CASH_FLOW', 'from', c -> 'from', 'to', c -> 'to', 'basis', 'INVOICE', 'view', 'ALL')) x CROSS JOIN LATERAL unnest(x.keys) k (key) LEFT JOIN public.tfai_pack_months(c) y ON x.day BETWEEN y.lo AND y.hi
+      FROM (SELECT r.keys, r.day, sum(r.amount) AS amount FROM public.tfai_rpt_atoms(p_company, jsonb_build_object('report', 'CASH_FLOW', 'from', c -> 'from', 'to', c -> 'to', 'basis', 'INVOICE', 'view', 'ALL')) r GROUP BY r.keys, r.day) x CROSS JOIN LATERAL unnest(x.keys) k (key) LEFT JOIN public.tfai_pack_months(c) y ON x.day BETWEEN y.lo AND y.hi
      WHERE k.key IN ('OPEN', 'MONEY') OR (k.key IN ('DAILY', 'INVEST', 'FINANCE', 'RATE', 'CHANGE') AND y.n IS NOT NULL) GROUP BY 1) z;
   v_open := coalesce((s ->> 'OPEN')::bigint, 0); v_rate := EXISTS (SELECT 1 FROM jsonb_each_text(s) z WHERE z.key LIKE '%|RATE' AND z.value <> '0');
   WITH r AS (SELECT y.n, y.label, 'C' || y.n AS ask, coalesce((s ->> (y.n || '|DAILY'))::bigint, 0) AS daily, coalesce((s ->> (y.n || '|INVEST'))::bigint, 0) AS invest, coalesce((s ->> (y.n || '|FINANCE'))::bigint, 0) AS finance, coalesce((s ->> (y.n || '|RATE'))::bigint, 0) AS rate, coalesce((s ->> (y.n || '|CHANGE'))::bigint, 0) AS change FROM public.tfai_pack_months(c) y)
@@ -261,7 +261,7 @@ BEGIN
   SELECT coalesce(sum((m #>> ARRAY['A:' || a.id, 'close', '0'])::bigint), 0)::bigint, coalesce(bool_or((m #>> ARRAY['A:' || a.id, 'close', '0'])::bigint > 0), false) INTO v_net, v_owes FROM public.tfai_rpt_accounts(p_company, v_to) a WHERE a.special = 'PERSON' AND a.purpose IS DISTINCT FROM 'STAFF';
   WITH a AS MATERIALIZED (SELECT y.id, y.name, y.names, CASE WHEN y.grp IN ('ASSET', 'EXPENSE') THEN 1 ELSE -1 END AS s, coalesce((m #>> ARRAY['A:' || y.id, 'open', '0'])::bigint, 0) AS opening FROM public.tfai_rpt_accounts(p_company, v_to) y WHERE y.special = 'PERSON' AND y.purpose IS DISTINCT FROM 'STAFF'),
   l AS (SELECT a.name, a.names, a.s, o.day, o.says, o.party, o.entry_no, o.ref, o.amount, a.opening + sum(o.amount) OVER (PARTITION BY a.id ORDER BY o.day, o.entry_no NULLS FIRST, o.line_no) AS after, row_number() OVER (ORDER BY o.day DESC, o.entry_no DESC NULLS LAST, o.line_no DESC, a.id) AS no
-          FROM a JOIN public.tfai_rpt_own(p_company, v_from, v_to) o ON o.account_id = a.id WHERE o.kind <> 'OPENING')
+          FROM a JOIN public.tfai_rpt_own(p_company, v_from, v_to, ARRAY(SELECT a.id FROM a)) o ON o.account_id = a.id WHERE o.kind <> 'OPENING')
   SELECT coalesce(jsonb_agg(jsonb_build_object('c', jsonb_build_array(l.day, l.entry_no, l.name, l.says, l.party, CASE WHEN l.amount > 0 THEN l.amount END, CASE WHEN l.amount < 0 THEN -l.amount END, (l.s * l.after)::bigint), 'n', l.names,
       'l', jsonb_build_array(NULL, e.l, NULL, NULL, NULL, CASE WHEN l.amount > 0 THEN e.l END, CASE WHEN l.amount < 0 THEN e.l END, NULL)) ORDER BY l.no DESC) FILTER (WHERE l.no <= 200), '[]'), count(*) INTO v_rows, v_all
     FROM l CROSS JOIN LATERAL (SELECT CASE WHEN l.entry_no IS NOT NULL THEN jsonb_build_object('e', l.entry_no) ELSE jsonb_build_object('a', 'A') END AS l) e;

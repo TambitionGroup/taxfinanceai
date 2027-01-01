@@ -55,8 +55,9 @@ END
 $fn$;
 -- the figures of a report: {key: {column: [now, then]}}
 CREATE FUNCTION public.tfai_rpt_sums(p_company uuid, o jsonb) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
-  WITH q AS (SELECT 0 AS w, x.keys, x.cols, x.amount FROM public.tfai_rpt_atoms(p_company, o) x
-             UNION ALL SELECT 1, x.keys, x.cols, x.amount FROM public.tfai_rpt_atoms(p_company, CASE WHEN o ? 'then_from' THEN public.tfai_rpt_then(o) ELSE '{}'::jsonb END) x),
+  -- the movements of one place are added up first: thousands of them stand in a few lines of a report
+  WITH q AS (SELECT 0 AS w, x.keys, x.cols, sum(x.amount) AS amount FROM public.tfai_rpt_atoms(p_company, o) x GROUP BY x.keys, x.cols
+             UNION ALL SELECT 1, x.keys, x.cols, sum(x.amount) FROM public.tfai_rpt_atoms(p_company, CASE WHEN o ? 'then_from' THEN public.tfai_rpt_then(o) ELSE '{}'::jsonb END) x GROUP BY x.keys, x.cols),
   s AS (SELECT k.key, c.col, coalesce(sum(q.amount) FILTER (WHERE q.w = 0), 0)::bigint AS a, coalesce(sum(q.amount) FILTER (WHERE q.w = 1), 0)::bigint AS b
           FROM q CROSS JOIN LATERAL unnest(q.keys) k (key) CROSS JOIN LATERAL unnest(q.cols) c (col) WHERE k.key IS NOT NULL AND c.col IS NOT NULL GROUP BY k.key, c.col)
   SELECT coalesce(jsonb_object_agg(z.key, z.v), '{}'::jsonb) FROM (SELECT s.key, jsonb_object_agg(s.col, jsonb_build_array(s.a, s.b)) AS v FROM s GROUP BY s.key) z
@@ -201,9 +202,9 @@ BEGIN
   END IF;
   c := (SELECT coalesce(jsonb_agg(z.value ORDER BY (z.value ->> 'ok')::boolean, z.n), '[]') FROM jsonb_array_elements(c) WITH ORDINALITY z (value, n));
   IF k.report = 'CUSTOMER_CREDITS' AND o ->> 'basis' = 'PAYMENT' THEN n := n || '["The credits of the customers are the same by invoice and by payment."]'; END IF;
-  t := coalesce(b ->> 'empty', CASE WHEN k.report = 'GL_DETAIL' AND (b ->> 'entries')::int = 0 AND b #> '{sheets,0,rows}' = '[]'::jsonb THEN 'There are no entries in these days.' END);
+  t := coalesce(b ->> 'empty', CASE WHEN k.report = 'GL_DETAIL' AND (b ->> 'count')::int = 0 THEN 'There are no entries in these days.' END);
   RETURN jsonb_strip_nulls(jsonb_build_object('report', k.report, 'title', k.title, 'group', k.grp, 'what', k.what, 'from', CASE WHEN k.what <> 'DAY' THEN v_from END, 'to', v_to, 'basis', CASE WHEN k.what <> 'PAY' THEN o ->> 'basis' END, 'view', CASE WHEN k.short THEN o ->> 'view' END,
-      'then_from', CASE WHEN k.what <> 'DAY' THEN o ->> 'then_from' END, 'then_to', o -> 'then_to', 'then_says', o -> 'then_says', 'tag', o -> 'tag', 'made', public.tfai_today(), 'company', (SELECT x.legal_name FROM public.tfai_company x WHERE x.id = p_company), 'empty', t, 'entries', b -> 'entries',
+      'then_from', CASE WHEN k.what <> 'DAY' THEN o ->> 'then_from' END, 'then_to', o -> 'then_to', 'then_says', o -> 'then_says', 'tag', o -> 'tag', 'made', public.tfai_today(), 'company', (SELECT x.legal_name FROM public.tfai_company x WHERE x.id = p_company), 'empty', t, 'entries', b -> 'entries', 'count', b -> 'count', 'mark', b -> 'mark',
       'accounts', CASE WHEN o ? 'accounts' THEN (SELECT jsonb_agg(z.value -> 'name' ORDER BY z.n) FROM jsonb_array_elements(a) WITH ORDINALITY z (value, n) WHERE o -> 'accounts' ? (z.value ->> 'id')) END))
     || jsonb_build_object('head', coalesce(b -> 'head', '[]'), 'notes', n, 'checks', c, 'sheets', CASE WHEN t IS NULL THEN b -> 'sheets' ELSE (SELECT jsonb_agg(z.value || '{"rows": []}' ORDER BY z.n) FROM jsonb_array_elements(b -> 'sheets') WITH ORDINALITY z (value, n)) END);
 END
@@ -283,7 +284,7 @@ CREATE FUNCTION public.tfai_rpt_variant(o jsonb) RETURNS text LANGUAGE sql STABL
       CASE WHEN o ?| '{then_from,tag,accounts}' OR o ->> 'view' = 'SHORT' THEN left(encode(sha256(convert_to(((o - '{report,from,to,basis}'::text[]))::text, 'UTF8')), 'hex'), 8) END)
     FROM public.tfai_rpt_kinds() k WHERE k.report = o ->> 'report'
 $fn$;
--- the specification of the files. `seal` is the content without the day on which it was made: an order that changes nothing makes no new file
+-- the specification of the files. `seal` is the content without the day on which it was made: an order that changes nothing makes no new file. The rows of the account transactions stand in it with their `mark`
 CREATE FUNCTION public.tfai_rpt_spec(o jsonb, b jsonb) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   WITH h AS (SELECT jsonb_build_array(jsonb_build_array('Company', b ->> 'company'), CASE WHEN b ->> 'what' = 'DAY' THEN jsonb_build_array('Day', b ->> 'to') ELSE jsonb_build_array('Period', (b ->> 'from') || ' to ' || (b ->> 'to')) END)
       || CASE b ->> 'basis' WHEN 'PAYMENT' THEN '[["Basis", "By payment"]]'::jsonb WHEN 'INVOICE' THEN '[["Basis", "By invoice"]]' ELSE '[]' END || CASE WHEN b ? 'then_says' THEN jsonb_build_array(jsonb_build_array('Compared with', b ->> 'then_says')) ELSE '[]' END
@@ -298,7 +299,7 @@ CREATE FUNCTION public.tfai_rpt_spec(o jsonb, b jsonb) RETURNS jsonb LANGUAGE sq
           FROM jsonb_array_elements(b -> 'sheets') WITH ORDINALITY z (value, n)),
       'trace', jsonb_build_array(jsonb_build_object('figure', k.title, 'sources', CASE WHEN k.what = 'PAY' THEN 'The approved pay runs with a payday from ' || (b ->> 'from') || ' to ' || (b ->> 'to') WHEN k.what = 'DAY' THEN 'The entries of the books up to ' || (b ->> 'to') ELSE 'The entries of the books from ' || (b ->> 'from') || ' to ' || (b ->> 'to') END,
           'rule', k.rule || CASE WHEN b ->> 'basis' = 'PAYMENT' THEN ' By payment: an invoice or a bill counts with the share that was paid, on the day of the payment.' ELSE '' END))) AS spec FROM h JOIN public.tfai_rpt_kinds() k ON k.report = o ->> 'report')
-  SELECT jsonb_set(s.spec, '{head}', (s.spec -> 'head') || jsonb_build_array(jsonb_build_array('Made on', b ->> 'made'))) || jsonb_build_object('seal', encode(sha256(convert_to(s.spec::text, 'UTF8')), 'hex')) FROM s
+  SELECT jsonb_set(s.spec, '{head}', (s.spec -> 'head') || jsonb_build_array(jsonb_build_array('Made on', b ->> 'made'))) || jsonb_build_object('seal', encode(sha256(convert_to(CASE WHEN b ? 'mark' THEN (s.spec - 'sheets')::text || (b ->> 'mark') ELSE s.spec::text END, 'UTF8')), 'hex')) FROM s
 $fn$;
 -- the newest file of exactly this question
 CREATE FUNCTION public.tfai_rpt_made(p_company uuid, o jsonb) RETURNS public.tfai_output LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -346,14 +347,12 @@ BEGIN
   IF x.faults <> '[]'::jsonb THEN RETURN r; END IF;
   IF x.books = 'WAVE' THEN RETURN r || jsonb_build_object('wave', public.tfai_rpt_wave(p_company, x.o, public.tfai_uuid(nullif(p ->> 'wave', '')), v_from)); END IF;
   IF coalesce(p ->> 'line', '') <> '' THEN RETURN r || jsonb_build_object('figure', public.tfai_rpt_drill(p_company, x.o, p ->> 'line', p ->> 'col', coalesce(nullif(p ->> 'when', ''), 'NOW'), v_from)); END IF;
-  b := public.tfai_rpt_build(p_company, x.o);
+  b := public.tfai_rpt_build(p_company, x.o || CASE WHEN x.o ->> 'report' = 'GL_DETAIL' THEN jsonb_build_object('page', v_from) ELSE '{}'::jsonb END);
   b := b || jsonb_build_object('notes', x.notes || (b -> 'notes'));
   f := public.tfai_rpt_made(p_company, x.o);
   IF f.id IS NOT NULL THEN s := public.tfai_rpt_spec(x.o, b); r := r || jsonb_build_object('made', public.tfai_output_json(f) || CASE WHEN f.spec ->> 'seal' <> s ->> 'seal' THEN '{"changed": true}'::jsonb ELSE '{}'::jsonb END); END IF;
   IF x.o ->> 'report' = 'GL_DETAIL' THEN  -- the page shows 500 rows at a time; a file has them all
-    b := b || jsonb_strip_nulls(jsonb_build_object('count', jsonb_array_length(b #> '{sheets,0,rows}'), 'offset', nullif(v_from, 0), 'next', CASE WHEN jsonb_array_length(b #> '{sheets,0,rows}') > v_from + 500 THEN v_from + 500 END))
-      || jsonb_build_object('sheets', jsonb_build_array((b #> '{sheets,0}') || jsonb_build_object('rows', (SELECT coalesce(jsonb_agg(z.value ORDER BY z.n), '[]') FROM jsonb_array_elements(b #> '{sheets,0,rows}') WITH ORDINALITY z (value, n) WHERE z.n > v_from AND z.n <= v_from + 500))));
-    b := b || jsonb_build_object('originals', public.tfai_originals(p_company, b -> 'sheets'));
+    b := (b - 'mark') || jsonb_strip_nulls(jsonb_build_object('offset', nullif(v_from, 0), 'next', CASE WHEN (b ->> 'count')::int > v_from + 500 THEN v_from + 500 END)) || jsonb_build_object('originals', public.tfai_originals(p_company, b -> 'sheets'));
   END IF;
   RETURN r || jsonb_build_object('table', b);
 END

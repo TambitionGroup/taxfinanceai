@@ -160,7 +160,8 @@ function waitHtml(ctx, r, x) {
 }
 const SALE = { INVOICE: 'invoices', CREDIT_NOTE: 'invoices' };
 // an entry that an act of a person wrote: the page of the act
-const ACT = { PAYROLL: (key) => [`payroll/${key}`, 'Open the pay run'], GST: () => ['gst', 'Open the GST/HST page'], YEAR_END: (key, ctx) => { const y = ctx.years.find((x) => x.end === key.slice(0, 10)); return [`reconcile${y ? `?year=${encodeURIComponent(y.name)}` : ''}#year-end`, 'Open the year-end entries']; }, CPA: () => ['cpa#entries', 'Open the entries of the CPA'], OPENING: () => ['change', 'Open the change to own books'] };
+const ACT = { PAYROLL: (key) => [`payroll/${key}`, 'Open the pay run'], GST: () => ['gst', 'Open the GST/HST page'], YEAR_END: (key, ctx) => { const y = ctx.years.find((x) => x.end === key.slice(0, 10)); return [`reconcile${y ? `?year=${encodeURIComponent(y.name)}` : ''}#year-end`, 'Open the year-end entries']; }, CPA: () => ['cpa#entries', 'Open the entries of the CPA'], OPENING: () => ['change', 'Open the change to own books'],
+  DIVIDEND: (key) => [`dividends?id=${key}`, 'Open the dividend plan'] };
 // what the entry comes from: its own page is the place to change it
 function ownerLink(ctx, x) {
   const o = x.owner;

@@ -1,4 +1,4 @@
--- Reverse of first_run.sql, trade_base.sql, press_run.sql, mail_run.sql, trade_run.sql, sale_book.sql, sale_run.sql, sale_act.sql, settle_run.sql, settle_act.sql, bill_run.sql, post_run.sql, books_run.sql, bankfile_run.sql, invest_run.sql, owed_run.sql, year_run.sql, change_run.sql, report_run.sql, report_book.sql, report_pay.sql, report_act.sql, dividend_run.sql, dividend_act.sql, pack_run.sql and trade_out.sql. What a person entered, booked or confirmed in the tables of this step is history: with one row of it the migration is not reversed.
+-- Reverse of first_run.sql, trade_base.sql, press_run.sql, mail_run.sql, trade_run.sql, sale_book.sql, sale_run.sql, sale_act.sql, settle_run.sql, settle_act.sql, bill_run.sql, post_run.sql, books_run.sql, bankfile_run.sql, invest_run.sql, owed_run.sql, year_run.sql, change_run.sql, report_run.sql, report_book.sql, report_pay.sql, report_act.sql, dividend_run.sql, dividend_act.sql, pack_run.sql, t2_run.sql and trade_out.sql. What a person entered, booked or confirmed in the tables of this step is history: with one row of it the migration is not reversed.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
 BEGIN
@@ -350,6 +350,7 @@ $a$],
     ['public.tfai_extraction_verify_do(uuid,bigint,jsonb)', $a$  IF NOT public.tfai_second_kind(r.kind) OR r.method$a$, $a$  IF r.kind NOT IN ('BANK_STATEMENT', 'CARD_STATEMENT') OR r.method$a$],
     ['public.tfai_extraction_verify_do(uuid,bigint,jsonb)', $a$   WHERE company_id = p_company AND id = coalesce(public.tfai_uuid(p ->> 'record_id'), CASE WHEN NOT p ? 'record_id' THEN (SELECT z.id FROM public.tfai_extraction_record z
        WHERE z.company_id = p_company AND z.source_id = public.tfai_uuid(p ->> 'source_id') AND z.state = 'ACTIVE' AND z.method LIKE 'AI:%' AND public.tfai_second_kind(z.kind) ORDER BY z.seq DESC LIMIT 1) END) FOR UPDATE;$a$, $a$   WHERE company_id = p_company AND id = public.tfai_uuid(p ->> 'record_id') FOR UPDATE;$a$],
+    ['public.tfai_form_pages(public.tfai_fiscal_period,jsonb,jsonb)', $a$'313 to 355'$a$, $a$'312 to 355'$a$],
     ['public.tfai_format_action(text,bigint)', $a$WHEN p_mime IN ('text/csv', 'text/plain', 'application/x-ofx') THEN$a$, $a$WHEN p_mime IN ('text/csv', 'text/plain') THEN$a$],
     ['public.tfai_format_text_store(uuid,uuid,text,text)', $a$  PERFORM public.tfai_wave_take(p_company, p_source, p_text);
   PERFORM public.tfai_bank_file_take(p_company, p_source, v_whole);$a$, $a$  PERFORM public.tfai_wave_take(p_company, p_source, p_text);$a$],
@@ -790,6 +791,9 @@ $a$],
     ['public.tfai_supdoc_classify_do(uuid,bigint,jsonb)', $a$  PERFORM public.tfai_bill_locks(p_company);
   PERFORM pg_advisory_xact_lock(hashtext('tfai_supplier_document:' || d.id));$a$, $a$  PERFORM pg_advisory_xact_lock(hashtext('tfai_supplier_document:' || d.id));$a$],
     ['public.tfai_supdoc_propose_plan_do(uuid,bigint,jsonb)', $a$  IF d.totals_state = 'MISMATCH' AND NOT EXISTS (SELECT 1 FROM public.tfai_invoice_answers(p_company, 'EXPENSE') a WHERE a.subject = 'DOC:' || d.id AND a.question = 'FINDING' AND a.target = 'SMALL_DIFFERENCE' AND a.answer = 'ACCEPT') THEN$a$, $a$  IF d.totals_state = 'MISMATCH' THEN$a$],
+    ['public.tfai_tax_calc(uuid,public.tfai_fiscal_period)', $a$IN ('A', '101', '102', '104', '106', '111',$a$, $a$IN ('A', '101', '102', '104', '111',$a$],
+    ['public.tfai_tax_calc(uuid,public.tfai_fiscal_period)', $a$(4, '104', 'Amortization of tangible assets', v_amort, 'GIFI 8670, added'), (4.5, '106', 'Amortization of intangible assets', public.tfai_tax_gifi(tb, '{8570}'), 'GIFI 8570, added'),$a$, $a$(4, '104', 'Amortization of tangible and intangible assets', v_amort, 'GIFI 8570 and 8670, added'),$a$],
+    ['public.tfai_tax_calc(uuid,public.tfai_fiscal_period)', $a$v_amort := public.tfai_tax_gifi(tb, '{8670}');$a$, $a$v_amort := public.tfai_tax_gifi(tb, '{8570,8670}');$a$],
     ['public.tfai_tax_calc(uuid,public.tfai_fiscal_period)', $a$z ->> 'side' IN ('FARMING', 'UNKNOWN')) AND NOT z ? 'left_out' AND z ->> 'balance' <> '0')$a$, $a$z ->> 'side' IN ('FARMING', 'UNKNOWN')) AND z ->> 'balance' <> '0')$a$],
     ['public.tfai_tax_compare_do(uuid,bigint,jsonb)', $a$'tax', public.tfai_tax_answered(x), 'compared', c, 'waits', CASE WHEN v_waits <> '[]'::jsonb THEN v_waits END,$a$, $a$'tax', jsonb_build_object('state', x -> 'state', 'missing', x -> 'missing', 'unsupported', x -> 'unsupported'), 'compared', public.tfai_tax_compared(p_company, per, x),$a$],
     ['public.tfai_tax_compare_do(uuid,bigint,jsonb)', $a$  r := public.tfai_rec_latest(p_company, per.id);
@@ -917,6 +921,63 @@ BEGIN
                             jsonb_build_object('entry_no', e.entry_no, 'version_no', e.version_no, 'kind', e.kind, 'period', per.label));
   RETURN public.tfai_entry_json(e) || jsonb_build_object('outcome', 'RECORDED');
 END
+$function$;
+CREATE OR REPLACE FUNCTION public.tfai_form_schedule_141(x jsonb)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+  WITH a AS (SELECT 'The CPA answers' AS c)
+  SELECT jsonb_build_array(public.tfai_form_row('H', '', 'Part 1, the person who prepared or reported on the financial statements', NULL, NULL, NULL), public.tfai_form_row('', '', 'Can the person be identified?', CASE WHEN x #>> '{firm,firm}' IS NOT NULL THEN 'Yes, ' || (x #>> '{firm,firm}') END, NULL, CASE WHEN x #>> '{firm,firm}' IS NOT NULL THEN 'Settings of the CPA firm' ELSE a.c END),
+      public.tfai_form_row('', '', 'Has the person a professional designation in accounting?', NULL, NULL, a.c), public.tfai_form_row('', '', 'Is the person connected with the corporation?', NULL, NULL, a.c),
+      public.tfai_form_row('H', '', 'Part 2, type of involvement', NULL, NULL, NULL), public.tfai_form_row('', '', 'Type of involvement', 'Compilation engagement', NULL, 'As in paper P01. The CPA confirms it'), public.tfai_form_row('', '099', 'Reservations of the auditor or reviewer', NULL, NULL, 'Asked only for an audit or a review'),
+      public.tfai_form_row('H', '', 'Part 4, notes and other information', NULL, NULL, NULL), public.tfai_form_row('', '101', 'Were notes to the financial statements prepared?', 'Yes', NULL, 'Note 1 of paper P01'), public.tfai_form_row('', '104', 'Are subsequent events mentioned in the notes?', NULL, NULL, a.c),
+      public.tfai_form_row('', '105', 'Is a revaluation of assets mentioned in the notes?', NULL, NULL, a.c), public.tfai_form_row('', '106', 'Are contingent liabilities mentioned in the notes?', NULL, NULL, a.c), public.tfai_form_row('', '107', 'Are commitments mentioned in the notes?', NULL, NULL, a.c),
+      public.tfai_form_row('', '108', 'Has the corporation investments in joint ventures or partnerships?', NULL, NULL, a.c), public.tfai_form_row('', '200', 'Was an impairment or a change in fair value recorded?', NULL, NULL, 'The CPA answers. Lines 210 to 236 follow only after a yes'), public.tfai_form_row('', '265', 'Was the opening equity restated?', NULL, NULL, a.c),
+      public.tfai_form_row('H', '', 'Part 5, the person who prepared the return', NULL, NULL, NULL), public.tfai_form_row('', '', 'How the information was prepared', NULL, NULL, a.c)) FROM a
+$function$;
+CREATE OR REPLACE FUNCTION public.tfai_form_schedule_4(x jsonb)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+  WITH w AS (SELECT x -> 'work' AS w, x ->> 'state' = 'CALCULATED' AS calc),
+  v AS (SELECT calc, coalesce((w ->> 'loss_open')::bigint, 0) AS o, (w ->> 'loss_year')::bigint AS y, (w ->> 'loss')::bigint AS u, (w #>> '{loss_back,0}')::bigint AS b1, (w #>> '{loss_back,1}')::bigint AS b2, (w #>> '{loss_back,2}')::bigint AS b3,
+               coalesce((w ->> 'caploss_open')::bigint, 0) AS co, round(greatest(-(x ->> 'net_gain')::bigint, 0) * 0.5)::bigint AS cy, (w ->> 'caploss')::bigint AS cu FROM w)
+  SELECT jsonb_build_array(public.tfai_form_row('H', '', 'Non-capital losses', NULL, NULL, NULL), public.tfai_form_row('', '102', 'Balance at the start of the year', NULL, v.o, 'Register of tax balances, confirmed balances only. Losses that have expired are not in it'),
+      public.tfai_form_row('', '110', 'Loss of the year', NULL, CASE WHEN calc THEN v.y END, 'Line 300 less lines 320 and 332, when it is below zero'), public.tfai_form_row('', '130', 'Deduct: used in this year', NULL, CASE WHEN calc THEN v.u END, 'Line 331'),
+      public.tfai_form_row('', '901', 'Deduct: carried back to the first year before', NULL, CASE WHEN calc THEN v.b1 END, 'Answer for the year'), public.tfai_form_row('', '902', 'Deduct: carried back to the second year before', NULL, CASE WHEN calc THEN v.b2 END, 'Answer for the year'),
+      public.tfai_form_row('', '903', 'Deduct: carried back to the third year before', NULL, CASE WHEN calc THEN v.b3 END, 'Answer for the year'), public.tfai_form_row('T', '180', 'Balance at the end of the year', NULL, CASE WHEN calc THEN v.o + v.y - v.u - v.b1 - v.b2 - v.b3 END, 'The lines above'),
+      public.tfai_form_row('H', '', 'Net capital losses, one half of the capital loss', NULL, NULL, NULL), public.tfai_form_row('', '', 'Balance at the start of the year', NULL, v.co, 'Register of tax balances, confirmed balances only'), public.tfai_form_row('', '', 'Loss of the year', NULL, v.cy, 'One half of the net loss on the disposals of the year'),
+      public.tfai_form_row('', '', 'Deduct: used in this year', NULL, CASE WHEN calc THEN v.cu END, 'Line 332'), public.tfai_form_row('T', '', 'Balance at the end of the year', NULL, CASE WHEN calc THEN v.co + v.cy - v.cu END, 'The lines above'),
+      public.tfai_form_row('', '', 'The form states capital losses in full. A capital loss carried back is entered by the CPA.', NULL, NULL, 'The CPA answers')) FROM v
+$function$;
+CREATE OR REPLACE FUNCTION public.tfai_form_schedule_7(x jsonb)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+  WITH w AS (SELECT x -> 'work' AS w, x ->> 'state' = 'CALCULATED' AS calc)
+  SELECT jsonb_build_array(public.tfai_form_row('H', '', 'Aggregate investment income', NULL, NULL, NULL), public.tfai_form_row('', '002', 'Taxable capital gains', NULL, round(greatest((x ->> 'net_gain')::bigint, 0) * 0.5)::bigint, 'One half of the net gain, sheet Schedule 1, line 113'),
+      public.tfai_form_row('', '022', 'Deduct: net capital losses of other years', NULL, CASE WHEN calc THEN (w ->> 'caploss')::bigint END, 'Line 332 of the return'), public.tfai_form_row('', '032', 'Income from property, with the dividends', NULL, (w ->> 'interest')::bigint + greatest((w ->> 'dividends')::bigint, 0), 'Income accounts of the investments in the ledger'),
+      public.tfai_form_row('', '062', 'Deduct: taxable dividends deductible', NULL, (w ->> 'deducted')::bigint, 'Line 320 of the return'), public.tfai_form_row('T', '092', 'Aggregate investment income', NULL, CASE WHEN calc THEN (x ->> 'investment_income')::bigint END, 'To line 440 of the return, not below zero'),
+      public.tfai_form_row('', '079', 'Foreign investment income', NULL, NULL, 'The records do not separate it. The CPA enters it when it applies'),
+      public.tfai_form_row('H', '', 'Income from an active business', NULL, NULL, NULL), public.tfai_form_row('', '', 'Net income for income tax purposes', NULL, (x ->> 'net_income')::bigint, 'Line 300 of the return'), public.tfai_form_step(x, 'T', 'T2', '400', 'Income from active business, to line 400 of the return')) FROM w
+$function$;
+CREATE OR REPLACE FUNCTION public.tfai_form_schedule_8(x jsonb)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+  SELECT public.tfai_marked_sheet('Schedule 8', '200 Class:TEXT|201 Opening balance:MONEY|203 Additions:MONEY|225 Of them accelerated:MONEY|207 Proceeds:MONEY|212 Rate in percent:TEXT|213 Recapture:MONEY|215 Terminal loss:MONEY|217 Claim:MONEY|220 Closing balance:MONEY|Source:TEXT',
+      coalesce((SELECT jsonb_agg(jsonb_build_object('m', '', 'r', jsonb_build_array(concat_ws(', ', l ->> 'class', l ->> 'vehicle', l ->> 'title'), l -> 'open', l -> 'add', (l ->> 'aiip')::bigint + (l ->> 'riip')::bigint, l -> 'out', coalesce(l ->> 'rate', ''), l -> 'recapture', l -> 'terminal', l -> 'claim', l -> 'close',
+          CASE WHEN l ->> 'state' <> 'OK' THEN 'Not worked out, see the sheet Open points' WHEN l ->> 'claim_basis' = 'CPA' THEN 'Register of assets. The claim is the one of the CPA' ELSE 'Register of assets. The largest claim, as a proposal' END)) ORDER BY n) FROM jsonb_array_elements(x #> '{cca,lines}') WITH ORDINALITY z (l, n)), '[]'::jsonb)
+      || jsonb_build_array(jsonb_build_object('m', 'T', 'r', (SELECT jsonb_build_array('Total', NULL, sum((l ->> 'add')::bigint), sum((l ->> 'aiip')::bigint + (l ->> 'riip')::bigint), sum((l ->> 'out')::bigint), '', sum((l ->> 'recapture')::bigint), sum((l ->> 'terminal')::bigint), sum((l ->> 'claim')::bigint), NULL, 'Lines 107, 404 and 403 of Schedule 1')
+          FROM jsonb_array_elements(x #> '{cca,lines}') l)))) || '{"page": true}'::jsonb
 $function$;
 CREATE OR REPLACE FUNCTION public.tfai_fx_notice()
  RETURNS void
@@ -1414,7 +1475,7 @@ DROP FUNCTION public.tfai_account_opening(uuid,uuid,text,date),
   public.tfai_rpt_aged(uuid,jsonb),
   public.tfai_rpt_ask(uuid,jsonb),
   public.tfai_rpt_atoms(uuid,jsonb),
-  public.tfai_rpt_balance(uuid,date,date,text),
+  public.tfai_rpt_balance(uuid,date,date,text,uuid[]),
   public.tfai_rpt_base(uuid,date),
   public.tfai_rpt_books(uuid,date,date),
   public.tfai_rpt_bought(uuid,jsonb),
@@ -1432,7 +1493,7 @@ DROP FUNCTION public.tfai_account_opening(uuid,uuid,text,date),
   public.tfai_rpt_income(uuid,jsonb),
   public.tfai_rpt_kept(uuid,text,date,date,text,uuid),
   public.tfai_rpt_kinds(),
-  public.tfai_rpt_lines(uuid,date,date,text),
+  public.tfai_rpt_lines(uuid,date,date,text,uuid[]),
   public.tfai_rpt_made(uuid,jsonb),
   public.tfai_rpt_make_accounts(uuid,jsonb,jsonb,jsonb),
   public.tfai_rpt_make_cash(uuid,jsonb,jsonb,jsonb),
@@ -1445,7 +1506,7 @@ DROP FUNCTION public.tfai_account_opening(uuid,uuid,text,date),
   public.tfai_rpt_make_sheet(uuid,jsonb,jsonb,jsonb),
   public.tfai_rpt_make_tax(uuid,jsonb,jsonb),
   public.tfai_rpt_moves(uuid,jsonb),
-  public.tfai_rpt_own(uuid,date,date),
+  public.tfai_rpt_own(uuid,date,date,uuid[]),
   public.tfai_rpt_paid(uuid,date,date),
   public.tfai_rpt_papers(uuid),
   public.tfai_rpt_part(text,text,boolean),
