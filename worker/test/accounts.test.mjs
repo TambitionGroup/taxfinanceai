@@ -430,7 +430,7 @@ test('the other pages lead here: Home, the tabs, the points of the review, the r
   // the tabs of the area
   const tabs = (html) => html.match(/<nav class="parts"[^]*?<\/nav>/)[0];
   for (const [html, on] of [[list(), 'Accounts'], [compared(), 'Reconcile'], [bank([]), 'Bank lines'], [entryHtml({ entries: entryList() }, 't', CID, {}).body, 'Transactions']]) {
-    assert.deepEqual(links(tabs(html)), ['transactions', 'bookkeeping', 'accounts', 'reconcile'].map((x) => `${BASE}/${x}`));
+    assert.deepEqual(links(tabs(html)), ['transactions', 'bookkeeping', 'accounts', 'reconcile', 'change'].map((x) => `${BASE}/${x}`));
     assert.match(tabs(html), new RegExp(` aria-current="page">${on}</a>`));
   }
   // what keeps the year from being reviewed leads to its place, with its figures

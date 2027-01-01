@@ -6,7 +6,7 @@ export const OUT = {
   REVIEW: 'This invoice is not accepted yet. It is booked when it is accepted.', DOUBLE: 'This is a second copy of another invoice, so it is not booked.', NOTHING: 'This invoice changes nothing in the books.', BOOKS: 'The books of its day are not kept here.',
   PERSONAL: 'It is private and a person paid it, so it does not belong in the books of the company.',
 };
-const STATE = { VOID: 'the bill is taken out already', JOIN: 'the bill has its paper already', APART: 'the bill was not entered by hand', PAPER: 'a bill that has its paper is not taken out. Change the invoice itself', OTHER: 'this step does not fit its state' };
+const STATE = { VOID: 'the bill is taken out already', JOIN: 'the bill has its paper already', APART: 'the bill was not entered by hand', PAPER: 'a bill that has its paper is not taken out. Change the invoice itself', OPENING: 'it comes from the opening balances. Take the change to own books back to correct it', OTHER: 'this step does not fit its state' };
 const KIND = { PAYMENT: 'payment', CREDIT_USE: 'use of a credit', REFUND: 'refund', WRITE_OFF: 'write-off', CREDIT: 'credit note' };
 const ASSET = 'it holds something that is used for years; enter the first day of use';
 const inner = (t) => `${t[0].toLowerCase()}${t.slice(1, -1)}`;
@@ -27,7 +27,8 @@ const REASONS = new Set(['The invoice was changed.', 'The invoice is a double.',
   'Account added.', 'Name changed.', 'Account changed.', 'Account archived.', 'Account in use again.',
   'The pay run was approved.', 'The return was filed.', 'The act was recorded again.', 'The payment was matched to the payroll deductions.', 'The payment was matched to the GST/HST return.', 'The payment was taken back.',
   'The bank line is something else.', 'The year-end entries were worked out again.', 'The year-end entry changed.', 'Entry of the CPA.']);
-export const reasonText = (x) => `<span${REASONS.has(x) ? '' : ' translate="no"'}>${e(x)}</span>`;
-export const billSaysLabels = () => [...REASONS, ...Object.values(OUT), ...Object.values(STATE), ASSET, ...Object.keys(OUT).map((reason) => billSays({ code: 'E-BILL-STATE', reason })), billSays({ code: 'E-BILL-PAID', number: 'B-0001' }),
+const OPENED = /^Change to own books from [0-9]{4}-[0-9]{2}-[0-9]{2}\.$/;  // the change itself (R-269)
+export const reasonText = (x) => `<span${REASONS.has(x) || OPENED.test(x) ? '' : ' translate="no"'}>${e(x)}</span>`;
+export const billSaysLabels = () => [...REASONS, 'Change to own books from 2026-01-01.', ...Object.values(OUT), ...Object.values(STATE), ASSET, ...Object.keys(OUT).map((reason) => billSays({ code: 'E-BILL-STATE', reason })), billSays({ code: 'E-BILL-PAID', number: 'B-0001' }),
   ...['E-BOOKING-STATE', 'E-BOOKING-PROVED', 'E-BOOKING-KIND'].map((code) => billSays({ code, number: 'T-0001' })), billSays({ code: 'E-BOOKING-KIND', number: 'T-0001', reason: 'PARTS' }),
   ...Object.keys(KIND).map((kind) => billSays({ code: 'E-BILL-PAID', number: 'B-0001', items: [{ kind, no: kind === 'CREDIT' ? 'C-77' : 3, day: '2026-05-01' }] }))];

@@ -1376,6 +1376,14 @@
   "book_entries_do": {
    "effect": "DECISION",
    "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-266, R-275): a person's press in the web app: the year-end entries of a fiscal year as the database worked them out, taking that set out again with a reason, and the entries of what a person already confirmed or approved; all stand in the company's own books; it moves no money, sends nothing and writes to no outside ledger"
+  },
+  "change_over_get": {
+   "effect": "READ",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-269, R-275): reads the change from an outside ledger to own books: the years, the trial balance of the last day, the accounts, the open invoices and bills and every check with its figures"
+  },
+  "change_over_do": {
+   "effect": "DECISION",
+   "note": "Next version, step 7 (TFAI-DEC-NEXT-007; R-269, R-275): the steps of the change to own books; an AI may prepare them; taking the opening balances over and taking the change back belong to a person in the web app; the opening entry stands in the company's own books; it moves no money, sends nothing and writes to no outside ledger"
   }
  },
  "worker_routes": {
@@ -2065,6 +2073,14 @@
   "/app/yearend/{}": {
    "effect": "DECISION",
    "note": "TFAI-DEC-NEXT-007 (R-266, R-275): the press for the year-end entries in the own books, the step that takes them out, and the entries of what was confirmed (book_entries_do); nothing is sent"
+  },
+  "/app/change/{}": {
+   "effect": "DECISION",
+   "note": "TFAI-DEC-NEXT-007 (R-269, R-275): the steps of the change to own books, its take-over and the way back (change_over_do); nothing is sent"
+  },
+  "/app/c/{}/change": {
+   "effect": "READ",
+   "note": "TFAI-DEC-NEXT-007 (R-269): the page of the change to own books, linked from the bills of the opening balances"
   }
  },
  "harness_routes": {
@@ -3303,6 +3319,7 @@
     "./accounts_view.js: accountsReads",
     "./bill_view.js: billReads",
     "./bookkeeping_view.js: bookkeepingRead",
+    "./change_view.js: changeReads",
     "./check_view.js: checkQuery",
     "./compare_view.js: compareReads",
     "./entry_view.js: entryReads",
@@ -3322,7 +3339,7 @@
    "literals": [],
    "names": {
     "export": 3,
-    "import": 18,
+    "import": 19,
     "searchParams": 4
    },
    "outbound": [],
@@ -3622,7 +3639,7 @@
     "`/app/sales/`"
    ],
    "names": {
-    "export": 13
+    "export": 14
    },
    "outbound": [],
    "path_reads": []
@@ -3838,6 +3855,7 @@
     "./bill_view.js: billHtml, billLive, billPost, billQuery, billStrip, billTitle",
     "./bookkeeping_view.js: bookkeepingHtml, bookkeepingQuery, linesPost",
     "./calendar_view.js: calendarHtml, calendarPost",
+    "./change_view.js: CHANGE_TITLE, changeHtml, changePost, changeQuery",
     "./check_view.js: checkHtml, checkPost",
     "./client_view.js: clientsHtml, clientsPost",
     "./compare_view.js: compareHtml",
@@ -3942,7 +3960,7 @@
     "email": 4,
     "export": 7,
     "fetchImpl": 3,
-    "import": 65,
+    "import": 66,
     "pathname": 2,
     "searchParams": 10,
     "trace": 2
@@ -4787,6 +4805,7 @@
     "`/app/c/`",
     "`/bills\" role=\"search\" class=\"look-for\">`",
     "`/bills`",
+    "`/change\">Change to own books</a></p>`",
     "`/check\" formnovalidate data-live aria-label=\"Take the line away\" title=\"Take the line away\">`",
     "`/check\" formnovalidate data-live>`",
     "`/check\" formnovalidate>`",
@@ -4969,6 +4988,37 @@
    "names": {
     "export": 5,
     "import": 10
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "change_view.js": {
+   "imports": [
+    "./accounts_view.js: accountsLink",
+    "./entry_form.js: GROUPS, facts, reasonField",
+    "./entry_view.js: entryLink",
+    "./files_view.js: driveFile",
+    "./invoice_view.js: data, get, hidden, minor",
+    "./look.js: icon, when",
+    "./paper_view.js: OFFLINE, dateField, sumsHtml",
+    "./role_view.js: CHANGE_STEPS, greyFields",
+    "./settle_view.js: settleRefusal",
+    "./trade_view.js: accountName, bookParts, formTools, kept, link",
+    "./util.js: UUID_RE, escapeHtml, e"
+   ],
+   "literals": [
+    "`/app/c/`",
+    "`/bills\">`",
+    "`/bills?side=INCOME\">`",
+    "`/change`",
+    "`/import`",
+    "`/settings`",
+    "`/settings`"
+   ],
+   "names": {
+    "export": 7,
+    "import": 11,
+    "searchParams": 2
    },
    "outbound": [],
    "path_reads": []

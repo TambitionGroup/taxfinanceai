@@ -110,7 +110,10 @@ BEGIN$a$],
                               AND EXISTS (SELECT 1 FROM public.tfai_entry e WHERE e.company_id = s.company_id AND e.entry_no = s.entry_no AND e.state = 'POSTED' AND e.kind <> 'CLARIFY'
                                              AND NOT EXISTS (SELECT 1 FROM public.tfai_entry n WHERE n.company_id = e.company_id AND n.entry_no = e.entry_no AND n.version_no > e.version_no))) THEN 'BOOKED'$a$],
     -- a customer who pays an invoice after it was written off pays the write-off back
-    ['public.tfai_payment_link_guard()', $a$WHEN 'PAYMENT' THEN v_to IN ('INVOICE', 'BILL')$a$, $a$WHEN 'PAYMENT' THEN v_to IN ('INVOICE', 'BILL', 'WRITE_OFF')$a$]];
+    ['public.tfai_payment_link_guard()', $a$WHEN 'PAYMENT' THEN v_to IN ('INVOICE', 'BILL')$a$, $a$WHEN 'PAYMENT' THEN v_to IN ('INVOICE', 'BILL', 'WRITE_OFF', 'OPENING')$a$],
+    ['public.tfai_payment_link_guard()', $a$WHEN 'CREDIT_NOTE' THEN v_to IN ('INVOICE', 'BILL')$a$, $a$WHEN 'CREDIT_NOTE' THEN v_to IN ('INVOICE', 'BILL', 'OPENING')$a$],
+    ['public.tfai_payment_link_guard()', $a$WHEN 'WRITE_OFF' THEN v_to IN ('INVOICE', 'BILL')$a$, $a$WHEN 'WRITE_OFF' THEN v_to IN ('INVOICE', 'BILL', 'OPENING')$a$],
+    ['public.tfai_payment_link_guard()', $a$THEN v_to IN ('CREDIT_NOTE', 'PAYMENT')$a$, $a$THEN v_to IN ('CREDIT_NOTE', 'PAYMENT', 'OPENING')$a$]];
 BEGIN
   FOREACH x SLICE 1 IN ARRAY pairs || ARRAY[['', '', '']] LOOP
     IF x[1] IS DISTINCT FROM f THEN

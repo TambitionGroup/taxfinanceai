@@ -56,6 +56,7 @@ import { noticePost, noticesHtml } from './notice_view.js';
 import { entryHtml, entryLive, entryPost, entryQuery, entryTitle } from './entry_view.js';
 import { accountsHtml, accountsLive, accountsPost, accountsQuery, accountsTitle } from './accounts_view.js';
 import { compareHtml } from './compare_view.js';
+import { CHANGE_TITLE, changeHtml, changePost, changeQuery } from './change_view.js';
 import { yearEndPost } from './yearend_view.js';
 import { bankFilePost } from './bankfile_view.js';
 import { bookkeepingHtml, bookkeepingQuery, linesPost } from './bookkeeping_view.js';
@@ -136,7 +137,7 @@ function viewOf(path) {
     rates: path.match(/^\/app\/c\/([^/]+)\/rates$/),
     review: path.match(/^\/app\/c\/([^/]+)\/review$/),
     match: path.match(/^\/app\/c\/([^/]+)\/match$/),
-    records: path.match(/^\/app\/c\/([^/]+)\/records$/), sales: path.match(/^\/app\/c\/([^/]+)\/sales$/), payments: path.match(/^\/app\/c\/([^/]+)\/payments$/), bills: path.match(/^\/app\/c\/([^/]+)\/bills$/), entries: path.match(/^\/app\/c\/([^/]+)\/transactions$/), accounts: path.match(/^\/app\/c\/([^/]+)\/accounts$/), compare: path.match(/^\/app\/c\/([^/]+)\/reconcile$/),
+    records: path.match(/^\/app\/c\/([^/]+)\/records$/), sales: path.match(/^\/app\/c\/([^/]+)\/sales$/), payments: path.match(/^\/app\/c\/([^/]+)\/payments$/), bills: path.match(/^\/app\/c\/([^/]+)\/bills$/), entries: path.match(/^\/app\/c\/([^/]+)\/transactions$/), accounts: path.match(/^\/app\/c\/([^/]+)\/accounts$/), compare: path.match(/^\/app\/c\/([^/]+)\/reconcile$/), change: path.match(/^\/app\/c\/([^/]+)\/change$/),
     wave: path.match(/^\/app\/c\/([^/]+)\/import$/),
     book: path.match(/^\/app\/c\/([^/]+)\/bookkeeping$/),
     calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
@@ -157,7 +158,7 @@ function viewOf(path) {
   return name && UUID_RE.test(cid) && (id === undefined || UUID_RE.test(id)) ? { name, cid, id } : null;
 }
 // the entry of the menu that a page belongs to, and the pages whose list holds all years or can show only one
-const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', match: 'invoices', records: 'invoices', sales: 'invoices', payments: 'invoices', bills: 'invoices', book: 'bookkeeping', entries: 'bookkeeping', accounts: 'bookkeeping', compare: 'bookkeeping', leave: 'people' };
+const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', match: 'invoices', records: 'invoices', sales: 'invoices', payments: 'invoices', bills: 'invoices', book: 'bookkeeping', entries: 'bookkeeping', accounts: 'bookkeeping', compare: 'bookkeeping', change: 'bookkeeping', leave: 'people' };
 const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar', 'banking', 'cra', 'slips', 'reports', 'entries']);
 const ONE_YEAR = new Set(['ledger', 'book', 'wave', 'payroll', 'invoices', 'review', 'match', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers', 'accounts', 'compare']);
 
@@ -659,6 +660,10 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       ctx.part = 'bookkeeping';
       return viewed('Reconcile', compareHtml(got('compare'), cid, { lang, csrf, typed: note.typed }));
     }
+    if (name === 'change') {  // next version, step 7 (R-269): the change from the earlier books to own books on the first day of a fiscal year
+      ctx.part = 'bookkeeping';
+      return viewed(CHANGE_TITLE, changeHtml(got('change'), cid, changeQuery(url), { lang, csrf, typed: note.typed, years: a.years }));
+    }
     if (name === 'match') {  // next version, step 7 (OD-200 to OD-206): the press for the invoices of the Inbox and their list
       const q = matchQuery(url);
       ctx.part = q.side ?? 'EXPENSE';
@@ -1059,6 +1064,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (closing) {
       const r = await yearEndPost(closing[1], form, cid, { call });
       if (r) return show(at('reconcile'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(`${at('reconcile')}${r.view}`, origin));
+    }
+    // … the change to own books in five steps (R-269)
+    const over = path.match(/^\/app\/change\/([a-z]+)$/);
+    if (over) {
+      const r = await changePost(over[1], form, cid, { call });
+      if (r) return show(at('change'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(`${at('change')}${r.view}`, origin));
     }
     if (path === '/app/papers/generate') return land('cpa', await papersPost(form, cid, { call }));
     if (path === '/app/papers/lock') return land('cpa', await lockPost(form, cid, { call }));

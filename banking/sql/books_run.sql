@@ -325,6 +325,9 @@ CREATE FUNCTION public.tfai_book_check_points(p_company uuid, per public.tfai_fi
   UNION ALL SELECT jsonb_build_object('code', 'BILLS_WAIT', 'count', count(*)) FROM public.tfai_bill_waiting(p_company, NULL) b WHERE public.tfai_iso_date(b.doc ->> 'issue') BETWEEN per.start_date AND per.end_date HAVING count(*) > 0
   UNION ALL SELECT jsonb_build_object('code', 'PAY_RUNS_NOT_BOOKED', 'count', count(*), 'from', min(t.pay_date), 'to', max(t.pay_date)) FROM public.tfai_pay_period t WHERE t.company_id = p_company AND t.pay_date BETWEEN per.start_date AND per.end_date
      AND EXISTS (SELECT 1 FROM public.tfai_pay_line l WHERE l.company_id = p_company AND l.period_id = t.id AND l.state = 'FINAL') AND (public.tfai_act_entry(p_company, 'PAYROLL', t.id::text)).state IS DISTINCT FROM 'POSTED' HAVING count(*) > 0
+  -- what the earlier books left on "To be clarified" stays a question until an entry here clears it
+  UNION ALL SELECT jsonb_build_object('code', 'OPENING_CLARIFY', 'account_id', a.id, 'amount_minor', sum(o.debit - o.credit), 'day', per.start_date) FROM public.tfai_book_own(p_company, per.start_date, per.end_date) o JOIN public.tfai_chart_account a ON a.company_id = p_company AND a.id = o.account_id AND a.special = 'CLARIFY'
+     WHERE o.kind <> 'CLARIFY' GROUP BY a.id HAVING bool_or(o.kind = 'OPENING') AND sum(o.debit - o.credit) <> 0
 $fn$;
 
 CREATE FUNCTION public.tfai_book_check_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$

@@ -571,7 +571,7 @@ END $fn$;
 CREATE FUNCTION public.tfai_bank_due() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE c uuid;
 BEGIN
-  FOR c IN SELECT DISTINCT b.company_id FROM public.tfai_book b JOIN public.tfai_company k ON k.id = b.company_id WHERE b.source = 'OWN' ORDER BY 1 LOOP
+  FOR c IN SELECT DISTINCT b.company_id FROM public.tfai_book b JOIN public.tfai_company k ON k.id = b.company_id WHERE b.source = 'OWN' AND NOT public.tfai_change_fresh(b.company_id) ORDER BY 1 LOOP
     BEGIN PERFORM public.tfai_bank_book(c, NULL, NULL, '{}', false);
     EXCEPTION WHEN OTHERS THEN PERFORM public.tfai_log_put(c, 'FAULT', 'E-CALENDAR', 'SYSTEM', false, 'The daily run could not book the confirmed bank lines (' || SQLSTATE || ').', 'calendar', NULL, NULL);
     END;

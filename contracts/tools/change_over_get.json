@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:change_over_get",
+ "title": "change_over_get",
+ "description": "The change from an outside ledger to own books: the years with the reason why one cannot be taken over, the next possible first day, and for a change that was begun the trial balance, each account of it with its account here, the open invoices and bills, the CPA entries that the outside ledger does not show, and every check with its figures. Read only.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

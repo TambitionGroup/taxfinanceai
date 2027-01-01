@@ -18,6 +18,7 @@ bankfile_run.sql takes in the OFX, QBO and QFX files of the banks: known lines a
 invest_run.sql counts the securities of the investment accounts from their confirmed lines: units, average cost, gain and entries.
 owed_run.sql books approved pay runs and filed GST/HST returns, and the bank lines that pay them.
 year_run.sql books the year-end entries in one press, and the entries of the CPA in a year whose books are kept here.
+change_run.sql changes a company from its outside ledger to own books on the first day of a fiscal year, in five steps.
 """
 import hashlib
 import json
@@ -42,6 +43,7 @@ BANK_FILE = (Path(__file__).resolve().parent.parent / "sql" / "bankfile_run.sql"
 INVEST = (Path(__file__).resolve().parent.parent / "sql" / "invest_run.sql").read_text(encoding="utf-8")
 OWED = (Path(__file__).resolve().parent.parent / "sql" / "owed_run.sql").read_text(encoding="utf-8")
 YEAR = (Path(__file__).resolve().parent.parent / "sql" / "year_run.sql").read_text(encoding="utf-8")
+CHANGE = (Path(__file__).resolve().parent.parent / "sql" / "change_run.sql").read_text(encoding="utf-8")
 OUT = (Path(__file__).resolve().parent.parent / "sql" / "trade_out.sql").read_text(encoding="utf-8")
 REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "trade_reverse.sql").read_text(encoding="utf-8")
 
@@ -64,5 +66,5 @@ class Migration(migrations.Migration):
     dependencies = [("banking", "0067_platform_store")]
 
     operations = [migrations.RunSQL(sql=[FIRST, BASE, PRESS, MAIL, TRADE, SALE_BOOK, SALE, SALE_ACT, SETTLE,
-                                         SETTLE_ACT, BILL, POST, BOOKS, BANK_FILE, INVEST, OWED, YEAR, OUT], reverse_sql=[REVERSE]),
+                                         SETTLE_ACT, BILL, POST, BOOKS, BANK_FILE, INVEST, OWED, YEAR, CHANGE, OUT], reverse_sql=[REVERSE]),
                   migrations.RunPython(add_package, migrations.RunPython.noop)]

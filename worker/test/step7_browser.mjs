@@ -14,6 +14,7 @@ import { billHtml, billLive } from '../src/bill_view.js';
 import { entryHtml, entryLive } from '../src/entry_view.js';
 import { accountsHtml, accountsLive } from '../src/accounts_view.js';
 import { compareHtml } from '../src/compare_view.js';
+import { changeHtml } from '../src/change_view.js';
 import { periodHtml } from '../src/payroll_view.js';
 import { codesHtml, entriesHtml } from '../src/cpa_papers_view.js';
 import { bookkeepingHtml } from '../src/bookkeeping_view.js';
@@ -24,6 +25,7 @@ import * as due from './bill_world.mjs';
 import * as done from './entry_world.mjs';
 import * as kept from './accounts_world.mjs';
 import * as ends from './yearend_world.mjs';
+import * as over from './change_world.mjs';
 
 const LONG = 'Synthetic Company With A Very Long Name That Goes On For Quite A While Incorporated';
 const records = (k) => Array.from({ length: 9 }, (_, i) => recordOf(k, { id: id(i + 1), no: i + 1, name: i === 2 ? LONG : `${VALUES[k].name} ${i + 1}` }));
@@ -60,6 +62,10 @@ const SET = ends.planOf([{ ...ends.BOOKED[0], label: LONG, state: 'CHANGED' }, .
 const OWN = { own: true, entries: [{ ...ends.ENTRIES[0], description: LONG }], chart: [...ends.CHART, { id: id(67), account: LONG, name: '' }], gate: [] };
 const AREA = { at: `/app/c/${CID}`, head: '', y: { name: '2026', year: 2026, start: '2026-01-01', end: '2026-12-31' }, client: false, open: true, closed: false };
 const banked = (files) => (lang) => bookkeepingHtml(kept.linesAnswer(files), 'c', CID, { line: '', statement: '', account: '', month: '', all: false, question: false }, { y: { name: '2026', year: 2026, start: '2026-01-01', end: '2026-12-31' }, lang }).body;
+// the change to own books: nothing has begun, every check has something to say, everything in order, the two lists that a person corrects, a new company, and the books are open
+const change = (r, q = {}) => (lang) => changeHtml(r, CID, q, { csrf: 'c', lang, years: over.YEARS }).body;
+const CHECKED = { ...over.STOPPED, rows: over.STOPPED.rows.map((x) => (x.key === '5200' ? { ...x, name: LONG, title: LONG } : x)), banks: over.WHYS, cpa: over.STOPPED.cpa.map((x, i) => (i === 1 ? { ...x, text: LONG } : x)) };
+const WRONG = over.listOf(over.ABROAD.map((x, i) => (i === 1 ? { ...x, party: LONG } : x)), 565000, { missing: 1, faults: [{ field: 'rows_1_due', rule: 'F-511', says: 'The due date is before the day of the invoice.' }, { field: 'rows_3_cad', rule: 'F-511', says: 'Both amounts have a minus, or none of them.' }] });
 const PAGES = {
   'customers list': trade('customers', 'CUSTOMER'), 'customer open': trade('customers', 'CUSTOMER', recordOf('CUSTOMER', { name: LONG })), 'customer new': trade('customers', 'CUSTOMER', null), 'supplier open': trade('suppliers', 'SUPPLIER', recordOf('SUPPLIER')),
   'product open': trade('products', 'PRODUCT', recordOf('PRODUCT')), 'taxes list': trade('taxes', 'TAX'), 'tax open': trade('taxes', 'TAX', recordOf('TAX')),
@@ -87,6 +93,9 @@ const PAGES = {
   'account below': chart({ id: kept.ACCOUNT.INK, edit: true }, { record: kept.changeAnswer('INK') }), 'account changed': chart({ id: kept.ACCOUNT.INK, edit: true }, { record: kept.changeAnswer('INK', { code: '1002' }, { asks: true, faults: [OTHER] }) }),
   'reconcile': agreed([kept.comparedOf('CHEQUING', { ...kept.TOO_MUCH, ...MANY, name: LONG }), ...['CARD', 'DOLLARS', 'LOAN', 'BROKER'].map((k) => kept.comparedOf(k))], { securities: kept.SECURITIES, clarify: 3 }),
   'year-end entries': ended(SET, { rest: { lines: 3, pay_runs: 1 } }, 'REVIEWED'), 'year-end missing': ended(ends.planOf([ends.ROWS.BANK], { stops: ends.STOPS })),
+  'change start': change(over.noneAnswer({ ...over.UNDONE, undone: { ...over.UNDONE.undone, reason: LONG } })), 'change stopped': change(over.draftAnswer(CHECKED)), 'change ready': change(over.draftAnswer()),
+  'change accounts': change(over.draftAnswer(CHECKED), { edit: 'accounts' }), 'change invoices': change(over.draftAnswer({ papers: { INCOME: WRONG, EXPENSE: over.listOf(over.BILLS, 113000) } }), { edit: 'income' }),
+  'change new': change(over.newAnswer()), 'change taken': change(over.takenAnswer({ later: 7, later_nos: [2, 3, 4, 5, 6] })),
   'pay run booked': () => periodHtml(ends.payAnswer({ entry_no: 12 }), 'c', CID).body, 'entries of the CPA': () => entriesHtml(AREA, OWN) + codesHtml(AREA, OWN),
   'bank files': banked([...kept.REASONS.map((x) => kept.fileOf(x, { name: `${LONG}.qfx` })), kept.TAKEN, kept.REPEATED, kept.ASIDE]),
 };

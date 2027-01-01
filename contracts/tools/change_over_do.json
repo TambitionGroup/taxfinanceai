@@ -1,0 +1,68 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:change_over_do",
+ "title": "change_over_do",
+ "description": "Prepare the change to own books step by step with the version_no of change_over_get: START (first_day, books WAVE or NEW), ACCOUNTS (rows with key and account, foreign with account_id and amount), PAPERS (side INCOME or EXPENSE, rows with party, number, day, due, currency, amount; without rows the reports are read again), CPA (entry, take YES or NO), NEW (values shares, expense, income). TAKE with seen, and UNDO with a reason, belong to a person in the web app.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "rows": {
+   "type": "array"
+  },
+  "seen": {
+   "type": "string"
+  },
+  "side": {
+   "type": "string"
+  },
+  "take": {
+   "type": "string"
+  },
+  "books": {
+   "type": "string"
+  },
+  "entry": {
+   "type": "string"
+  },
+  "action": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "values": {
+   "type": "object"
+  },
+  "foreign": {
+   "type": "array"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "first_day": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -1,4 +1,4 @@
--- Reverse of first_run.sql, trade_base.sql, press_run.sql, mail_run.sql, trade_run.sql, sale_book.sql, sale_run.sql, sale_act.sql, settle_run.sql, settle_act.sql, bill_run.sql, post_run.sql, books_run.sql, bankfile_run.sql, invest_run.sql, owed_run.sql, year_run.sql and trade_out.sql. What a person entered, booked or confirmed in the tables of this step is history: with one row of it the migration is not reversed.
+-- Reverse of first_run.sql, trade_base.sql, press_run.sql, mail_run.sql, trade_run.sql, sale_book.sql, sale_run.sql, sale_act.sql, settle_run.sql, settle_act.sql, bill_run.sql, post_run.sql, books_run.sql, bankfile_run.sql, invest_run.sql, owed_run.sql, year_run.sql, change_run.sql and trade_out.sql. What a person entered, booked or confirmed in the tables of this step is history: with one row of it the migration is not reversed.
 SET LOCAL ROLE tfai_svc;  -- forced RLS: the tables are visible to the K3 role
 DO $guard$
 BEGIN
@@ -6,6 +6,7 @@ BEGIN
      OR EXISTS (SELECT 1 FROM public.tfai_book_act)
      OR EXISTS (SELECT 1 FROM public.tfai_booking)
      OR EXISTS (SELECT 1 FROM public.tfai_booking_proposal)
+     OR EXISTS (SELECT 1 FROM public.tfai_change_over)
      OR EXISTS (SELECT 1 FROM public.tfai_invoice_press)
      OR EXISTS (SELECT 1 FROM public.tfai_line_no_invoice)
      OR EXISTS (SELECT 1 FROM public.tfai_line_number)
@@ -29,7 +30,7 @@ BEGIN
 END
 $guard$;
 RESET ROLE;
-DELETE FROM public.tfai_tool WHERE name = ANY ('{bank_files_do,bill_do,bill_list,book_account_do,book_account_list,book_check,book_entries_do,catalog_csv_add,catalog_csv_take,catalog_list,catalog_logo,catalog_logo_set,catalog_set,catalog_take,copy_rename,customer_statement,entry_do,entry_list,entry_propose,invoice_collect,invoice_press,invoice_press_confirm,mail_check,mail_connection_end,mail_connection_get,mail_connection_set,mail_saved,mail_take,reading_choose,sale_count,sale_do,sale_list,sale_set,settle_do,settle_list}');
+DELETE FROM public.tfai_tool WHERE name = ANY ('{bank_files_do,bill_do,bill_list,book_account_do,book_account_list,book_check,book_entries_do,catalog_csv_add,catalog_csv_take,catalog_list,catalog_logo,catalog_logo_set,catalog_set,catalog_take,change_over_do,change_over_get,copy_rename,customer_statement,entry_do,entry_list,entry_propose,invoice_collect,invoice_press,invoice_press_confirm,mail_check,mail_connection_end,mail_connection_get,mail_connection_set,mail_saved,mail_take,reading_choose,sale_count,sale_do,sale_list,sale_set,settle_do,settle_list}');
 UPDATE public.tfai_tool SET description = 'Show the work of the AI for a fiscal year in its order: check the Inbox, read and compare statements, read and review invoices, read timesheets, ledger reports and other papers, explain what is left. Each step has its open documents and the earlier steps it waits for (waits_for): do a step only when that list is empty.' WHERE name = 'ai_steps';
 UPDATE public.tfai_tool SET description = 'Record one adjustment of a CPA report from the confirmed reading of the report (record_id), named by its locator (the prefix of its values: <locator>.date, <locator>.line.N.account_code, .debit, .credit, or for a tax-only one <locator>.amount and .description). BOOK: a ledger correction request with the adjustment''s lines, IDENTIFIED until the next ledger export shows it exactly (VERIFIED_IN_LEDGER). TAX_ONLY: a line of the tax workpaper workpaper_id (a book-tax difference), never booked. action WITHDRAW (adjustment_id, reason, evidence): the CPA withdrew the adjustment or it does not apply; its live correction request is cancelled. action DECLARE_NONE (period_id or period_date, reason, evidence): the period has no CPA adjustment. Every action is the user''s decision, confirmed in the web app (over MCP it awaits that confirmation). The user makes ledger entries; TaxFinanceAI does not. reason_code: one of WRONG_ACCOUNT, WRONG_AMOUNT, WRONG_DATE, WRONG_TEXT, RECORDED_TWICE, LATE_DOCUMENT, WRONG_DOCUMENT, CPA_ENTRY, CRA_NOTICE, OTHER; a year whose return is recorded with the CRA needs a reason, and the answer lists the lines of the return that differ from today''s figures (filed). action ENTER: an entry typed in by hand, with kind, entry_date, reference (what it rests on, for example a notice of the CRA) and description; BOOK with lines (account, debit or credit), TAX_ONLY with amount; evidence_source_id names the document.' WHERE name = 'cpa_adjustment_record';
 UPDATE public.tfai_tool SET description = 'The decisions reserved to the user that an AI host proposed (default PENDING; or CONFIRMED, DECLINED, ALL), newest first: the tool, the input, the subject they are bound to, the dry-run preview and, for a pending one, whether its subject is unchanged. The user confirms or declines them in the web app, view Decisions.' WHERE name = 'decision_list';
@@ -123,6 +124,7 @@ $a$],
   v_lock timestamptz;
 $a$, $a$  v_open jsonb;
 $a$],
+    ['public.tfai_book_guard()', $a$EXISTS (SELECT 1 FROM (SELECT DISTINCT ON (z.entry_no) z.state, z.period_id FROM public.tfai_entry z WHERE z.company_id = NEW.company_id ORDER BY z.entry_no, z.version_no DESC) e WHERE e.period_id = NEW.period_id AND e.state = 'POSTED')$a$, $a$EXISTS (SELECT 1 FROM public.tfai_entry e WHERE e.company_id = NEW.company_id AND e.period_id = NEW.period_id)$a$],
     ['public.tfai_book_row(uuid,date,date)', $a$JOIN public.tfai_chart_account c ON c.company_id = p_company AND c.id = b.account_id
     LEFT JOIN public.tfai_book_act t ON t.company_id = p_company AND t.entry_no = b.entry_no AND t.act = 'CPA'$a$, $a$JOIN public.tfai_chart_account c ON c.company_id = p_company AND c.id = b.account_id$a$],
     ['public.tfai_book_row(uuid,date,date)', $a$CASE WHEN t.key IS NULL THEN 'OWN' ELSE 'CPA' END, b.entry_no, jsonb_build_object('entry_no', b.entry_no, 'version_no', b.version_no, 'line_no', b.line_no, 'kind', b.kind) || CASE WHEN t.key IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('adjustment_id', t.key) END$a$, $a$'OWN', b.entry_no, jsonb_build_object('entry_no', b.entry_no, 'version_no', b.version_no, 'line_no', b.line_no, 'kind', b.kind)$a$],
@@ -134,6 +136,7 @@ $a$],
     UPDATE public.tfai_todo_state SET daily_at = v_now WHERE id = 1;$a$, $a$    UPDATE public.tfai_todo_state SET daily_at = v_now WHERE id = 1;$a$],
     ['public.tfai_calendar_step(jsonb,text,jsonb)', $a$    PERFORM public.tfai_paper_ask();
     PERFORM public.tfai_sale_due();$a$, $a$    PERFORM public.tfai_paper_ask();$a$],
+    ['public.tfai_call_entry_app(jsonb,text,text)', $a$'book_entries_do', 'change_over_get', 'change_over_do'$a$, $a$'book_entries_do'$a$],
     ['public.tfai_call_entry_app(jsonb,text,text)', $a$'bank_files_do', 'book_entries_do'$a$, $a$'bank_files_do'$a$],
     ['public.tfai_call_entry_app(jsonb,text,text)', $a$'book_check', 'bank_files_do'$a$, $a$'book_check'$a$],
     ['public.tfai_call_entry_app(jsonb,text,text)', $a$'bill_do', 'entry_list', 'entry_do', 'book_account_list', 'book_account_do', 'book_check'$a$, $a$'bill_do', 'entry_list', 'entry_do'$a$],
@@ -554,6 +557,9 @@ BEGIN$a$],
     ['public.tfai_line_used(uuid,uuid)', $a$AND s.source_kind = 'STATEMENT_LINE' AND s.source_id = p_line::text
                               AND EXISTS (SELECT 1 FROM public.tfai_entry e WHERE e.company_id = s.company_id AND e.entry_no = s.entry_no AND e.state = 'POSTED' AND e.kind <> 'CLARIFY'
                                              AND NOT EXISTS (SELECT 1 FROM public.tfai_entry n WHERE n.company_id = e.company_id AND n.entry_no = e.entry_no AND n.version_no > e.version_no))) THEN 'BOOKED'$a$, $a$AND s.source_kind = 'STATEMENT_LINE' AND s.source_id = p_line::text) THEN 'BOOKED'$a$],
+    ['public.tfai_log_rule(text,jsonb)', $a$      ('CHANGE_OVER_TAKEN', 'EVENT', true, 'The books are kept here from ' || (d ->> 'day') || '. The opening balances are entry ' || coalesce(d ->> 'entry_no', '-') || '.'),
+      ('CHANGE_OVER_UNDONE', 'EVENT', true, 'The change to own books from ' || (d ->> 'day') || ' was taken back.'),
+      ('BOOK_SOURCE_SET', 'EVENT', true,$a$, $a$      ('BOOK_SOURCE_SET', 'EVENT', true,$a$],
     ['public.tfai_log_rule(text,jsonb)', $a$      ('BOOKING_RECORDED', 'EVENT', false, 'Transaction ' || coalesce(d ->> 'number', '') || ' recorded' || CASE WHEN d ->> 'origin' = 'BANK' THEN ' from the bank line.' ELSE '.' END),
       ('BOOKING_CHANGED', 'EVENT', false, 'Transaction ' || coalesce(d ->> 'number', '') || ' changed.'),
       ('BOOKING_TAKEN_OUT', 'EVENT', false, 'Transaction ' || coalesce(d ->> 'number', '') || ' taken out.'),
@@ -642,7 +648,10 @@ $a$],
     ['public.tfai_paper_missing(uuid)', $a$  v_met := public.tfai_invoice_match_all($a$, $a$  v_met := public.tfai_invoice_match_bank($a$],
     ['public.tfai_paper_trial(uuid,public.tfai_fiscal_period,jsonb)', $a$WHEN 'NOT_IN_LEDGER' THEN 'Not in the ledger, added here' WHEN 'IN_BOOKS' THEN 'In the books, shown here as an adjustment'$a$, $a$WHEN 'NOT_IN_LEDGER' THEN 'Not in the ledger, added here'$a$],
     ['public.tfai_paper_trial(uuid,public.tfai_fiscal_period,jsonb)', $a$j ->> 'place' IN ('NOT_IN_LEDGER', 'IN_BOOKS') AND (j ->> 'reclass')::boolean$a$, $a$j ->> 'place' = 'NOT_IN_LEDGER' AND (j ->> 'reclass')::boolean$a$],
-    ['public.tfai_payment_link_guard()', $a$WHEN 'PAYMENT' THEN v_to IN ('INVOICE', 'BILL', 'WRITE_OFF')$a$, $a$WHEN 'PAYMENT' THEN v_to IN ('INVOICE', 'BILL')$a$],
+    ['public.tfai_payment_link_guard()', $a$THEN v_to IN ('CREDIT_NOTE', 'PAYMENT', 'OPENING')$a$, $a$THEN v_to IN ('CREDIT_NOTE', 'PAYMENT')$a$],
+    ['public.tfai_payment_link_guard()', $a$WHEN 'WRITE_OFF' THEN v_to IN ('INVOICE', 'BILL', 'OPENING')$a$, $a$WHEN 'WRITE_OFF' THEN v_to IN ('INVOICE', 'BILL')$a$],
+    ['public.tfai_payment_link_guard()', $a$WHEN 'CREDIT_NOTE' THEN v_to IN ('INVOICE', 'BILL', 'OPENING')$a$, $a$WHEN 'CREDIT_NOTE' THEN v_to IN ('INVOICE', 'BILL')$a$],
+    ['public.tfai_payment_link_guard()', $a$WHEN 'PAYMENT' THEN v_to IN ('INVOICE', 'BILL', 'WRITE_OFF', 'OPENING')$a$, $a$WHEN 'PAYMENT' THEN v_to IN ('INVOICE', 'BILL')$a$],
     ['public.tfai_payroll_approve_do(uuid,bigint,jsonb)', $a$RETURN jsonb_strip_nulls(jsonb_build_object('entry_no', public.tfai_pay_book(p_company, p_user, t.id, v_reason))) || jsonb_build_object('period_id', t.id, 'pay_date', t.pay_date, 'state', CASE$a$, $a$RETURN jsonb_build_object('period_id', t.id, 'pay_date', t.pay_date, 'state', CASE$a$],
     ['public.tfai_payroll_remittance_match_do(uuid,bigint,jsonb)', $a$  IF p -> 'withdraw' = 'true'::jsonb THEN PERFORM public.tfai_owed_undo(p_company, p_user, public.tfai_uuid(p ->> 'line_id'), 'REMITTANCE', NULL);
   ELSE PERFORM public.tfai_owed_lines(p_company, p_user, ARRAY[public.tfai_uuid(p ->> 'line_id')]); END IF;
@@ -1161,7 +1170,32 @@ DROP FUNCTION public.tfai_account_opening(uuid,uuid,text,date),
   public.tfai_booking_write(uuid,bigint,text,uuid,public.tfai_booking,record,text,text,uuid,bigint),
   public.tfai_booking_year(uuid,bigint,date[],text,boolean),
   public.tfai_booking_yield(uuid,bigint,uuid,uuid,text),
+  public.tfai_change_act_do(uuid,bigint,jsonb),
+  public.tfai_change_aging(uuid,text,date),
+  public.tfai_change_amount(uuid,text,text,jsonb),
+  public.tfai_change_banks(uuid,date,jsonb,jsonb),
+  public.tfai_change_cpa(uuid,date,uuid,jsonb),
+  public.tfai_change_fresh(uuid),
+  public.tfai_change_get_do(uuid,bigint,jsonb),
+  public.tfai_change_known(uuid,text,date),
+  public.tfai_change_later(uuid,public.tfai_change_over),
+  public.tfai_change_link(uuid,bigint),
+  public.tfai_change_next(uuid),
+  public.tfai_change_now(uuid),
+  public.tfai_change_papers(uuid,text,date,jsonb),
+  public.tfai_change_plan(uuid,public.tfai_change_over),
+  public.tfai_change_prior(uuid,uuid,jsonb),
+  public.tfai_change_proposed(uuid,text,date),
+  public.tfai_change_put(uuid,bigint,uuid,text,jsonb,bigint,text,text),
+  public.tfai_change_rows(uuid,uuid,jsonb),
+  public.tfai_change_said(jsonb,bigint),
+  public.tfai_change_standard(uuid,text),
+  public.tfai_change_take(uuid,bigint,public.tfai_change_over,text),
+  public.tfai_change_trial(uuid,date),
+  public.tfai_change_undo(uuid,bigint,public.tfai_change_over,text),
+  public.tfai_change_years(uuid),
   public.tfai_chart_code_at(uuid,uuid,timestamp with time zone,text),
+  public.tfai_clarify_opening(uuid),
   public.tfai_colour_contrast(text),
   public.tfai_copy_amount(uuid,uuid),
   public.tfai_copy_kept(uuid),
@@ -1394,6 +1428,8 @@ DROP FUNCTION public.tfai_account_opening(uuid,uuid,text,date),
   public.tfai_tool_catalog_logo_set(jsonb),
   public.tfai_tool_catalog_set(jsonb),
   public.tfai_tool_catalog_take(jsonb),
+  public.tfai_tool_change_over_do(jsonb),
+  public.tfai_tool_change_over_get(jsonb),
   public.tfai_tool_copy_rename(jsonb),
   public.tfai_tool_customer_statement(jsonb),
   public.tfai_tool_entry_do(jsonb),
@@ -1486,8 +1522,8 @@ DROP POLICY tfai_statement_svc_insert ON public.tfai_statement;
 REVOKE INSERT ON public.tfai_statement, public.tfai_txn_line FROM tfai_svc;
 ALTER TABLE public.tfai_cpa_adjustment DROP CONSTRAINT tfai_cpa_adjustment_check;
 ALTER TABLE public.tfai_cpa_adjustment ADD CONSTRAINT tfai_cpa_adjustment_check CHECK (((kind = 'BOOK'::text) = ((change_request_id IS NOT NULL) AND (lines IS NOT NULL))));
-DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_trade_version,tfai_trade_record,tfai_trade_logo,tfai_trade_file,tfai_statement_file,tfai_security_trade,tfai_security_holding,tfai_sale_version,tfai_sale_event,tfai_sale_document,tfai_payment,tfai_outlook_look,tfai_mail_connection,tfai_line_number,tfai_line_no_invoice,tfai_invoice_press,tfai_booking_proposal,tfai_booking,tfai_book_act,tfai_bill}');
-DROP TABLE public.tfai_trade_version, public.tfai_trade_record, public.tfai_trade_logo, public.tfai_trade_file, public.tfai_statement_file, public.tfai_security_trade, public.tfai_security_holding, public.tfai_sale_version, public.tfai_sale_event, public.tfai_sale_document, public.tfai_payment, public.tfai_outlook_look, public.tfai_mail_connection, public.tfai_line_number, public.tfai_line_no_invoice, public.tfai_invoice_press, public.tfai_booking_proposal, public.tfai_booking, public.tfai_book_act, public.tfai_bill;
+DELETE FROM tfai_bk.table_class WHERE tbl = ANY ('{tfai_trade_version,tfai_trade_record,tfai_trade_logo,tfai_trade_file,tfai_statement_file,tfai_security_trade,tfai_security_holding,tfai_sale_version,tfai_sale_event,tfai_sale_document,tfai_payment,tfai_outlook_look,tfai_mail_connection,tfai_line_number,tfai_line_no_invoice,tfai_invoice_press,tfai_change_over,tfai_booking_proposal,tfai_booking,tfai_book_act,tfai_bill}');
+DROP TABLE public.tfai_trade_version, public.tfai_trade_record, public.tfai_trade_logo, public.tfai_trade_file, public.tfai_statement_file, public.tfai_security_trade, public.tfai_security_holding, public.tfai_sale_version, public.tfai_sale_event, public.tfai_sale_document, public.tfai_payment, public.tfai_outlook_look, public.tfai_mail_connection, public.tfai_line_number, public.tfai_line_no_invoice, public.tfai_invoice_press, public.tfai_change_over, public.tfai_booking_proposal, public.tfai_booking, public.tfai_book_act, public.tfai_bill;
 SET LOCAL ROLE tfai_svc;
 DROP FUNCTION public.tfai_entry_source_move();
 RESET ROLE;

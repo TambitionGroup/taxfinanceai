@@ -23,6 +23,11 @@ CREATE FUNCTION public.tfai_booking_person(p_company uuid, p_key text) RETURNS t
   SELECT CASE WHEN p_key LIKE 'EMPLOYEE:%' THEN 'STAFF' ELSE coalesce((SELECT z.account_id::text FROM public.tfai_register_now(p_company, 'SHAREHOLDER') s JOIN public.tfai_book_accounts(p_company) z ON lower(btrim(s.content ->> 'account')) IN (lower(z.account), lower(z.name))
     JOIN public.tfai_chart_account c ON c.company_id = p_company AND c.id = z.account_id AND c.state = 'ACTIVE' AND c.special = 'PERSON' WHERE p_key = 'SHAREHOLDER:' || s.item_id ORDER BY z.account_id LIMIT 1), 'OWNER') END
 $fn$;
+-- what the earlier books left on "To be clarified" (R-269): then, and only then, a journal may use that account to clear the amount
+CREATE FUNCTION public.tfai_clarify_opening(p_company uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
+  SELECT EXISTS (SELECT 1 FROM public.tfai_entry e JOIN public.tfai_entry_line l ON l.company_id = e.company_id AND l.entry_id = e.id JOIN public.tfai_chart_account a ON a.company_id = l.company_id AND a.id = l.account_id AND a.special = 'CLARIFY'
+    WHERE e.company_id = p_company AND e.kind = 'OPENING' AND e.state = 'POSTED' AND NOT EXISTS (SELECT 1 FROM public.tfai_entry n WHERE n.company_id = e.company_id AND n.entry_no = e.entry_no AND n.version_no > e.version_no))
+$fn$;
 -- An account that a person chose. MONEY: where the money went in or out. PART: what it was for. JOURNAL: a line of a journal.
 CREATE FUNCTION public.tfai_booking_account(p_company uuid, p_field text, p_rule text, p_use text, p_value jsonb, OUT a public.tfai_chart_account, OUT faults jsonb) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE t text;
@@ -33,7 +38,7 @@ BEGIN
   IF a.id IS NULL THEN t := CASE p_use WHEN 'MONEY' THEN 'Choose the account of the money.' ELSE 'Choose an account.' END;
   ELSIF p_use <> 'MONEY' THEN
     IF a.special IN ('RECEIVABLE', 'PAYABLE') OR a.purpose IN ('SUPPLIER_CREDIT', 'DEPOSIT') OR a.id IN (SELECT public.tfai_book_deposits(p_company)) OR a.id IN (SELECT public.tfai_book_ahead(p_company)) THEN t := 'This account is kept by the invoices and bills. Record a payment instead.';
-    ELSIF a.special = 'CLARIFY' THEN t := 'Choose the account that the money is for.';
+    ELSIF a.special = 'CLARIFY' AND NOT (p_use = 'JOURNAL' AND public.tfai_clarify_opening(p_company)) THEN t := 'Choose the account that the money is for.';
     ELSIF p_use = 'PART' AND a.special IN ('BANK', 'CARD', 'CASH') THEN t := 'Use "Moved between accounts" for money between own accounts.';
     ELSIF p_use = 'PART' AND a.special = 'RETAINED' THEN t := 'Choose another account. The retained earnings follow from the years before.'; END IF;
   END IF;
@@ -660,7 +665,7 @@ END $fn$;
 -- the accounts that a list offers; the same rule as tfai_booking_account
 CREATE FUNCTION public.tfai_booking_choices(p_company uuid, p_use text, p_keep uuid[]) RETURNS SETOF public.tfai_chart_account LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
   SELECT a.* FROM public.tfai_chart_account a WHERE a.company_id = p_company AND (a.state = 'ACTIVE' OR a.id = ANY (p_keep)) AND CASE p_use WHEN 'MONEY' THEN coalesce(a.special IN ('BANK', 'CARD', 'CASH'), false)
-    ELSE coalesce(a.special, '') <> ALL ('{RECEIVABLE,PAYABLE,CLARIFY}'::text[]) AND (p_use = 'JOURNAL' OR coalesce(a.special, '') <> ALL ('{BANK,CARD,CASH,RETAINED}'::text[])) AND coalesce(a.purpose, '') <> ALL ('{SUPPLIER_CREDIT,DEPOSIT}'::text[])
+    ELSE coalesce(a.special, '') <> ALL ('{RECEIVABLE,PAYABLE}'::text[]) AND (a.special IS DISTINCT FROM 'CLARIFY' OR p_use = 'JOURNAL' AND public.tfai_clarify_opening(p_company)) AND (p_use = 'JOURNAL' OR coalesce(a.special, '') <> ALL ('{BANK,CARD,CASH,RETAINED}'::text[])) AND coalesce(a.purpose, '') <> ALL ('{SUPPLIER_CREDIT,DEPOSIT}'::text[])
       AND a.id NOT IN (SELECT public.tfai_book_deposits(p_company)) AND a.id NOT IN (SELECT public.tfai_book_ahead(p_company)) END
 $fn$;
 
@@ -1169,7 +1174,7 @@ DO $do$ DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
 $do$;
 
 DO $own$ DECLARE f regprocedure; BEGIN
-  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^tfai_(booking_|tool_entry_|entry_(list_do|act_do|propose_do|rows|owner|accounts|lines_shown|proofs|number|state|record)$|line_(source|point|apart|double|single)$)' LOOP
+  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^tfai_(booking_|clarify_opening$|tool_entry_|entry_(list_do|act_do|propose_do|rows|owner|accounts|lines_shown|proofs|number|state|record)$|line_(source|point|apart|double|single)$)' LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     IF f::text ~ '^(public\.)?tfai_(tool_entry_|entry_(list|act|propose)_do\()' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO tfai_app', f); END IF;
   END LOOP;

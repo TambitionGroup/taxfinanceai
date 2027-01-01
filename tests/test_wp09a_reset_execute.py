@@ -385,6 +385,7 @@ SHAPES = {
     "tfai_invoice_press": {"rows": Jsonb([{}]), "counts": Jsonb({})}, "tfai_line_no_invoice": {"state": "MARKED", "source_id": None},
     "tfai_sale_document": {"kind": "INVOICE", "origin": "PERSON", "from_id": None, "plan_day": None}, "tfai_sale_event": {"event": "SENT", "number": None, "data": Jsonb({})},
     "tfai_payment": {"side": "INCOME", "kind": "WRITE_OFF", "state": "POSTED", "account_id": None}, "tfai_bill": {"side": "EXPENSE", "kind": "BILL", "state": "POSTED", "origin": "PERSON"},
+    "tfai_change_over": {"state": "DRAFT", "content": Jsonb({}), "entry_no": None, "reason": None},
     "tfai_booking": {"kind": "JOURNAL", "state": "POSTED", "account_id": None, "party_id": None, "version_no": 1, "reason": None, "origin": "PERSON"},
     # TFAI-DEC-NEXT-007: the files of the bank, the securities of investment accounts
     "tfai_statement_file": {"version_no": 1, "state": "TAKEN", "reason": None, "note": None, "content": Jsonb({}), "figures": Jsonb({})},

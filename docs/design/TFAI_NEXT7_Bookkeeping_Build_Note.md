@@ -19,7 +19,7 @@
 | 7.2 | Quotes, invoices, recurring invoices, credit notes | In the code (section 9) |
 | 7.3 | Payments, deposits, credits, refunds, receipts, statements of account, write-off | In the code (section 10) |
 | 7.4 | Bills, bank lines, posting | In the code: bills, what is to be paid, payments to suppliers (section 11); all transactions on one page, entries by hand, parts, lines that belong together, one change for many (section 12); accounts, reconciliation, files in the formats OFX, QBO and QFX, investment accounts (section 13) |
-| 7.5 | Entries of payroll, GST/HST and the year-end, entries of the CPA in own books; change to own books | The entries are in the code (section 14); the change to own books is in work |
+| 7.5 | Entries of payroll, GST/HST and the year-end, entries of the CPA in own books; change to own books | In the code: the entries (section 14); the change to own books (section 15) |
 | 7.6 | The 15 reports | Not begun |
 | 7.7 | Internal reports, dividend plan | Not begun |
 | 7.8 | List of the new standard, look, one invented year | Not begun |
@@ -155,6 +155,11 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 16.17 | The invoice of 28 February with HST is refused with the day of the registration | It is stored in any way | `test_sale_papers`: before the day of the registration |
 | 16.18 | Both invoices keep 80.00; a new line takes 90.00 | A stored invoice changes | `test_sale_papers`: a new price of a product; `sale.test.mjs` |
 | 15.36 | 1,000.00 is cost and 200.00 prepaid; the gain on US$5,000.00 is 100.00; a second press after a change replaces the first set | Two sets of entries | `test_year_end`: one press books the set; by months or by days; accrued and prepaid amounts; open invoices and bills; a missing rate; `yearend.test.mjs`, `step7_browser.mjs` |
+| 15.37 | Left after the second step and continued the next day; one opening entry with the whole trial balance, every open invoice and bill can be paid here, the year before stays as it was | Rows of the earlier program and own entries in one year | `test_change_over`: five steps over two days; known invoices, credits and foreign papers; an account in US dollars; the reports from the folder; `change.test.mjs`, `step7_browser.mjs` |
+| 15.38 | Unequal sides, invoices that differ by 50.00, a bank balance that differs by 10.00, a year that has begun: each refused by page and by call, with its figures or the next possible day | Opening balances with a difference | `test_change_over`: every difference stops the change; the ledger of the year before; `change.test.mjs` |
+| 15.39 | The account that differs is named and the entry of the CPA is offered; 75.00 on "To be clarified" are named, do not stop, and stay as a question of the year | The old opening is replaced without a word; the entry counts twice with a newer trial balance | `test_change_over`: an entry of the CPA; `change.test.mjs` |
+| 15.40 | Taken back before the first entry, with a reason; afterwards refused with the numbers of the entries | Entries without an opening | `test_change_over`: the change can be taken back; `change.test.mjs` |
+| 15.41 | Bank accounts, shares and the beginning of the invoice numbers, then the books are open | A trial balance is asked for | `test_change_over`: a new company; `change.test.mjs` |
 | 16.19 | 150.00, 15.00, 17.55, 152.55 on the page, on the paper and in the entry | A second calculation somewhere else | `test_sale_papers`: an invoice shows and books the same amounts; `sale.test.mjs`, `step7_browser.mjs` |
 | 16.20 | Tax 0.02, total 0.17 | 0.03 from rounding each line | `test_sale_papers`: the tax is counted once |
 | 16.21 | Number, second version with the first one readable, the file beside the answer, one invoice draft | A second draft; a version is lost | `test_sale_papers`: a quote from the draft to the invoice; an answer counts for the version; `sale.test.mjs`, `platform_people.test.mjs` |
@@ -203,7 +208,7 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 
 ## 5. Rollback
 
-0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`, no record of a customer, supplier, product, sales tax or look, no list as CSV, no logo, no quote, invoice or recurring invoice made here, no payment, credit, refund or write-off, no bill in the books, no transaction by hand and no proposal of a purpose. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
+0068 goes back while nothing of its own kind is stored: no paper read twice, no confirmed list of invoices, no purchase marked as without an invoice, no message of Outlook, no use of the package `MAIL_INTAKE_V1`, no record of a customer, supplier, product, sales tax or look, no list as CSV, no logo, no quote, invoice or recurring invoice made here, no payment, credit, refund or write-off, no bill in the books, no transaction by hand, no proposal of a purpose and no change to own books, also none that was only begun or was taken back. A connected mailbox alone does not stop it; its permission is erased with it. After that the retained database branch is used. The Worker of the step before works only with schema head 81.
 
 ## 6. What the go-live needs (only with the Owner's separate consent)
 
@@ -235,6 +240,9 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 18. A purchase that comes in late changes the average cost of the sales after it, also in a year that is marked as reviewed; the mark then ends by itself. In a closed year nothing changes, and the difference is named.
 19. The check of a CRA code knows the ranges of the groups and the totals of the list, not every single code.
 20. Lists of the page "Reconcile" show at most 200 entries or lines for each account; the count above them is whole.
+21. The change to own books (block 7.5): the reports that list what is open do not say how much GST/HST an invoice holds. An open invoice whose original is in the system brings its tax; for another one a write-off takes no tax back, and the CPA enters it. An opening entry holds at most 200 lines, so a longer trial balance puts small accounts together.
+22. Without a ledger of the year before in this system there is nothing to compare the opening balances with; the page says so. When that ledger ends before the last day, the page names the day up to which it reaches.
+23. What a person chose for the accounts stays when a change is taken back: accounts that came over under their own name, the matches, and the accounts of the earlier chart that were archived. They are used again at the next take-over.
 
 ## 8. Customers, suppliers, products, sales tax, look and texts (block 7.1)
 
@@ -434,3 +442,53 @@ The press stands for the set that the page shows; when anything changed since, i
 | Table of acts | `trade_base.sql` | – |
 | Pay run, GST/HST, what a bank line pays | `owed_run.sql`, `settle_run.sql`, `post_run.sql` | `settle_view.js`, `bookkeeping_view.js`, `entry_view.js`, `payroll_view.js`, `gst_view.js` |
 | Year-end entries, entries of the CPA | `year_run.sql`, `books_run.sql` | `yearend_view.js`, `compare_view.js`, `cpa_papers_view.js`, `register_view.js` |
+
+## 15. Change to own books (block 7.5, third part)
+
+The page "Change to own books" is the fifth page of the bookkeeping. It leads through five steps, can be left at each of them and goes on where it stood, also on another device. What is kept between the steps are only the answers of a person; every figure, proposal and check is worked out again from the reports, the statements and the invoices when the page opens.
+
+| Step | What stands there | Where it comes from |
+|---|---|---|
+| 1. Fiscal year | The first day of the books here. A year that is closed, filed, reviewed, kept here already, or that reports of the earlier program reach into, stands below with its reason | The fiscal years of the settings |
+| 2. Trial balance | The trial balance of the last day before: both sums and the file | The import of the year, CSV or PDF |
+| 3. Accounts | Each account of the earlier books beside its account here; open ones are asked for. An account can come over under its own name | In this order: what a person chose; what was matched before; the accounts of customers, suppliers, GST/HST, payroll and open questions; the bank account or card; the imported chart; the name; the words; the CRA code, when only one account has it |
+| 4. Open invoices and bills | Each with name, number, day, due date, currency and open amount; a minus is a credit | The reviewed invoices that were not paid by that day, and the two reports of the earlier program. An invoice whose original is here is recognised and keeps its file and its tax |
+| 5. Checks | Each check with its state and both figures, and the entries of the CPA that the trial balance does not have | see below |
+
+A company without earlier books has no trial balance: the page asks for its bank accounts, the price of the shares and the beginning of its invoice numbers.
+
+**The checks.**
+
+| Check | Stops |
+|---|---|
+| The fiscal year can still be taken | Yes |
+| Both sides of the trial balance are equal | Yes |
+| Every account with a balance has its place here | Yes |
+| The open invoices equal "Customers owe us", the open bills equal "We owe suppliers" | Yes |
+| Each bank and card balance equals the opening balance of its first statement | Yes; without a statement, or with one that begins later, it stays as a question |
+| The balances equal the closing balances of the year before in this system, with the entries of the CPA | Yes; each account that differs is named |
+| Nothing stands on "To be clarified" | No; the amount is taken over and is a point of the review of the year until an entry brings it to 0.00 |
+| Every account has a CRA code | No; the papers of the CPA wait for it |
+
+**Take over** is one press of the owner or the CPA. It stands for the figures that the page shows; when anything changed since, it is refused and the new figures are shown. In one step it writes
+
+- one opening entry with the whole trial balance: each account with its balance, income and costs of the earlier years in the retained earnings, and the entries of the CPA that were taken over;
+- one entry for each open invoice, bill and credit. It stands on both sides of the same account, or moves a credit to its own account, so no balance changes and a later payment finds its paper. A paper in another currency holds its amount and its rate;
+- the books of that year and of every later year, which are kept here from then on; the years before stay with the earlier program and can be read as before.
+
+A paper of the opening is paid, written off and refunded like any other. It is not changed or taken out by itself; that happens when the change is taken back. Accounts of the earlier chart whose balance went to another account are archived; an account of that chart that is a bank account or card becomes the account of it.
+
+**An entry of the CPA counts once.** An entry for the year before that the trial balance does not have is offered and goes into the opening balances when a person takes it. Where it is not clear, because the trial balance was imported after the entry, the change stops until a person answers. The answer holds for the trial balance it was given for; a newer one asks again.
+
+**Taking it back.** With a reason, and while nothing else is booked from the first day on. The entries stay readable as taken out, and the books are kept in the earlier program as before. On the day of the take-over the daily run books nothing for the company, so that the day is there to look at the result.
+
+**Who may do what.** The owner and the CPA. An AI may prepare each step; taking over and taking back belong to a person in the web app. The user of a CPA and a reviewer read, and the controls are grey.
+
+**Differences from the private design,** each inside its rules. A statement that begins after the first day does not stop the change, because its opening balance is that of another day. Reviewed invoices that were open on that day are proposed even without the reports of the earlier program.
+
+| Part | SQL | Worker |
+|---|---|---|
+| Table of the change | `trade_base.sql` | – |
+| Steps, checks, take over, take back | `change_run.sql` | `change_view.js` |
+| Opening papers in payments, bills and the list of transactions | `bill_run.sql`, `settle_run.sql`, `sale_book.sql`, `post_run.sql` | `bill_view.js`, `entry_view.js` |
+| "To be clarified" from the opening in the review of the year | `books_run.sql` | `cpa_papers_view.js` |

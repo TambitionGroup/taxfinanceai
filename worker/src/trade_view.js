@@ -80,7 +80,7 @@ export function partsHtml(cid, side, on) {
   return `<nav class="parts" aria-label="Areas of this page">${list.map(([k, t, href]) => `<a href="${href}"${k === on ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 }
 // the areas of Bookkeeping; on: the area that is open
-export const bookParts = (cid, on) => `<nav class="parts" aria-label="Areas of this page">${[['entries', 'Transactions', 'transactions'], ['lines', 'Bank lines', 'bookkeeping'], ['accounts', 'Accounts', 'accounts'], ['reconcile', 'Reconcile', 'reconcile']].map(([k, t, to]) => `<a href="/app/c/${e(cid)}/${to}"${k === on ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
+export const bookParts = (cid, on) => `<nav class="parts" aria-label="Areas of this page">${[['entries', 'Transactions', 'transactions'], ['lines', 'Bank lines', 'bookkeeping'], ['accounts', 'Accounts', 'accounts'], ['reconcile', 'Reconcile', 'reconcile'], ['change', 'Change to own books', 'change']].map(([k, t, to]) => `<a href="/app/c/${e(cid)}/${to}"${k === on ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 export const link = (href, label, ic, quiet = true) => `<a class="button${quiet ? ' quiet' : ''}" href="${e(href)}">${icon(ic)}${label}</a>`;
 const LOCALE = { zh: 'zh-Hans', zht: 'zh-Hant' };
 // the name of a country or a currency in the language of the page, from the tables of the platform

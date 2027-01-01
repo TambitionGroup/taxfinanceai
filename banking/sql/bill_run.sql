@@ -407,7 +407,7 @@ CREATE FUNCTION public.tfai_bill_twins(p_company uuid, p_side text, p_head jsonb
   SELECT q.id, q.same AND q.equal AND count(*) OVER () = 1 FROM (
     SELECT x.id, coalesce(x.party_id::text = p_head ->> 'party', false) AS same, x.total_minor = (p_head ->> 'total')::numeric AND x.currency = p_head ->> 'currency' AS equal, t.name
       FROM public.tfai_bill_now(p_company) x LEFT JOIN public.tfai_trade_now(p_company, public.tfai_settle_who(p_side)) t ON t.id = x.party_id
-     WHERE x.source_id IS NULL AND x.state = 'POSTED' AND x.side = p_side AND x.kind = p_head ->> 'kind'
+     WHERE x.source_id IS NULL AND NOT x.content ? 'opening' AND x.state = 'POSTED' AND x.side = p_side AND x.kind = p_head ->> 'kind'
        AND CASE WHEN x.number IS NOT NULL AND p_head ->> 'number' IS NOT NULL THEN regexp_replace(upper(x.number), '[^0-9A-Z]', '', 'g') = regexp_replace(upper(p_head ->> 'number'), '[^0-9A-Z]', '', 'g') ELSE abs(x.day - (p_head ->> 'day')::date) <= 31 END) q
    WHERE q.same OR (q.equal AND (public.tfai_party_in(q.name, p_head ->> 'name') OR public.tfai_party_in(p_head ->> 'name', q.name)))
 $fn$;
@@ -480,7 +480,7 @@ BEGIN
       SELECT x.* INTO o FROM public.tfai_bill_now(p_company) x WHERE x.id = public.tfai_uuid(p_more ->> 'join');
       IF o.id IS NULL THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "join"}'); END IF;
       IF o.source_id IS DISTINCT FROM p_source THEN
-        IF o.state <> 'POSTED' OR o.source_id IS NOT NULL OR (o.side, o.kind) IS DISTINCT FROM (v_side, v_kind) THEN PERFORM public.tfai_refuse('E-BILL-STATE', jsonb_build_object('number', public.tfai_bill_number(o.no, o.number), 'state', o.state, 'reason', 'JOIN')); END IF;
+        IF o.state <> 'POSTED' OR o.source_id IS NOT NULL OR o.content ? 'opening' OR (o.side, o.kind) IS DISTINCT FROM (v_side, v_kind) THEN PERFORM public.tfai_refuse('E-BILL-STATE', jsonb_build_object('number', public.tfai_bill_number(o.no, o.number), 'state', o.state, 'reason', 'JOIN')); END IF;
         IF b.state = 'POSTED' THEN PERFORM public.tfai_bill_back(p_company, p_user, b, coalesce(v_reason, 'The paper belongs to another bill.')); END IF;
         b := o; v_join := o.id;
       END IF;
@@ -567,7 +567,7 @@ END $fn$;
 CREATE FUNCTION public.tfai_bill_due() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE c uuid;
 BEGIN
-  FOR c IN SELECT DISTINCT b.company_id FROM public.tfai_book b JOIN public.tfai_company k ON k.id = b.company_id WHERE b.source = 'OWN' ORDER BY 1 LOOP
+  FOR c IN SELECT DISTINCT b.company_id FROM public.tfai_book b JOIN public.tfai_company k ON k.id = b.company_id WHERE b.source = 'OWN' AND NOT public.tfai_change_fresh(b.company_id) ORDER BY 1 LOOP
     BEGIN
       IF EXISTS (SELECT 1 FROM public.tfai_bill_waiting(c, NULL) w WHERE w.state = 'READY') THEN
         PERFORM public.tfai_bill_locks(c);
@@ -689,7 +689,7 @@ CREATE FUNCTION public.tfai_bill_json(p_company uuid, r record) RETURNS jsonb LA
 BEGIN
   RETURN jsonb_strip_nulls(jsonb_build_object('id', r.id, 'side', r.side, 'kind', r.kind, 'no', r.no, 'ref', public.tfai_bill_number(r.no, NULL), 'number', r.number, 'state', r.state, 'version_no', r.version_no, 'customer', r.customer, 'customer_id', r.customer_id, 'date', r.doc_date, 'end', r.end_date,
     'open', CASE WHEN r.kind = 'BILL' AND r.state <> 'VOID' AND NOT r.content ? 'payer' THEN public.tfai_sale_money(r.open_minor, r.currency) END, 'paid', CASE WHEN r.paid_minor > 0 THEN public.tfai_sale_money(r.paid_minor, r.currency) END, 'credited', CASE WHEN r.credited_minor > 0 THEN public.tfai_sale_money(r.credited_minor, r.currency) END,
-    'written_off', CASE WHEN r.written_minor > 0 THEN public.tfai_sale_money(r.written_minor, r.currency) END, 'paid_on', r.paid_on, 'source_id', r.source_id, 'missing', CASE WHEN r.source_id IS NULL AND r.state <> 'VOID' THEN true END, 'joined', CASE WHEN r.content ? 'hand' THEN true END, 'payer', r.content -> 'payer', 'note', r.content -> 'note',
+    'written_off', CASE WHEN r.written_minor > 0 THEN public.tfai_sale_money(r.written_minor, r.currency) END, 'paid_on', r.paid_on, 'source_id', coalesce(r.source_id::text, r.content #>> '{opening,source_id}'), 'opening', r.content #> '{opening,first}', 'missing', CASE WHEN r.source_id IS NULL AND NOT r.content ? 'opening' AND r.state <> 'VOID' THEN true END, 'joined', CASE WHEN r.content ? 'hand' THEN true END, 'payer', r.content -> 'payer', 'note', r.content -> 'note',
     'account', (SELECT jsonb_build_object('name', a.name, 'names', a.names) FROM public.tfai_chart_account a WHERE a.company_id = p_company AND a.id = public.tfai_uuid(r.content #>> '{lines,0,account}')), 'lines_all', jsonb_array_length(r.content -> 'lines'),
     'entry_no', r.entry_no, 'origin', r.origin, 'reason', r.reason, 'by', public.tfai_person_name(r.set_by_id), 'at', r.set_at) || public.tfai_bill_shown(r.figures));
 END $fn$;
@@ -811,7 +811,7 @@ BEGIN
       'entry', (SELECT jsonb_build_object('no', y.entry_no, 'day', y.entry_date, 'lines', (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('account', a.name, 'names', a.names, 'debit', CASE WHEN l.debit_minor > 0 THEN public.tfai_sale_money(l.debit_minor, 'CAD') END, 'credit', CASE WHEN l.credit_minor > 0 THEN public.tfai_sale_money(l.credit_minor, 'CAD') END)) ORDER BY l.line_no)
                   FROM public.tfai_entry_line l JOIN public.tfai_chart_account a ON a.company_id = p_company AND a.id = l.account_id WHERE l.company_id = p_company AND l.entry_id = y.id)) FROM public.tfai_entry y WHERE y.company_id = p_company AND y.entry_no = r.entry_no ORDER BY y.version_no DESC LIMIT 1),
       'history', (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('version_no', x.version_no, 'state', x.state, 'day', x.day, 'end', x.due, 'number', x.number, 'source_id', x.source_id, 'reason', x.reason, 'by', public.tfai_person_name(x.set_by_id), 'at', x.set_at) || public.tfai_bill_shown(x.figures)) ORDER BY x.version_no DESC) FROM (SELECT z.* FROM public.tfai_bill z WHERE z.company_id = p_company AND z.id = r.id ORDER BY z.version_no DESC LIMIT 50) x));
-    IF r.source_id IS NULL AND r.state <> 'VOID' THEN
+    IF r.source_id IS NULL AND NOT r.content ? 'opening' AND r.state <> 'VOID' THEN
       v_out := v_out || jsonb_build_object('candidates', (SELECT coalesce(jsonb_agg(public.tfai_bill_wait_json(p_company, w) - 'candidates' ORDER BY w.doc ->> 'issue'), '[]'::jsonb) FROM public.tfai_bill_waiting(p_company, NULL) w WHERE w.twins @> jsonb_build_array(jsonb_build_object('id', r.id))));
     END IF;
     RETURN jsonb_strip_nulls(v_out) || jsonb_build_object('originals', public.tfai_originals(p_company, v_out));
@@ -835,15 +835,15 @@ BEGIN
   END IF;
 
   v := v_out || (WITH a AS MATERIALIZED (SELECT x.* FROM public.tfai_bill_rows(p_company, v_side, v_party, NULL) x),
-      h AS MATERIALIZED (SELECT a.* FROM a WHERE CASE v_state WHEN 'ALL' THEN a.state <> 'VOID' WHEN 'OPEN' THEN a.open_minor > 0 WHEN 'PAID' THEN a.state IN ('PAID', 'CREDITED', 'WRITTEN_OFF') WHEN 'MISSING' THEN a.source_id IS NULL AND a.state <> 'VOID' ELSE a.state = v_state END
+      h AS MATERIALIZED (SELECT a.* FROM a WHERE CASE v_state WHEN 'ALL' THEN a.state <> 'VOID' WHEN 'OPEN' THEN a.open_minor > 0 WHEN 'PAID' THEN a.state IN ('PAID', 'CREDITED', 'WRITTEN_OFF') WHEN 'MISSING' THEN a.source_id IS NULL AND NOT a.content ? 'opening' AND a.state <> 'VOID' ELSE a.state = v_state END
               AND (v_q = '' OR position(v_q IN lower(concat_ws(' ', a.customer, a.number, public.tfai_bill_number(a.no, NULL), a.content ->> 'note', (SELECT string_agg(concat_ws(' ', l.value ->> 'note', l.value ->> 'tag', c.name), ' ') FROM jsonb_array_elements(a.content -> 'lines') l LEFT JOIN public.tfai_chart_account c ON c.company_id = p_company AND c.id = public.tfai_uuid(l.value ->> 'account')),
                      public.tfai_sale_money(a.total_minor, a.currency), public.tfai_minor_decimal(a.total_minor, a.currency)))) > 0)),
       t AS (SELECT h.*, row_number() OVER (ORDER BY h.doc_date DESC, h.no DESC) AS k FROM h)
     SELECT jsonb_build_object('state', v_state, 'q', nullif(v_q, ''), 'offset', v_offset, 'customer', (SELECT jsonb_build_object('id', x.id, 'name', x.name) FROM public.tfai_trade_now(p_company, public.tfai_settle_who(v_side)) x WHERE x.id = v_party), 'count', (SELECT count(*) FROM h), 'all', (SELECT count(*) FROM a),
       'states', (SELECT jsonb_strip_nulls(jsonb_build_object('OPEN', nullif(count(*) FILTER (WHERE a.open_minor > 0), 0), 'OVERDUE', nullif(count(*) FILTER (WHERE a.state = 'OVERDUE'), 0), 'PAID', nullif(count(*) FILTER (WHERE a.state IN ('PAID', 'CREDITED', 'WRITTEN_OFF')), 0), 'CREDIT', nullif(count(*) FILTER (WHERE a.state = 'CREDIT'), 0),
-                  'MISSING', nullif(count(*) FILTER (WHERE a.source_id IS NULL AND a.state <> 'VOID'), 0), 'VOID', nullif(count(*) FILTER (WHERE a.state = 'VOID'), 0))) FROM a),
+                  'MISSING', nullif(count(*) FILTER (WHERE a.source_id IS NULL AND NOT a.content ? 'opening' AND a.state <> 'VOID'), 0), 'VOID', nullif(count(*) FILTER (WHERE a.state = 'VOID'), 0))) FROM a),
       'sums', (SELECT jsonb_build_object('open', public.tfai_sale_money(coalesce(sum(public.tfai_sale_in_cad(a.figures, a.open_minor)) FILTER (WHERE a.open_minor > 0), 0), 'CAD'), 'overdue', public.tfai_sale_money(coalesce(sum(public.tfai_sale_in_cad(a.figures, a.open_minor)) FILTER (WHERE a.state = 'OVERDUE'), 0), 'CAD'),
-                  'soon', public.tfai_sale_money(coalesce(sum(public.tfai_sale_in_cad(a.figures, a.open_minor)) FILTER (WHERE a.open_minor > 0 AND coalesce(a.end_date, a.doc_date) BETWEEN v_today AND v_today + 7), 0), 'CAD'), 'missing', count(*) FILTER (WHERE a.source_id IS NULL AND a.state <> 'VOID'), 'waits', (SELECT count(*) FROM public.tfai_bill_waiting(p_company, NULL) w WHERE w.side = v_side)) FROM a),
+                  'soon', public.tfai_sale_money(coalesce(sum(public.tfai_sale_in_cad(a.figures, a.open_minor)) FILTER (WHERE a.open_minor > 0 AND coalesce(a.end_date, a.doc_date) BETWEEN v_today AND v_today + 7), 0), 'CAD'), 'missing', count(*) FILTER (WHERE a.source_id IS NULL AND NOT a.content ? 'opening' AND a.state <> 'VOID'), 'waits', (SELECT count(*) FROM public.tfai_bill_waiting(p_company, NULL) w WHERE w.side = v_side)) FROM a),
       'rows', coalesce(jsonb_agg(public.tfai_bill_json(p_company, t) ORDER BY t.k), '[]'::jsonb)) FROM t WHERE t.k > v_offset AND t.k <= v_offset + 50);
   RETURN v || jsonb_build_object('originals', public.tfai_originals(p_company, v));
 END $fn$;
@@ -902,6 +902,7 @@ BEGIN
     ELSIF v_action = 'JOIN' AND b.source_id = v_source THEN v := '{"outcome": "UNCHANGED"}';
     ELSE
       IF b.state = 'VOID' THEN PERFORM public.tfai_refuse('E-BILL-STATE', jsonb_build_object('number', public.tfai_bill_number(b.no, b.number), 'state', b.state)); END IF;
+      IF b.content ? 'opening' THEN PERFORM public.tfai_refuse('E-BILL-STATE', jsonb_build_object('number', public.tfai_bill_number(b.no, b.number), 'state', b.state, 'reason', 'OPENING')); END IF;
       IF p ? 'version_no' AND public.tfai_int_field(p, 'version_no', 1, 1000000) IS DISTINCT FROM b.version_no THEN PERFORM public.tfai_refuse('E-STATE-TRANSITION', jsonb_build_object('version_no', b.version_no)); END IF;
       IF v_action = 'JOIN' THEN
         IF b.source_id IS NOT NULL THEN PERFORM public.tfai_refuse('E-BILL-STATE', jsonb_build_object('number', public.tfai_bill_number(b.no, b.number), 'state', b.state, 'reason', 'JOIN')); END IF;

@@ -339,7 +339,7 @@ def test_an_entry_of_the_cpa_is_an_entry_of_the_books(yre):
     r = web(w, "paper_list", fiscal_year=2026)
     names = {x["account"] for x in r["chart"]}
     assert r["own"] is True and all(x["id"] for x in r["chart"]) and {"Depreciation", "Depreciation of tools", "Chequing"} <= names and not names & {"Customers owe us", "We owe suppliers", "Commission"}
-    assert [(e["reference"] if "reference" in e else e["locator"], e["ledger"]["place"], e["entry_no"]) for e in r["entries"]] == [("AJE 1", "IN_BOOKS", 1), ("AJE 2", "IN_BOOKS", 2), ("AJE 3", "IN_BOOKS", 3), ("aje_1", "IN_BOOKS", 4)]
+    assert [(e["reference"] if "reference" in e else e["locator"], e["ledger"]["place"], e["entry_no"]) for e in sorted(r["entries"], key=lambda e: e["entry_no"])] == [("AJE 1", "IN_BOOKS", 1), ("AJE 2", "IN_BOOKS", 2), ("AJE 3", "IN_BOOKS", 3), ("aje_1", "IN_BOOKS", 4)]
     # withdrawn with a reason: the entry is taken out with it
     x = web(w, "cpa_adjustment_record", action="WITHDRAW", adjustment_id=a["adjustment_id"], reason="Booked twice", evidence="Letter of the CPA")
     assert (x["outcome"], last(w, 1)[:2], facts(w, 1)[4], balance(w, "Depreciation")) == ("WITHDRAWN", (2, "VOID"), "CPA adjustment withdrawn: Booked twice", 50000)

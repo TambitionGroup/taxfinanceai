@@ -1,7 +1,7 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
 """Next version, step 7: its pages in a real browser (R-250, R-251, R-253, R-254, R-256, R-258, R-260 to R-264,
-R-266 to R-268; criteria 15.19, 15.21, 15.22, 15.27, 15.28, 15.30, 15.36, 16.13, 16.19, 16.26, 16.33, 16.37, 16.43 and 16.46; section 4 of the design). The runner of GitHub has the browser; the pages are
+R-266 to R-269; criteria 15.19, 15.21, 15.22, 15.27, 15.28, 15.30, 15.36 to 15.41, 16.13, 16.19, 16.26, 16.33, 16.37, 16.43 and 16.46; section 4 of the design). The runner of GitHub has the browser; the pages are
 made by the views, the style sheet and the script of the Worker (worker/test/step7_browser.mjs), with invented values and without a server."""
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def where(w):
 
 
 def test_no_page_goes_sideways_and_no_field_lies_over_another(seen):
-    assert len(seen["windows"]) == 58 * 9 + 17
+    assert len(seen["windows"]) == 65 * 9 + 17
     assert [(where(w), w["sideways"], w["over"]) for w in seen["windows"] if w["sideways"] > 0] == []
     assert [(where(w), w["twice"]) for w in seen["windows"] if w["twice"]] == []
     assert [(where(w), w["small"]) for w in seen["windows"] if w["small"]] == []  # 16 pixels in every field of a form, so that a phone does not zoom into it
@@ -60,7 +60,7 @@ def test_the_paper_stands_beside_the_form_on_a_wide_screen_and_below_it_on_a_pho
 
 def test_the_button_save_stays_in_view_and_above_the_bar_of_a_phone(seen):
     forms = [w for w in seen["windows"] if w["save"]]
-    assert len({w["name"] for w in forms}) == 29
+    assert len({w["name"] for w in forms}) == 30
     for w in forms:
         assert 0 <= w["save"]["top"] and w["save"]["bottom"] <= 900, (where(w), w["save"])
         if w["width"] < 700:

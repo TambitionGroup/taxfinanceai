@@ -33,6 +33,7 @@ export const TYPES = {
   catalog_logo_set: { object_version: 'integer', remove: 'boolean', task_version: 'integer' },
   catalog_set: { object_version: 'integer', second: 'boolean', task_version: 'integer', values: 'object', version_no: 'integer' },
   catalog_take: { keys: 'array', object_version: 'integer', task_version: 'integer' },
+  change_over_do: { foreign: 'array', object_version: 'integer', rows: 'array', task_version: 'integer', values: 'object', version_no: 'integer' },
   chart_account_set: { names: 'object', object_version: 'integer', task_version: 'integer', version_no: 'integer' },
   check_list: { fiscal_year: 'integer' },
   checklist_ontario: { facts: 'object', invoices: 'array', payees: 'array' },

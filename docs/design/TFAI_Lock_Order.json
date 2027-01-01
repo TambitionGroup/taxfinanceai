@@ -727,6 +727,8 @@
     "TFAI-DEC-NEXT-007 accounts of the company's own books (tfai_api_call: book_account_do)": ["backup", "company_row", "book"],
     "TFAI-DEC-NEXT-007 a GST/HST return, its assessment and its payments in the company's own books (tfai_api_call: gst_record; tfai_gst_book, tfai_gst_unbook and tfai_owed_follow inside)": ["backup", "company_row", "invoice_check", "book", "year_lock"],
     "TFAI-DEC-NEXT-007 year-end entries, and the entries of what was confirmed before (tfai_api_call: book_entries_do YEAR_END, UNDO, REST; tfai_bank_book, tfai_pay_book and tfai_gst_book inside REST)": ["backup", "company_row", "payroll", "book", "year_lock"],
+    "TFAI-DEC-NEXT-007 change to own books, its steps before the take-over (tfai_api_call: change_over_do START, ACCOUNTS, PAPERS, CPA, NEW)": ["backup", "company_row", "book"],
+    "TFAI-DEC-NEXT-007 change to own books, the take-over and the way back (tfai_api_call: change_over_do TAKE, UNDO; tfai_entry_write and tfai_invoice_series_set_do inside)": ["backup", "company_row", "trade", "register", "invoice_check", "book", "year_lock"],
     "TFAI-DEC-NEXT-007 statement file of a bank read by the agent (tfai_agent_call: agent_parse_source, agent_format_text; tfai_bank_file_take inside)": ["backup", "bk_agent", "compliance", "company_row", "source_use", "account_lines"],
     "TFAI-DEC-NEXT-007 answer about a statement file of a bank (tfai_api_call: bank_files_do)": ["backup", "company_row", "source_use", "account_lines"],
     "TFAI-DEC-NEXT-006 company documents (tfai_api_call: company_document_set)": ["backup", "company_row", "company_document"],
