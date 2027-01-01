@@ -59,7 +59,7 @@ BEGIN
   ELSIF NOT v_bad THEN
     IF p_accept THEN faults := faults || public.tfai_trade_fault('amount', 'F-514', 'Enter an amount above 0.00.'); ELSE amount := v_most; END IF;
   END IF;
-  IF p_accept AND NOT content ? 'sure' THEN faults := faults || public.tfai_trade_fault('sure', 'F-527', 'Confirm that the assets could be sold for at least this value.'); END IF;
+  IF p_accept AND NOT content ? 'sure' AND NOT faults @> '[{"field": "sure"}]'::jsonb THEN faults := faults || public.tfai_trade_fault('sure', 'F-527', 'Confirm that the assets could be sold for at least this value.'); END IF;
 
   -- class of shares, kind of dividend, day of payment
   content := content || jsonb_build_object('class', coalesce(c ->> 'class', 'Common shares'), 'designation', coalesce(c ->> 'designation', 'NOT_ELIGIBLE'));
@@ -152,7 +152,7 @@ BEGIN
   v_stop := CASE WHEN NOT public.tfai_sale_own_books(p_company) THEN 'The books of this company are not kept here. A plan needs them.' ELSE public.tfai_sale_day_fault(p_company, public.tfai_today(), public.tfai_today()) END;
   IF v_stop IS NOT NULL THEN v := v || jsonb_build_object('stop', v_stop);
   ELSE
-    SELECT * INTO c FROM public.tfai_dividend_read(p_company, p - 'id', '{}', false);
+    SELECT * INTO c FROM public.tfai_dividend_read(p_company, (SELECT coalesce(jsonb_object_agg(z.key, z.value), '{}'::jsonb) FROM jsonb_each(p) z WHERE z.key IN ('months', 'value')), '{}', false);
     v := v || jsonb_build_object('limits', c.figures, 'grip', public.tfai_dividend_grip(p_company, public.tfai_today()), 'faults', (SELECT coalesce(jsonb_agg(z.value), '[]') FROM jsonb_array_elements(c.faults) z WHERE z.value ->> 'field' IN ('months', 'value')),
       'form', jsonb_strip_nulls(jsonb_build_object('amount', public.tfai_minor_decimal(c.amount, 'CAD'), 'pay_day', c.pay_day)) || (c.content - 'shares') , 'people', (SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('item', q.item_id, 'name', q.name, 'number', q.number)) ORDER BY q.n), '[]') FROM public.tfai_dividend_people(p_company) q));
   END IF;
@@ -205,7 +205,7 @@ BEGIN
   IF e.id IS NULL OR e.content ->> 'paid' IS NOT DISTINCT FROM p_day::text THEN RETURN; END IF;
   PERFORM public.tfai_bill_register(p_company, p_user, jsonb_build_array(jsonb_build_object('kind', 'DIVIDEND', 'item_id', e.item_id, 'values', jsonb_build_object('paid', coalesce(p_day::text, '')), 'reason', p_reason)));
 END $fn$;
--- the signed resolution is entered: register, books, plan. The caller holds the locks and has checked everything
+-- the signed resolution is entered: register, books, plan. The caller holds the locks and has checked everything. The entry names no paper of its own, because one signed resolution can declare two dividends; the plan holds the paper, and the entry leads to it
 CREATE FUNCTION public.tfai_dividend_declare(p_company uuid, p_user bigint, d public.tfai_dividend_plan, p_declared date, p_pay date, p_source uuid, p_reason text) RETURNS public.tfai_dividend_plan LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE v_items uuid[]; v_entry bigint; v_count int := jsonb_array_length(d.content -> 'shares'); v_says text := public.tfai_dividend_number(d.no) || ' declared: ' || (d.content ->> 'class');
 BEGIN
@@ -213,7 +213,7 @@ BEGIN
   v_items := public.tfai_bill_register(p_company, p_user, (SELECT jsonb_agg(jsonb_build_object('kind', 'DIVIDEND', 'source_id', p_source, 'values', jsonb_build_object('declared', p_declared, 'recipient', z.value -> 'name', 'amount', public.tfai_minor_decimal((z.value ->> 'minor')::bigint, 'CAD'), 'shares', d.content -> 'class', 'designation', d.content -> 'designation',
       'note', public.tfai_dividend_number(d.no) || ', part ' || z.n || ' of ' || v_count)) ORDER BY z.n) FROM jsonb_array_elements(d.content -> 'shares') WITH ORDINALITY z (value, n)));
   v_entry := public.tfai_act_book(p_company, p_user, 'DIVIDEND', d.id::text, 'JOURNAL', p_declared, v_says, jsonb_build_array(jsonb_build_object('account', 'DIVIDEND', 'debit_minor', d.amount_minor))
-    || (SELECT jsonb_agg(jsonb_build_object('account', 'DIVIDEND_OWED', 'credit_minor', z.value -> 'minor', 'party', z.value -> 'name') ORDER BY z.n) FROM jsonb_array_elements(d.content -> 'shares') WITH ORDINALITY z (value, n)), jsonb_build_array(jsonb_build_object('kind', 'SOURCE_FILE', 'id', p_source)), coalesce(p_reason, 'The signed resolution was entered.'));
+    || (SELECT jsonb_agg(jsonb_build_object('account', 'DIVIDEND_OWED', 'credit_minor', z.value -> 'minor', 'party', z.value -> 'name') ORDER BY z.n) FROM jsonb_array_elements(d.content -> 'shares') WITH ORDINALITY z (value, n)), NULL, coalesce(p_reason, 'The signed resolution was entered.'));
   IF v_entry IS NULL THEN PERFORM public.tfai_refuse('E-BOOK-SOURCE', '{"reason": "NOT_OWN_BOOKS"}'); END IF;
   RETURN public.tfai_dividend_next(p_company, p_user, d, jsonb_build_object('state', 'DECLARED', 'declared_on', p_declared, 'pay_day', p_pay, 'source_id', p_source, 'entry_no', v_entry,
     'content', jsonb_set(d.content, '{shares}', (SELECT jsonb_agg(z.value || jsonb_build_object('item_id', v_items[z.n::int]) ORDER BY z.n) FROM jsonb_array_elements(d.content -> 'shares') WITH ORDINALITY z (value, n)))), p_reason, 'DIVIDEND_DECLARED');

@@ -27,7 +27,7 @@ const paint = (s, id) => (s.fill === 2 ? `fill="url(#${id})"` : `class="c${s.fil
 export const legend = (series) => (series.length > 1 ? `<ul class="legend">${series.map((s) => `<li><svg width="16" height="12" aria-hidden="true">${s.line ? `<line x1="0" y1="6" x2="16" y2="6" class="c${s.fill}"/><circle cx="8" cy="6" r="4" class="c${s.fill}"/>` : `<rect width="16" height="12" rx="2" class="c${s.fill}"/>${s.fill === 2 ? '<path d="M2 12 14 0M-4 12 8 0M8 12 20 0" class="cut"/>' : ''}`}</svg>${s.name}</li>`).join('')}</ul>` : '');
 
 // Columns side by side and lines with points over the same axis. rows: [{ mark, under?, says, values }]: the words below a group, those of the second line, and what the browser shows when one points at the group;
-// series: [{ name, fill, line? }], the same order as the values, in cents; every: how many groups share one mark
+// series: [{ name, fill, line? }], the same order as the values, in cents; every: how many groups share one mark. With more than eight marks each second one shows only where there is room (look.js)
 export function columns(id, title, rows, series, { every = 1 } = {}) {
   const s = scale(rows.flatMap((r) => r.values));
   const y = (v) => r1(TOP + ((s.hi - v) / (s.hi - s.lo)) * PLOT);
@@ -48,7 +48,7 @@ export function columns(id, title, rows, series, { every = 1 } = {}) {
   const lines = series.map((x, i) => [x, i]).filter(([x]) => x.line).map(([x, i]) => rows.slice(1).map((r, n) => `<line x1="${pct(mid(n))}" y1="${y(rows[n].values[i])}" x2="${pct(mid(n + 1))}" y2="${y(r.values[i])}" class="c${x.fill}"/>`).join('')
     + rows.map((r, n) => `<circle cx="${pct(mid(n))}" cy="${y(r.values[i])}" r="5" class="c${x.fill}"/>`).join('')).join('');
   const grid = s.ticks.map((t) => `<line x1="0" x2="100%" y1="${y(t)}" y2="${y(t)}" class="${t === 0 ? 'zero' : 'grid'}"/>`).join('');
-  const below = rows.map((r, n) => (n % every ? '' : `<text x="${pct(mid(n))}" y="${TOP + PLOT + 18}">${e(r.mark)}</text>${r.under ? `<text x="${pct(mid(n))}" y="${TOP + PLOT + 35}">${e(r.under)}</text>` : ''}`)).join('');
+  const below = rows.map((r, n) => (n % every ? '' : `<text${n % (2 * every) && rows.length > 8 * every ? ' class="wide"' : ''} x="${pct(mid(n))}" y="${TOP + PLOT + 18}">${e(r.mark)}</text>${r.under ? `<text x="${pct(mid(n))}" y="${TOP + PLOT + 35}">${e(r.under)}</text>` : ''}`)).join('');
   const hits = rows.map((r, n) => `<rect x="${pct(step * n)}" y="0" width="${pct(step)}" height="${TOP + PLOT}" class="hit"><title>${e(r.says)}</title></rect>`).join('');
   const tall = TOP + PLOT + LOW;
   return `<figure class="chart"><figcaption><b>${title}</b>${legend(series)}</figcaption><div class="plot" role="img" aria-label="${title}"><svg class="axis" width="${side}" height="${tall}" translate="no">${s.ticks.map((t, i) => `<text x="${side - 8}" y="${r1(y(t) + 4)}">${texts[i]}</text>`).join('')}</svg>`

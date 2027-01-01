@@ -50,7 +50,7 @@ function cellHtml(ctx, p, c, row, i) {
   const v = row.c[i];
   if (v === null || v === undefined) return isNumber(c) ? '<td class="num"></td>' : '<td></td>';
   const to = goes(ctx, p, row.l?.[i]);
-  const own = row.d || c.d || c.type !== 'TEXT' || (row.n && named(c.title));
+  const own = row.d || c.d || c.type !== 'TEXT' || (row.n && (named(c.title) || i === 0));
   const shown = e(c.type === 'MONEY' ? minor(v, 'CAD') : row.n && (named(c.title) || i === 0) && c.type === 'TEXT' ? accountName({ name: v, names: row.n }, ctx.lang) : v);
   return `<td${isNumber(c) ? ' class="num"' : ''}${own ? ' translate="no"' : ''}>${to ? `<a href="${e(to)}">${shown}</a>` : own ? shown : `<span>${shown}</span>`}</td>`;
 }

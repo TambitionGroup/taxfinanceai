@@ -122,12 +122,17 @@ def declared(w, d, day="2026-10-01", **more):
     return did(step(w, "DECLARE", d, values={"declared": day, "source": str(paper(w, "resolution.pdf")), **more}))
 
 
-def tests(g):
+def limits(g):
     return {t["key"]: t["minor"] for t in g["tests"]}
 
 
 def parts(g, key):
     return [(p["says"], p["minor"]) for t in g["tests"] if t["key"] == key for p in t["parts"]]
+
+
+def papers(w):
+    """How many drafts of a resolution were ordered, and the version of the newest one."""
+    return w["inst"].sql("SELECT count(*), max(version_no) FROM tfai_output WHERE company_id = %s AND report = 'DIVIDEND_RESOLUTION'", [w["bk"].cid])[0]
 
 
 def home(w):
@@ -153,7 +158,7 @@ def untouched(w):
 def test_the_lowest_of_three_limits_is_what_is_possible_and_every_part_opens(dvd):
     w = rich(new(dvd, "DVA", PAIR[0]))
     g = get(w)["limits"]
-    assert (g["day"], g["months"], g["to"], tests(g), g["possible"], g["failed"]) == ("2026-10-01", 3, "2027-01-01", {"EARNED": 7800000, "SOLVENT": 7990000, "CASH": 2300000}, 2300000, [])
+    assert (g["day"], g["months"], g["to"], limits(g), g["possible"], g["failed"]) == ("2026-10-01", 3, "2027-01-01", {"EARNED": 7800000, "SOLVENT": 7990000, "CASH": 2300000}, 2300000, [])
     assert parts(g, "EARNED") == [("Retained earnings", 0), ("Profit of the year to date", 7800000), ("Dividends declared", 0), ("Income tax that is not in the books", 0)]
     assert parts(g, "SOLVENT") == [("Assets", 13490000), ("Debts", -5400000), ("Income tax that is not in the books", 0), ("Share capital", -100000)]
     assert parts(g, "CASH") == [("Bank and cash", 6000000), ("Open bills", -900000), ("GST/HST", -1300000), ("Income tax", -1200000), ("Loan payments", -300000)]
@@ -175,10 +180,10 @@ def test_the_lowest_of_three_limits_is_what_is_possible_and_every_part_opens(dvd
     assert [(p["name"], p["number"]) for p in a["people"]] == [("Robin Birch", "60")] and (a["holder"], a["grip"], a["faults"], a["plans"], a["others"]) == (True, None, [], [], [])
     assert faults(step(w, "PROPOSE", values=plan("23000.01"))) == {"amount": "At most 23,000.00 is possible today."}
     # one month ahead: only the HST, the income tax and one payment of the loan are taken off; the bill is due later
-    assert tests(get(w, months=1)["limits"]) == {"EARNED": 7800000, "SOLVENT": 7990000, "CASH": 3400000}
+    assert limits(get(w, months=1)["limits"]) == {"EARNED": 7800000, "SOLVENT": 7990000, "CASH": 3400000}
     # a lower value of the assets counts only for the second limit
     g = get(w, value="70000.00")["limits"]
-    assert (tests(g), g["possible"], parts(g, "SOLVENT")[0]) == ({"EARNED": 7800000, "SOLVENT": 1500000, "CASH": 2300000}, 1500000, ("Assets at the lower value", 7000000))
+    assert (limits(g), g["possible"], parts(g, "SOLVENT")[0]) == ({"EARNED": 7800000, "SOLVENT": 1500000, "CASH": 2300000}, 1500000, ("Assets at the lower value", 7000000))
     assert "line" not in next(p for t in g["tests"] for p in t["parts"] if p["says"] == "Assets at the lower value")
     for p, field, says in (({"months": 0}, "months", "Enter 1 to 12 months."), ({"months": 13}, "months", "Enter 1 to 12 months."), ({"value": "1.234"}, "value", "Enter an amount with at most 2 decimals."),
                            ({"value": "much"}, "value", "Enter an amount from 0.00 to 999,999,999.99."), ({"value": "134900.01"}, "value", "The value is above the assets in the books, 134,900.00. Enter a lower value or nothing.")):
@@ -195,7 +200,7 @@ def test_the_lowest_of_three_limits_is_what_is_possible_and_every_part_opens(dvd
 def test_each_limit_stops_a_dividend_alone_and_is_named(dvd):
     def check(w, want, failed, **values):
         g = get(w, **({"value": values["value"]} if values else {}))
-        assert (tests(g["limits"]), g["limits"]["possible"], g["limits"]["failed"], "amount" in g["form"]) == (want, 0, [failed], False)
+        assert (limits(g["limits"]), g["limits"]["possible"], g["limits"]["failed"], "amount" in g["form"]) == (want, 0, [failed], False)
         before = untouched(w)
         for v in ({}, {"amount": "1.00"}):
             assert faults(step(w, "PROPOSE", values={**v, **values})) == {"amount": "No dividend is possible today."}
@@ -288,7 +293,7 @@ def test_a_plan_changes_neither_register_nor_books_and_its_draft_says_what_was_a
     # an AI works out a plan: nobody accepted it, so there is not even a draft
     r = w["inst"].call(w["bk"].owner, DO, **c, action="PROPOSE", new_id=key, values={})
     d = r["record"]
-    assert (r["outcome"], d["stage"], d["minor"], d["version_no"], "paper" in d, untouched(w), count(w, "tfai_output")) == ("RECORDED", "OFFERED", 2300000, 1, False, before, 0)
+    assert (r["outcome"], d["stage"], d["minor"], d["version_no"], "paper" in d, untouched(w), papers(w)) == ("RECORDED", "OFFERED", 2300000, 1, False, before, (0, None))
     assert home(w) == [("OFFERED", None, 2300000)] and w["inst"].call(w["bk"].owner, DO, **c, action="PROPOSE", new_id=key, values={})["outcome"] == "UNCHANGED"
     for action in ("ACCEPT", "DECLARE", "CHECK", "WITHDRAW", "PAPER"):
         assert w["inst"].call(w["bk"].owner, DO, **c, action=action, id=d["id"], version_no=1, values=plan())["code"] == "E-USER-ACTION-REQUIRED", action
@@ -308,7 +313,7 @@ def test_a_plan_changes_neither_register_nor_books_and_its_draft_says_what_was_a
     assert step(w, "ACCEPT", d, values=plan("20000.00"))["outcome"] == "UNCHANGED" and did(step(w, "PAPER", d))["version_no"] == 2
     old, d = d, accepted(w, "15000.00", d=d, value="120000.00", months="1")
     assert "$15,000.00" in said(w, d)[2] and said(w, d)[-2:] == ["Cash that is free, after the payments of the next 1 month: $34,000.00", "The value of the assets was entered by a person: $120,000.00"]
-    assert w["inst"].sql("SELECT count(*), max(version_no) FROM tfai_output WHERE company_id = %s", [w["bk"].cid])[0] == (1, 1)
+    assert papers(w) == (1, 1)
     assert no(step(w, "ACCEPT", old, values=plan("15000.00"))) == ("E-STATE-TRANSITION", None) and step(w, "ACCEPT", old, values=plan())["version_no"] == 3
     # the plan is given up: a reason, no trace in the books, no way back
     assert faults(step(w, "WITHDRAW", d)) == {"reason": "Enter the reason, at least 3 characters."}
@@ -335,6 +340,7 @@ def test_a_dividend_goes_from_proposed_to_verified_and_no_state_is_skipped(dvd):
     assert last(w, d["entry_no"]) == (1, "POSTED", [("Dividends", 2000000, 0, None), (OWED, 0, 1200000, None), (OWED, 0, 800000, None)])
     e = rec(w, d["entry_no"])
     assert (e["day"], e["says"], [x.get("party") for x in e["lines"]]) == ("2026-10-02", "Dividend 1 declared: Common shares", [None, "Robin Birch", "Sam Cedar"])
+    assert (e["owner"]["kind"], e["owner"]["number"], e["paper_source"]) == ("DIVIDEND", d["id"], {"source_id": d["source"]["source_id"]})  # the entry leads to the plan and to the signed resolution
     assert [(x["recipient"], x["amount"], x["declared"], x["shares"], x["designation"], x.get("paid"), x["note"]) for x in register(w, "DIVIDEND")] == [
         ("Robin Birch", 1200000, "2026-10-02", "Common shares", "NOT_ELIGIBLE", None, "Dividend 1, part 1 of 2"), ("Sam Cedar", 800000, "2026-10-02", "Common shares", "NOT_ELIGIBLE", None, "Dividend 1, part 2 of 2")]
     assert count(w, "tfai_entry") == before[0] + 1 and home(w) == [] and "T5 slips" not in {k for k, v in sheets(w, "T5_DRAFTS").items() if v}
@@ -395,17 +401,17 @@ def test_the_limits_are_counted_again_on_the_day_of_payment(dvd):
     w = rich(new(dvd, "DVK", *PAIR))
     d = declared(w, accepted(w))
     now = one(w, d)["now"]
-    assert (tests(now), now["enough"]) == ({"EARNED": 7800000, "SOLVENT": 7990000, "CASH": 2300000}, True)
+    assert (limits(now), now["enough"]) == ({"EARNED": 7800000, "SOLVENT": 7990000, "CASH": 2300000}, True)
     on(w, 10, 15)
     spend(w, "2026-10-15", "18000.00")
     entries = count(w, "tfai_entry")
     g = one(w, d)
     # 42,000.00 in the bank, less the bill, the HST, the income tax and three payments of the loan (15 November to 15 January); the dividend itself is counted again
-    assert (g["stage"], tests(g["now"]), g["now"]["possible"], g["now"]["enough"]) == ("PAYABLE", {"EARNED": 7800000, "SOLVENT": 7990000, "CASH": 500000}, 500000, False)
+    assert (g["stage"], limits(g["now"]), g["now"]["possible"], g["now"]["enough"]) == ("PAYABLE", {"EARNED": 7800000, "SOLVENT": 7990000, "CASH": 500000}, 500000, False)
     assert parts(g["now"], "CASH") == [("Bank and cash", 4200000), ("Open bills", -900000), ("GST/HST", -1300000), ("Income tax", -1200000), ("Loan payments", -300000), ("Dividends declared and not paid", -2000000),
                                        ("This dividend, counted again", 2000000)]
     assert parts(g["now"], "EARNED")[2:] == [("Dividends declared", -2000000), ("Income tax that is not in the books", 0), ("This dividend, counted again", 2000000)]
-    assert tests(g["limits"]) == {"EARNED": 7800000, "SOLVENT": 7990000, "CASH": 2300000}  # the figures of the day of the plan stay as they were
+    assert limits(g["limits"]) == {"EARNED": 7800000, "SOLVENT": 7990000, "CASH": 2300000}  # the figures of the day of the plan stay as they were
     assert home(w) == [("PAYABLE", "Robin Birch", 1200000), ("PAYABLE", "Sam Cedar", 800000)] and count(w, "tfai_entry") == entries
     # a further plan finds the declared dividend among the debts
     assert get(w)["limits"]["possible"] == 0 and get(w)["limits"]["failed"] == ["CASH"]

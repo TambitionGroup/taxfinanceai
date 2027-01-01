@@ -778,7 +778,8 @@ BEGIN
   v_open := public.tfai_year_locked(p_company, r.day) IS NULL;
   v := jsonb_strip_nulls(jsonb_build_object('no', r.entry_no, 'kind', r.kind, 'state', public.tfai_entry_state(r.state, r.kind), 'version_no', r.version_no, 'day', r.day, 'says', r.says, 'party', r.party, 'total', public.tfai_sale_money(r.total, 'CAD'), 'paper', r.paper, 'origin', r.origin, 'reason', r.reason, 'by', public.tfai_person_name(r.by_id), 'at', r.at, 'closed', CASE WHEN NOT v_open THEN true END,
       'owner', CASE WHEN o.owner IS NOT NULL THEN jsonb_strip_nulls(jsonb_build_object('what', o.owner, 'side', o.side, 'kind', o.kind, 'id', o.id, 'number', o.number, 'live', o.live)) END,
-      'paper_source', (SELECT jsonb_build_object('source_id', x.source_id) FROM public.tfai_bill_now(p_company) x WHERE o.owner = 'BILL' AND x.id = o.id AND x.source_id IS NOT NULL)))
+      'paper_source', CASE o.owner WHEN 'BILL' THEN (SELECT jsonb_build_object('source_id', x.source_id) FROM public.tfai_bill_now(p_company) x WHERE x.id = o.id AND x.source_id IS NOT NULL)
+        WHEN 'ACT' THEN (SELECT jsonb_build_object('source_id', x.source_id) FROM public.tfai_dividend_plan x WHERE o.kind = 'DIVIDEND' AND x.company_id = p_company AND x.id = public.tfai_uuid(o.number) AND x.source_id IS NOT NULL ORDER BY x.version_no DESC LIMIT 1) END))
     || jsonb_build_object('lines', public.tfai_entry_lines_shown(p_company, r.entry_id), 'proofs', coalesce(public.tfai_entry_proofs(p_company, v_lines), '[]'::jsonb),
       'doubles', coalesce(public.tfai_entry_proofs(p_company, ARRAY(SELECT t.id FROM public.tfai_txn_line t WHERE t.company_id = p_company AND t.duplicate_of_id = ANY (v_lines))), '[]'::jsonb),
       'links', (SELECT coalesce(jsonb_agg(jsonb_build_object('no', q.entry_no, 'kind', q.kind, 'day', q.entry_date, 'says', q.description, 'amount', public.tfai_sale_money(q.cad, 'CAD')) ORDER BY q.entry_date, q.entry_no), '[]'::jsonb) FROM (

@@ -235,7 +235,7 @@ function measure(f) {
   const charts = [...doc.querySelectorAll('.chart')].filter(shown).map((x) => {
     const box = x.getBoundingClientRect();
     const draw = x.querySelector('.draw');
-    const marks = [...x.querySelectorAll('.draw text')].map((t) => [t.textContent, t.getBoundingClientRect()]);
+    const marks = [...x.querySelectorAll('.draw text')].filter(shown).map((t) => [t.textContent, t.getBoundingClientRect()]);
     const near = marks.flatMap(([a, r], i) => marks.slice(i + 1).filter(([, s]) => Math.abs(r.top - s.top) < 2 && r.left < s.right + 2 && s.left < r.right + 2).map(([b]) => `${a} / ${b}`));
     const out = [...x.querySelectorAll('text,.bars svg,.who,.sum')].map((t) => [t.textContent, t.getBoundingClientRect()]).filter(([, r]) => r.left < box.left || r.right > box.right + 1).map(([t]) => t);
     return { title: x.querySelector('figcaption b').textContent, marks: marks.length, near, out, drawn: draw ? x.querySelectorAll('.hit').length : x.querySelectorAll('.bars li').length, wide: Math.round((draw ?? x.querySelector('.bars li svg')).getBoundingClientRect().width) };

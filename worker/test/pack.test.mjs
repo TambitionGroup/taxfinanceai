@@ -112,7 +112,7 @@ test('every table of every part has the figures of the program, and a figure lea
   assert.ok(ways > 150, String(ways));
   // the only figures without a way are sums and counts of the lines beside them
   const without = PARTS.flatMap((x) => packAnswer(x.part).report.sheets.flatMap((s) => s.rows.flatMap((row) => row.c.flatMap((v, i) => (v !== null && v !== 0 && s.columns[i].type === 'MONEY' && !row.l[i] ? [`${s.name}: ${s.columns[i].title}`] : [])))));
-  assert.deepEqual([...new Set(without)], ['To set aside: Amount', 'Income tax by fiscal year: Income tax', 'Income tax by fiscal year: Not in the books yet', 'Movements: Balance', 'Open advances: Amount', 'Open advances: Open']);
+  assert.deepEqual([...new Set(without)], ['The year on one page: Net change', 'To set aside: Amount', 'Income tax by fiscal year: Income tax', 'Income tax by fiscal year: Not in the books yet', 'Movements: Balance', 'Open advances: Amount', 'Open advances: Open']);
 });
 
 test('the year on one page: a figure of today, the one of a year ago and the change open the same line three ways', () => {
@@ -122,7 +122,7 @@ test('the year on one page: a figure of today, the one of a year ago and the cha
   assert.deepEqual(row(3), ['', '&when=THEN', '&when=CHANGE'].map((w) => `${LAST}&compare=YEAR&line=PROFIT&col=v${w}`));
   assert.deepEqual(row(4)[0], `${BASE}/reports?report=BALANCE_SHEET&span=DAYS&from=2026-01-01&to=${TODAY}&compare=YEAR&line=CASH&col=v`);
   assert.deepEqual(row(5), [`${BASE}/reports?part=inside&of=TAX`]);
-  has(plain(html), 'Profit before income tax 2,000.00 This period Earlier period', '1 check agrees');
+  has(plain(html), 'Profit before income tax 2,000.00 Income, costs and profit This period Earlier period Income 3,000.00 1,200.00', '1 check agrees');
   // a part of the year that has ended is asked by its name, a whole year by nothing at all
   const of = (span, compare) => links(part('YEAR', { report: { asks: { P: { report: 'PROFIT_LOSS', span, compare }, B: { report: 'BALANCE_SHEET', span, compare } } } })).find((x) => x.includes('line=INCOME'));
   assert.deepEqual([of('Q2', 'YEAR'), of('YEAR', 'BEFORE')], [`${BASE}/reports?report=PROFIT_LOSS&span=Q2&compare=YEAR&line=INCOME&col=v`, `${BASE}/reports?report=PROFIT_LOSS&compare=BEFORE&line=INCOME&col=v`]);

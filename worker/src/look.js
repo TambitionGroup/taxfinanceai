@@ -106,6 +106,7 @@ const ICONS = {
   lang: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/>',
   banking: '<path d="M2.5 6.5h19v11h-19zM2.5 10.5h19M6 14.2h4M15.5 14.2h2.5"/>', search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/>',
   cra: '<path d="M4 6.5h16v12H4zM4 7l8 6.5L20 7"/>', slips: '<path d="M3.5 5.5h17v13h-17zM3.5 9.5h17M12 9.5v9M6 13h3M6 16h3M14.8 13h3M14.8 16h3"/>',
+  dividends: '<path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5H12zM15 3.8A8.5 8.5 0 0 1 20.2 9H15z"/>',
   reports: '<path d="M4 20.5h16.5M6.5 20.5v-7M11 20.5V9M15.5 20.5v-9.5M20 20.5V5"/>', messages: '<path d="M4 5h16v11h-8.5L7 19.5V16H4zM8 9h8M8 12h5"/>',
   people: '<circle cx="12" cy="7.5" r="3.4"/><path d="M5 20v-1.5a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5V20"/>', wave: '<path d="M12 3.5v10M8 9.8l4 4 4-4M4 14v6h16v-6"/>',
   sales: '<path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2zM12 14.5v-7M9 10.3l3-3 3 3"/>', purchases: '<path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2zM12 7.5v7M9 11.7l3 3 3-3"/>',
@@ -404,6 +405,7 @@ ${[1, 2, 3].map((n) => `.chart .c${n}{fill:var(--c${n})}.chart line.c${n}{stroke
 .comment ul{margin:6px 0 12px;padding-left:20px}.comment li{margin:0 0 6px;overflow-wrap:anywhere}.comment li small{display:block;color:var(--rose)}
 @media (min-width:1100px){.report-ask .field:has(select[name=of]){display:none}}
 @media (max-width:760px){.bars li{grid-template-columns:minmax(0,1fr) auto}.bars svg{grid-row:2;grid-column:1/-1}.chart{padding:12px 12px 8px}}
+@media (max-width:480px){.draw .wide{display:none}}
 .way{list-style:none;display:flex;flex-wrap:wrap;gap:2px 26px;margin:12px 0 16px;padding:0}.way :is(a,.at){display:flex;align-items:center;gap:9px;min-height:44px}.way b{display:grid;place-items:center;flex:none;width:28px;height:28px;border:1px solid var(--rule);border-radius:50%;font-size:15px;font-variant-numeric:tabular-nums}.way .done b{border-color:var(--green);color:var(--green)}.way .done b .i{width:15px;height:15px;margin:0}.check{flex:1 1 300px;min-width:0}.check p{margin:2px 0}.check ul.files{margin:4px 0}.check .tw{margin:6px 0}
 .set-to .share{grid-template-columns:minmax(0,1fr) max-content minmax(220px,38%)}.share select{width:100%;min-width:0;font-size:16px}.share.bad select{border:2px solid var(--rose)}
 @media (min-width:1100px){.settle{grid-template-columns:minmax(0,8fr) minmax(0,5fr)}}

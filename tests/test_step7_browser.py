@@ -223,10 +223,11 @@ def test_the_charts_draw_every_line_and_their_marks_stand_beside_one_another(see
             assert (c["near"], c["out"]) == ([], []), (where(w), c)
             assert c["wide"] >= 150, (where(w), c)
         if w["charts"]:
-            drawn.setdefault(w["name"], []).append([(c["drawn"], c["marks"]) for c in w["charts"]])
-    # a year of twelve months has twelve marks and its year; seven months to date; of thirteen weeks each third one is named
-    assert {k: v[0] for k, v in drawn.items()} == {"inside YEAR": [(3, 0)], "inside MONTHS": [(12, 13)], "inside COSTS": [(3, 0)], "inside CUSTOMERS": [(3, 0)], "inside CASH": [(7, 8), (13, 5)], "inside OPEN": [(5, 0)]}
-    assert all(len(v) == 9 and v.count(v[0]) == 9 for v in drawn.values())
+            drawn.setdefault((w["name"], w["width"] > 480), []).append([(c["drawn"], c["marks"]) for c in w["charts"]])
+    # a year of twelve months has twelve marks and its year, on a phone each second month; seven months to date; of thirteen weeks each third one is named
+    want = {"inside YEAR": [(3, 0)], "inside MONTHS": [(12, 13)], "inside COSTS": [(3, 0)], "inside CUSTOMERS": [(3, 0)], "inside CASH": [(7, 8), (13, 5)], "inside OPEN": [(5, 0)]}
+    assert {k: v[0] for k, v in drawn.items()} == {**{(k, True): v for k, v in want.items()}, **{(k, False): v for k, v in want.items()}, ("inside MONTHS", False): [(12, 7)]}
+    assert all(len(v) == (4 if wide else 5) and v.count(v[0]) == len(v) for (_, wide), v in drawn.items())
 
 
 # criteria 17.30, 17.31 and 17.33, field rules F-522 to F-527: months and shares are checked beside their fields; 0 is a number of shares, and a plan without its day is not sent

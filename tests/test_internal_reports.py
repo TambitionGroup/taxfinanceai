@@ -461,9 +461,10 @@ def test_a_double_payment_a_journal_on_a_sunday_and_a_balance_on_the_wrong_side(
     into(w, "2026-01-05", "20000.50", part(w, "Common shares"), what="Shares paid in")
     for day, amount in (("2026-09-03", "250.00"), ("2026-09-10", "250.00"), ("2026-09-21", "250.00"), ("2026-09-28", "77.00"), ("2026-10-06", "77.00"), ("2026-10-20", "45.00")):
         spend(w, day, amount, "Travel", "Train", party=rail)  # seven days, then eleven days; eight days over the end of a quarter; an ordinary one
-    b = owed(w, "Pine Properties", "226.00", "2026-09-01")
+    pine = add(w, "SUPPLIER", "Pine Properties")
+    b = owed(w, pine, "226.00", "2026-09-01")
     for day in ("2026-09-14", "2026-09-18"):
-        settle(w, "PAYMENT", {"customer": b["customer_id"], "day": day, "account": money(w), "amount": "113.00", "shares": given((b, "113.00"))}, side="EXPENSE")
+        settle(w, "PAYMENT", {"customer": pine["id"], "day": day, "account": money(w), "amount": "113.00", "shares": given((b, "113.00"))}, side="EXPENSE")
     office, owner = acc(w, "Office"), acc(w, "Company owes the owner")
     journal(w, "2026-10-04", "12.00", office, owner)  # a Sunday
     journal(w, "2026-10-05", "30.00", office, acc(w, "Inventory"))  # a Monday; more goes out of the inventory than there is
@@ -665,7 +666,7 @@ def test_the_file_holds_the_nine_parts_and_the_released_sentences(irp):
     w = small(irp, "IRL")
     by_ai(w, "WRITE", "YEAR", 0, GOOD)
     r, spec = made_file(w)
-    assert (r["report"], r["version"], r["state"], r["unchanged"], r["out_of_date"]) == ("INTERNAL_REPORTS", 1, "REQUESTED", False, False)
+    assert (r["report"], r["version"], r["state"], r["unchanged"], r.get("out_of_date", False)) == ("INTERNAL_REPORTS", 1, "REQUESTED", False, False)
     assert (spec["title"], spec["layout"], spec["head"]) == ("Internal reports", "REPORT", [["Company", "CO-IRL Synthetic"], ["Period", "2026-01-01 to 2026-12-31"], ["Made on", "2026-12-31"]])
     # no empty tables: nothing is open, no owner, no item in the next weeks but the tax; a draft is not in the file
     names = [s["name"] for s in spec["sheets"]]

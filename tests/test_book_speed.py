@@ -91,7 +91,7 @@ def test_every_report_opens_within_a_second(big):
     times = {}
     for report in (*ALL, "PAYROLL", "PAYROLL_BENEFITS"):
         r, times[report] = opened(big, "book_report", 3, report=report)
-        assert (r["view"], r["books"]) == ("REPORT", "OWN"), report
+        assert (r["view"], r["books"]) == ("REPORT", "PAY" if report.startswith("PAYROLL") else "OWN"), report
     assert len(times) == 15 and max(times.values()) < 1, times
 
 
