@@ -443,6 +443,30 @@ def test_a_limit_that_is_passed_on_the_day_of_the_resolution_is_said_and_a_perso
     assert [(p["no"], p["stage"]) for p in get(w)["plans"]] == [(2, "OFFERED"), (1, "WITHDRAWN")]
 
 
+# 17.33, the day of the resolution: two eligible dividends were accepted one after the other, and the pool is enough for the first one only; F-526
+def test_the_pool_is_counted_again_when_a_second_eligible_dividend_is_declared(dvd):
+    w = rich(new(dvd, "DVO", *PAIR))
+    put(w, "TAX_BALANCE", type="GRIP", day="2025-12-31", amount="12000.00", status="CONFIRMED_BY_CPA")
+    a, b = (accepted(w, "8000.00", designation="ELIGIBLE") for _ in range(2))
+    c = accepted(w, "1000.00")
+    declared(w, a)  # the pool is enough: nothing is asked
+    declared(w, c)  # not eligible: it takes nothing from the pool and asks nothing
+    assert get(w)["grip"] == 400000
+    signed = {"declared": "2026-10-01", "source": str(paper(w, "resolution.pdf"))}
+    pool, end = "The general rate income pool (GRIP) covers only 4,000.00 of this eligible dividend.", " Talk to the CPA, or confirm that the resolution is entered as it was signed."
+    lines = len(register(w, "DIVIDEND"))
+    assert faults(step(w, "DECLARE", b, values=signed)) == faults(step(w, "DECLARE", b, values={**signed, "anyway": "NO"})) == {"anyway": pool + end}
+    assert (one(w, b)["stage"], len(register(w, "DIVIDEND")), get(w)["grip"]) == ("PROPOSED", lines, 400000)
+    # a limit that is passed on the same day stands before it, in one sentence of the same field
+    on(w, 10, 2)
+    spend(w, "2026-10-02", "18000.00")
+    assert faults(step(w, "DECLARE", b, values={**signed, "declared": "2026-10-02"})) == {"anyway": "On this day only 0.00 was possible. " + pool + end}
+    # a person confirms what was signed; the pool then shows what the CPA has to look at, and no further eligible dividend is possible
+    assert step(w, "DECLARE", b, values={**signed, "anyway": "YES"})["outcome"] == "RECORDED"
+    assert (one(w, b)["stage"], len(register(w, "DIVIDEND")), get(w)["grip"]) == ("DECLARED", lines + 2, -400000)
+    assert faults(step(w, "PROPOSE", values={"amount": "1.00", "designation": "ELIGIBLE"}))["designation"] == "At most 0.00 can be an eligible dividend, the balance of the general rate income pool (GRIP)."
+
+
 # ---------------------------------------------------------------- 4. what a wrong field says (R-277)
 # F-514, F-522, F-523, F-524, F-526 and F-527
 def test_every_field_of_a_plan_and_of_the_resolution_says_what_is_wrong(dvd):

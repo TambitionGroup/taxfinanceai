@@ -5571,4 +5571,6 @@ export const ZH = {
   'Attached files': '附件',
   'Files to upload': '要上传的文件',
   'Choose the account': '请选择账户',
+  'The general rate income pool (GRIP) covers only {n1} of this eligible dividend. Talk to the CPA, or confirm that the resolution is entered as it was signed.': '一般税率收入池（GRIP）的余额只够这笔合资格股息中的 {n1}。请与 CPA 商议，或确认按已签署的内容录入决议。',
+  'On this day only {n1} was possible. The general rate income pool (GRIP) covers only {n2} of this eligible dividend. Talk to the CPA, or confirm that the resolution is entered as it was signed.': '在这一天只可分配 {n1}。一般税率收入池（GRIP）的余额只够这笔合资格股息中的 {n2}。请与 CPA 商议，或确认按已签署的内容录入决议。',
 };

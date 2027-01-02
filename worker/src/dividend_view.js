@@ -104,7 +104,7 @@ function planHtml(ctx, r, l, stored, { record = null } = {}) {
   const mine = ctx.typed?.form === 'plan' ? ctx.typed : null;
   const people = r.people ?? [];
   const t = formTools(mine, { ...stored, ...Object.fromEntries(people.map((p, i) => [`shares_${i + 1}_number`, p.number ?? ''])) });
-  const grip = Number(r.grip ?? 0);
+  const grip = Math.max(0, Number(r.grip ?? 0));
   const eligible = grip > 0 || t.was('designation') === 'ELIGIBLE';
   const shown = new Set(['amount', 'class', 'designation', 'pay_day', 'sure', 'shares', ...people.map((_, i) => `shares_${i + 1}_number`), ...(record ? ['months', 'value'] : [])]);
   const others = [...t.fault].filter(([k]) => !shown.has(k)).map(([, says]) => `<p class="notice warn"><span>${e(says)}</span></p>`).join('');

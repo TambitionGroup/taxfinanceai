@@ -420,6 +420,7 @@ test('every text that the program gives to this page has its Chinese', () => {
   assert.ok(all.size > 40, String(all.size));
   // the class of shares is a value of the company and keeps its words
   assert.deepEqual([...all].filter((x) => zh(x) === null), ['Common shares']);
-  const made = [...NOTES, 'At most 6,764.00 is possible today.', 'This day is too far ahead. Choose a day up to 2027-07-10.', 'At most 5,000.00 can be an eligible dividend, the balance of the general rate income pool (GRIP).', 'The value is above the assets in the books, 45,000.00. Enter a lower value or nothing.', 'The year 2026 is marked as reviewed. Enter the reason for the change, at least 3 characters.'];
+  const made = [...NOTES, 'At most 6,764.00 is possible today.', 'This day is too far ahead. Choose a day up to 2027-07-10.', 'At most 5,000.00 can be an eligible dividend, the balance of the general rate income pool (GRIP).', 'The value is above the assets in the books, 45,000.00. Enter a lower value or nothing.', 'The year 2026 is marked as reviewed. Enter the reason for the change, at least 3 characters.',
+    ...['On this day only 5,000.00 was possible.', 'The general rate income pool (GRIP) covers only 4,000.00 of this eligible dividend.', 'On this day only 0.00 was possible. The general rate income pool (GRIP) covers only 4,000.00 of this eligible dividend.'].map((x) => `${x} Talk to the CPA, or confirm that the resolution is entered as it was signed.`)];
   assert.deepEqual(made.filter((x) => zh(x) === null), []);
 });

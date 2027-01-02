@@ -568,6 +568,41 @@ T | Owed at the end        |          |  78.00
     assert table(w, "SALES_TAX", fiscal_year=2026, span="Q2", basis="PAYMENT")["checks"] == []
 
 
+# 17.22, money received without an invoice: a sale without GST/HST counts as in the draft, a part that is not marked as a sale does not
+def test_a_sale_without_tax_that_was_entered_by_hand_counts_as_in_the_draft(rep):
+    w = firm(rep, "RPZ")
+    leave(w, invoice(w, customer(w, "Alder Synthetic"), row("Design", "1000.00"), date="2026-04-10"))
+    for day, amount, parts in (("2026-05-04", "100.00", [part(w, "Sales and services", tax="0")]),
+                               # the same account twice: a sale with its tax, and an amount that is no sale
+                               ("2026-05-11", "163.00", [part(w, "Sales and services", "113.00", tax="13"), part(w, "Sales and services", "50.00")]),
+                               ("2026-05-18", "20.00", [part(w, "Interest and investment income")]),
+                               ("2026-05-25", "173.00", [part(w, "Sales and services", "60.00", tax="0"), part(w, "Sales and services", "113.00", tax="13")]),
+                               ("2026-05-26", "7.00", [part(w, "Sales and services")])):
+        enter(w, "IN", {**out(w, day, amount, *parts), "what": "Money of the day"})
+    g = web(w, "gst_prepare", period_end="2026-06-30")
+    t = table(w, "SALES_TAX", fiscal_year=2026, span="Q2")
+    assert rows(t) == page("""
+H | GST/HST                |          |
+  | Sales with HST         |   200.00 |  26.00
+  | Sales with HST Ontario | 1,000.00 | 130.00
+  | Sales without tax      |   160.00 |
+S | Sales                  | 1,360.00 | 156.00
+  | Purchases              |          |
+S | Net tax                |          | 156.00
+S | Owed at the beginning  |          |   0.00
+T | Owed at the end        |          | 156.00
+""")
+    assert check(t)[:2] == [("Sales equal line 101 of the GST/HST draft.", True, "Sales, in whole dollars", "1,360.00", "Line 101", "1,360.00"),
+                            ("Tax on sales equals line 103 of the GST/HST draft.", True, "Tax on sales", "156.00", "Line 103", "156.00")]
+    assert [c["ok"] for c in t["checks"]] == [True] * 3 and (g["lines"]["101"], g["lines"]["103"]) == (136000, 15600)
+    # the figure opens the two entries behind it
+    r, col, _ = next(x for x in figures(t) if x[0]["k"] == "NONE")
+    assert sorted((x["day"], abs(x["amount"])) for x in press(w, "SALES_TAX", r, col, fiscal_year=2026, span="Q2")["rows"]) == [("2026-05-04", 10000), ("2026-05-25", 6000)]
+    # by payment the invoice is still open, and the money received counts on its day
+    got = {x[1]: x[2:] for x in rows(table(w, "SALES_TAX", fiscal_year=2026, span="Q2", basis="PAYMENT"))}
+    assert (got["Sales with HST"], got["Sales without tax"], got["Sales"]) == (["200.00", "26.00"], ["160.00", ""], ["360.00", "26.00"]) and "Sales with HST Ontario" not in got
+
+
 # 17.23
 def test_the_days_since_an_invoice_was_due_choose_its_column(rep):
     w = firm(rep, "RPD")

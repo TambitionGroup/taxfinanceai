@@ -218,7 +218,7 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 17.19 | 100.00 plus 13.00, paid with 37.67, 37.67 and 37.66: 33.34, 66.68, 100.00 and HST 13.00 | A cent is left | `test_book_reports`: an invoice paid in three parts |
 | 17.20 | "HST refund due" 200.00 among the assets, both sides equal | A negative debt | `test_book_reports`: more HST paid than collected |
 | 17.21 | Loan, computer, sales, dividend: financing, investing, operating, financing; no transfer; the end equals the bank | An asset among the costs | `test_book_reports`: the cash flow |
-| 17.22 | Sales tax of a quarter equals the draft of the return, line by line | Two answers for one quarter | `test_book_reports`: the sales tax of a quarter |
+| 17.22 | Sales tax of a quarter equals the draft of the return, line by line | Two answers for one quarter | `test_book_reports`: the sales tax of a quarter; a sale without tax that was entered by hand |
 | 17.23 | Each of the eight due days in its column | A day in the wrong column | `test_book_reports`: the days since an invoice was due; `report.test.mjs` |
 | 17.24 | A credit note lowers the income of its customer; a deposit stands only among the credits | A deposit as income | `test_book_reports`: a credit note and a deposit |
 | 17.4 | The internal reports of the invented year: nine parts, each figure from the ledger and with a way into it; the charts stand above a table with the same figures | A figure made by the AI | `test_internal_reports`: the nine parts; the cash; every figure opens; a quarter; `pack.test.mjs`; `test_step7_browser`: the charts |
@@ -230,7 +230,7 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 17.29 | A double payment, a journal of a Sunday and a balance on the unusual side, each with the rule that found it | An ordinary entry in the list | `test_internal_reports`: a double payment |
 | 17.30 | 78,000; 79,900; 23,000: at most 23,000.00, with all three amounts and their parts | 78,000 is proposed | `test_dividends`: the lowest of three limits |
 | 17.32 | Declared 20,000.00; on the day of payment 5,000.00 are free: a warning with the new figures, a person decides | The figures of the plan count for the day of payment | `test_dividends`: counted again on the day of payment; on the day of the resolution |
-| 17.33 | 60 and 40 shares of 10,000.00: 6,000.00 and 4,000.00; "eligible" is refused without a balance of the GRIP | A rest of a cent without a rule | `test_dividends`: the amount follows the shares; the parts add up to the cent |
+| 17.33 | 60 and 40 shares of 10,000.00: 6,000.00 and 4,000.00; "eligible" is refused without a balance of the GRIP | A rest of a cent without a rule | `test_dividends`: the amount follows the shares; the parts add up to the cent; the pool is counted again when a second eligible dividend is declared |
 | 5.36 | Every PDF of the step in three languages, drawn and looked at one by one; the look list names each with "in order" or its fault | A paper that nobody looked at; a fault without a line | `test_step7_pictures`, `test_invented_year` (the last test) draw them; [look list](TFAI_NEXT7_Look_List.md) |
 | 5.37 | Every page of the step at 390, 1,100 and 1,440 pixels, in three languages and three styles: no text is cut off or covered, nothing goes sideways except wide reports in their own frame, contrast at least 4.5 to 1 | A page that only one width shows whole | `test_step7_browser`: no page goes sideways; `test_standard`: no page hides a text |
 | 5.38 | Each link and button is pressed, also with the keyboard, and does what its line in the list says | A link that leads to another page from another list | `test_standard`: every link and button does what its line says; the keyboard reaches each |
@@ -658,7 +658,7 @@ A plan alone changes neither register nor books. A bank line that is called divi
 
 **The parts** follow the number of shares in the register. They are rounded so that they add up to the cent; the order of the register decides who gets the last one. A person without shares gets nothing and stands in the plan with nil.
 
-**An eligible dividend** is possible only up to the balance of the general rate income pool that stands in the registers as confirmed by the CPA or as taken from a filed return.
+**An eligible dividend** is possible only up to the balance of the general rate income pool that stands in the registers as confirmed by the CPA or as taken from a filed return. Accepted plans do not reserve it, so the pool is counted again when the signed resolution is entered. When another eligible dividend has used it since, the page names what is left and a person decides, as with the three limits.
 
 **Who may do what.** The holder of the company accepts: the owner, the administrator for an own company, a user who registered alone, or the CPA for the companies they hold. A CPA who was added to an own company and an AI can propose. The user of a CPA sees that the CPA plans the dividends.
 
@@ -731,7 +731,16 @@ The pages and the papers were drawn on GitHub and looked at one by one: every pa
 
 The first run of the whole suite on the finished step (commit `57c5734`) had 9 failures, and one test file could not start. One of the nine was a fault of the program: eight functions looked at their input before they checked that the call was a verified one, so a call from outside got the answer "wrong input" instead of "not a verified call". It was refused either way and saw no data. The check of the call now stands first in `trade_run.sql`, `sale_act.sql` and `report_act.sql`. The release manifest did not name the package MAIL_INTAKE_V1 yet, and that package held an invented mail address; both are corrected. The other failures came from tests that looked for the markup or the wording of before this step, and the file that could not start shared the name of its database with another one.
 
-### 18.8 Files
+### 18.8 What the first review found
+
+ChatGPT reviewed commit `59ec066` on 2027-01-02 ([record](../reviews/independent/TFAI-NEXT7-REV-CHATGPT-001.md)) and named two wrong results. Both were true and are corrected.
+
+| Finding | Correction |
+|---|---|
+| Two eligible dividends could be accepted one after the other, each within the general rate income pool. The second signed resolution was entered without a word, although the first one had used the pool | `dividend_act.sql`: the pool is counted again at the signed resolution; the page names what is left, and a person confirms or talks to the CPA (F-526) |
+| Money received with "0 %" as its tax counted as a sale in line 101 of the GST/HST draft, but was missing in the report "Sales tax" | `report_book.sql`: the report takes the same parts as the draft. With it a second fault is corrected: a part that is marked as no sale counted as "Sales without tax" when a taxed part with the same account stood beside it |
+
+### 18.9 Files
 
 | Part | File |
 |---|---|

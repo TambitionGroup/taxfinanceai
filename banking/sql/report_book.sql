@@ -52,9 +52,17 @@ CREATE FUNCTION public.tfai_rpt_taxed(p_company uuid) RETURNS TABLE (entry_no bi
          (SELECT array_agg(DISTINCT (z.value ->> 'account')::uuid) FROM jsonb_array_elements(b.figures -> 'lines') z)
     FROM public.tfai_bill_now(p_company) b WHERE b.state = 'POSTED' AND NOT b.content ? 'opening'
   UNION ALL
-  SELECT k.entry_no, k.kind = 'IN', jsonb_build_object(CASE k.kind WHEN 'IN' THEN 'HST' ELSE 'ITC_WAITS' END, (SELECT sum((z.value ->> 'cad')::numeric) FILTER (WHERE (z.value ->> 'tax')::numeric <> 0) / nullif(sum((z.value ->> 'cad')::numeric), 0) FROM jsonb_array_elements(k.figures -> 'lines') z)),
+  SELECT k.entry_no, false, jsonb_build_object('ITC_WAITS', (SELECT sum((z.value ->> 'cad')::numeric) FILTER (WHERE (z.value ->> 'tax')::numeric <> 0) / nullif(sum((z.value ->> 'cad')::numeric), 0) FROM jsonb_array_elements(k.figures -> 'lines') z)),
          (SELECT array_agg(DISTINCT (z.value ->> 'account')::uuid) FROM jsonb_array_elements(k.figures -> 'lines') z)
-    FROM public.tfai_booking_now(p_company) k WHERE k.state = 'POSTED' AND k.kind IN ('IN', 'OUT', 'PRIVATE') AND coalesce((k.figures ->> 'hst')::bigint, 0) <> 0
+    FROM public.tfai_booking_now(p_company) k WHERE k.state = 'POSTED' AND k.kind IN ('OUT', 'PRIVATE') AND coalesce((k.figures ->> 'hst')::bigint, 0) <> 0
+  UNION ALL
+  -- money received without an invoice: the parts that a person marked as a sale, also those without a tax, as in the GST/HST draft (tfai_booking_sales). NOT_SALE: the share of the same accounts that is no sale
+  SELECT k.entry_no, true, jsonb_strip_nulls(jsonb_build_object('HST', p.taxed / nullif(p.whole, 0), 'NOT_SALE', p.other / nullif(p.whole, 0))), p.accounts
+    FROM public.tfai_booking_now(p_company) k CROSS JOIN LATERAL (
+         SELECT sum(y.cad) FILTER (WHERE y.sale AND y.tax <> 0) AS taxed, sum(y.cad) FILTER (WHERE NOT y.sale) AS other, sum(y.cad) AS whole, array_agg(DISTINCT y.account) AS accounts
+           FROM (SELECT (f.value ->> 'account')::uuid AS account, (f.value ->> 'cad')::numeric AS cad, (f.value ->> 'tax')::numeric AS tax, z.value ? 'tax' AS sale, bool_or(z.value ? 'tax') OVER (PARTITION BY f.value ->> 'account') AS counts
+                   FROM jsonb_array_elements(k.content -> 'parts') WITH ORDINALITY z (value, n) JOIN jsonb_array_elements(k.figures -> 'lines') WITH ORDINALITY f (value, n) ON f.n = z.n) y WHERE y.counts) p
+   WHERE k.state = 'POSTED' AND k.kind = 'IN' AND p.accounts IS NOT NULL
 $fn$;
 -- the accounts that hold GST/HST, and the one that holds other taxes on sales
 CREATE FUNCTION public.tfai_rpt_taxes(p_company uuid) RETURNS TABLE (id uuid, other boolean) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
@@ -70,10 +78,10 @@ CREATE FUNCTION public.tfai_rpt_tax(p_company uuid, o jsonb) RETURNS TABLE (keys
          WHERE l.tax_code IS NULL AND CASE WHEN t.accounts IS NULL THEN a.grp = 'INCOME' AND a.purpose IS DISTINCT FROM 'EXCHANGE' ELSE l.account_id = ANY (t.accounts) END GROUP BY 1, 2, 3, 4, 5),
   c AS (SELECT n.*, sum(n.net) OVER (PARTITION BY n.doc_no ORDER BY n.day, n.entry_no) AS so_far FROM n),
   s AS (SELECT c.sale, c.doc_no, c.entry_no, c.day, c.party, c.says, z.key AS code, round(c.so_far * z.value::numeric) - round((c.so_far - c.net) * z.value::numeric) AS base FROM c CROSS JOIN LATERAL jsonb_each_text(c.codes) z WHERE jsonb_typeof(c.codes) = 'object' AND z.value IS NOT NULL)
-  SELECT CASE WHEN s.code ~ '^(GST|HST)' THEN ARRAY['S:' || s.code, 'SALES'] WHEN s.code = 'ITC' THEN ARRAY['ITC'] WHEN s.code = 'ITC_WAITS' THEN ARRAY['WAITS'] ELSE ARRAY['T:' || s.code] END, ARRAY['base'], s.base::bigint, s.day, s.says, s.party, s.entry_no, NULL::jsonb FROM s WHERE s.day >= (o ->> 'from')::date AND s.base <> 0
+  SELECT CASE WHEN s.code ~ '^(GST|HST)' THEN ARRAY['S:' || s.code, 'SALES'] WHEN s.code = 'ITC' THEN ARRAY['ITC'] WHEN s.code = 'ITC_WAITS' THEN ARRAY['WAITS'] ELSE ARRAY['T:' || s.code] END, ARRAY['base'], s.base::bigint, s.day, s.says, s.party, s.entry_no, NULL::jsonb FROM s WHERE s.day >= (o ->> 'from')::date AND s.base <> 0 AND s.code <> 'NOT_SALE'
   UNION ALL
   SELECT ARRAY['NONE', 'SALES'], ARRAY['base'], q.rest::bigint, q.day, q.says, q.party, q.entry_no, NULL
-    FROM (SELECT c.day, c.says, c.party, c.entry_no, c.net - coalesce((SELECT sum(s.base) FROM s WHERE s.doc_no = c.doc_no AND s.entry_no = c.entry_no AND s.day = c.day AND s.code ~ '^(GST|HST)'), 0) AS rest FROM c WHERE c.sale AND c.day >= (o ->> 'from')::date) q WHERE q.rest <> 0
+    FROM (SELECT c.day, c.says, c.party, c.entry_no, c.net - coalesce((SELECT sum(s.base) FROM s WHERE s.doc_no = c.doc_no AND s.entry_no = c.entry_no AND s.day = c.day AND s.code ~ '^(GST|HST|NOT_SALE)'), 0) AS rest FROM c WHERE c.sale AND c.day >= (o ->> 'from')::date) q WHERE q.rest <> 0
   UNION ALL
   SELECT CASE WHEN a.other THEN CASE WHEN l.tax_code IS NOT NULL THEN ARRAY['T:' || l.tax_code, 'TCLOSE'] WHEN l.doc_no IN (SELECT t.entry_no FROM public.tfai_rpt_taxed(p_company) t) THEN ARRAY['TBUY', 'TCLOSE'] ELSE ARRAY['TMOVE', 'TCLOSE'] END
               WHEN l.tax_code ~ '^(GST|HST)' THEN ARRAY['S:' || l.tax_code, 'SALES', 'NET', 'CLOSE'] WHEN l.tax_code = 'ITC' THEN ARRAY['ITC', 'NET', 'CLOSE'] WHEN l.tax_code = 'ITC_WAITS' THEN ARRAY['WAITS', 'CLOSE']

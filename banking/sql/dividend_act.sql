@@ -222,7 +222,7 @@ END $fn$;
 CREATE FUNCTION public.tfai_dividend_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   v_action text := coalesce(p ->> 'action', ''); v_id uuid := public.tfai_uuid(p ->> 'id'); v_new uuid := public.tfai_uuid(p ->> 'new_id'); g jsonb := coalesce(p -> 'values', '{}');
-  d public.tfai_dividend_plan; n public.tfai_dividend_plan; c record; s record; f record; v jsonb; x jsonb; k text; v_reason text; v_faults jsonb := '[]'; v_text text; v_limits jsonb; v_in jsonb := '{}'; v_state text; v_same boolean := false;
+  d public.tfai_dividend_plan; n public.tfai_dividend_plan; c record; s record; f record; v jsonb; x jsonb; k text; v_reason text; v_faults jsonb := '[]'; v_text text; v_limits jsonb; v_grip bigint; v_in jsonb := '{}'; v_state text; v_same boolean := false;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   IF v_action <> ALL ('{PROPOSE,ACCEPT,DECLARE,CHECK,WITHDRAW,PAPER}'::text[]) THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "action", "allowed": ["PROPOSE", "ACCEPT", "DECLARE", "CHECK", "WITHDRAW", "PAPER"]}'); END IF;
@@ -278,7 +278,11 @@ BEGIN
         ELSE
           IF coalesce((v_in ->> 'pay_day')::date, d.pay_day) < (v_in ->> 'declared')::date THEN v_faults := v_faults || public.tfai_trade_fault('pay_day', 'F-524', 'The day of payment cannot lie before the day of the resolution.'); END IF;
           v_limits := public.tfai_dividend_limits(p_company, (v_in ->> 'declared')::date, (d.content ->> 'months')::int, round((d.content ->> 'value')::numeric * 100)::bigint, 0);
-          IF (v_limits ->> 'possible')::bigint < d.amount_minor AND v_in ->> 'anyway' IS DISTINCT FROM 'YES' THEN v_faults := v_faults || public.tfai_trade_fault('anyway', 'F-526', 'On this day only ' || public.tfai_sale_money((v_limits ->> 'possible')::numeric, 'CAD') || ' was possible. Talk to the CPA, or confirm that the resolution is entered as it was signed.'); END IF;
+          v_text := CASE WHEN (v_limits ->> 'possible')::bigint < d.amount_minor THEN 'On this day only ' || public.tfai_sale_money((v_limits ->> 'possible')::numeric, 'CAD') || ' was possible.' ELSE '' END;
+          -- another eligible dividend may have been declared since this plan was accepted
+          IF d.content ->> 'designation' = 'ELIGIBLE' THEN v_grip := greatest(coalesce(public.tfai_dividend_grip(p_company, (v_in ->> 'declared')::date), 0), 0); END IF;
+          IF v_grip < d.amount_minor THEN v_text := v_text || CASE WHEN v_text <> '' THEN ' ' ELSE '' END || 'The general rate income pool (GRIP) covers only ' || public.tfai_sale_money(v_grip, 'CAD') || ' of this eligible dividend.'; END IF;
+          IF v_text <> '' AND v_in ->> 'anyway' IS DISTINCT FROM 'YES' THEN v_faults := v_faults || public.tfai_trade_fault('anyway', 'F-526', v_text || ' Talk to the CPA, or confirm that the resolution is entered as it was signed.'); END IF;
         END IF;
       END IF;
       v_faults := v_faults || public.tfai_booking_year(p_company, p_user, ARRAY[(v_in ->> 'declared')::date], v_reason, false);
