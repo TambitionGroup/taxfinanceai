@@ -9,7 +9,7 @@ import { facts } from './entry_form.js';
 import { openLink } from './files_view.js';
 import { handover } from './home_view.js';
 import { INSIDE_STEPS } from './role_view.js';
-import { MARK, agreed, daysOf, failed, partsOf, reportLink, reportRefusal, tabs } from './report_view.js';
+import { MARK, agreed, daysOf, failed, headHtml, partsOf, reportLink, reportRefusal, tabs } from './report_view.js';
 import { bars, columns } from './chart.js';
 import { BLOCKED } from './cpa_view.js';
 import { yearOf } from './years.js';
@@ -58,7 +58,7 @@ function tableHtml(ctx, p, sheet, title) {
   if (!sheet.rows.length) return `${title ? `<h3>${e(sheet.name)}</h3>` : ''}<p class="notice">There is no entry for this table.</p>`;
   const name = Math.max(sheet.columns.findIndex((c) => named(c.title)), 0);  // the name of the account stands in its own column, without one in the first
   const row = (r) => `<tr${MARK[r.m] ? ` class="${MARK[r.m]}"` : ''}${r.h ? ` id="${e(r.h)}"` : ''}>${sheet.columns.map((c, i) => cellHtml(ctx, p, c, r, i, name)).join('')}</tr>`;
-  return `${title ? `<h3>${e(sheet.name)}</h3>` : ''}<table class="report${sheet.columns.length > 4 ? ' wide' : ''}"><tr>${sheet.columns.map((c) => `<th${isNumber(c) ? ' class="num"' : ''}>${e(c.title)}</th>`).join('')}</tr>${sheet.rows.map(row).join('')}</table>`;
+  return `${title ? `<h3>${e(sheet.name)}</h3>` : ''}<table class="report${sheet.columns.length > 4 ? ' wide' : ''}"><tr>${sheet.columns.map((c) => headHtml(c, isNumber(c))).join('')}</tr>${sheet.rows.map(row).join('')}</table>`;
 }
 
 // ------------------------------------------------------------------------------------------------------ the charts: the figures of the tables below them, drawn

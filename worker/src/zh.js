@@ -192,7 +192,7 @@ const WORDS = {
   'Registered': '已登记', 'Duplicate': '重复', 'Refused': '已拒绝', 'Matched': '已匹配', 'Listed': '已列出', 'Copied': '已复制', 'Verified': '已核实',
   'Reset': '重置', 'Archive': '归档', 'Delete': '删除', 'Backed up': '已备份', 'Created': '建立时间', 'Closed': '结束时间', 'Company': '公司', 'Federal': '联邦',
   'Accounts receivable aging': '应收账款账龄', 'Accounts payable aging': '应付账款账龄', 'Trial balance': '试算表', 'General ledger detail': '总账明细',
-  'Chart of accounts': '会计科目表', 'Debit': '借', 'Credit': '贷', 'Generic draft v1': '通用草稿', 'CPA authorization v1': 'CPA 授权书', 'App': '网页', 'Mcp': 'AI 助手',
+  'Chart of accounts': '会计科目表', 'Debit': '借', 'Credit': '贷', 'Generic draft v1': '通用草稿', 'CPA authorization v1': 'CPA 授权书', 'App': '网页', 'Mcp': 'AI 助手', 'your AI assistant': 'AI 助手', 'the web app': '网页',
   'Owner web': '网页', 'Ledger report': '账本报表', 'CRA letter': 'CRA 信函', 'Tax slip': '税单', 'Unknown': '未知', 'Unclassified': '未分类',
   'Journal entry': '分录', 'Expense': '费用', 'Income': '收入', 'Transfer': '转账',
   'User': '用户', 'Owner': '主人', 'System': '系统', 'Operator': '管理员', 'Resolved': '已解决', 'AI chat': 'AI 助手', 'Sql': '系统',

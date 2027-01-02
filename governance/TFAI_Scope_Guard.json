@@ -5101,7 +5101,7 @@
     "`/settings\">Open the settings</a></p>`"
    ],
    "names": {
-    "export": 13,
+    "export": 14,
     "import": 12,
     "searchParams": 2
    },
@@ -5169,7 +5169,7 @@
     "./home_view.js: handover",
     "./invoice_view.js: data, get, hidden, minor",
     "./look.js: icon, poll, when, words",
-    "./report_view.js: MARK, agreed, daysOf, failed, partsOf, reportLink, reportRefusal, tabs",
+    "./report_view.js: MARK, agreed, daysOf, failed, headHtml, partsOf, reportLink, reportRefusal, tabs",
     "./role_view.js: INSIDE_STEPS",
     "./trade_view.js: accountName, formTools, link",
     "./util.js: escapeHtml, e",

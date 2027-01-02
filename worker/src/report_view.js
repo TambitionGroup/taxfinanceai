@@ -132,6 +132,8 @@ function askHtml(ctx, r) {
 // ------------------------------------------------------------------------------------------------------ one report
 export const MARK = { H: 'rh', S: 'rs', T: 'rt' };
 const isNumber = (c) => Boolean(c.col || c.pct || c.type === 'MONEY' || c.type === 'DECIMAL');
+// the heading of a column: the four digits of a CRA code need little room, and a period may take two lines, each with one day
+export const headHtml = (c, number) => `<th${number ? ` class="num${/^[0-9]{4}-[0-9]{2}-[0-9]{2} to /.test(c.title) ? ' per' : ''}"` : c.title === 'CRA code' ? ' class="code"' : ''}>${e(c.title)}</th>`;
 // where a figure leads: to the entries behind it, to the entry itself, or to the paper that says it
 function figure(ctx, r, row, c, shown) {
   if (row.e) return `<a href="${e(entryLink(ctx.base, { id: String(row.e) }))}">${shown}</a>`;
@@ -153,7 +155,7 @@ function rowHtml(ctx, r, cols, row) {
   });
   return `<tr${MARK[row.m] ? ` class="${MARK[row.m]}"` : ''}>${cells.join('')}</tr>`;
 }
-const tableHtml = (ctx, r, sheet, named) => (sheet.rows.length ? `${named ? `<h3>${e(sheet.name)}</h3>` : ''}<table class="report${sheet.columns.length > 4 ? ' wide' : ''}"><tr>${sheet.columns.map((c) => `<th${isNumber(c) ? ' class="num"' : ''}>${e(c.title)}</th>`).join('')}</tr>${sheet.rows.map((x) => rowHtml(ctx, r, sheet.columns, x)).join('')}</table>` : '');
+const tableHtml = (ctx, r, sheet, named) => (sheet.rows.length ? `${named ? `<h3>${e(sheet.name)}</h3>` : ''}<table class="report${sheet.columns.length > 4 ? ' wide' : ''}"><tr>${sheet.columns.map((c) => headHtml(c, isNumber(c))).join('')}</tr>${sheet.rows.map((x) => rowHtml(ctx, r, sheet.columns, x)).join('')}</table>` : '');
 const cad = (n) => `<b translate="no">${minor(n, 'CAD')}</b>`;
 export const failed = (x) => `<div class="notice bad" role="alert"><p>${x.names ? '<b>This point is open:</b>' : '<b>This check does not agree:</b>'} <span>${e(x.says)}</span></p>${x.names ? `<p translate="no">${e(x.names)}</p>` : `<p><span>${e(x.one)}</span> ${cad(x.a)}</p><p><span>${e(x.other)}</span> ${cad(x.b)}</p>`}</div>`;
 export const agreed = (list) => (list.length ? `<details class="agreed"><summary>${list.length === 1 ? '1 check agrees' : `${list.length} checks agree`}</summary><ul>${list.map((x) => `<li><span>${e(x.says)}</span>${x.one ? ` <span>${e(x.one)}</span> ${cad(x.a)}` : ''}</li>`).join('')}</ul></details>` : '');

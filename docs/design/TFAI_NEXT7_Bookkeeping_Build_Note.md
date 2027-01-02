@@ -7,7 +7,7 @@
 | Authority | [TFAI-DEC-NEXT-007](../../governance/decisions/TFAI-DEC-NEXT-007.md) (Owner orders of 2026-12-30). Invented data only; merge, go-live, production data and every new cost each need a separate Owner authorization |
 | Branch | stacked on `feat/next-step6-platform` at `8839a2d` (pull request #108) |
 | Schema | banking 0068, schema head 82 |
-| Status | In work. This note grows with the blocks; section 1 says which of them are in the code. Which tests ran, on which commit and with which result stands in the pull request |
+| Status | All blocks are in the code, not in production; section 1 lists them. Which tests ran, on which commit and with which result stands in the pull request |
 
 ## 1. Blocks
 

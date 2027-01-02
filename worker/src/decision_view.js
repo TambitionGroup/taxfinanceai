@@ -122,6 +122,8 @@ export const together = (tool) => !String(tool).startsWith('invoice_');
 const aboutHtml = (d) => ((d.about ?? []).length ? `<h3>What it acts on</h3><ul>${d.about.map((x) => `<li>${facts(x, (k) => ABOUT[k] ?? k)}${original(d.originals, x.source_id)}</li>`).join('')}</ul>` : '');
 const EMPTY = 'Left empty: a value recorded before is removed';
 // R-246: the user of a CPA reads which decisions wait and since when. What they change, with its amounts, comes with the release of the CPA.
+// where a proposal came from, in words
+const VIA = { MCP: 'your AI assistant', PWA: 'the web app' };
 const HELD = { PENDING: 'Waits for your CPA', CONFIRMED: 'Confirmed', DECLINED: 'Declined' };
 const heldHtml = (list) => (list.length ? `<section class="card"><table><tr><th>Decision</th><th>Proposed</th><th>State</th></tr>${list.map((d) => `<tr><td>${e(toolText(d.tool))}</td><td>${e(when(d.proposed_at))}</td><td>${HELD[d.state] ?? e(words(d.state))}</td></tr>`).join('')}</table></section>`
   : '<p>No decision waits for your CPA.</p>') + '<p class="lead">Your CPA decides these. You see the figures as soon as the CPA releases them.</p>';
@@ -135,7 +137,7 @@ export function decisionsHtml(r, cid, csrf, years = []) {
   // R-223: on a wide window the question and the buttons stand on the left and stay in view, what the decision rests on stands on the right; on a
   // narrow one everything stands in one column, the values before the buttons (look.js, .decision)
   const card = (d) => `<section class="card decision"><div class="say"><div class="why"><h2>${e(toolText(d.tool))}</h2>`
-    + `<p>Proposed ${e(when(d.proposed_at))} through ${e(words(d.proposed_via))}.`
+    + `<p>Proposed ${e(when(d.proposed_at))} through ${e(VIA[d.proposed_via] ?? words(d.proposed_via))}.`
     + `${d.subject_current === 'CHANGED' ? ' <strong class="rose">Its subject changed since: it can only be declined.</strong>' : ''}</p>`
     + `<p><a href="${e(pageOf(d, cid, years)[0])}">Open the page ${pageOf(d, cid, years)[1]}</a></p>`
     + (open(d) && many.has(d.tool) ? `<p><label><input type="checkbox" name="pick" value="${e(d.decision_id)}:${e(d.decision_sha256)}" form="together-${e(d.tool)}"> Mark to confirm together</label></p>` : '')
