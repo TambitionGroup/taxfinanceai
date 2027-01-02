@@ -399,7 +399,7 @@ def other_cases(w):
     seen = web(m, "invoice_press", fiscal_year=2026)
     rows = {x["key"]: (g["code"], x) for g in seen["groups"] if g["code"] != "READ" for x in g["rows"]}
     box = {"MATCHED": "pay", "OPEN": "open", "QUESTION": "ask"}
-    office = next(x["account"] for x in seen["accounts"]["EXPENSE"] if x["name"] == "Office")
+    office = next(x["account"] for x in seen["accounts"]["EXPENSE"] if x.get("name", x["account"]) == "Office")
     (one, larch), (two, rowan) = rows[m["larch"]], rows[m["rowan"]]
     assert "account" in larch["needs"] and rowan["needs"] == ["payment"] and len(rowan["candidates"]) == 2, (larch, rowan)
     lists = [{"file": {"name": "customers.csv", "type": "text/csv", "base64": base64.b64encode(f"Name,Email\n{name},pat@synthetic.invalid\n".encode()).decode()}} for name in ("Maple Works Ltd.", "Poplar Works Ltd.")]
