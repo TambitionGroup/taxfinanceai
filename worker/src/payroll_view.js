@@ -77,7 +77,7 @@ function input(name, label, o = {}) {
   const v = o.value === undefined || o.value === null ? '' : String(o.value);
   const box = o.options ? `<select id="${id}" name="${name}">${o.options.map(([k, t]) => `<option value="${e(k)}"${k === v ? ' selected' : ''}>${e(t)}</option>`).join('')}</select>`
     : o.date ? `<input type="date" id="${id}" name="${name}" min="2000-01-01" max="2200-12-31" value="${e(v)}"${need}>`
-      : `<input type="text" id="${id}" name="${name}" value="${e(v)}"${o.pattern ? ` pattern="${e(o.pattern)}"` : ''} maxlength="${o.max ?? 300}"${o.pattern ? ' inputmode="decimal"' : ''} autocomplete="off"${need}>`;
+      : `<input type="text" id="${id}" name="${name}" value="${e(v)}"${o.pattern ? ` pattern="${e(o.pattern)}"` : ''} maxlength="${o.max ?? 300}"${o.pattern ? ' inputmode="decimal"' : ''} autocomplete="off"${o.secret ? ' data-secret' : ''}${need}>`;
   return `<div class="field"><label for="${id}">${e(label)}${o.optional ? ' <small>(optional)</small>' : ''}</label>${box}${o.hint ? `<span class="hint">${e(o.hint)}</span>` : ''}</div>`;
 }
 const money = (name, label, o = {}) => input(name, label, { pattern: MONEY, max: 12, hint: 'For example 1250.00', ...o });
@@ -266,7 +266,7 @@ export function payrollHtml(st, csrf, cid, check = '', y = undefined) {
       + `<dt>Social insurance number</dt><dd>${e(x.sin === 'MISSING' ? 'Missing' : x.sin)}</dd><dt>Employment insurance</dt><dd>${e({ INSURABLE: 'Insurable', NOT_INSURABLE: 'Not insurable', OPEN: 'Open: ask the CPA' }[r.ei] ?? '')}</dd>`
       + `<dt>Record</dt><dd>Version ${e(x.versions?.[0]?.version)}, valid from ${e(x.versions?.[0]?.effective_from)}</dd></dl>`
       + `<details${x.sin === 'MISSING' ? ' open' : ''}><summary>${x.sin === 'MISSING' ? 'Enter' : 'Replace'} the social insurance number</summary>${ctx.form('sin', hidden('employee_id', x.employee_id)
-        + input('sin', 'Social insurance number', { pattern: '[0-9]{3}[ \\-]?[0-9]{3}[ \\-]?[0-9]{3}', max: 11, hint: 'Stored encrypted. This page shows only the last three digits.' }), 'Store the number')}</details>`
+        + input('sin', 'Social insurance number', { secret: true, pattern: '[0-9]{3}[ \\-]?[0-9]{3}[ \\-]?[0-9]{3}', max: 11, hint: 'Stored encrypted. This page shows only the last three digits.' }), 'Store the number')}</details>`
       + `<details><summary>Change the employee</summary>${employeeForm(ctx, x)}</details><details><summary>Pay from before this system${x.opening ? '' : ' (none entered)'}</summary>`
       + `<p>Only when this employee was paid in the same calendar year before the first pay period here.</p>${openingForm(ctx, x)}</details></section>`;
   }).join('');

@@ -5,7 +5,7 @@ import { Y, id } from './match_world.mjs';
 
 export const ACCOUNT = id(700), STATEMENT = id(701), FAILED = id(702), LINE = id(711);
 const FILES = { [id(720)]: { file_id: 'Synthetic-july', name: 'synthetic july.pdf' }, [id(721)]: { file_id: 'Synthetic-august', name: 'synthetic august.pdf' }, [id(722)]: { file_id: 'Synthetic-bill', name: 'synthetic bill.pdf' } };
-const STATED = { statement_id: STATEMENT, account_id: ACCOUNT, source_id: id(720), from: '2025-07-01', to: '2025-07-31', currency: 'CAD', opening_minor: 100, closing_minor: 541100, in_minor: 545000, out_minor: 4000, lines: 5, waiting: 4 };
+const STATED = { statement_id: STATEMENT, account_id: ACCOUNT, source_id: id(720), from: '2025-07-01', to: '2025-07-31', currency: 'CAD', opening_minor: 100, closing_minor: 541100, in_minor: 545000, out_minor: 4000, lines: 5, waiting: 4, others: 2, others_waiting: 1 };
 const line = (i, over = {}) => ({ line_id: id(710 + i), statement_id: STATEMENT, line_no: i, date: `2025-07-0${i}`, description: `SYNTHETIC <b>${i}</b>`, out_minor: 1000 * i, currency: 'CAD', class: 'OPERATING_EXPENSE', mark: `${i}.1.1`, ...over });
 const ACCOUNTS = [{ account_id: ACCOUNT, account: 'Synthetic chequing', kind: 'BANK', currency: 'CAD' }];
 export const NOTHING = { line: '', statement: '', account: '', month: '', all: false, question: false };
@@ -20,6 +20,7 @@ export const waiting = (long) => ({ ok: true, accounts: ACCOUNTS, waiting: [{ ac
 export const PAPERS = [{ source_id: id(722), party: 'Synthetic Supply', number: 'S-1', issue: '2025-07-01', total_minor: 1000, currency: 'CAD' }];
 // one statement beside its original, and one line with everything it said
 export const BESIDE = { ok: true, accounts: ACCOUNTS, statements: [], failed: [{ ...STATED, reason: 'BALANCE_MISMATCH', difference_minor: 100 }], lines: [line(1), line(2, { in_minor: 40000, out_minor: null })], originals: FILES };
+export const EMPTY = { ok: true, accounts: ACCOUNTS, waiting: [], statements: [], lines: [], failed: [], originals: [] };
 export const PAST = { ok: true, statement_id: STATEMENT, source_id: id(720), line_no: 1, originals: FILES,
   versions: [{ version_no: 1, date: '2025-07-01', amount_minor: 1000, currency: 'CAD', description: 'SYNTHETIC 1', confirmation: { basis: 'PERSON', by: 'Synthetic CPA', at: '2026-01-01T00:00:00Z' }, replaced_at: '2026-01-02T00:00:00Z', reason: 'Wrong amount' }, { version_no: 2, date: '2025-07-01', amount_minor: 1100, currency: 'CAD', description: 'SYNTHETIC 1' }],
   classes: [{ class: 'OPERATING_EXPENSE', basis: 'RULE', reason: 'SYNTHETIC', at: '2026-01-01T00:00:00Z' }], notes: [{ note: 'Synthetic chairs', source_id: id(722), by: 'Synthetic Owner', at: '2026-01-01T00:00:00Z' }] };

@@ -100,7 +100,7 @@ function oneHtml(ctx, r) {
   const totals = r.accounts?.length ? `<details open><summary>Accounts and their totals (${r.accounts.length})</summary><table class="wide"><tr><th>Account</th><th class="num">Opening</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance at the end</th></tr>${r.accounts.map((a) => `<tr><td>${data(a.name ?? a.key)}</td>${num(a.open, cur)}${num(a.dr, cur)}${num(a.cr, cur)}${num(a.end, cur)}</tr>`).join('')}</table></details>` : '';
   const view = w.medium === 'AI' ? driveLink(w.copy_file_id, 'preview') : null;
   const confirm = s === 'WAITING' ? `<section class="panel"><h2>Confirm the whole report</h2><p>Compare the rows with the original. Two amounts that were exchanged leave every total right, so the checks alone do not show it. Until the confirmation no figure of this report is used.</p>`
-    + `<form method="post" action="/app/import/confirm">${ctx.head}${hidden('report_id', w.report_id)}${hidden('content_sha256', w.content_sha256)}<button>${icon('yes')}Confirm the report</button></form></section>` : '';
+    + (r.next ? `<p>The report has more lines. The button to confirm stands under its last lines.</p><p><a class="button quiet" href="${ctx.at}?report=${e(w.report_id)}&amp;after=${e(r.next)}">Next lines</a></p></section>` : `<form method="post" action="/app/import/confirm">${ctx.head}${hidden('report_id', w.report_id)}${hidden('content_sha256', w.content_sha256)}<button>${icon('yes')}Confirm the report</button></form></section>`) : '';
   const next = r.next ? `<p><a class="button quiet" href="${ctx.at}?report=${e(w.report_id)}&amp;after=${e(r.next)}">Next lines</a></p>` : '';
   const body = `${totals}${table}${next}`;
   return `<p><a class="button quiet" href="${ctx.at}">${icon('back')}Import the year</a></p><h2>${title(w)}</h2><dl><dt>Company on the report</dt><dd>${data(w.company ?? '')}</dd><dt>Period</dt><dd>${span(w)}</dd><dt>File</dt><dd>${driveFile(w.copy_file_id, w.name)}</dd><dt>Read</dt><dd>${e(when(w.read_at))} <span>${MEDIUM[w.medium] ?? ''}</span></dd>`
@@ -110,11 +110,11 @@ function oneHtml(ctx, r) {
 function earlyHtml(ctx, rows) {
   if (!rows.length) return '';
   const open = rows.filter((x) => !x.answer);
-  const button = (v, quiet) => `<button name="answer" value="${v}"${quiet ? ' class="quiet"' : ''}>${ANSWER[v]}</button>`;
+  const button = (v, quiet, box) => `<button name="answer" value="${v}"${quiet ? ' class="quiet"' : ''}${box ? ' data-some="row all"' : ''}>${ANSWER[v]}</button>`;
   const table = (list, box) => `<table class="wide"><tr>${box ? '<th>Choose</th>' : ''}<th>Date</th><th>Account</th><th>Description</th><th class="num">Debit</th><th class="num">Credit</th>${box ? '' : '<th>Answer</th>'}</tr>${list.map((x) => `<tr>${box ? `<td><input type="checkbox" name="row" value="${e(x.key)}" aria-label="Choose this row"></td>` : ''}<td>${e(x.day)}</td><td>${data(x.account)}</td><td>${data(x.text ?? '')}</td>${num(x.debit, 'CAD')}${num(x.credit, 'CAD')}${box ? '' : `<td><span>${ANSWER[x.answer]}</span></td>`}</tr>`).join('')}</table>`;
   const why = ctx.filed ? reasonAsk() : '';
-  return `<section class="panel" id="early"><h2>Rows before the first fiscal year</h2><p>These rows of the account transactions are dated before the first day of the first fiscal year. Decide whether they count in this year or belong to the opening balance.</p>`
-    + `${open.length ? `<form method="post" action="/app/import/early">${ctx.head}${table(open, true)}${why}<p><label><input type="checkbox" name="all" value="true" data-marks="row"> All rows without an answer</label></p><div class="row">${button('YEAR', false)}${button('OPENING', true)}</div></form>` : '<p>Every row has its answer.</p>'}`
+  return `<section class="panel" id="early"><h2>Rows before the first fiscal year</h2><p>These rows of the account transactions are dated before the first day of the first fiscal year. Decide whether they count in this year or belong to the opening balance.</p>${rows.length >= 1000 ? '<p class="notice">At most 1,000 rows are shown here, those without an answer first. The others follow after the answer.</p>' : ''}`
+    + `${open.length ? `<form method="post" action="/app/import/early">${ctx.head}${table(open, true)}${why}<p><label><input type="checkbox" name="all" value="true" data-marks="row"> All rows without an answer</label></p><div class="row">${button('YEAR', false, true)}${button('OPENING', true, true)}</div></form>` : '<p>Every row has its answer.</p>'}`
     + `${rows.length > open.length ? `<details><summary>Answered rows (${rows.length - open.length})</summary>${table(rows.filter((x) => x.answer), false)}<form method="post" action="/app/import/early">${ctx.head}${rows.filter((x) => x.answer).slice(0, 1000).map((x) => hidden('row', x.key)).join('')}${why}<p>Change the answer of all these rows</p><div class="row">${button('YEAR', true)}${button('OPENING', true)}</div></form></details>` : ''}</section>`;
 }
 
@@ -141,7 +141,7 @@ export function importHtml(r, csrf, cid, { y, years = [] } = {}) {
 
 // deps: { call(tool, input) } -> { view, text, ok }
 export async function importPost(action, form, cid, { call }) {
-  const no = (r, view = '') => ({ view, ok: false, text: `Not done: ${importRefusal(r)}.` });
+  const no = (r, view = '') => ({ view, ok: false, text: `Not done: ${importRefusal(r)}.`, why: r });
   if (action === 'start') {
     const r = await call('year_import', { company_id: cid, ...yearOf(form), ...reasonOf(form) });
     if (!r.ok) return no(r);

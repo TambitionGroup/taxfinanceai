@@ -48,7 +48,7 @@ test('a page in Chinese keeps names, codes, hidden values and scripts, and gains
   assert.equal(localize(html, 'zh'), '<title>首页</title><h1 translate="no">Home</h1><p>首页</p><code>Home</code><input type="hidden" name="Home" value="Home"><input placeholder="您的问题">'
     + '<p translate="no">Home <b>Home</b></p><p>Accepted, &lt;img src=x&gt;.</p><a title="首页">先放一放</a><script>Home</script><p>F-010：&lt;b&gt;</p>');
   assert.equal(localize('<optgroup label="Costs"><option translate="no">Costs</option></optgroup>', 'zh'), `<optgroup label="${ZH.Costs}"><option translate="no">Costs</option></optgroup>`, 'the name of a group of choices');
-  const v = localize('<p>Activated: x</p><p>The set-up ended with &lt;script&gt;&amp;.</p>', 'zh');
+  const v = localize('<p>Activated: x</p><p>The set-up was not completed. Set up the company again (reference &lt;script&gt;&amp;).</p>', 'zh');
   assert.ok(v.includes('&lt;script&gt;&amp;') && !v.includes('<script>'), v);
 });
 

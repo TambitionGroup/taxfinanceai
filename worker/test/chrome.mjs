@@ -1,4 +1,4 @@
-// A real browser for the tests of step 7. Chrome runs without a window and is driven through its DevTools protocol: it opens the pages at a server of this machine, which
+// A real browser for the tests of the pages. Chrome runs without a window and is driven through its DevTools protocol: it opens the pages at a server of this machine, which
 // gives them the head fields, the style sheets and the scripts of the Worker, and it takes real keys. What a press asks for is noted and answered with "nothing new", so that
 // the page stays. The browser reaches this machine alone. No package is needed. Synthetic values only.
 import { spawn, spawnSync } from 'node:child_process';
@@ -11,12 +11,13 @@ import { frame, lookAsset, pageScript } from '../src/look.js';
 import { deviceAsset } from '../src/device_view.js';
 import { formScript } from '../src/form_script.js';
 import { homeScript } from '../src/home_view.js';
+import { uploadScript } from '../src/upload_view.js';
 import { CID } from './trade_world.mjs';
 
 export const sleep = (ms) => new Promise((go) => { setTimeout(go, ms); });
 const NAMES = ['google-chrome', 'google-chrome-stable', 'chromium'];
 const RULE = "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'";  // the same as HEADERS of web.js (worker.test.mjs holds that one)
-const SCRIPT = { page: pageScript, form: formScript, home: homeScript, zh: () => formsScript('zh'), zht: () => formsScript('zht') };
+const SCRIPT = { page: pageScript, form: formScript, home: homeScript, upload: uploadScript, zh: () => formsScript('zh'), zht: () => formsScript('zht') };
 const asset = (path, lang) => {
   const script = SCRIPT[path.match(/^\/app\/assets\/([a-z]+)\.js$/)?.[1]];
   return script ? new Response(script(), { headers: { 'content-type': 'text/javascript; charset=utf-8' } }) : lookAsset(path) ?? deviceAsset(path, lang);
@@ -26,8 +27,8 @@ export const wholePage = (body, { lang = 'en', look = '1', here = '/app/', title
   company: { id: CID, name: 'CO-A Synthetic', code: 'COA' } }), lang);
 
 // pages: { name: (lang) => body }, papers: { name: a whole document }, framed: { kind: the document that stands in the frame of a page }. asked: what the browser asked for
-// besides pages and assets
-export async function serve(pages, papers = {}, framed = {}) {
+// besides pages and assets; answer(request): what a POST gets instead of "no answer now": { status, json }, or null
+export async function serve(pages, papers = {}, framed = {}, answer = null) {
   const asked = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -52,6 +53,8 @@ export async function serve(pages, papers = {}, framed = {}) {
     const parts = [];
     for await (const x of req) parts.push(x);
     if (url.pathname !== '/favicon.ico') asked.push({ method: req.method, path: url.pathname, query: url.search, by: req.headers['sec-fetch-dest'] ?? '', body: Buffer.concat(parts).toString('utf8') });
+    const gives = req.method === 'GET' ? null : answer?.(asked.at(-1));
+    if (gives) { res.writeHead(gives.status ?? 200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(gives.json)); }
     res.writeHead(req.headers['sec-fetch-dest'] === 'empty' ? 503 : 204, { 'cache-control': 'no-store' });  // a script of the page hears that there is no answer now, and the page keeps what it has
     return res.end();
   });

@@ -9,7 +9,7 @@ import { billSays } from './bill_codes.js';
 
 export const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
 export const data = (v) => `<span translate="no">${e(v)}</span>`;  // never put into the language of the page
-const digits = (cur) => { try { return new Intl.NumberFormat('en', { style: 'currency', currency: cur }).resolvedOptions().maximumFractionDigits; } catch { return 2; } };
+export const digits = (cur) => { try { return new Intl.NumberFormat('en', { style: 'currency', currency: cur }).resolvedOptions().maximumFractionDigits; } catch { return 2; } };
 // R-043: the original paper of a record, in Google Drive. files: the files of the answer, by the document of the system
 export const original = (files, id) => { const to = fileUrl(files?.[id]?.file_id); return to ? `<a href="${e(to)}" target="_blank" rel="noopener noreferrer">Original</a>` : ''; };
 // whole minor units as the page writes an amount

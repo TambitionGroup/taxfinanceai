@@ -142,6 +142,11 @@ def test_a_statement_that_does_not_add_up_is_named_with_its_difference_and_the_o
     r, marks = shown(w)
     assert [(x["statement_id"], x["reason"], x["difference_minor"], x["currency"]) for x in r["failed"]] == [(bad["statement_id"], "BALANCE_MISMATCH", m("10.00"), "CAD")]
     assert {x["statement_id"] for x in marks} == {good["statement_id"]}
+    assert [(x["opening_minor"], x["closing_minor"]) for x in r["failed"]] == [(m("30.00"), m("80.00"))], "the page names the balances that do not agree"
+    # a wrong amount is refused with its line and its field
+    for field, value in (("amount", "1.234"), ("amount", "99999999999999.00"), ("description", " ")):
+        no = w["inst"].web_call(bk.owner, "line_correct", company_id=bk.cid, statement_id=bad["statement_id"], reason_code="WRONG_AMOUNT", lines=[{"line_no": 1, "version_no": 1, field: value}])
+        assert (no["ok"], no.get("row"), no.get("field")) == (False, 1, field), (field, value, no)
     assert web(w, "line_confirm", statements=marks)["lines"] == 1 and counted(w, bad["statement_id"]) == (0, 1)
     one = web(w, "line_confirm_list", statement_id=bad["statement_id"], state="ALL")
     assert [(x["line_no"], x["out_minor"]) for x in one["lines"]] == [(1, m("40.00"))], "its lines are there for the correction beside the original"
@@ -149,6 +154,23 @@ def test_a_statement_that_does_not_add_up_is_named_with_its_difference_and_the_o
     web(w, "line_correct", statement_id=bad["statement_id"], reason_code="WRONG_AMOUNT", lines=[{"line_no": 1, "version_no": 1, "amount": "50.00"}])
     r, marks = shown(w)
     assert not r["failed"] and [x["statement_id"] for x in marks] == [bad["statement_id"]]
+
+
+# finding 5 of the review of block 2 (the full pass)
+def test_the_sums_of_a_statement_over_two_years_cover_all_its_lines(batch):
+    w, bk = batch, batch["bk"]
+    acct = new_account(bk, "6622", name="Over two years")
+    _, st = csv_import(bk, acct, "2025-12-15", "2026-01-14", [("2025-12-20", "SYNTHETIC BEFORE", "100.00"), ("2026-01-05", "SYNTHETIC AFTER", "-30.00")], "0.00", "70.00")
+    r = web(w, "line_confirm_list", account_id=acct, fiscal_year=2026, period_end="2026-12-31", state="ALL")
+    x = next(s for s in r["statements"] if s["statement_id"] == st["statement_id"])
+    assert (x["opening_minor"], x["in_minor"], x["out_minor"], x["closing_minor"]) == (0, m("100.00"), m("30.00"), m("70.00"))
+    assert (x["lines"], x["waiting"], x["others"], x["others_waiting"]) == (1, 1, 1, 1) and [y["description"] for y in r["lines"]] == ["SYNTHETIC AFTER"]
+    area = next(s for s in web(w, "area_banking", fiscal_year=2026)["statements"] if s["id"] == st["statement_id"])
+    assert (area["lines"], area["waiting"], area["others_waiting"]) == (1, 1, 1), area
+    # the whole statement in one list has no other lines
+    whole = web(w, "line_confirm_list", statement_id=st["statement_id"], state="ALL")
+    assert len(whole["lines"]) == 2 and "others" not in whole["statements"][0]
+    web(w, "line_confirm", statements=[{"statement_id": st["statement_id"], "lines": " ".join(y["mark"] for y in whole["lines"])}])
 
 
 # R-195 (11.16)

@@ -154,3 +154,15 @@ def test_what_a_person_may_not_do_is_grey_and_a_further_company_is_added(node_en
     """R-010, R-011, R-016, R-044, R-201, R-202: the buttons of an owner, an added CPA, a client and a suspended account; the mark of the company for tests"""
     out = run_node(node_env, "test/rights.test.mjs")
     assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 7" in out, out[-2000:]
+
+
+def test_a_refused_form_keeps_what_was_typed_and_says_beside_the_field_what_is_wrong(node_env):
+    """R-289: every form of every page, refused for each of its fields; a sentence for every rule on a field"""
+    out = run_node(node_env, "test/fields.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 6" in out, out[-4000:]
+
+
+def test_the_scripts_of_the_fields_and_of_the_upload_in_a_real_browser(node_env):
+    """R-289, F-446: which fields a button needs, a second press, a lost answer of the upload"""
+    out = run_node(node_env, "test/browser_rules.test.mjs")
+    assert "ℹ fail 0" in out and "ℹ cancelled 0" in out and "ℹ pass 5" in out, out[-4000:]

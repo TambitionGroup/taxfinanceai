@@ -2,7 +2,7 @@
 // shows and what its forms send; the rules have their tests in tests/test_inbox_change.py. Synthetic data only.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { inboxPage, inboxPost } from '../src/files_view.js';
+import { backView, inboxPage, inboxPost } from '../src/files_view.js';
 import { untranslated } from './chinese.mjs';
 
 const CID = '11111111-1111-4111-8111-111111111111';
@@ -34,6 +34,8 @@ test('year and kind can be changed, a file taken out and taken back; a closed ye
   assert.ok(!show([file({ locked: true })]).includes('/app/inbox/change'));
   const done = show([file({ state: 'ACCEPTED', processed: true })]);
   assert.ok(done.includes('name="reason_code"') && done.includes('<input type="text" name="reason"'));
+  // the file changed after it was read: its earlier state counts, so the database asks for the reason as well
+  assert.ok(show([file({ changed: true, processed_before: true })]).includes('<option value="OTHER">') && !show([file()]).includes('<option value="OTHER">'));
 });
 
 test('one kind is processed as a whole, with exactly the files that were shown', async () => {
@@ -46,6 +48,12 @@ test('one kind is processed as a whole, with exactly the files that were shown',
   const none = await press('process', { kind: 'INVOICE_EXPENSE', seen: 'synthfile00001 r1' }, { inbox_decide: { ok: true, files: 0, waiting: [] } });
   assert.equal(none.sent.length, 1, 'nothing was accepted: the agent is not called');
   assert.equal((await press('process', { kind: 'constructor', seen: '' })).r, null);
+  // a press for many takes only the files that stand on the page, and the page says how many others wait
+  const many = show(Array.from({ length: 405 }, (_, i) => file({ file_id: `synthfile${String(i).padStart(5, '0')}`, name: `Bill ${i}.pdf` })));
+  for (const [, seen] of many.matchAll(/name="seen" value="([^"]*)"/g)) assert.equal(seen.split(',').length, 400);
+  assert.ok(many.includes('5 more files wait that are not shown here.'));
+  assert.match((await press('decide', { decision: 'ACCEPT', all: 'true', seen: '', q_year: '2025', q_state: 'WAITING' }, { inbox_decide: { ok: false, code: 'E-NOT-FOUND', field: 'files' } })).r.text, /decided already/);
+  assert.equal(backView(F({ q_year: '2025', q_folder: '2025/21-Banking', q_state: 'WAITING' }), 'inbox'), '?folder=2025%2F21-Banking&state=WAITING', 'the switch at the top keeps the year');
 });
 
 test('a change sends what the person chose and says what followed', async () => {

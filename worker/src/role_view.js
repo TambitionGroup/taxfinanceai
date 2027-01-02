@@ -29,10 +29,10 @@ const ALLOWED = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask
   ...Object.entries(SETTLE_STEPS).filter(([k]) => !['refund', 'writeoff'].includes(k)).flatMap(([k, xs]) => xs.map((x) => `/app/payments/${k}/${x}`))]);
 export const clientMay = (path) => ALLOWED.has(path);
 // what only the person who holds the company does
-const HOLDER = new Set(['/app/reset/request', '/app/reset/preview', '/app/reset/confirm', '/app/reset/cancel', '/app/intake/bind', '/app/intake/setup', '/app/inbox/folder',
+const HOLDER = new Set(['/app/reset/request', '/app/reset/preview', '/app/reset/confirm', '/app/reset/cancel', '/app/intake/setup', '/app/inbox/folder',
   ...['add', 'user', 'offer', 'withdraw', 'allow', 'close', 'mark'].map((x) => `/app/people/${x}`), '/app/reports/release', '/app/dividends/accept']);
 // what the CPA of an own company does, once the company has one: the owner sees it
-const CPA = new Set(['/app/inbox/decide', '/app/extraction/confirm', '/app/extraction/confirm-page', '/app/trace/attest', '/app/ledger/mark', '/app/ledger/reconcile', '/app/ledger/explain', '/app/ledger/account', '/app/cpa/package', '/app/cpa/archive',
+const CPA = new Set(['/app/inbox/decide', '/app/extraction/confirm', '/app/extraction/confirm-page', '/app/extraction/choose', '/app/import/start', '/app/import/confirm', '/app/trace/attest', '/app/ledger/mark', '/app/ledger/reconcile', '/app/ledger/explain', '/app/ledger/account', '/app/cpa/package', '/app/cpa/archive',
   ...['make', 'choose', 'free', 'firm', 'letter', 'codes', 'entry', 'place', 'withdraw', 'review', 'reason'].map((x) => `/app/cpa/${x}`), '/app/costs/decide',
   ...['start', 'confirm', 'join', 'undo'].map((x) => `/app/match/${x}`), '/app/processed/rename']);
 // a suspended account reads and exports

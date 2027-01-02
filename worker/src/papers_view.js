@@ -75,7 +75,7 @@ export function papersHtml(r, papers, csrf, cid, { owner, y, typed, refusal, ear
   if (cpa.body !== undefined) return cpa;  // refused, or no fiscal year yet
   const ctx = `${hidden('csrf', csrf)}${hidden('company_id', cid)}${yearFields(y)}`;
   const stage = set?.ok ? set.stage : review?.stage;
-  const at = { at: `/app/c/${e(cid)}`, head: ctx, y, client: !owner, open: stage === 'OPEN', closed: stage === 'CLOSED', typed, refusal };
+  const at = { at: `/app/c/${e(cid)}`, cid, head: ctx, y, client: !owner, open: stage === 'OPEN', closed: stage === 'CLOSED', typed, refusal };
   const refused = (x) => (x && !x.ok ? `<section class="panel"><p>${e(setRefusal(x))}</p></section>` : '');
   const kept = new Set([...(set?.ok ? set.papers : []).map((p) => p.code), 'FREE_PAPER']);  // these stand in the list of papers above
   const reports = out?.ok ? { ...out, reports: out.reports.filter((k) => !kept.has(k.report)) } : null;

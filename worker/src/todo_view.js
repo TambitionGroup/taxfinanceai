@@ -24,8 +24,8 @@ const about = (t) => `${t.detail ? `<p>${data(t.detail)}</p>` : ''}${t.file_id |
   + `${t.back_note ? `<p class="notice warn"><span>Sent back by the CPA</span>: ${data(t.back_note)}</p>` : ''}`;
 const said = (t) => (t.answered_at ? `<p><strong>${STATE[t.answer] ?? ''}</strong>${t.later_on ? ` <span>until ${e(t.later_on)}</span>` : ''}, <span>${e(when(t.answered_at))}</span>${t.note ? `: ${data(t.note)}` : ''}</p>` : '');
 const post = (action, csrf, cid, t, body) => `<form method="post" action="/app/todo/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('todo_id', t.todo_id)}${body}</form>`;
-const answer = (csrf, cid, t) => post('answer', csrf, cid, t, `<div class="fields">${text('note', 'Note', { optional: true, max: 1000, hint: 'Required when you reject it' })}</div>`
-  + `<div class="row"><button name="answer" value="DONE">${icon('yes')}Done</button><button class="quiet" name="answer" value="DECLINED">${icon('no')}Reject</button></div>`)
+const answer = (csrf, cid, t) => post('answer', csrf, cid, t, `<div class="fields">${text('note', 'Note', { max: 1000, hint: 'Required when you reject it' })}</div>`
+  + `<div class="row"><button name="answer" value="DONE" data-free="note">${icon('yes')}Done</button><button class="quiet" name="answer" value="DECLINED">${icon('no')}Reject</button></div>`)
   + `<details><summary>Postpone</summary>${post('answer', csrf, cid, t, `${hidden('answer', 'LATER')}<div class="fields">${field('Postpone to', (id) => `<input type="date" id="${id}" name="later_on" required>`, 'You are reminded again on this day')}${text('note', 'Note', { optional: true, max: 1000 })}</div><p><button class="quiet">${icon('later')}Postpone</button></p>`)}</details>`;
 
 // the section of the Worklist: what the client has to do, and what was closed
@@ -45,7 +45,7 @@ export function answeredHtml(r, csrf, cid) {
   const list = (r?.open ?? []).filter((t) => t.state === 'ANSWERED');
   if (!list.length) return '';
   return `<h2>Answers of the client</h2>${list.map((t) => `<section class="card todo"><h3>${titleHtml(t)}</h3>${about(t)}${said(t)}<div class="row">${post('close', csrf, cid, t, `${hidden('decision', 'CLOSE')}<button>${icon('yes')}Confirm and close</button>`)}</div>`
-    + `<details><summary>Send it back</summary>${post('close', csrf, cid, t, `${hidden('decision', 'BACK')}<div class="fields">${text('note', 'What is still missing', { max: 1000 })}</div><p><button class="quiet">${icon('back')}Send it back</button></p>`)}</details></section>`).join('')}`;
+    + `<details><summary>Send it back</summary>${post('close', csrf, cid, t, `${hidden('decision', 'BACK')}<div class="fields">${text('note', 'What is still missing', { max: 400 })}</div><p><button class="quiet">${icon('back')}Send it back</button></p>`)}</details></section>`).join('')}`;
 }
 
 // deps: { call(tool, input) } -> { view, text, ok }

@@ -339,6 +339,10 @@ def choose(bk, x, who=None, **take):
                          choices=[{"key": k.replace("__", "."), "take": v} for k, v in take.items()])
 
 
+def decide(bk, x, **choice):
+    return bk.i.web_call(bk.owner, "reading_choose", company_id=bk.cid, record_id=x["rec"]["record_id"], choices=[choice])
+
+
 def got(bk, record_id):
     return bk.i.ok(bk.owner, "extraction_get", company_id=bk.cid, record_id=record_id)["records"][0]
 
@@ -414,6 +418,25 @@ def test_a_figure_that_differs_waits_for_a_person_whose_choice_counts(aw):
         assert i.sql("SELECT differences -> 0 ->> 'second' FROM tfai_second_reading WHERE record_id = %s", [x["rec"]["record_id"]]) == [("1205.00",)]
         assert i.sql("SELECT count(*) FROM tfai_audit_event WHERE action = 'READING_CHOSEN' AND subject_ref = %s", [f"extraction_record:{new['record_id']}"]) == [(1,)]
         assert choose(bk, x, line__700=take)["code"] == "E-EXTRACT-SUPERSEDED"
+
+
+# finding 8 of the review of block 2 (the full pass): a value on a later page is chosen only with the page on which the person compared it
+def test_a_choice_on_a_later_page_names_the_page(aw):
+    bk, i = aw["bk"], aw["inst"]
+    one = PAPERS["TAX_RETURN"]
+    far = [{**val(k, v, 10 + n), **({"locator": {"page": 3, "line": 10}} if k == "line.700" else {})} for n, (k, v) in enumerate(one)]
+    x = read(bk, one, None, kind="TAX_RETURN", values=far)
+    assert reasons(verify(bk, x, edit(one, line__700="1205.00") + [("line.760", "10.00")])) == ["READINGS_DIFFER"]
+    for seen in ({}, {"page_seen": 1}, {"page_seen": "3"}):
+        r = decide(bk, x, key="line.700", take="SECOND", **seen)
+        assert (r["code"], r["field"], r["key"], r["param"]) == ("E-PAGE-NOT-SEEN", "choices", "line.700", 3), seen
+    for page in (0, "4", 1.5):
+        assert decide(bk, x, key="line.760", take="SECOND", page=page)["code"] == "E-INPUT-DECISIONS", page
+    half = decide(bk, x, key="line.700", take="SECOND", page_seen=3)
+    assert half["ok"] is True, half
+    done = decide(bk, {"rec": half}, key="line.760", take="SECOND", page=4)
+    assert {v["key"]: (v["value"], v["locator"]["page"]) for v in done["values"] if v["key"] in ("line.700", "line.760")} == {"line.700": ("1205.00", 3), "line.760": ("10.00", 4)}
+    assert done["review"] == "COMPLETE" and i.sql("SELECT count(*) FROM tfai_audit_event WHERE action = 'READING_CHOSEN' AND subject_ref = %s", [f"extraction_record:{done['record_id']}"]) == [(1,)]
 
 
 # R-242 (7.24): what a difference is

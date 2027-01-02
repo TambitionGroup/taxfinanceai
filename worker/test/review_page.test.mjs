@@ -45,8 +45,7 @@ test('each page of the document has one form that carries exactly the values it 
     assert.ok(form(html, n).includes('data-rule="F-077"'));
   }
   assert.ok(!form(html, 1).includes('page_seen') && form(html, 2).includes('name="page_seen" value="2"'));
-  const js = await (await worker.fetch(new Request(`${ORIGIN}/app/assets/confirm.js`), env, ctx)).text();
-  assert.ok(js.includes('form.confirm-page'));
+  assert.ok(form(html, 2).includes('data-need="Go to page 2 and compare the value there first." required>'));
 });
 
 test('refused as a whole: no box, a changed value, a value decided after the page was shown', async () => {

@@ -66,6 +66,11 @@ test('a proposal of the AI stays open and marked; a person accepts it or writes 
   assert.equal((await recPost('explain', f({ do: 'explain', reason_code: 'constructor' }), CID, { call })).ok, false);
   assert.equal((await recPost('explain', new URLSearchParams({ fiscal_year: '2026', do: 'accept' }), CID, { call })).ok, false);
   assert.equal(sent.length, 0, 'nothing is sent without a reason or without a line');
+  next = { ok: false, code: 'E-STATE-TRANSITION', field: 'keys' };
+  r = await recPost('explain', f({ do: 'accept' }), CID, { call });
+  assert.deepEqual([r.text, r.why.field], ['Not done: mark only differences that have a proposed reason.', 'key']);
+  r = await recPost('explain', f({ do: 'withdraw' }), CID, { call });
+  assert.deepEqual([r.text, r.why.field], ['Not done: mark only differences that have a reason or a proposed reason.', 'key']);
   next = { ok: false, code: 'E-INPUT', field: 'reason' };
   assert.match((await recPost('explain', f({ do: 'explain', reason_code: 'OTHER' }), CID, { call })).text, /^Not done: write the reason/);
 });

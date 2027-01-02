@@ -82,11 +82,9 @@ test('Confirmation of one record: each value next to its image region; Drive pre
   // one form per value that waits: the F-077 box, Confirm and Does not match; the page loads the rule check
   const forms = html.match(/<form method="post" action="\/app\/extraction\/confirm"/g) ?? [];
   assert.equal(forms.length, Object.keys(P.values).length);
-  assert.ok(html.includes('data-rule="F-077"') && html.includes('<script type="module" src="/app/assets/confirm.js">'));
+  assert.ok(html.includes('data-rule="F-077" data-need="Tick to confirm this value matches the document." required>') && html.includes('data-free="confirm page_seen"'));
   const inputs = [...html.matchAll(/<input ([^>]*)>/g)].map((x) => x[1]).filter((i) => !i.includes('data-find'));  // the search of areas stands on every page
   assert.ok(inputs.every((i) => /^type="(hidden|checkbox)" /.test(i)), inputs.join('\n'));
-  const js = await (await worker.fetch(new Request(`${ORIGIN}/app/assets/confirm.js`), env, ctx)).text();
-  assert.ok(js.includes('"F-077"') && js.includes('Tick to confirm this value matches the document.'));
 });
 
 test('Confirmation POST: refused without the F-077 box, with a changed hash or cross-site; then confirmed once', async () => {
@@ -150,8 +148,7 @@ test('Confirmation of a value on page two: the outline is a locator only; confir
     // a page-one value has no page box
     const one = html.match(new RegExp(`<form [^>]*id="v-${P.values.period_end.value_id}">([\\s\\S]*?)</form>`));
     assert.ok(one && !one[1].includes('page_seen'));
-    const js = await (await worker.fetch(new Request(`${ORIGIN}/app/assets/confirm.js`), env, ctx)).text();
-    assert.ok(js.includes('page_seen') && js.includes('compare the value there first'));
+    assert.ok(form[1].includes('data-need="Go to page 2 and compare the value there first." required>'));
     // without the page box, or naming another page, K3 refuses; a malformed page is refused by the Worker
     let res = await decide('line.2.amount', 'CONFIRM', { confirm: 'true' });
     assert.equal(res.status, 409);

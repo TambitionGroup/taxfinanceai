@@ -21,6 +21,7 @@ const CODES = {
   'E-STORE-KEY': 'the storage of the platform is not available. The administrator has been notified; please try again later', 'E-STORE-BUSY': 'the storage does not answer at present. Please try again in a few minutes', 'E-STORE-DRIVE': 'the storage did not accept the file. Please try again in a few minutes',
   'E-STORE-REFUSED': 'the storage did not accept the file. Please contact the administrator', 'E-STORE-OWN-DRIVE': 'the files of this company lie in the Google Drive of its owner; put the file into the Inbox folder there', 'E-FILE-MISSING': 'the file is not available at present. The administrator has been notified',
   'E-STORE-NOT-THERE': 'the file did not arrive. Please choose it again', 'E-STORE-PLACE': 'the file did not arrive at its place and was not accepted. Please choose it again', 'E-STORE-TRASHED': 'the file did not arrive. Please choose it again', 'E-STORE-META': 'the file did not arrive completely. Please choose it again', 'E-INPUT': 'choose the fiscal year and the kind of the files', 'E-WEB-SESSION': 'you are signed out. Sign in again and choose the file once more',
+  'E-WEB-FORM': 'this page is too old. Load it again and choose the file once more', 'E-CLIENT-LIMIT': 'the hours of use of this month are used up',
 };
 export const uploadLabels = () => [...Object.values(UPLOAD_KINDS), ...Object.values(CODES), ...Object.values(SAY), ...Object.values(STORE), uploadRefusal({ code: 'E-UPLOAD-SIZE', number: 34, max: 20 }), uploadRefusal({ code: 'E-UPLOAD-STORAGE', use: 490, max: 500, number: 12 }), ...['OTHER', ''].map((use) => uploadRefusal({ code: 'E-UPLOAD-DUPLICATE', name: 'a.pdf', use, next: '2026-01-31' })), ...lostLabels()];
 // one refusal as a sentence, with the numbers that belong to it
@@ -32,8 +33,8 @@ export function uploadRefusal(r) {
   return CODES[code] ?? unknown(code);
 }
 
-const SAY = { wait: 'Waiting', check: 'Being checked', send: 'Being sent', store: 'Being stored', done: 'Stored', bad: 'Not stored', lost: 'The connection was lost. The file is sent again', net: 'the connection was lost. Please choose the file again',
-  type: CODES['E-UPLOAD-TYPE'], empty: CODES['E-UPLOAD-EMPTY'], size: `at most ${UPLOAD_MB} MB are accepted for one file`, none: 'Choose at least one file.', year: 'Choose the fiscal year and the kind of the files.', leave: 'Files are still being sent.' };
+const SAY = { wait: 'Waiting', check: 'Being checked', send: 'Being sent', store: 'Being stored', done: 'Stored', bad: 'Not stored', lost: 'The connection was lost. The file is sent again', read: 'the file cannot be read on this device. Please choose it again', net: 'the connection was lost. Please choose the file again',
+  type: CODES['E-UPLOAD-TYPE'], empty: CODES['E-UPLOAD-EMPTY'], size: `at most ${UPLOAD_MB} MB are accepted for one file` };
 const STORE = {
   WAITING: 'The storage of the platform is not connected yet, so files cannot be uploaded at present. The administrator connects it.',
   ENDED: 'The storage of the platform is not available at present: files cannot be uploaded or opened. The administrator has been notified. Nothing is lost.' };
@@ -48,8 +49,8 @@ export function uploadHtml(csrf, cid, { years = [], y, kind = '' } = {}) {
   return `<section class="panel upload" id="upload"><h2>Upload files</h2><form method="post" action="/app/upload/begin" data-upload data-max="${UPLOAD_MB}" data-types="${UPLOAD_TYPES.join(' ')}"><input type="hidden" name="csrf" value="${e(csrf)}"><input type="hidden" name="company_id" value="${e(cid)}">`
     + `<div class="fields"><div class="field"><label for="up-year">Fiscal year</label>${year}<span class="hint">The year in which the fiscal year starts</span></div>`
     + `<div class="field"><label for="up-kind">Kind</label><select id="up-kind" name="kind" required><option value="">Choose</option>${Object.entries(UPLOAD_KINDS).map(([k, t]) => `<option value="${k}"${k === kind ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`
-    + `<div class="field"><label for="up-files">Files to upload</label><input type="file" id="up-files" multiple accept="${UPLOAD_TYPES.map((t) => `.${t}`).join(',')},image/jpeg,image/png,application/pdf"><span class="hint">PDF, JPG, PNG, Excel, Word, CSV, OFX, QBO, QFX or text, at most ${UPLOAD_MB} MB each. A phone can take a picture here.</span></div></div>`
-    + `<p class="row"><button data-start disabled>${icon('send')}Upload</button> <a class="button quiet" href="/app/c/${e(cid)}/inbox" data-again hidden>${icon('refresh')}Show the files</a></p><p class="msg" role="alert" data-note></p><ul class="uploads" aria-live="polite"></ul>`
+    + `<div class="field"><label for="up-files">Files to upload</label><input type="file" id="up-files" required multiple accept="${UPLOAD_TYPES.map((t) => `.${t}`).join(',')},image/jpeg,image/png,application/pdf"><span class="hint">PDF, JPG, PNG, Excel, Word, CSV, OFX, QBO, QFX or text, at most ${UPLOAD_MB} MB each. A phone can take a picture here.</span></div></div>`
+    + `<p class="row"><button data-start disabled>${icon('send')}Upload</button> <a class="button quiet" href="/app/c/${e(cid)}/inbox" data-again hidden>${icon('refresh')}Show the files</a></p><ul class="uploads" aria-live="polite"></ul>`
     + `${Object.entries(SAY).map(([k, t]) => `<span data-say="${k}" hidden>${t}</span>`).join('')}</form><noscript><p class="notice warn">Files can be uploaded only when the browser allows scripts for this site.</p></noscript>`
     + '<script type="module" src="/app/assets/upload.js"></script></section>';
 }
@@ -67,11 +68,12 @@ function uploadPage(document, window) {
   if (!form) return;
   const $ = (q) => form.querySelector(q);
   const say = (k) => ($(`[data-say="${k}"]`) || {}).textContent || '';
-  const [start, list, note, files, again] = [$('[data-start]'), $('.uploads'), $('[data-note]'), $('#up-files'), $('[data-again]')];
+  const [start, list, files, again] = [$('[data-start]'), $('.uploads'), $('#up-files'), $('[data-again]')];
   const max = Number(form.dataset.max) * 1048576;
   const types = form.dataset.types.split(' ');
   let busy = false;
-  start.disabled = false;
+  const off = form.elements.kind.disabled;  // who may not upload sees the box grey, and it stays grey
+  start.disabled = off;
   window.addEventListener('beforeunload', (ev) => { if (busy) ev.preventDefault(); });
   const post = async (path, fields, body) => {
     const data = new window.FormData();
@@ -100,16 +102,24 @@ function uploadPage(document, window) {
     if (!types.includes((file.name.split('.').pop() || '').toLowerCase())) return show('bad', say('type'));
     if (!file.size) return show('bad', say('empty'));
     if (file.size > max) return show('bad', say('size'));
-    const sum = [...new Uint8Array(await window.crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    let sum;
+    try {
+      sum = [...new Uint8Array(await window.crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    } catch {
+      return show('bad', say('read'));  // moved, renamed or locked since it was chosen
+    }
+    let id = '';
     for (let n = 1; ; n += 1) {
       try {
-        let r = await post('/app/upload/begin', { year, kind, name: file.name, size: String(file.size), sha256: sum });
+        // after a lost answer the server may have the whole file: it is asked first, so that the same file is not taken for a second one
+        let r = id ? await post('/app/upload/finish', { upload_id: id }) : null;
+        if (!r?.ok || r.state === 'OPEN') r = await post('/app/upload/begin', { year, kind, name: file.name, size: String(file.size), sha256: sum });
         if (r.ok && r.state === 'OPEN') {
+          id = r.upload_id;
           if (r.way === 'SERVER') {
             show('send');
-            r = await post('/app/upload/send', { upload_id: r.upload_id }, file);
+            r = await post('/app/upload/send', { upload_id: id }, file);
           } else {
-            const { upload_id: id } = r;
             // Google may have the whole file although its answer did not arrive: the server looks, so the end is asked in every case
             show('send');
             const sent = await window.fetch(r.url, { method: 'PUT', body: file, credentials: 'omit', referrerPolicy: 'no-referrer' }).then((x) => x.ok, () => false);
@@ -132,14 +142,14 @@ function uploadPage(document, window) {
       }
     }
   };
+  // the year, the kind and the files are asked for by the browser; page.js says beside the field what is missing (field_script.js)
   form.addEventListener('submit', async (ev) => {
+    if (ev.defaultPrevented) return;  // there is no connection
     ev.preventDefault();
     if (busy) return;
     const year = form.elements.year.value.trim();
     const kind = form.elements.kind.value;
     const chosen = [...files.files];
-    note.textContent = !year || !kind ? say('year') : !chosen.length ? say('none') : '';
-    if (note.textContent) return;
     busy = true;
     start.disabled = true;
     const rows = chosen.map((f) => [f, row(f)]);
@@ -147,12 +157,14 @@ function uploadPage(document, window) {
     let good = 0;
     for (const [f, show] of rows) if (await one(f, show, year, kind)) good += 1;
     busy = false;
-    start.disabled = false;
+    start.disabled = off;
     files.value = '';
     again.hidden = false;
     if (good === rows.length) window.setTimeout(() => { if (!files.files.length) window.location.assign(`${again.href}?year=${encodeURIComponent(year)}`); }, 1500);
   });
 }
+// what stops an upload before it reaches the database, as the script of the box reads it: signed out, an old page, the hours of the month
+export const uploadStop = (code, lang) => new Response(JSON.stringify({ ok: false, code, text: textIn(uploadRefusal({ code }), lang) }), { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 export const uploadScript = () => `${SCRIPT_HEAD}(${uploadPage.toString()})(document, window);\n`;
 
 const FIELDS = { year: /^[0-9]{4}$/, size: /^[0-9]{1,12}$/ };

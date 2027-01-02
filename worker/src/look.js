@@ -7,6 +7,7 @@ import { FONTS } from './fonts.js';
 import { KAI, KAIT_CHARS, KAI_CHARS, KAI_RANGE } from './kai_fonts.js';
 import { PICTURES } from './pictures.js';
 import { TOWN } from './town_pictures.js';
+import { FIELD_SAYS, PATTERN_SAYS, bindFields } from './field_script.js';
 import { LANGS } from './lang.js';
 import { SEARCH_WORDS, bindSearch, searchHtml } from './search_view.js';
 import { yearsHtml } from './years.js';
@@ -44,7 +45,7 @@ const COMMON = { 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 
   'E-REVIEW-DONE': 'this year is marked as reviewed already', 'E-REVIEW-NONE': 'this year is not marked as reviewed',
   'E-HOLDER-ONLY': 'only the person who holds this company can do this', 'E-CPA-DOES': 'this company has a CPA, who does this step', 'E-ADMIN-ONLY': 'only the administrator can do this',
   'E-ACCOUNT-SUSPENDED': 'this account is suspended: it can read and export, nothing else', 'E-ACCESS-READ-ONLY': 'the permission of the CPA is for reading only', 'E-AUTH-ENTITLEMENT': 'this account cannot open a company',
-  'E-INPUT': 'an entry is not right', 'E-NOT-FOUND': 'not found in this company', 'E-STORE-PLATFORM': 'the files of this company lie in the storage of the platform, which needs no set-up',
+  'E-INPUT': 'an entry is not right', 'E-AMT-PRECISION': 'this amount has too many decimals', 'E-AMT-RANGE': 'this amount is too large', 'E-NOT-FOUND': 'not found in this company', 'E-STORE-PLATFORM': 'the files of this company lie in the storage of the platform, which needs no set-up',
   'E-STORE-OWN-DRIVE': 'the files of this company lie in the Google Drive of its owner', 'E-RELEASE-STATE': 'this version cannot be released; look at the list again', 'E-MAINTENANCE': 'the system is being updated; try again in a few minutes' };
 export const commonLabels = () => Object.values(COMMON);
 export const unknown = (code) => COMMON[code] ?? `the system could not complete this step (reference ${/^E-[A-Z0-9-]{1,40}$/.test(String(code)) ? code : 'E-UNAVAILABLE'})`;
@@ -320,7 +321,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--link);vertical-al
 .field.off{display:none}
 .field .saved{color:var(--link)}
 .fixed{display:block;min-height:36px;padding:7px 0;border-bottom:1px solid var(--rule)}
-.msg{color:var(--rose)}
+.msg{color:var(--rose)}form .msg.wrong{display:block;font-size:13px;line-height:1.3;margin-top:3px;font-weight:600}form .notice.msg{color:var(--text)}
+:is(input,select,textarea)[aria-invalid=true]{border:2px solid var(--rose)}
 .lead{color:var(--soft)}
 .notice{margin:0 0 14px;padding:9px 14px;border-radius:3px;border:1px solid var(--rule);background:var(--raise);max-width:none}
 .notice.bad{background:var(--red);border-color:var(--red)}
@@ -356,11 +358,11 @@ td.acts{min-width:250px}.choice textarea{min-height:36px;height:36px;padding:5px
 textarea{width:100%;min-height:72px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
 .group>summary span{margin-left:12px;color:var(--soft)}
 .review{display:grid;grid-template-columns:minmax(320px,5fr) minmax(0,7fr);gap:16px;align-items:start}
-.document{position:sticky;top:10px}
+.review>*{min-width:0}.document{position:sticky;top:10px}
 .document iframe{width:100%;height:calc(100vh - 70px);border:1px solid var(--rule);background:#fff}
 .review form{margin:0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .review td form label{flex:1 1 100%}
-.review form.decide{display:block;margin:0 0 12px}.review form.decide .row{margin-top:10px}kbd{margin-left:4px;padding:0 5px;border:1px solid currentColor;border-radius:3px;font:inherit;font-size:12px;opacity:.8}.field .msg.note{color:var(--soft);font-weight:400}tr[aria-current]{background:var(--raise)}input:invalid{border-color:var(--rose)}
+.review form.decide{display:block;margin:0 0 12px}.review form.decide .row{margin-top:10px}kbd{margin-left:4px;padding:0 5px;border:1px solid currentColor;border-radius:3px;font:inherit;font-size:12px;opacity:.8}.field .msg.note{color:var(--soft);font-weight:400}tr[aria-current]{background:var(--raise)}input:user-invalid{border-color:var(--rose)}
 td select{min-width:8.5em}
 .review td button{min-height:30px;padding:3px 10px;font-size:14px}
 .statement h3{margin:18px 0 4px}details.cut{margin:0}details.cut>summary{padding:0;color:inherit;list-style:none}details.cut>summary::-webkit-details-marker{display:none}tr.bad{background:var(--raise)}.answer{position:sticky;bottom:0;z-index:2;background:var(--ground)}.answer h2{margin:0}table.correct input[type=text]{width:100%}.correct>.row{margin-top:12px}.review form.correct{display:block}
@@ -527,9 +529,11 @@ const working = (here) => `<div class="working" role="status" hidden><span>Loadi
 export const poll = (to) => `<span hidden data-poll="${e(to)}"></span><p class="hint" data-still hidden>This page no longer updates by itself. Load it again to see the present state.</p>`;
 function bindPage(doc, win) {
   let timer = 0;
+  let sent = 0;
   const box = () => doc.querySelector('.working');
   const rest = () => {
     win.clearTimeout(timer);
+    sent = 0;
     doc.body.classList.remove('busy', 'late');
     if (box()) box().hidden = true;
     for (const x of doc.querySelectorAll('[aria-busy]')) x.removeAttribute('aria-busy');
@@ -541,7 +545,13 @@ function bindPage(doc, win) {
     win.clearTimeout(timer);
     timer = win.setTimeout(() => doc.body.classList.add('late'), 5000);
   };
-  doc.addEventListener('submit', (ev) => { if (!ev.defaultPrevented) press(ev.submitter); });
+  // a second press within 5 seconds sends nothing: the first one is on its way
+  doc.addEventListener('submit', (ev) => {
+    if (ev.defaultPrevented) return;
+    if (sent && Date.now() - sent < 5000) { ev.preventDefault(); return; }
+    sent = Date.now();
+    press(ev.submitter);
+  });
   doc.addEventListener('click', (ev) => {
     const a = ev.target.closest?.('a[href]');
     if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
@@ -601,7 +611,7 @@ function bindPage(doc, win) {
   }
 }
 export function pageScript() {
-  return `const __name = (f) => f;\n(${bindPage.toString()})(document, window);\n(${bindSearch.toString()})(document, window, ${JSON.stringify(SEARCH_WORDS)});\n`;
+  return `const __name = (f) => f;\n(${bindPage.toString()})(document, window);\n(${bindSearch.toString()})(document, window, ${JSON.stringify(SEARCH_WORDS)});\n(${bindFields.toString()})(document, window, ${JSON.stringify(FIELD_SAYS)}, ${JSON.stringify(PATTERN_SAYS)});\n`;
 }
 
 export function frame(title, body, ctx = {}) {

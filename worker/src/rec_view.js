@@ -30,7 +30,7 @@ const WHAT = { PAID: 'GST/HST paid', REFUND: 'GST/HST refund', INSTALMENT: 'Inst
 const MARK = { NEW: 'New', CHANGED: 'Changed' };
 const CODES = { 'E-REC-OPEN': 'something of this year still waits for a confirmation or a review', 'E-LEDGER-ACCOUNT-USED': 'this account of the ledger belongs to another bank account already' };
 const FIELD = { keys: 'mark at least one difference; one that has its answer already cannot be answered again', reason: 'write the reason in at least three letters', adjustment_id: 'choose the adjusting entry', reason_code: 'choose a reason that fits this kind of difference',
-  ledger_account: 'the ledger has no such account' };
+  ledger_account: 'the ledger has no such account', proposed: 'mark only differences that have a proposed reason', answered: 'mark only differences that have a reason or a proposed reason', many: 'mark at most 200 differences at once' };
 export const recLabels = () => [SOURCE, GROUP, CODE, REASON, Object.fromEntries(Object.entries(OPEN).map(([k, [t]]) => [k, t])), GAP, WHY, PART, WHAT, MARK, CODES, FIELD].flatMap((x) => Object.values(x));
 export const recRefusal = (r) => CODES[r?.code] ?? (['E-INPUT', 'E-INPUT-TEXT', 'E-NOT-FOUND', 'E-STATE-TRANSITION'].includes(r?.code) ? FIELD[r.field] : undefined) ?? invoiceRefusal(r);
 
@@ -92,11 +92,11 @@ function groupHtml(ctx, group, items, r) {
   const picks = may ? items.filter(group === 'EXPLAINED' ? returnable : answerable) : [];
   const table = `<table class="wide"><tr>${picks.length ? '<th></th>' : ''}<th>About</th><th>In the documents</th><th>In the ledger</th><th class="num">Difference</th><th>Reason</th></tr>${items.map((x) => (picks.length && !picks.includes(x) ? itemHtml(ctx, x, false).replace('<tr>', '<tr><td></td>') : itemHtml(ctx, x, picks.length > 0))).join('')}</table>`;
   const reasons = Object.entries(REASON).filter(([k]) => (k !== 'RATE_ACCEPTED' || group === 'OTHER_RATE') && (k !== 'ADJUSTING_ENTRY' || r.entries?.length));
-  const acts = !picks.length ? '' : group === 'EXPLAINED' ? '<p class="row"><button name="do" value="withdraw" class="quiet">Take the reason back</button></p>'
-    : `<div class="fields"><label>Reason <select name="reason_code"><option value="">Choose the reason</option>${reasons.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>`
-      + `${r.entries?.length ? `<label>Adjusting entry <select name="adjustment_id"><option value="">None</option>${r.entries.map((n) => `<option value="${e(n.id)}" translate="no">${e(n.no)}: ${e(n.day)} ${e(n.text)} ${minor(n.amount, ctx.currency)}</option>`).join('')}</select></label>` : ''}`
-      + '<label>In own words <input name="reason" maxlength="400" autocomplete="off"></label></div>'
-      + `<p class="row"><button name="do" value="explain">${icon('yes')}Mark as explained</button>${picks.some((x) => x.state === 'PROPOSED') ? `<button name="do" value="accept" class="quiet">${icon('yes')}Accept the proposed reason</button><button name="do" value="withdraw" class="quiet">Do not accept the proposal</button>` : ''}</p>`;
+  const acts = !picks.length ? '' : group === 'EXPLAINED' ? '<p class="row"><button name="do" value="withdraw" class="quiet" data-some="key">Take the reason back</button></p>'
+    : `<div class="fields"><div class="field"><label><span>Reason</span><select name="reason_code" required><option value="">Choose the reason</option>${reasons.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label></div>`
+      + `${r.entries?.length ? `<div class="field"><label><span>Adjusting entry</span><select name="adjustment_id" data-if="reason_code:ADJUSTING_ENTRY"><option value="">None</option>${r.entries.map((n) => `<option value="${e(n.id)}" translate="no">${e(n.no)}: ${e(n.day)} ${e(n.text)} ${minor(n.amount, ctx.currency)}</option>`).join('')}</select></label></div>` : ''}`
+      + '<div class="field"><label><span>Reason in your own words</span><input type="text" name="reason" maxlength="400" autocomplete="off" data-if="reason_code:OTHER"></label><span class="hint">Needed for “Another reason”</span></div></div>'
+      + `<p class="row"><button name="do" value="explain" data-some="key">${icon('yes')}Mark as explained</button>${picks.some((x) => x.state === 'PROPOSED') ? `<button name="do" value="accept" class="quiet" data-some="key" data-free="reason_code! reason! adjustment_id!">${icon('yes')}Accept the proposed reason</button><button name="do" value="withdraw" class="quiet" data-some="key" data-free="reason_code! reason! adjustment_id!">Do not accept the proposal</button>` : ''}</p>`;
   const inner = acts ? `<form method="post" action="/app/ledger/explain">${ctx.head}${yearFields(ctx.y)}${table}${acts}</form>` : table;
   const all = r.groups?.[group] ?? items.length;
   return `<details class="group" open><summary><b>${GROUP[group]}</b><span>${e(all)}</span></summary>${inner}</details>`;
@@ -173,7 +173,7 @@ export function recHtml(r, csrf, cid, { y, client = false, asked = {} } = {}) {
 // deps: { call(tool, input) } -> { view, text, ok }
 export async function recPost(action, form, cid, { call }) {
   const view = '#reconcile';
-  const no = (r) => ({ view, ok: false, text: `Not done: ${recRefusal(r)}.` });
+  const no = (r) => ({ view, ok: false, text: `Not done: ${recRefusal(r)}.`, why: r.field === 'keys' ? { ...r, field: 'key' } : r });
   if (action === 'account') {
     const ledger = get(form, 'ledger_account');
     const r = await call('ledger_account_link', { company_id: cid, account_id: get(form, 'account_id'), ...(ledger ? { ledger_account: ledger } : {}) });
@@ -186,13 +186,15 @@ export async function recPost(action, form, cid, { call }) {
     const r = await call('reconcile_year', { company_id: cid, ...year });
     return r.ok ? { view, ok: true, text: r.open_differences === 1 ? 'The year is reconciled: 1 difference.' : `The year is reconciled: ${r.open_differences} differences.` } : no(r);
   }
-  const keys = form.getAll('key').map(String).filter((k) => k && k.length <= 120).slice(0, 200);
+  const keys = form.getAll('key').map(String).filter((k) => k && k.length <= 120);
+  const at = (r, field) => ({ ...no({ ...r, field }), why: { ...r, field: 'key' } });
   if (!keys.length) return no({ code: 'E-INPUT', field: 'keys' });
+  if (keys.length > 200) return at({ code: 'E-INPUT' }, 'many');
   const how = get(form, 'do');
   const [code, reason, entry] = ['reason_code', 'reason', 'adjustment_id'].map((k) => get(form, k));
   if (how === 'explain' && !Object.hasOwn(REASON, code)) return no({ code: 'E-INPUT', field: 'reason_code' });
   const said = how === 'accept' ? { accept: true } : how === 'withdraw' ? { withdraw: true } : { reason_code: code, ...(reason ? { reason } : {}), ...(code === 'ADJUSTING_ENTRY' && entry ? { adjustment_id: entry } : {}) };
   const r = await call('difference_explain', { company_id: cid, ...year, keys, ...said });
-  if (!r.ok) return no(r);
+  if (!r.ok) return r.code === 'E-STATE-TRANSITION' && r.field === 'keys' && ['accept', 'withdraw'].includes(how) ? at(r, how === 'accept' ? 'proposed' : 'answered') : no(r);
   return { view, ok: true, text: `${how === 'withdraw' ? 'The answer is taken back' : 'The reason is recorded'}. Differences left: ${r.open_differences}.` };
 }

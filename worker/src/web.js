@@ -10,6 +10,7 @@ import { LOOKS, frame, icon, lookAsset, lookOf, onward, pageScript, money, notic
 import { AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi } from './home_view.js';
 import { areasHtml } from './areas_view.js';
 import { CHIPS, answer } from './ask.js';
+import { formState, reasonIn } from './form_state.js';
 import { LANGS, formsScript, langOf, localize, textIn } from './lang.js';
 import { fillPost, numberPost } from './settings_papers_view.js';
 import { recordsLocation, refusalText, settingsPage, settingsScript, submitSettings } from './settings_view.js';
@@ -40,9 +41,9 @@ import { marksHtml, marksQuery } from './mark_view.js';
 import { lockPost, papersHtml, papersPost } from './papers_view.js';
 import { logHtml } from './log_view.js';
 import { deviceAsset, deviceHtml } from './device_view.js';
-import { UPLOAD_CSP, storeNotice, uploadPost, uploadScript } from './upload_view.js';
+import { UPLOAD_CSP, storeNotice, uploadPost, uploadScript, uploadStop } from './upload_view.js';
 import { CONFIRM_FRAME_SRC, attestInput, attestScript, chooseInput, confirmInput, confirmListHtml, confirmPageInput,
-  confirmRecordHtml, confirmScript, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
+  confirmRecordHtml, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { costsHtml, costsPost } from './costs_view.js';
 import { gstHtml, gstPost } from './gst_view.js';
@@ -294,11 +295,14 @@ function proposalHtml(p, csrf, cid, pid) {
 }
 
 const USED_UP = new Error('E-CLIENT-LIMIT');
+// the steps of the upload are read by a script, not shown: each stop answers it in its own form (upload_view.js)
+const uploading = (request) => request.method === 'POST' && new URL(request.url).pathname.startsWith('/app/upload/');
 export async function handleWeb(request, deps) {
   try {
     return await answerWeb(request, deps);
   } catch (x) {
     if (x !== USED_UP) throw x;
+    if (uploading(request)) return uploadStop('E-CLIENT-LIMIT', pageLang(request));
     return page('Monthly limit reached', `<p>${signinRefusal('E-CLIENT-LIMIT')}</p>${SUPPORT}`, 403, {}, { look: cookieOf(request, LOOK_COOKIE), lang: pageLang(request), here: '/app/' });
   }
 }
@@ -308,7 +312,8 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
   const lang = pageLang(request);
   const ai = Object.hasOwn(AI, cookieOf(request, AI_COOKIE)) ? cookieOf(request, AI_COOKIE) : '';
   let here = '/app/';  // the page a change of the look comes back to
-  const html = (title, body, status = 200, extra = {}) => page(title, body, status, extra, { ...ctx, look, lang, here, ai });
+  let refusedForm = null;  // full pass (R-289): what the person had sent when the last step was refused; the form of the page gets it back
+  const html = (title, body, status = 200, extra = {}) => page(title, refusedForm ? formState(body, refusedForm) : body, status, extra, { ...ctx, look, lang, here, ai });
   const lead = (next, set = []) => onward(next, { lang, look: lookOf(look), link: textIn('Continue', lang), cookies: set });
   const url = new URL(request.url);
   const path = url.pathname;
@@ -389,11 +394,6 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
 
-  if (request.method === 'GET' && path === '/app/assets/confirm.js') {
-    // FU-11 item 0, S06: the field rule check of the Confirmation view's F-077 box (no company data)
-    return new Response(confirmScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
-      'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
-  }
   if (request.method === 'GET' && path === '/app/assets/attest.js') {
     // FU-32, R1A2-REV-007: the field rule check of the Trace view's attestation reason, F-157 (no company data)
     return new Response(attestScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
@@ -461,8 +461,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
   const tokenSha = await sha256Hex(token);
   const cookies = [];
   let denied = false;  // the last step was refused because it is the CPA's
+  let sent = null;  // the form that arrived with this request
+  let refusal = null;  // the last answer of the database, when it was a refusal
   const call = async (tool, input) => {  // identity from the session, re-checked per call
     const r = await db.webCall(tokenSha, tool, input);
+    refusal = r?.ok === false ? r : null;
     denied = r?.code === 'E-AUTH-ROLE';
     if (r?.code === 'E-CLIENT-LIMIT') throw USED_UP;  // the hours of the month ended in the middle of the work; K3 has closed the session
     return r;
@@ -483,6 +486,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const status = note.status ?? 200;
     here = path + url.search;
     if (denied && note.kind === 'bad') note = { ...note, text: 'Only the CPA can do this.' };
+    refusedForm = sent && note.kind === 'bad' && !denied ? { action: new URL(request.url).pathname, form: sent, refusal: note.why ?? refusal, says: reasonIn(textIn(note.text, lang)) } : null;
     const top = notice(note.text, note.kind ?? 'ok') + (note.next ? `<p><a class="button quiet" href="/app/?company=${note.next}">${icon('home')}What waits next</a></p>` : '') + (note.more ?? '');
     const shown = (co) => ({ id: co.company_id, name: co.legal_name, code: co.code, archived: !!co.archived, marked: co.test_company === true });
     const cpaOnly = (view) => html(outlineTitle(view), outlineHtml(view), 403);  // R-219: readable, grey and without any record
@@ -790,7 +794,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
   const withCookies = (r) => { for (const x of cookies) r.headers.append('set-cookie', x); return r; };
   if (request.method === 'GET') return withCookies(await show(path, {}, url));
   const session = token ? await db.webSessionGet(tokenSha) : { ok: false };
-  if (!session.ok) return html('Signed out', '<p>Sign in again.</p>', 403);
+  if (!session.ok) return uploading(request) ? uploadStop('E-WEB-SESSION', lang) : html('Signed out', '<p>Sign in again.</p>', 403);
   let from = null;  // { cid, on }: the step was taken on the Home page and goes on there
   const done = (path, text) => (from ? show('/app/', { text }, new URL(`/app/?company=${from.cid}&on=${from.on}`, origin))
     : show(path, { text, next: path.match(/^\/app\/c\/([0-9a-f-]{36})\//i)?.[1] }));
@@ -806,10 +810,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return html('Refused', '<p>Malformed request.</p>', 400);
     }
     if (await sha256Hex(String(form.get('csrf') ?? '')) !== session.csrf_sha256) {
-      return html('Refused', '<p>The form has expired. Reload the page.</p>', 403);
+      return uploading(request) ? uploadStop('E-WEB-FORM', lang) : html('Refused', '<p>The form has expired. Reload the page.</p>', 403);
     }
     if (YEAR_NAME.test(String(form.get('page_year') ?? ''))) formYear = String(form.get('page_year'));
     form.delete('page_year');
+    sent = form;
     if (path === '/app/signout') {
       await db.webSessionClose(await sha256Hex(token));
       return to('/app/', { 'set-cookie': `${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0` });
@@ -872,7 +877,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const cid = String(form.get('company_id') ?? '');
     if (!UUID_RE.test(cid)) return html('Refused', '<p>Malformed request.</p>', 400);
     const at = (view) => `/app/c/${cid}/${view}`;
-    const land = (view, r) => show(at(view), { text: r.text, more: r.more, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, new URL(at(view), origin)));
+    const land = (view, r) => show(at(view), { text: r.text, more: r.more, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409, why: r.why }) }, new URL(r.view, new URL(at(view), origin)));
     if (path === '/app/outlook/connect') {  // step 7: the owner goes to the sign-in at Microsoft with their own mailbox
       const r = await outlookBegin(cid, { call, db, way: outlook });
       if (!r) return show(path);
@@ -1009,7 +1014,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const page = ['processed', 'invoices', 'payroll'].find((k) => k === form.get('back')) ?? 'inbox';
       const r = await call('intake_request', { company_id: cid, entry: 'PROCESS_INBOX' });
       if (r.ok) wakeAfter('intake_request', r);
-      return land(page, { view: backView(form), ok: r.ok, text: !r.ok ? `Not started: ${intakeRefusal(r)}.` : r.coalesced ? 'The Inbox is being processed already.' : 'The Inbox is being processed. The files appear here within a few minutes.' });
+      return land(page, { view: backView(form, page), ok: r.ok, text: !r.ok ? `Not started: ${intakeRefusal(r)}.` : r.coalesced ? 'The Inbox is being processed already.' : 'The Inbox is being processed. The files appear here within a few minutes.' });
     }
     if (path === '/app/intake/cancel') {
       const r = await call('intake_cancel', { company_id: cid, request_id: rid });
@@ -1026,11 +1031,6 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       wakeAfter('company_setup_request', r);
       return done(at('inbox'), r.state === 'READY' ? 'This company is already set up.'
         : 'The automation agent looks for the folders of this company; this page shows the result in about a minute.');
-    }
-    if (path === '/app/intake/bind') {
-      const r = await call('agent_bind', { company_id: cid });
-      return r.ok ? done(at('inbox'), 'The automation agent is connected to this company.')
-        : refused(at('inbox'), `Not connected: ${intakeRefusal(r)}.`);
     }
     // Owner order of 2026-12-25: the forms of the pages Inbox, Worklist, Ledger and comparison and Working papers, and the four checks
     const file = path.match(/^\/app\/inbox\/([a-z]+)$/);
@@ -1062,7 +1062,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const lines = path.match(/^\/app\/lines\/([a-z]+)$/);
     if (lines) {
       const r = await linesPost(lines[1], form, cid, { call });
-      if (r) return show(at('bookkeeping'), { text: r.text, more: r.more, ...(r.ok ? {} : { kind: 'bad', status: 409, bad: r.bad }) }, new URL(`${at('bookkeeping')}${r.view}`, origin));
+      if (r) return show(at('bookkeeping'), { text: r.text, more: r.more, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409, bad: r.bad, why: r.why }) }, new URL(`${at('bookkeeping')}${r.view}`, origin));
     }
     // next version, step 7 (R-268): a file of the bank that could not be taken over as it stands, and the answer of a person
     const bankFile = path.match(/^\/app\/bankfiles\/([a-z]+)$/);
@@ -1120,9 +1120,10 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const rec = String(form.get('record_id') ?? '');
       const here = UUID_RE.test(rec) ? at(`confirm/${rec}`) : at('confirm');
       const c = chooseInput(form);
+      if (c.refused === 'PAGE') return show(here, { text: 'The choice was not recorded: enter the page on which you found the value.', kind: 'bad', status: 400, why: { field: c.field } });
       if (c.refused) return refused(here, c.refused === 'NONE' ? 'Choose the right reading of at least one value.' : unknown(c.refused), 400);
       const r = await call('reading_choose', { company_id: cid, ...c.input });
-      if (!r.ok) return refused(here, `The choice was not recorded: ${reviewRefusal(r)}.`);
+      if (!r.ok) return show(here, { text: `The choice was not recorded: ${reviewRefusal(r)}.`, kind: 'bad', status: 409, why: r.key ? { ...r, field: [...form.keys()].filter((k) => /^key_/.test(k) && form.get(k) === r.key).map((k) => k.replace('key_', 'seen_'))[0] } : r });
       return done(at(`confirm/${r.record_id}`), 'The choice is recorded. Both readings stay in the history.');
     }
     // R1B-REV-012: the Decisions view's buttons; each is the K3 tool of the web channel, which decides

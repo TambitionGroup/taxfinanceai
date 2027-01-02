@@ -251,7 +251,7 @@ function doneHtml(cid, done) {
   const numbers = done.numbers.length ? `<details${done.numbers.length <= 12 ? ' open' : ''}><summary>Numbers and file names</summary><ul>${done.numbers.map((x) => `<li translate="no"><strong>${e(x.number)}</strong> ${e(x.name ?? '')}</li>`).join('')}</ul></details>` : '';
   const left = (list) => `<ul>${list.map((x) => `<li>${data(x.name ?? '')}: ${leftText(x)}</li>`).join('')}</ul>`;
   const entries = done.entries ? `<p>${count(done.entries, '1 entry was added to the list of entries to make in the other program.', `${done.entries} entries were added to the list of entries to make in the other program.`)} <a href="/app/c/${e(cid)}/ledger">Go to the ledger page</a></p>` : '';
-  return `${parts || numbers || entries ? `<section class="panel" id="done"><h2>Confirmed</h2>${parts ? `<ul>${parts}</ul>` : ''}${numbers}${entries}</section>` : ''}${done.left.length ? `<div class="notice warn"><p>These rows were left as they are:</p>${left(done.left)}</div>` : ''}${done.entries_left.length ? `<div class="notice warn"><p>No entry could be prepared for these invoices. Prepare it on the page of the invoices:</p>${left(done.entries_left)}</div>` : ''}${filedHtml(done.filed)}`;
+  return `${parts || numbers || entries ? `<section class="panel" id="done"><h2>Confirmed</h2>${parts ? `<ul>${parts}</ul>` : ''}${numbers}${entries}</section>` : ''}${done.left.length ? `<div class="notice warn"><p>These rows were left as they are:</p>${left(done.left)}</div>` : ''}${done.entries_left.length ? `<div class="notice warn"><p>No entry could be prepared for these invoices. Prepare it on the page of the invoices:</p>${left(done.entries_left)}</div>` : ''}${filedHtml(done.filed, cid)}`;
 }
 async function confirmAll(calls, form, cid, call) {
   const done = { confirmed: 0, counts: {}, numbers: [], left: [], entries: 0, entries_left: [], filed: [], refused: null };
@@ -274,7 +274,7 @@ export async function matchPost(action, form, cid, { call }) {
   if (!UUID_RE.test(cid)) return null;
   const side = Object.hasOwn(SIDES, get(form, 'q_side')) ? { side: get(form, 'q_side') } : {};
   const view = address({ ...side, ...(Object.hasOwn(GROUP, get(form, 'q_group')) ? { group: get(form, 'q_group'), offset: /^[1-9][0-9]{0,4}$/.test(get(form, 'q_offset')) ? get(form, 'q_offset') : '' } : {}) });
-  const no = (r, at = view, more = '') => ({ view: at, ok: false, text: `Not done: ${matchRefusal(r)}.`, more: `${more}${refusedHtml(r)}`, typed: form, left: [] });
+  const no = (r, at = view, more = '') => ({ view: at, ok: false, text: `Not done: ${matchRefusal(r)}.`, more: `${more}${refusedHtml(r, cid)}`, typed: form, left: [] });
   if (action === 'start') {
     const r = await call('invoice_collect', { company_id: cid, ...yearOf(form), ...reasonOf(form) });
     if (!r.ok) return no(r, address(side));
@@ -311,7 +311,7 @@ export async function matchPost(action, form, cid, { call }) {
     const done = await confirmAll([[row]], form, cid, call);
     if (done.refused) return no(done.refused, back);
     if (!done.confirmed) return { ...no(done.left[0] ?? { code: 'E-INPUT' }, back), more: doneHtml(cid, { ...done, left: done.left[0]?.paid !== undefined ? done.left : [] }) };
-    return { view: action === 'undo' ? back : address(side), ok: true, text: action === 'undo' ? 'The mark is taken back. The purchase stands in the list again.' : 'The invoice and its payment are confirmed.', more: action === 'undo' ? filedHtml(done.filed) : doneHtml(cid, done) };
+    return { view: action === 'undo' ? back : address(side), ok: true, text: action === 'undo' ? 'The mark is taken back. The purchase stands in the list again.' : 'The invoice and its payment are confirmed.', more: action === 'undo' ? filedHtml(done.filed, cid) : doneHtml(cid, done) };
   }
   return null;
 }

@@ -1450,10 +1450,6 @@
    "effect": "READ",
    "note": "Static browser script of the WP-03 Trace view: the shared field rule check of the F-157 attestation reason (FU-11 item 0)"
   },
-  "/app/assets/confirm.js": {
-   "effect": "READ",
-   "note": "Static browser script of the WP-03 Confirmation view: the shared field rule check of the F-077 box (FU-11 item 0)"
-  },
   "/app/assets/reset.js": {
    "effect": "READ",
    "note": "Static browser script of the S12 reset, archive and deletion forms: the shared field rule check (FU-11 item 0)"
@@ -1545,10 +1541,6 @@
   "/app/extraction/confirm-page": {
    "effect": "DECISION",
    "note": "extraction_confirm (REL-R1-USE-005): the user's confirmation (box ticked, from page two the page box too) of all the values one document page showed, each bound to its value hash; K3 takes all or none"
-  },
-  "/app/intake/bind": {
-   "effect": "CONFIGURE",
-   "note": "agent_bind without an agent id: binds the installation's only active automation agent to the company (FU-1 step 3)"
   },
   "/app/intake/setup": {
    "effect": "CONFIGURE",
@@ -2549,9 +2541,9 @@
     "./bankfile_view.js: filesHtml",
     "./entry_view.js: entryLink",
     "./files_view.js: driveFile",
-    "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
+    "./invoice_view.js: data, digits, get, hidden, invoiceRefusal, minor",
     "./look.js: icon, unknown, when",
-    "./reason_view.js: filedYears, reasonAsk, reasonOf, reasonRefusal",
+    "./reason_view.js: filedYears, reasonAsk, reasonFields, reasonOf, reasonRefusal",
     "./review_view.js: WAITS, driveLink",
     "./settle_view.js: OWES, offerText, paysIt, settleLink",
     "./trade_view.js: bookParts",
@@ -2874,6 +2866,20 @@
    "outbound": [],
    "path_reads": []
   },
+  "field_script.js": {
+   "imports": [],
+   "literals": [
+    "'This is not a web address. Example: www.company.ca, with https:// in front'",
+    "'\\s*(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?\\s*'"
+   ],
+   "names": {
+    "addEventListener": 5,
+    "email": 2,
+    "export": 3
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "files_view.js": {
    "imports": [
     "./bill_codes.js: billSays",
@@ -2881,7 +2887,7 @@
     "./invoice_view.js: data, get, hidden",
     "./look.js: icon, poll, when, words",
     "./outlook_view.js: outlookPanel",
-    "./reason_view.js: changedLines, filedHtml, filedYears, reasonAsk, reasonOf, reasonRefusal, reasonSelect, refusedHtml",
+    "./reason_view.js: changedLines, filedHtml, filedYears, reasonAsk, reasonFields, reasonOf, reasonRefusal, reasonSelect, refusedHtml",
     "./role_view.js: greyFields",
     "./upload_view.js: UPLOAD_CSP, lostHtml, storeNotice, uploadHtml",
     "./util.js: UUID_RE, escapeHtml, e, fileUrl"
@@ -2925,6 +2931,22 @@
    "literals": [],
    "names": {
     "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "form_state.js": {
+   "imports": [
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "'/>'",
+    "/<(\\/?)([a-z][a-z0-9]*)((?:\\s+[a-zA-Z][a-zA-Z0-9:_-]*(?:=\"[^\"]*\")?)*)\\s*\\/?>/",
+    "/^<([a-z][a-z0-9]*)([^]*?)\\s*(\\/?)>$/"
+   ],
+   "names": {
+    "export": 3,
+    "import": 1
    },
    "outbound": [],
    "path_reads": []
@@ -3072,7 +3094,7 @@
    "literals": [
     "'/app/intake/cancel'",
     "'/app/intake/setup'",
-    "'<input type=\"text\" id=\"inbox-link\" name=\"link\" maxlength=\"300\" required autocomplete=\"off\" placeholder=\"https://drive.google.com/drive/folders/...\"><span class=\"hint\">In Google Drive: Share, Copy link. The client gives the account of the CPA the right to edit.</span></div></div>'",
+    "'<input type=\"text\" id=\"inbox-link\" name=\"link\" maxlength=\"300\" pattern=\"\\s*(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?\\s*\" required autocomplete=\"off\" placeholder=\"https://drive.google.com/drive/folders/...\"><span class=\"hint\">In Google Drive: Share, Copy link. The client gives the account of the CPA the right to edit.</span></div></div>'",
     "`/`",
     "`<a class=\"button quiet\" href=\"https://drive.google.com/drive/folders/`"
    ],
@@ -3173,7 +3195,7 @@
     "`/costs\">Answer it on the page Office and vehicle</a></p>`"
    ],
    "names": {
-    "export": 24,
+    "export": 25,
     "import": 4,
     "searchParams": 1
    },
@@ -3244,6 +3266,7 @@
   },
   "look.js": {
    "imports": [
+    "./field_script.js: FIELD_SAYS, PATTERN_SAYS, bindFields",
     "./fonts.js: FONTS",
     "./kai_fonts.js: KAI, KAIT_CHARS, KAI_CHARS, KAI_RANGE",
     "./lang.js: LANGS",
@@ -3283,7 +3306,7 @@
     "addEventListener": 6,
     "export": 22,
     "fetch": 1,
-    "import": 8,
+    "import": 9,
     "pathname": 2
    },
    "outbound": [],
@@ -3506,9 +3529,11 @@
     "./util.js: escapeHtml, e",
     "./years.js: yearName"
    ],
-   "literals": [],
+   "literals": [
+    "`/cpa?year=`"
+   ],
    "names": {
-    "export": 10,
+    "export": 11,
     "import": 4
    },
    "outbound": [],
@@ -3595,7 +3620,7 @@
   },
   "review_view.js": {
    "imports": [
-    "./field_check.js: makeFieldCheck",
+    "./field_check.js: makeFieldCheck, rule",
     "./field_rules.js: FIELD_RULES",
     "./look.js: SCRIPT_HEAD, icon, money, unknown, when, words",
     "./util.js: escapeHtml, e, UUID_RE, fileUrl"
@@ -3612,7 +3637,8 @@
     "`/wp/`"
    ],
    "names": {
-    "addEventListener": 5,
+    "addEventListener": 2,
+    "email": 1,
     "export": 24,
     "import": 4,
     "trace": 1
@@ -3631,13 +3657,15 @@
     "'/app/cpa/archive'",
     "'/app/cpa/package'",
     "'/app/dividends/accept'",
+    "'/app/extraction/choose'",
     "'/app/extraction/confirm'",
     "'/app/extraction/confirm-page'",
+    "'/app/import/confirm'",
+    "'/app/import/start'",
     "'/app/inbox/decide'",
     "'/app/inbox/folder'",
     "'/app/inbox/recheck'",
     "'/app/inside/make'",
-    "'/app/intake/bind'",
     "'/app/intake/setup'",
     "'/app/language'",
     "'/app/language'",
@@ -3916,6 +3944,7 @@
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./files_view.js: backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage, renamePost",
     "./form_script.js: formScript",
+    "./form_state.js: formState, reasonIn",
     "./google.js: googleIdentity, googleRedirect",
     "./gst_view.js: gstHtml, gstPost",
     "./home_view.js: AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi",
@@ -3946,7 +3975,7 @@
     "./register_view.js: registerPost, registerQuery, registersHtml",
     "./report_view.js: reportHtml, reportPost, reportQuery",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
-    "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, chooseInput, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
+    "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, chooseInput, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./role_view.js: forClient, forRights",
     "./sale_view.js: saleFile, saleHtml, salePost, salePreview, saleQuery, saleTitle",
     "./settings_papers_view.js: fillPost, numberPost",
@@ -3956,7 +3985,7 @@
     "./task_view.js: tasksHtml, tasksPost, tasksRead",
     "./todo_view.js: answeredHtml, titleHtml, todoPost, todosHtml",
     "./trade_view.js: partsHtml, tradeFile, tradeHtml, tradePart, tradePost, tradeQuery, tradeTitle",
-    "./upload_view.js: UPLOAD_CSP, storeNotice, uploadPost, uploadScript",
+    "./upload_view.js: UPLOAD_CSP, storeNotice, uploadPost, uploadScript, uploadStop",
     "./util.js: escapeHtml, randomToken, sha256Hex, storedFiles, UUID_RE",
     "./yearend_view.js: yearEndPost",
     "./years.js: YEAR_NAME, keepYear, keptYears, yearOfUrl"
@@ -3987,6 +4016,7 @@
     "'/app/clients'",
     "'/app/drive/callback'",
     "'/app/register'",
+    "'/app/upload/'",
     "'https://docs.google.com'",
     "/^\\/app\\/[a-z0-9/-]*(\\?[a-z_]+=[A-Za-z0-9%._~+-]*(&[a-z_]+=[A-Za-z0-9%._~+-]*)*)?$/",
     "/^\\/app\\/c\\/([0-9a-f-]{36})\\//",
@@ -4009,8 +4039,8 @@
     "email": 4,
     "export": 7,
     "fetchImpl": 3,
-    "import": 69,
-    "pathname": 2,
+    "import": 70,
+    "pathname": 4,
     "searchParams": 10,
     "trace": 2
    },
@@ -4039,6 +4069,8 @@
     "html ) : show ( path ) ; }",
     "r ) return show ( path ) ; return",
     "r ) return show ( path ) ; return",
+    "request . url ) . pathname , form :",
+    "request . url ) . pathname . startsWith (",
     "store ) return show ( path ) ; const",
     "withCookies ( await show ( path , { }",
     "{ text , next : path . match (",
@@ -4215,13 +4247,14 @@
    "literals": [
     "'/app/upload/begin'",
     "'/app/upload/finish'",
+    "'/app/upload/finish'",
     "'/app/upload/send'",
     "/^application\\/json/",
     "`/inbox\" data-again hidden>`"
    ],
    "names": {
     "addEventListener": 2,
-    "export": 11,
+    "export": 12,
     "fetch": 2,
     "import": 5
    },
