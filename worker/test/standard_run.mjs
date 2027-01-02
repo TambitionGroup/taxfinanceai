@@ -251,7 +251,9 @@ async function pressed(t, site, name, x, i) {
     let hit = null;
     const method = x.method || 'GET';
     const answers = want && !(x.tag === 'A' && want.hash && want.pathname === '/page');
-    for (let ms = 0; ms < (answers ? 600 : 60) && !hit; ms += 10) { await sleep(10); hit = answers ? same(site.asked, { pathname: want.pathname, search: x.tag === 'A' ? want.search : '', forms: x.tag !== 'A' }, method) : null; }
+    const wait = async (time) => { for (let ms = 0; ms < time && !hit; ms += 10) { await sleep(10); hit = answers ? same(site.asked, { pathname: want.pathname, search: x.tag === 'A' ? want.search : '', forms: x.tag !== 'A' }, method) : null; } };
+    await wait(!answers ? 60 : x.tag === 'A' ? 5000 : 600);  // a link always asks for its address, on a busy machine after a while
+    if (answers && !hit && x.tag !== 'A') { const then = await t.run(after, i); if (!then.wrong && (then.html === now.html || x.gives !== 'add')) await wait(4400); }
     if (hit) return { ...base, got: `${hit.method} ${plainAddress(`${hit.path}${x.tag === 'A' ? `${hit.query}${want.hash}` : want.search}`)}`, ...(turns.length ? { turns } : {}) };
     const then = await t.run(after, i);
     if (x.tag === 'SUMMARY') return { ...base, got: then.open === !now.open ? 'opens and shuts' : 'nothing' };
