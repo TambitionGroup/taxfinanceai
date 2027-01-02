@@ -461,10 +461,12 @@ def test_the_pool_is_counted_again_when_a_second_eligible_dividend_is_declared(d
     on(w, 10, 2)
     spend(w, "2026-10-02", "18000.00")
     assert faults(step(w, "DECLARE", b, values={**signed, "declared": "2026-10-02"})) == {"anyway": "On this day only 0.00 was possible. " + pool + end}
-    # a person confirms what was signed; the pool then shows what the CPA has to look at, and no further eligible dividend is possible
+    # a person confirms what was signed; the pool then shows what the CPA has to look at
     assert step(w, "DECLARE", b, values={**signed, "anyway": "YES"})["outcome"] == "RECORDED"
     assert (one(w, b)["stage"], len(register(w, "DIVIDEND")), get(w)["grip"]) == ("DECLARED", lines + 2, -400000)
-    assert faults(step(w, "PROPOSE", values={"amount": "1.00", "designation": "ELIGIBLE"}))["designation"] == "At most 0.00 can be an eligible dividend, the balance of the general rate income pool (GRIP)."
+    assert faults(step(w, "PROPOSE", values={"amount": "1.00", "designation": "ELIGIBLE"})) == {"amount": "No dividend is possible today."}
+    on(w, 10, 1)  # the day before, with the money still in the bank: now the pool alone refuses, and it is named as 0.00 and not as an amount below it
+    assert faults(step(w, "PROPOSE", values={"amount": "1.00", "designation": "ELIGIBLE"})) == {"designation": "At most 0.00 can be an eligible dividend, the balance of the general rate income pool (GRIP)."}
 
 
 # ---------------------------------------------------------------- 4. what a wrong field says (R-277)
