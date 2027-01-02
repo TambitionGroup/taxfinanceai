@@ -132,8 +132,13 @@ function askHtml(ctx, r) {
 // ------------------------------------------------------------------------------------------------------ one report
 export const MARK = { H: 'rh', S: 'rs', T: 'rt' };
 const isNumber = (c) => Boolean(c.col || c.pct || c.type === 'MONEY' || c.type === 'DECIMAL');
-// the heading of a column: the four digits of a CRA code need little room, and a period may take two lines, each with one day
-export const headHtml = (c, number) => `<th${number ? ` class="num${/^[0-9]{4}-[0-9]{2}-[0-9]{2} to /.test(c.title) ? ' per' : ''}"` : c.title === 'CRA code' ? ' class="code"' : ''}>${e(c.title)}</th>`;
+// the heading of a column: the four digits of a CRA code need little room, and a period may take two lines, each with one day that does not break
+const PERIOD = /^([0-9]{4}-[0-9]{2}-[0-9]{2} to) ([0-9]{4}-[0-9]{2}-[0-9]{2})$/;
+export const headHtml = (c, number) => {
+  const days = number ? c.title.match(PERIOD) : null;
+  if (days) return `<th class="num"><span class="nb">${days[1]}</span> <span>${days[2]}</span></th>`;
+  return `<th${number ? ' class="num"' : c.title === 'CRA code' ? ' class="code"' : ''}>${e(c.title)}</th>`;
+};
 // where a figure leads: to the entries behind it, to the entry itself, or to the paper that says it
 function figure(ctx, r, row, c, shown) {
   if (row.e) return `<a href="${e(entryLink(ctx.base, { id: String(row.e) }))}">${shown}</a>`;

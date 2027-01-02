@@ -293,7 +293,8 @@ await each(Object.keys(PAGES), places, safely(async (name, place) => {
   for (const [i, x] of marks.press.entries()) {
     const got = await pressed(t, site, name, x, i);
     out.presses.push(got);
-    if (got.turns || got.got === 'changes the page') { await t.go(address(place, name, 'en')); await t.run(mark); }  // the next press finds the page as it was
+    // the next press finds the page as it was; and a browser may leave out a second request to an address while the first one to it is still ending, so a link to the same address starts anew
+    if (got.turns || got.got === 'changes the page' || (x.href && x.href === marks.press[i + 1]?.href)) { await t.go(address(place, name, 'en')); await t.run(mark); }
   }
   if (t.errors.length) out.errors.push({ page: name, errors: t.errors.splice(0) });
 }));
