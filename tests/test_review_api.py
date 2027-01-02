@@ -1,4 +1,4 @@
-"""TFAI-DEC-DEVOPS-008: one review round by the Claude API (tools/review_api.py), with synthetic text and a stand-in for the API."""
+"""TFAI-DEC-DEVOPS-008 and -009: one review round by the Claude API (tools/review_api.py), with synthetic text and a stand-in for the API."""
 import importlib.util
 import json
 import subprocess
@@ -18,7 +18,8 @@ USAGE = NS(input_tokens=10, cache_creation_input_tokens=None, cache_read_input_t
 
 
 def req(**more):
-    return {"pr": 5, "commit": A, "round": 1, "since": "", "findings": "", "brief": "", "mode": "review", "actor": "owner", **more}
+    return {"pr": 5, "commit": A, "round": 1, "since": "", "findings": "", "brief": "", "mode": "review", "actor": "owner",
+            "block": "", "files": "", **more}
 
 
 def pull(**more):
@@ -40,8 +41,8 @@ LATER = {"since": B, "findings": "wrong sum"}
     ({}, {"head": {"sha": B, "repo": {"full_name": REPO}}}, [], "not the head"),
     ({"round": 4, **LATER}, {}, [], "at most 3"),
     ({"since": B}, {}, [], "round 1 takes no"),
-    ({"round": 2}, {}, [], "need the last reviewed commit"),
-    ({"round": 2, "since": B}, {}, [], "need the last reviewed commit"),
+    ({"round": 2}, {}, [], "needs the last reviewed commit"),
+    ({"round": 2, "since": B}, {}, [], "needs the last reviewed commit"),
     ({}, {}, [mark(1, 2)], "already complete"),
     ({"round": 2, **LATER}, {}, [mark(3, 1)], "already complete"),
     ({"round": 2, **LATER}, {}, [mark(1, 0)], "the review has ended"),
@@ -136,6 +137,7 @@ class Client:
         self.answers, self.calls, self.messages = {k: list(v) for k, v in answers.items()}, [], self
 
     def stream(self, max_tokens, **body):
+        self.room = max_tokens
         n = int(body["messages"][0]["content"][1]["text"].split('"')[1])
         self.calls.append(n)
         queue = self.answers.get(n, [message()])
@@ -156,9 +158,9 @@ class Client:
 def run(monkeypatch):
     monkeypatch.setitem(sys.modules, "anthropic", Errors)
 
-    def go(answers, parts=3):
+    def go(answers, parts=3, r=None):
         client = Client(answers)
-        return client, ra.review(client, req(), [{"files": [f"f{n}"], "text": "x\n"} for n in range(1, parts + 1)], "")
+        return client, ra.review(client, r or req(), [{"files": [f"f{n}"], "text": "x\n"} for n in range(1, parts + 1)], "")
     return go
 
 
@@ -239,7 +241,7 @@ def comment(r, results, left=None):
 def test_the_comment_says_what_follows(r, results, blocking, complete, words):
     body = comment(r, results, {"translations": 2})
     m = ra.MARK.match(body)
-    assert (int(m[1]), m[2], m[3], int(m[4])) == (r["round"], A, complete, blocking)
+    assert m["block"] is None and (int(m["round"]), m["commit"], m["complete"], int(m["open"])) == (r["round"], A, complete, blocking)
     assert words in body and "Left out by rule, translations: 2 files" in body
     assert ("No blocking finding" in body) == (complete == "yes" and not blocking)
 
@@ -279,7 +281,112 @@ def test_the_workflow_starts_by_hand_from_main_and_holds_no_identifier():
     assert "pull-requests: write" in post and post.count(": write") == 1 and "secrets." not in post
     for name in ra.IDS:
         assert f"{name}: ${{{{ secrets.{name} }}}}" in review
+    assert text.count("${{ needs.review.outputs.comment") == ra.COMMENTS and "for n in 1 2 3 4;" in post and ra.COMMENTS == 4
     for job in (review, post):                                   # an input never becomes part of a command
         for step in job.split("run: ")[1:]:
             assert "${{" not in step.split("\n      - ")[0]
     assert "wrkspc_" not in text and "fdrl_" not in text and "svac_" not in text
+
+
+# A block: TFAI-DEC-DEVOPS-009
+
+LIST = "docs/reviews/b3.files"
+
+
+def block(**more):
+    return req(**{"block": "b3-invoices", "files": LIST, "brief": "docs/reviews/b3.md", **more})
+
+
+def block_mark(n, blocking, name="b3-invoices"):
+    return {"user": {"login": ra.BOT}, "body": f"<!-- api-review block={name} round={n} commit={B} complete=yes blocking={blocking} -->"}
+
+
+def test_the_rounds_of_a_block_are_counted_alone():
+    later = pull(head={"sha": B, "repo": {"full_name": REPO}})              # the pull request went on meanwhile
+    ra.check(block(), later, [mark(3, 0), block_mark(2, 0, "b2-bank")], REPO)
+    ra.check(block(round=7, **LATER), later, [block_mark(6, 1)], REPO)
+    ra.check(req(round=2, **LATER), pull(), [mark(1, 1), block_mark(4, 0)], REPO)
+    for r, comments, words in (
+            (block(round=7, **LATER), [block_mark(6, 0)], "has ended"), (block(), [block_mark(1, 3)], "already complete"),
+            (block(round=10, **LATER), [block_mark(9, 2), block_mark(10, 1)], "already complete"),
+            (block(files=""), [], "its list of files"), (req(files=LIST), [], "its list of files"), (block(brief=""), [], "needs a brief"),
+            (block(block="B 3"), [], "name of a block"), (block(round=0), [], "counted from 1"), (block(round=2), [], "needs the last reviewed")):
+        with pytest.raises(ra.Refused, match=words):
+            ra.check(r, later, comments, REPO)
+
+
+def test_a_block_takes_its_files_whole(repo):
+    root, commit = repo
+    head = commit({LIST: "# the block\n\nbanking/sql/a.sql\ntests/*.py\nworker/src/zh.js#L2-L3\nworker/src/zh.js#L5-L5\nlogo.png\nx [1].js\n",
+                   "banking/sql/a.sql": "one\ntwo\n", "tests/test_a.py": "a\n", "worker/src/zh.js": "1\n2\n3\n4\n5\n6\n",
+                   "logo.png": b"\0", "x [1].js": "x", "other.js": "o\n"})
+    files, left = ra.block_files(block(commit=head), root)
+    assert dict(files) == {"banking/sql/a.sql": ["     1  one", "     2  two"], "tests/test_a.py": ["     1  a"], "x [1].js": ["     1  x"],
+                           "worker/src/zh.js": ["... lines 1 to 1 are not shown", "     2  2", "     3  3", "... lines 4 to 4 are not shown",
+                                                "     5  5", "... lines 6 to 6 are not shown"]}
+    assert left == {"binary files": 1}
+    for text, words in (("none.sql\n", "no file for the entry none.sql"), ("other.js#L5-L9\n", "no line of other.js"), ("# none\n", "empty")):
+        with pytest.raises(ra.Refused, match=words):
+            ra.block_files(block(commit=commit({LIST: text})), root)
+    with pytest.raises(ra.Refused, match="not in the reviewed commit"):
+        ra.block_files(block(commit=head, files="docs/none"), root)
+
+
+def test_a_later_round_of_a_block_takes_the_changes_of_its_files(repo):
+    root, commit = repo
+    since = commit({LIST: "banking/*\ntests/test_a.py\n", "banking/a.sql": "one\n", "banking/b.sql": "b\n", "tests/test_a.py": "a\n",
+                    "late.js": "l\n", "other.js": "o\n"})
+    (root / "banking/b.sql").unlink()
+    head = commit({LIST: "banking/*\ntests/test_a.py\nlate.js\n", "banking/a.sql": "1\n", "tests/test_a.py": "A\n", "other.js": "O\n"})
+    files = dict(ra.block_files(block(commit=head, round=2, since=since, findings="x"), root)[0])
+    assert set(files) == {"banking/a.sql", "banking/b.sql", "tests/test_a.py", "late.js"}
+    assert files["late.js"] == ["     1  l"] and "     1 +1" in files["banking/a.sql"] and "       -b" in files["banking/b.sql"]
+
+
+def read(*names):
+    return message({"findings": [], "previous": [], "files_read": list(names)})
+
+
+def test_a_part_of_a_block_counts_only_when_its_files_were_read(run):
+    client, results = run({1: [read("f1")], 2: [read(), read("=== f2 (piece 1 of 2)")], 3: [read("f9")]}, r=block())
+    assert sorted(client.calls) == [1, 2, 2, 3, 3] and client.room == 128_000
+    assert [r["unread"] for r in results] == [[], [], ["f3"]] and len(results[1]["usage"]) == 2
+    assert not ra.summarize(block(), results, lambda p: "")["complete"] and ra.summarize(block(), results[:2], lambda p: "")["complete"]
+
+
+def block_result(findings=(), previous=(), **more):
+    return {**result(findings, previous), "unread": [], **more}
+
+
+def test_a_block_ends_when_only_small_things_are_left():
+    total = ra.summarize(block(), [block_result([finding("SMALL")])], lambda p: "x = 1")
+    assert total["blocking"] == 0 and "The review of this block ends here" in ra.verdict(block(), total, [])
+    later = block(round=5, since=B, findings="NORMAL 1: one\nSMALL 2: two")
+    total = ra.summarize(later, [block_result([finding("NORMAL"), finding("BLOCKING")])], lambda p: "")
+    assert total["blocking"] == 3 and "Round 6 looks at the corrections" in ra.verdict(later, total, [])
+
+
+def test_the_comments_of_a_block_hold_every_finding():
+    def made(n):
+        results = [block_result([finding("NORMAL", title=f"Finding{i}.", problem="long \u00e9" * 150) for i in range(n)]),
+                   block_result(part=2, unread=["a.py"])]
+        return ra.render_block(block(), ra.summarize(block(), results, lambda p: ""), results, {}, "", "https://example.invalid/run")
+    bodies = made(100)
+    m = ra.MARK.match(bodies[0])
+    assert (m["block"], m["round"], m["complete"], m["open"]) == ("b3-invoices", "1", "no", "100")
+    assert 1 < len(bodies) <= ra.COMMENTS and all(len(b.encode()) <= 65_000 for b in bodies) and not any(map(ra.MARK.match, bodies[1:]))
+    assert all(f"Finding{i}." in "".join(bodies) for i in range(100)) and ra.CLOSING in bodies[-1]
+    assert "INCOMPLETE: 1 of 2 parts" in bodies[0] and "NOT named as read" in bodies[0] and "effort xhigh" in bodies[0]
+    bodies = made(1000)
+    assert len(bodies) == ra.COMMENTS and "Cut here" in bodies[-1] and all(len(b.encode()) <= 65_000 for b in bodies)
+
+
+def test_the_request_of_a_block_has_its_own_rules():
+    parts = [{"files": ["a"], "text": "A\n"}]
+    b, c = ra.request(block(), parts, 0, "the standard"), ra.request(req(), parts, 0, "")
+    assert (b["output_config"]["effort"], c["output_config"]["effort"]) == ("xhigh", "high") and b["model"] == c["model"]
+    assert "at most five" in c["system"] and "at most five" not in b["system"]
+    fields = b["output_config"]["format"]["schema"]["properties"]
+    assert "files_read" in fields and fields["findings"]["items"]["properties"]["kind"]["enum"] == ["BLOCKING", "NORMAL", "SMALL"]
+    assert "files_read" not in c["output_config"]["format"]["schema"]["properties"]
+    assert "the standard" in b["messages"][0]["content"][0]["text"]
