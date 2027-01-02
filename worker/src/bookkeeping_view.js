@@ -136,7 +136,7 @@ function answerHtml(ctx, docs) {
 function lineHtml(ctx, r) {
   const list = (title, rows) => (rows.length ? `<h2>${title}</h2><table class="wide">${rows.join('')}</table>` : '');
   const by = (x) => `<td>${x.by ? data(x.by) : ''}</td><td>${e(when(x.at))}</td>`;
-  return `<p><a class="button quiet" href="${ctx.at}">${icon('back')}Bookkeeping</a> <a class="button quiet" href="${ctx.at}?statement=${e(r.statement_id)}">${icon('file')}Correct beside the original</a></p><h2>The line and its versions</h2><p><span>Line ${e(r.line_no)}</span> ${fileOf(r, r.source_id)}</p>`
+  return `<p class="row"><a class="button quiet" href="${ctx.at}">${icon('back')}Bookkeeping</a> <a class="button quiet" href="${ctx.at}?statement=${e(r.statement_id)}">${icon('file')}Correct beside the original</a></p><h2>The line and its versions</h2><p><span>Line ${e(r.line_no)}</span> ${fileOf(r, r.source_id)}</p>`
     + `<table class="wide"><tr><th class="num">Version</th><th>Date</th><th>Text</th><th class="num">Amount</th><th>State</th><th>Replaced</th></tr>${r.versions.map((v) => `<tr><td class="num">${e(v.version_no)}</td><td>${e(v.date)}</td><td>${data(v.description)}</td>${num(v.amount_minor, v.currency)}<td>${confirmedHtml(v.confirmation)}</td><td>${v.replaced_at ? `${e(when(v.replaced_at))} ${data(v.reason ?? '')}` : ''}</td></tr>`).join('')}</table>`
     + list('What for', (r.classes ?? []).map((c) => `<tr><td>${whatHtml(c.class)}</td><td>${SAID[c.basis] ? `<span>${SAID[c.basis]}</span>` : ''}</td><td>${data(c.reason ?? '')}</td>${by(c)}</tr>`))
     + list('Notes and papers', (r.notes ?? []).map((n) => `<tr><td>${data(n.note ?? '')}</td><td>${n.source_id ? fileOf(r, n.source_id) : ''}</td>${by(n)}</tr>`));

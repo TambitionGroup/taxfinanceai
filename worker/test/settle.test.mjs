@@ -359,7 +359,7 @@ test('the list: the empty one, the sums, the states, the search, the pages, and 
   has(plain(list([])), 'No payment is recorded yet.', 'Record a payment');
   const all = FORMS.map((k) => rowOf(KIND[k]));
   const html = list(all);
-  has(plain(html), `${BIRCH} CAD 600.00 Payment received 0001 2026-07-05 Syn-Y26-0001, Syn-Y26-0002 Not yet checked`, '-CAD 113.00', 'Written off', 'Credit used 0002', 'Received in 30 days 600.00 CAD', 'Credit of customers 35.00 CAD', 'All Payments 1 Not yet checked 2 Credit used 1 Refunds 1 Written off 1');
+  has(plain(html), `${BIRCH} CAD 600.00 Payment received 0001 2026-07-05 Syn-Y26-0001 , Syn-Y26-0002 Not yet checked`, '-CAD 113.00', 'Written off', 'Credit used 0002', 'Received in 30 days 600.00 CAD', 'Credit of customers 35.00 CAD', 'All Payments 1 Not yet checked 2 Credit used 1 Refunds 1 Written off 1');
   assert.ok(!html.includes('Co <b>') && !html.includes('role="search"') && !html.includes('state=void'), 'a state without a row has no tab');
   has(plain(list([rowOf('PAYMENT', { shares: [] })])), 'Paid in advance');
   has(plain(list([rowOf('PAYMENT', PROVED)])), 'Checked');

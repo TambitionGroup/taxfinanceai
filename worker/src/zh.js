@@ -5569,5 +5569,5 @@ export const ZH = {
   'Start now': '立即开始',
   'Attached files': '附件',
   'Files to upload': '要上传的文件',
-  'Choose the account of the money': '请选择资金所在的账户',
+  'Choose the account': '请选择账户',
 };

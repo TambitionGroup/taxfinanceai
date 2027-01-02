@@ -398,7 +398,7 @@ test('a paper follows the settings: columns that are left out, own words, other 
   const quote = plain(page('QUOTE', { sums: [{ key: 'TOTAL', value: '152.55' }, { key: 'DEPOSIT', value: '40.00' }] }));
   assert.ok(['Quote', 'Q-Y26-0001', 'Valid until August 9, 2026', 'Deposit requested 40.00'].every((x) => quote.includes(x)), quote);
   const credit = plain(page('CREDIT_NOTE', {}));
-  assert.ok(['Credit note', 'For invoice Syn-Y26-0001, July 10, 2026', 'Reason Synthetic reason'].every((x) => credit.includes(x)), credit);
+  assert.ok(['Credit note', 'For invoice Syn-Y26-0001 , July 10, 2026', 'Reason Synthetic reason'].every((x) => credit.includes(x)), credit);
   assert.ok(plain(page('INVOICE', { number: undefined, terms: 0 })).includes('Number Draft') && plain(page('INVOICE', { terms: 0 })).includes('Due on receipt'));
   const abroad = page('INVOICE', { currency: 'USD', cad: { total: '1,400.00', tax: '0.00', rate: '1.4000', day: 'July 10, 2026', source: 'Bank of Canada' }, sums: [{ key: 'TAX', code: 'GST_ZERO', rate: '0', value: '0.00' }, { key: 'TOTAL', value: '1,000.00' }] });
   assert.ok(plain(abroad).includes('In Canadian dollars: 1,400.00 CAD; rate of July 10, 2026, Bank of Canada: 1.4000') && plain(abroad).includes('GST/HST, zero-rated') && plain(abroad).includes('Total USD'), plain(abroad));

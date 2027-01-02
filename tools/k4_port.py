@@ -23,7 +23,7 @@ PARTS = (
     ("agent/k4/backup.js", ("err_", "utf8_", "sha256_", "hex_")),
     ("agent/k4/intake.js", ("inCrc32_", "inHuff_", "inFixedLengths_", "inInflate_", "inBinary_")),
     ("agent/k4/desk.js", ("TFAI_DK", "dkSecrets_", "dkTotalKey_", "dkTotals_", "dkSheets_", "dkMoney_", "dkXml_", "dkCol_", "dkCell_",
-                          "dkSheetXml_", "dkStyles_", "dkXlsx_", "dkShow_", "dkPdf_", "dkPaper_", "dkReport_", "dkWide_", "dkHigh_", "dkPages_",
+                          "dkSheetXml_", "dkStyles_", "dkXlsx_", "dkShow_", "dkWhole_", "dkPdf_", "dkPaper_", "dkReport_", "dkWide_", "dkHigh_", "dkPages_",
                           "dkLeadHead_", "dkLetterHead_", "dkBlock_", "TFAI_SALE", "dkSale_", "dkCsv_", "dkCsvText_", "dkZip_")),
     ("agent/k4/reader.js", None),
 )

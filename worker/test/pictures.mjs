@@ -26,10 +26,10 @@ const files = [];
 
 // several pictures on one sheet, each with its name above it: [{ name, data, width, height }] in the size they are shown
 async function sheet(name, shots, { across, quality = 62, ground = '#8a8f96', gap = 16 }) {
-  const wide = Math.max(...shots.map((s) => s.width)) * Math.min(across, shots.length) + gap * (Math.min(across, shots.length) + 1);
+  const wide = Math.max(...shots.map((s) => s.width + 2 * (s.edge ?? 0))) * Math.min(across, shots.length) + gap * (Math.min(across, shots.length) + 1);
   papers.sheet = `<html><head><meta charset="utf-8"><style>body{margin:0;background:${ground};font:13px Arial,sans-serif;color:#fff}main{display:flex;flex-wrap:wrap;gap:${gap}px;padding:${gap}px;align-items:flex-start}`
-    + `figure{margin:0}figcaption{height:18px;overflow:hidden;white-space:nowrap}img{display:block}</style></head><body><main>${shots.map((s) => `<figure style="width:${s.width}px"><figcaption>${x(s.name)}</figcaption>`
-      + `<img width="${s.width}" height="${s.height}" src="data:image/jpeg;base64,${s.data}"></figure>`).join('')}</main></body></html>`;
+    + `figure{margin:0}figcaption{height:18px;overflow:hidden;white-space:nowrap}img{display:block}</style></head><body><main>${shots.map((s) => `<figure style="width:${s.width + 2 * (s.edge ?? 0)}px"><figcaption>${x(s.name)}</figcaption>`
+      + `<img width="${s.width}" height="${s.height}" style="padding:${s.edge ?? 0}px;background:#fff" src="data:image/jpeg;base64,${s.data}"></figure>`).join('')}</main></body></html>`;
   await tab.size(wide, 800);
   await tab.go(`${site.at}/paper?name=sheet`);
   const height = await tab.run(() => Math.ceil(document.querySelector('main').getBoundingClientRect().height));
@@ -51,35 +51,36 @@ async function thePapers() {
     const edge = Number(margin) / 2.54 * 96;
     const [W, H] = way === 'portrait' ? [816, 1056] : [1056, 816];
     const box = { width: Math.floor(W - 2 * edge), height: Math.floor(H - 2 * edge) };
-    papers.one = html;
+    // the paper stays hidden until its typefaces are there, and they bear a name of this paper alone: a browser keeps the words that it drew without them
+    const faces = ['kai', 'kait'].map((f) => ({ name: `Paper ${f} ${said.length}`, file: `/app/assets/${f}-400.woff2` }));
+    papers.one = html.replace('<head>', `<head><style id="hold">body{display:none}</style><style>${faces.map((f) => `@font-face{font-family:'${f.name}';src:url(${f.file}) format('woff2')}`).join('')}</style>`)
+      .replaceAll('font-family:Arial,sans-serif', `font-family:Arial,${faces.map((f) => `'${f.name}'`).join(',')},sans-serif`);
     await tab.size(box.width, box.height);
     await tab.media('print');
     await tab.go(`${site.at}/paper?name=one`);
-    // the typefaces are there before the first word is drawn with them, under a name of this paper alone: a browser keeps the words that it drew without them
-    await tab.run(async (n) => {
-      const names = [];
-      for (const f of ['kai', 'kait']) {
-        const face = await new FontFace(`Paper ${f} ${n}`, `url(/app/assets/${f}-400.woff2)`).load();
-        document.fonts.add(face);
-        names.push(`'${face.family.replace(/['"]/g, '')}'`);
-      }
-      document.body.style.fontFamily = `Arial,${names.join(',')},sans-serif`;
+    await tab.run(async (names) => {
+      for (const n of names) for (const how of ['', 'bold ']) await document.fonts.load(`${how}12px '${n}'`, '\u65e5\u865f');
       await document.fonts.ready;
-    }, said.length);
+      document.getElementById('hold').remove();
+    }, faces.map((f) => f.name));
     const seen = await tab.run(() => {
       const all = document.documentElement;
       const pages = [...document.querySelectorAll('.pg')].map((p) => p.getBoundingClientRect()).map((b) => ({ top: b.top + window.scrollY, height: b.height }));
       const out = [...document.querySelectorAll('td, th, p, h1, h2, span, img')].filter((n) => n.getBoundingClientRect().right > window.innerWidth + 1 || n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0);
       return { pages, height: all.scrollHeight, wider: all.scrollWidth - window.innerWidth, out: [...new Set(out.map((n) => n.textContent.slice(0, 60)))].slice(0, 5), broken: [...document.images].filter((i) => !i.naturalWidth).length };
     });
-    const sheets = Buffer.from(await tab.print(), 'base64').toString('latin1').match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
     const parts = seen.pages.length ? seen.pages : Array.from({ length: Math.max(1, Math.ceil(seen.height / box.height)) }, (_, i) => ({ top: i * box.height, height: Math.min(box.height, seen.height - i * box.height) }));
-    said.push({ name: o.name, report: o.report, way, sheets, pages: seen.pages.length, wider: seen.wider, out: seen.out, broken: seen.broken, high: parts.filter((p) => p.height > box.height).map((p) => Math.round(p.height - box.height)) });
+    const paper = { name: o.name, report: o.report, way, sheets: 0, pages: seen.pages.length, wider: seen.wider, out: seen.out, broken: seen.broken, high: parts.filter((p) => p.height > box.height).map((p) => Math.round(p.height - box.height)) };
+    said.push(paper);
     for (const [i, p] of parts.entries()) {
-      const k = way === 'portrait' ? 0.94 : 1.2;
+      if (parts.length > 6 && i > 1 && i < parts.length - 2) continue;  // a long list: its first two and its last two pages
+      await tab.run((n) => document.querySelectorAll('.pg').forEach((q, m) => { q.style.visibility = m === n ? '' : 'hidden'; }), i);
+      const k = way === 'portrait' ? 0.94 : 1.1;
       const body = await tab.picture({ x: 0, y: p.top, width: box.width, height: Math.max(box.height, Math.ceil(p.height)), scale: k, quality: 80 });
-      (way === 'portrait' ? shots.tall : shots.wide).push({ name: `${o.name}${parts.length > 1 ? `, page ${i + 1} of ${parts.length}` : ''}`, data: body, width: Math.round(box.width * k), height: Math.round(Math.max(box.height, Math.ceil(p.height)) * k) });
+      (way === 'portrait' ? shots.tall : shots.wide).push({ edge: Math.round(edge * k), name: `${o.name}${parts.length > 1 ? `, page ${i + 1} of ${parts.length}` : ''}`, data: body, width: Math.round(box.width * k), height: Math.round(Math.max(box.height, Math.ceil(p.height)) * k) });
     }
+    await tab.run(() => document.querySelectorAll('.pg').forEach((q) => { q.style.visibility = ''; }));
+    paper.sheets = Buffer.from(await tab.print(), 'base64').toString('latin1').match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
   }
   await tab.media('');
   for (let i = 0; i < shots.tall.length; i += 2) await sheet(`paper-${two(i / 2 + 1)}`, shots.tall.slice(i, i + 2), { across: 2 });

@@ -766,6 +766,12 @@ function dkShow_(type, v) {
   return v === null || v === undefined ? '' : type === 'MONEY' ? dkMoney_(v, true) : dkXml_(v);
 }
 
+// a day, a month and a number with a hyphen stay on one line
+function dkWhole_(t) {
+  return /^[^\s<&]{1,24}$/.test(t) && t.indexOf('-') > 0 ? '<span style="white-space:nowrap">' + t + '</span>'
+    : t.replace(/\b\d{4}-\d{2}(-\d{2})?\b[.,;:)]?/g, '<span style="white-space:nowrap">$&</span>');
+}
+
 function dkPdf_(spec, totals, name) {
   var show = dkShow_;
   var cell = function (tag, c, v) {
@@ -808,10 +814,10 @@ function dkPaper_(spec, totals, name) {
   var used = cover ? 0 : notes.reduce(function (n, t) { return n + Math.ceil(t.length / size.chars); }, 0);
   var pages = dkPages_(sheets, size, used);
   return '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (tall ? 'portrait' : 'landscape') + ';margin:1.5cm}'
-    + 'body{font-family:Arial,sans-serif;font-size:' + (letter ? '9.5' : '8') + 'pt}h1{font-size:13pt;margin:0 0 3pt}h2{font-size:10pt;margin:9pt 0 3pt}p{margin:0 0 5pt}'
+    + 'body,table{font-family:Arial,sans-serif;font-size:' + (letter ? '9.5' : '8.5') + 'pt}h1{font-size:13pt;margin:0 0 3pt}h2{font-size:10pt;margin:9pt 0 3pt}p{margin:0 0 5pt}'
     + 'table{border-collapse:collapse;width:100%}table.r td,table.r th{border:0.5pt solid #999;padding:2pt 4pt;vertical-align:top}table.r th{background:#eee}'
     + 'table.h td{vertical-align:top;padding:0 4pt 6pt 0}tr.H td{font-weight:bold;background:#f5f5f5}tr.S td{font-weight:bold}tr.T td{font-weight:bold;border-top:1pt solid #000}'
-    + '.d{font-weight:bold;margin:0 0 6pt}.f{font-size:7pt;color:#444}</style></head><body>'
+    + '.d{font-weight:bold;margin:0 0 6pt}.f{font-size:7pt;color:#444;margin-top:4pt}</style></head><body>'
     + pages.map(function (page, i) {
       return '<div class="pg"' + (i < pages.length - 1 ? ' style="page-break-after:always"' : '') + '>'
         + (letter ? dkLetterHead_(spec, i === 0 || (page[0].first && page[0].sh.page)) : dkLeadHead_(spec))
@@ -835,22 +841,22 @@ function dkReport_(spec, totals, name) {
   var money = function (t) { return { title: t, type: 'MONEY' }; };
   sheets = sheets.slice(0, -1).concat(checks.length ? [{ name: 'Checks', columns: [text('Check'), text('First figure'), money('Amount'), text('Second figure'), money('Amount'), text('Result')],
     rows: checks.map(function (c) { return c.names ? [c.says, c.names, null, '', null, 'Open'] : [c.says, c.one, c.a, c.other, c.b, c.ok ? 'Agrees' : 'Differs']; }), marks: [], totals: [] }] : [], [trace]);
-  var size = tall ? { lines: 40, chars: 118 } : { lines: 29, chars: 160 };
+  var size = tall ? { lines: 40, chars: 118 } : { lines: 27, chars: 160 };
   var long = function (n, t) { return n + Math.ceil(t.length / (size.chars * 0.85)); };
   var used = Math.max(0, spec.head.length - 3) + spec.notes.reduce(long, 0) + wrong.reduce(function (n, c) { return long(n + 1, c.says + ' ' + both(c)); }, 0);
   var pages = dkPages_(sheets, size, used);
   var days = spec.head.filter(function (h) { return h[0] === 'Period' || h[0] === 'Day'; }).map(function (h) { return h[1]; })[0] || '';
   return '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (tall ? 'portrait' : 'landscape') + ';margin:1.5cm}'
-    + 'body{font-family:Arial,sans-serif;font-size:8pt;color:#1a1a1a}h1{font-size:15pt;margin:0 0 2pt;color:#1F4E79}h2{font-size:10pt;margin:9pt 0 3pt;color:#1F4E79}p{margin:0 0 5pt}'
+    + 'body,table{font-family:Arial,sans-serif;font-size:9pt;color:#1a1a1a}h1{font-size:15pt;margin:0 0 2pt;color:#1F4E79}h2{font-size:10.5pt;margin:9pt 0 3pt;color:#1F4E79}p{margin:0 0 5pt}'
     + 'table{border-collapse:collapse;width:100%}table.r td,table.r th{border:0;border-bottom:0.5pt solid #d5dbe1;padding:2pt 4pt;vertical-align:top}table.r th{border-bottom:1pt solid #1F4E79;color:#1F4E79}'
     + 'table.h td{vertical-align:top;padding:0 8pt 2pt 0}table.h{margin-bottom:6pt}tr.H td{font-weight:bold;background:#eef2f6}tr.S td{font-weight:bold;border-top:0.5pt solid #1a1a1a}tr.T td{font-weight:bold;border-top:1pt solid #1a1a1a;border-bottom:1.5pt solid #1a1a1a}'
-    + '.bad{border:1pt solid #a61b1b;color:#a61b1b;padding:4pt 6pt;margin:0 0 6pt}.f{font-size:7pt;color:#444}</style></head><body>'
+    + '.bad{border:1pt solid #a61b1b;color:#a61b1b;padding:4pt 6pt;margin:0 0 6pt}.f{font-size:7pt;color:#444;margin-top:4pt}</style></head><body>'
     + pages.map(function (page, i) {
       return '<div class="pg"' + (i < pages.length - 1 ? ' style="page-break-after:always"' : '') + '>'
         + (i === 0 ? '<table class="h"><tr><td width="60%"><h1>' + dkXml_(spec.title) + '</h1></td><td align="right"><b>Tambition</b></td></tr></table><table class="h">'
           + spec.head.map(function (h) { return '<tr><td width="18%">' + dkXml_(h[0]) + '</td><td><b>' + dkXml_(h[1]) + '</b></td></tr>'; }).join('') + '</table>'
           + wrong.map(function (c) { return '<div class="bad"><b>' + (c.names ? 'This point is open: ' : 'This check does not agree: ') + dkXml_(c.says) + '</b><br>' + dkXml_(both(c)) + '</div>'; }).join('')
-          + spec.notes.map(function (t) { return '<p>' + dkXml_(t) + '</p>'; }).join('')
+          + spec.notes.map(function (t) { return '<p>' + dkWhole_(dkXml_(t)) + '</p>'; }).join('')
           : '<table class="h"><tr><td><b>' + dkXml_(spec.title) + '</b>, ' + dkXml_(spec.head[0][1]) + ', ' + dkXml_(days) + '</td><td align="right"><b>Tambition</b></td></tr></table>')
         + page.map(function (b) { return dkBlock_(b, false); }).join('')
         + '<p class="f">' + dkXml_(name) + ', page ' + (i + 1) + ' of ' + pages.length + '</p></div>';
@@ -872,7 +878,7 @@ function dkHigh_(sh, r, wide, chars) {
   }));
 }
 
-// the rows on their pages. A heading does not stand last on a page; a row longer than a page has one to itself.
+// the rows on their pages. A heading does not stand last on a page and a total not alone on one; a row longer than a page has one to itself.
 function dkPages_(sheets, size, used) {
   var pages = [];
   var left = 0;
@@ -880,17 +886,18 @@ function dkPages_(sheets, size, used) {
     var wide = sh.text ? [1] : dkWide_(sh);
     var need = sh.rows.map(function (r) { return dkHigh_(sh, r, wide, size.chars); });
     if (sh.totals.length && need.length) need[need.length - 1] += 1;
+    var titles = sh.text ? 1 : 2 + dkHigh_({ columns: sh.columns.map(function () { return { type: 'TEXT' }; }) }, sh.columns.map(function (c) { return c.title; }), wide, size.chars);
     var i = 0;
     var first = true;
     do {
-      var head = sh.text ? 1 : 3;
-      if (!pages.length || (first && sh.page) || left < head + (need[i] || 1)) {
+      if (!pages.length || (first && sh.page) || left < titles + (need[i] || 1)) {
         left = size.lines - (pages.length ? 0 : used);
         pages.push([]);
       }
-      left -= head;
+      left -= titles;
       var from = i;
       while (i < need.length && (i === from || need[i] <= left)) left -= need[i++];
+      if (i < need.length && i - 1 > from && need.slice(i).every(function (n, k) { return sh.marks[i + k] === 'T'; })) i -= 1;
       while (i < need.length && i - 1 > from && sh.marks[i - 1] === 'H') i -= 1;
       pages[pages.length - 1].push({ sh: sh, wide: wide, from: from, to: i, first: first, last: i === need.length });
       if (i < need.length) left = 0;
@@ -932,7 +939,7 @@ function dkBlock_(b, letter) {
   };
   return title + '<table class="r"><thead><tr>' + sh.columns.map(function (c, k) { return cell('th', c, k, dkXml_(c.title)); }).join('') + '</tr></thead><tbody>'
     + rows.map(function (r, i) {
-      return '<tr class="' + (sh.marks[b.from + i] || '') + '">' + sh.columns.map(function (c, k) { return cell('td', c, k, dkShow_(c.type, r[k])); }).join('') + '</tr>';
+      return '<tr class="' + (sh.marks[b.from + i] || '') + '">' + sh.columns.map(function (c, k) { return cell('td', c, k, c.type === 'MONEY' ? dkShow_(c.type, r[k]) : dkWhole_(dkShow_(c.type, r[k]))); }).join('') + '</tr>';
     }).join('')
     + (rows.length ? '' : '<tr><td colspan="' + sh.columns.length + '">None</td></tr>')
     + (b.last && sh.totals.length ? '<tr class="T">' + sh.columns.map(function (c, k) {
@@ -995,7 +1002,7 @@ function dkSale_(spec, logo) {
   var text = function (t) { return x(t).replace(/\r?\n/g, '<br>'); };
   var lines = function (list) { return list.filter(function (t) { return t; }).map(text).join('<br>'); };
   var cell = function (html, style, attrs) { return '<td' + (attrs || '') + ' style="vertical-align:top;' + style + '">' + html + '</td>'; };
-  var table = function (rows, style) { return '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;' + (style || '') + '">' + rows + '</table>'; };
+  var table = function (rows, style) { return '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;font-size:9.5pt;line-height:1.35;' + (style || '') + '">' + rows + '</table>'; };  // a table does not take the size of the page over
   var small = 'font-size:8pt;color:#555555;';
   var name = s.title ? x(s.title) : said(s.kind === 'PLAN' ? 'INVOICE' : s.kind);
 

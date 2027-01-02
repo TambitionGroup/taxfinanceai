@@ -121,7 +121,7 @@ const odd = () => ({ lead: { says: 'Entries and accounts to look at', type: 'INT
   sheets: [{ name: 'Unusual entries', columns: [text('Rule'), date('Day'), int('Number'), int('Other entry'), text('Description', true), text('Name', true), money('Amount')],
     rows: [['A journal entry of a person on a Saturday or Sunday', '2026-06-20', 412, null, 'Synthetic correction', null, 200000], ['Full thousands entered by hand, without a bank line and without an invoice or receipt', '2026-06-20', 412, null, 'Synthetic correction', null, 200000],
       ['Two entries of the same kind with the same name and the same amount within ten days', '2026-06-12', 410, 408, 'Synthetic paper', PAPER, 11300]].map((c) => ({ c, l: [null, null, { e: c[2] }, c[3] ? { e: c[3] } : null, null, null, { e: c[2] }] })) },
-  { name: 'Accounts with an unusual sign', columns: [text('Rule'), text('CRA code'), text('Account', true), money('Balance')], rows: [{ ...named('FEE').more, c: ['The balance stands on the unusual side', '8710', named('FEE').name, -1200], l: [null, null, null, fig('A', `A:${AT.FEE}`, '', 'close')] }] }] });
+  { name: 'Accounts with an unusual sign', columns: [text('Rule'), text('CRA code'), text('Account', true), money('Balance')], rows: [{ ...named('FEE').more, d: undefined, c: ['The balance stands on the unusual side', '8710', named('FEE').name, -1200], l: [null, null, null, fig('A', `A:${AT.FEE}`, '', 'close')] }] }] });
 const BUILD = { YEAR: year, MONTHS: months, COSTS: costs, CUSTOMERS: customers, CASH: cash, OPEN: open, TAX: tax, OWNER: owner, ODD: odd };
 
 // ------ the sentences of a part
