@@ -336,7 +336,7 @@ def cases_of(w):
     pay = (f"/payments?new=payment&customer={a['maple']['id']}&invoice={a['inv1']['id']}", "/app/payments/payment/record")
     case("F-496", "A", *pay, "day", "2026-07-11", "A payment cannot be in the future.", "2026-07-10", paid)
     case("F-497", "A", *pay, share, {"amount": "600.00", share: "600.00"}, "Only 565.00 is open.", {"amount": "100.00", share: "100.00"}, paid)
-    case("F-498", "A", *pay, "account", "", "Choose the account that received the money.", a["chequing"], paid)
+    case("F-498", "A", *pay, "account", a["office"], "Choose the account that received the money.", a["chequing"], paid)
     asked = ("reported", "arms_length", "uncollectable")
     case("F-499", "A", f"/payments?new=writeoff&invoice={a['inv3']['id']}", "/app/payments/writeoff/record", "reported", dict.fromkeys(asked), "Answer the three questions first.", dict.fromkeys(asked, "YES"),
          {"day": "2026-06-30", "why": "The customer is bankrupt"})
@@ -362,7 +362,7 @@ def cases_of(w):
          {**spent, "day": "2026-07-07", "amount": "100.00", "line": ["k1", "k2"], "k1.amount": "40.00", "k2.account": a["office"]}, at="m-parts", add=["k1.amount", "k2.account", "k2.amount"])
     case("F-507", "A", f"/transactions?id={a['bus']['no']}", "/app/entries/out/void", "reason", "x", WHY, "Entered twice")
     case("F-508", "A", "/accounts?new=1", "/app/accounts/add", "code", "8810", "8810 is a cost code. The group is Income.", "8230", {"name": "Consulting abroad", "group": "INCOME"})
-    case("F-520", "A", *entry("asset"), "k1.in_service", "", "Enter the first day of use.", "2026-07-08",
+    case("F-520", "A", "/transactions?new=asset", "/app/entries/out/record", "k1.in_service", "", "Enter the first day of use.", "2026-07-08",
          {"day": "2026-07-08", "amount": "1500.00", "account": a["chequing"], "what": "Laptop", "k1.account": acc(a, "Computers"), "k1.class": "50", "k1.name": "Laptop"}, add=["k1.in_service", "k1.class", "k1.name"])
 
     # a file of a bank, the change to own books
@@ -501,7 +501,7 @@ def test_the_same_wrong_value_is_refused_when_an_ai_sends_it(ran, rule):
     c, (tool, answer) = ran["cases"][rule], ran["called"][rule]
     assert tool, "no answer of the page named the rule"
     # a step that only a person takes is refused before its values are looked at
-    assert refuses(answer, c) or (answer.get("ok") is False and answer.get("code") == "E-USER-ACTION-REQUIRED"), (tool, short(answer))
+    assert refuses(answer, c) or (answer.get("ok") is False and answer.get("code") in ("E-USER-ACTION-REQUIRED", "E-CONFIRM-PERSON")), (tool, short(answer))
 
 
 # 22.15

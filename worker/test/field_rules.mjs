@@ -13,9 +13,12 @@ const { dsn, binding: B, out, cases, says } = JSON.parse(readFileSync(process.ar
 const ORIGIN = 'https://tfai.test';
 const pool = new pg.Pool({ connectionString: dsn, max: 2 });
 let calls = [];
+let asks = false;
 const query = () => async (text, params) => {
   const { rows } = await pool.query(text, params);
   if (/\btfai_web_call\(/.test(text)) calls.push({ tool: params[2], input: typeof params[3] === 'string' ? JSON.parse(params[3]) : params[3], answer: Object.values(rows[0] ?? {})[0] });
+  // a form that only asks (a report with its choices) is answered by the reads of the page
+  if (asks && /\btfai_web_page\(/.test(text)) for (const x of Object.values(rows[0] ?? {})[0]?.results ?? []) calls.push({ tool: x.tool, input: x.input, answer: x.result });
   return rows;
 };
 const worker = createWorker({ query, fetch: async (url) => { throw new Error(`unexpected outbound request ${url}`); } });
@@ -67,7 +70,9 @@ async function press(c, lang) {
   if (attr(attrs, 'method') === 'get') {
     const u = new URL(attr(attrs, 'action') ?? c.path, `${ORIGIN}${c.path}`);
     u.search = new URLSearchParams(fields).toString();
+    asks = true;
     res = await open(u.href, c.token, lang);
+    asks = false;
   } else {
     const multi = attr(attrs, 'enctype') === 'multipart/form-data';
     const body = multi ? new FormData() : new URLSearchParams();

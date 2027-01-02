@@ -11,7 +11,7 @@ import zlib
 import pytest
 
 from . import pictures
-from .test_sale_papers import NOW, act, customer, invoice, leave, look, row, sale
+from .test_sale_papers import NOW, act, customer, income, invoice, leave, look, row, sale
 from .test_settle_papers import company, did, do, given, money, settle
 from .test_trade_records import add, call
 from .test_wp02_intake import at
@@ -64,7 +64,7 @@ def sold(tmp_path_factory, bootstrapped):
     web(w, "catalog_logo_set", data=logo())
     for lang, b in BUYERS.items():
         b["record"] = customer(w, b["name"], language=lang, contact=b["contact"], phone="416-555-0123", email=f"{lang.lower()}@synthetic.invalid", **b["ship"])
-        b["item"] = add(w, "PRODUCT", b["product"], price="85.00", unit=b["unit"])["id"]
+        b["item"] = add(w, "PRODUCT", b["product"], price="85.00", unit=b["unit"], income_account=income(w))["id"]
     return w
 
 
