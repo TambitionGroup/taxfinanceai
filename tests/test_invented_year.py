@@ -248,7 +248,7 @@ def test_the_first_quarter(w, see):
     read(w, "Delta Software", "226.00", "2026-03-20", "DS-7", "Computer costs", net="200.00", tax="26.00")
     st = statement(w, w["card"], "2026-01-01", "2026-03-31", [("2026-01-20", "PAYMENT RECEIVED", "300.00"), ("2026-02-20", "STATIONERY CORNER 12", "-113.00"), ("2026-03-14", "SUMMIT COMPUTERS SC-10", "-2260.00"), ("2026-03-20", "DELTA SOFTWARE DS-7", "-226.00")], "300.00", "2599.00")
     r = press_list(w, 2026)
-    see("what one press finds", ({k: v["code"] for k, v in groups(r).items() if k == "Delta Software"}, "STATIONERY CORNER 12" in groups(r, "LINE")), ({"Delta Software": "MATCHED"}, True))
+    see("what one press finds", ("Delta Software" in groups(r, "MATCHED"), "STATIONERY CORNER 12" in groups(r, "LINE")), (True, True))
     a = pressed(w, pick(groups(r, "MATCHED")["Delta Software"]), pick(groups(r, "LINE")["STATIONERY CORNER 12"], account="Office", note="Cash register without a receipt"), year=2026)
     see("one press books both", (a["outcome"], a["confirmed"]), ("RECORDED", 2))
     taken(w, see, st, **{"SUMMIT COMPUTERS SC-10": "B"})
