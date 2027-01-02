@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from . import pictures
 from .b19_world import Books
 from .coa_seed import NO_CHART
 from .test_bill_papers import acc, owed, read
@@ -628,3 +629,16 @@ def test_the_year_is_reviewed_and_only_what_the_plan_names_is_open(w, see):
     see("the next days", [(x["rule"], x["due"], x.get("amount")) for x in home["deadlines"]], [("REMITTANCE", "2027-01-15", 37459), ("GST-RETURN", "2027-01-31", None)])
     see("the deadlines of the year", {d["rule"]: d["due"] for d in web(w, "calendar_list")["deadlines"] if d["state"] == "OPEN" and d["to"] == CUT}, {"GST-RETURN": "2027-01-31", "T4": "2027-02-28", "T5": "2027-02-28", "T2-BALANCE": "2027-03-31", "T2-RETURN": "2027-06-30"})
     see("nothing else waits", {k: home[k] for k in ("bills_wait", "bank_files", "lines_clarify", "sale_drafts", "sale_reminders") if home.get(k)}, {})
+
+
+# ---------------------------------------------------------------- the same books on paper: the 15 reports, the internal reports and the resolution are drawn to be looked at
+# 5.36
+def test_the_reports_and_the_resolution_of_the_year_are_drawn(byr, tmp_path, capsys):
+    if byr.get("stopped"):
+        pytest.fail(f"not reached: {byr['stopped']} did not come to its end", pytrace=False)
+    w = byr
+    asked = [(r, {}) for r in (*ALL, "PAYROLL", "PAYROLL_BENEFITS")] + [("PROFIT_LOSS", {"span": "Q2", "compare": "BEFORE"}), ("AR_AGING", {"span": "DAYS", "to": "2026-05-31"}), ("AP_AGING", {"span": "DAYS", "to": "2026-05-31"})]
+    made_of = [web(w, "book_report_make", report=r, fiscal_year=2026, **p)["output_id"] for r, p in asked] + [web(w, "internal_report_make", fiscal_year=2026, span="YEAR")["output_id"]]
+    drawn = w["inst"].sql("SELECT o.report, o.name, o.spec, NULL FROM tfai_output o WHERE o.company_id = %s AND (o.id = ANY (%s::uuid[]) OR o.report = 'DIVIDEND_RESOLUTION') ORDER BY o.requested_at, o.name", [w["bk"].cid, made_of])
+    assert len(drawn) == 20 and {r[0] for r in drawn} >= {"DIVIDEND_RESOLUTION"}, [r[:2] for r in drawn]
+    pictures.papers(capsys, tmp_path, "report", "tests/test_step7_pictures.py", drawn)

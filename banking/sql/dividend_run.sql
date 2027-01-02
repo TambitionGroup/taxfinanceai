@@ -258,9 +258,10 @@ BEGIN
   -- what the figures do not know
   v_text := public.tfai_rpt_unknown(p_company, p_day);
   IF v_text IS NOT NULL THEN v_notes := v_notes || to_jsonb('Opening balances that are not known and count as nil: ' || v_text); END IF;
-  SELECT string_agg(a.display_name || ' ' || coalesce(z.d::text, 'none'), ', ' ORDER BY a.display_name) INTO v_text FROM public.tfai_account a CROSS JOIN LATERAL (SELECT max(s.period_end) AS d FROM public.tfai_recon_statements(p_company, a.id) s WHERE public.tfai_statement_counts(p_company, s.id)) z
-   WHERE a.company_id = p_company AND a.kind IN ('BANK', 'CARD') AND a.status = 'ACTIVE' AND coalesce(z.d, p_day - 1000) < p_day - 35;
-  IF v_text IS NOT NULL THEN v_notes := v_notes || to_jsonb('The last confirmed statement is more than 35 days old: ' || v_text); END IF;
+  SELECT v_notes || coalesce(jsonb_agg(st.says ORDER BY st.says DESC), '[]'::jsonb) INTO v_notes FROM (
+    SELECT CASE WHEN z.d IS NULL THEN 'No statement is confirmed yet: ' ELSE 'The last confirmed statement is more than 35 days old: ' END || string_agg(a.display_name || coalesce(' ' || z.d::text, ''), ', ' ORDER BY a.display_name) AS says
+      FROM public.tfai_account a CROSS JOIN LATERAL (SELECT max(s.period_end) AS d FROM public.tfai_recon_statements(p_company, a.id) s WHERE public.tfai_statement_counts(p_company, s.id)) z
+     WHERE a.company_id = p_company AND a.kind IN ('BANK', 'CARD') AND a.status = 'ACTIVE' AND coalesce(z.d, p_day - 1000) < p_day - 35 GROUP BY z.d IS NULL) st;
   SELECT count(*) INTO v_n FROM public.tfai_bill_waiting(p_company, NULL) x WHERE x.side = 'EXPENSE';
   IF v_n > 0 THEN v_notes := v_notes || to_jsonb('Bills that are not in the books yet: ' || v_n); END IF;
   SELECT count(DISTINCT e.entry_no) INTO v_n FROM public.tfai_entry e JOIN public.tfai_entry_line l ON l.company_id = e.company_id AND l.entry_id = e.id JOIN public.tfai_chart_account a ON a.company_id = e.company_id AND a.id = l.account_id AND a.special = 'CLARIFY'

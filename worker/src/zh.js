@@ -5565,4 +5565,5 @@ export const ZH = {
   'Comments of the internal reports': '内部报表的说明',
   'Enter an amount with at most 2 decimals.': '请输入金额，最多两位小数。',
   'Open the dividend plan': '打开股息方案',
+  'No statement is confirmed yet: {v1}': '尚无已确认的对账单：{v1}',
 };

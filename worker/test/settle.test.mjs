@@ -482,8 +482,8 @@ test('the user of a CPA records payments and uses a credit; paying back and writ
 });
 
 test('receipt and statement on paper: three layouts in three languages, with the figures of the page (16.40)', () => {
-  const W = { EN: ['Receipt', 'Customer', 'Received by', 'E-transfer', 'Still open', 'Kept as your credit', 'Payment received CAD'], ZH: ['收款收据', '客户', '收款方式', '电子转账', '未付', '留作贵方余额', '收到付款 CAD'], ZHT: ['收款收據', '客戶', '收款方式', '電子轉賬', '未付', '留作貴方餘額', '收到付款 CAD'] };
-  const S = { EN: ['Statement of account', 'From - to', 'Opening balance', 'Invoice Syn-Y26-0002', 'Credit note Syn-Y26-0009', 'Payment received 0001', 'Refund 0003', 'Closing balance CAD'], ZH: ['对账单', '起止日期', '期初余额', '发票 Syn-Y26-0002', '贷项通知单 Syn-Y26-0009', '收到付款 0001', '退款 0003', '期末余额 CAD'], ZHT: ['對賬單', '起止日期', '期初餘額', '發票 Syn-Y26-0002', '貸項通知單 Syn-Y26-0009', '收到付款 0001', '退款 0003', '期末餘額 CAD'] };
+  const W = { EN: ['Receipt', 'Customer', 'Received by', 'E-transfer', 'Still open', 'Kept as your credit', 'Payment received CAD'], ZH: ['收款收据', '客户', '收款方式', '电子转账', '未付', '留作贵方余额', '收到付款 CAD'], ZHT: ['收款收據', '客戶', '收款方式', '電子轉帳', '未付', '留作貴方餘額', '收到付款 CAD'] };
+  const S = { EN: ['Statement of account', 'From - to', 'Opening balance', 'Invoice Syn-Y26-0002', 'Credit note Syn-Y26-0009', 'Payment received 0001', 'Refund 0003', 'Closing balance CAD'], ZH: ['对账单', '起止日期', '期初余额', '发票 Syn-Y26-0002', '贷项通知单 Syn-Y26-0009', '收到付款 0001', '退款 0003', '期末余额 CAD'], ZHT: ['對帳單', '起止日期', '期初餘額', '發票 Syn-Y26-0002', '貸項通知單 Syn-Y26-0009', '收到付款 0001', '退款 0003', '期末餘額 CAD'] };
   for (const layout of ['CLEAR', 'FRAMED', 'TWO_LANGUAGES']) for (const language of ['EN', 'ZH', 'ZHT']) {
     const one = layout !== 'TWO_LANGUAGES';
     const receipt = salePage(receiptOf({ layout, language }), null);

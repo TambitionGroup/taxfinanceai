@@ -630,7 +630,7 @@ CREATE FUNCTION public.tfai_trade_mail() RETURNS TABLE (paper text, lang text, s
     ('INVOICE', 'ZHT', '{company} 發票 {number}', E'{customer}：\n\n您好！附上我們 {date} 的發票 {number}，總額 {total}，付款期限為 {due}。\n\n謝謝惠顧。\n\n此致\n{company}'),
     ('REMINDER', 'ZHT', '付款提醒：發票 {number}', E'{customer}：\n\n您好！我們 {date} 的發票 {number} 付款期限為 {due}，尚有 {open} 未付。如您已付款，請不必理會本郵件。\n\n此致\n{company}'),
     ('RECEIPT', 'ZHT', '發票 {number} 收款收據', E'{customer}：\n\n您好！我們已於 {date} 收到發票 {number} 的付款 {paid}，尚有 {open} 未付。謝謝。\n\n此致\n{company}'),
-    ('STATEMENT', 'ZHT', '{company} 對賬單', E'{customer}：\n\n您好！附上您截至 {date} 的對賬單，尚有 {open} 未付。\n\n此致\n{company}')
+    ('STATEMENT', 'ZHT', '{company} 對帳單', E'{customer}：\n\n您好！附上您截至 {date} 的對帳單，尚有 {open} 未付。\n\n此致\n{company}')
 $fn$;
 
 -- ---- the pages: a list with search, one record with its versions and papers, the choices of a form, the names found, a file

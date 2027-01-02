@@ -172,7 +172,7 @@ def test_the_lowest_of_three_limits_is_what_is_possible_and_every_part_opens(dvd
         ("2026-10-15", "LOAN", "OUT", 100000, False, False), ("2026-11-02", "HST", "OUT", 1300000, False, False), ("2026-11-10", "BILL", "OUT", 900000, False, False),
         ("2026-11-15", "LOAN", "OUT", 100000, False, False), ("2026-12-15", "LOAN", "OUT", 100000, False, False), ("2027-03-31", "TAX", "OUT", 1200000, False, True)]
     assert (g["tax"][0]["profit"], g["tax"][0]["basis"], g["tax"][0]["tax"], g["tax"][0]["booked"], g["tax"][0]["ahead"]) == (9000000, "SMALL", 1052630, 1200000, 0)
-    assert "The last confirmed statement is more than 35 days old: Chequing none, Corporate card none" in g["notes"]
+    assert "No statement is confirmed yet: Chequing, Corporate card" in g["notes"]
     assert "Debts without a known day of payment, not taken off the free cash: Long-term loans 20,000.00" in g["notes"]
     # a part with a line opens the same amount in the balance sheet of that day; a part of nil has nothing to open
     for p in (p for t in g["tests"] for p in t["parts"] if "line" in p):

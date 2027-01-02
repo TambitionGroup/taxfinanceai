@@ -25,8 +25,9 @@ const asset = (path, lang) => {
 export const wholePage = (body, { lang = 'en', look = '1', here = '/app/', title = 'Synthetic page' } = {}) => localize(frame(title, body(lang), { csrf: 'c', lang, view: 'invoices', part: 'INCOME', here, look,
   company: { id: CID, name: 'CO-A Synthetic', code: 'COA' } }), lang);
 
-// pages: { name: (lang) => body }, papers: { name: a whole document }. asked: what the browser asked for besides pages and assets
-export async function serve(pages, papers = {}) {
+// pages: { name: (lang) => body }, papers: { name: a whole document }, framed: { kind: the document that stands in the frame of a page }. asked: what the browser asked for
+// besides pages and assets
+export async function serve(pages, papers = {}, framed = {}) {
   const asked = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -38,6 +39,10 @@ export async function serve(pages, papers = {}) {
     if (req.method === 'GET' && url.pathname === '/paper' && papers[q.name]) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(papers[q.name]);
+    }
+    if (req.method === 'GET' && url.pathname.includes('/paper/') && framed[q.kind]) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(framed[q.kind]);
     }
     const got = req.method === 'GET' ? asset(url.pathname, q.lang) : null;
     if (got) {
@@ -105,6 +110,9 @@ export async function browser() {
         await run(() => document.fonts.ready.then(() => true));
       },
       key: async (x) => { await s('Input.dispatchKeyEvent', { type: 'keyDown', ...KEYS[x] }); await s('Input.dispatchKeyEvent', { type: 'keyUp', ...KEYS[x], text: undefined }); },
+      // as the page is laid out for paper, and the page as Chrome prints it: PDF in base64, in the size that the page names
+      media: (media) => s('Emulation.setEmulatedMedia', { media }),
+      print: async () => (await s('Page.printToPDF', { preferCSSPageSize: true, printBackground: true })).data,
       // a picture of the whole page, or of a part of it, as JPEG in base64
       picture: async ({ width, height, scale = 1, quality = 60, x = 0, y = 0 }) => (await s('Page.captureScreenshot', { format: 'jpeg', quality, captureBeyondViewport: true, clip: { x, y, width, height, scale } })).data,
     };

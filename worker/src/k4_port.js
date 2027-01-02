@@ -546,7 +546,7 @@ var TFAI_SALE = {
          reference: '貴方參考號', of: '對應發票', reason: '原因', bill: '客戶', ship: '送貨地址', item: '項目', quantity: '數量', price: '單價', tax: '稅', amount: '金額',
          SUBTOTAL: '小計', DISCOUNT: '折扣', TOTAL: '合計', DEPOSIT: '應付訂金', GST_ZERO: 'GST/HST 零稅率', GST_EXEMPT: 'GST/HST 免稅', exempt: '免稅', gst: 'GST/HST 號碼', phone: '電話',
          notes: '備註和條款', cad: '折合加元', rate: '{day}匯率，{source}', BANK: '加拿大銀行', OWN: '自訂匯率',
-         RECEIPT: '收款收據', STATEMENT: '對賬單', customer: '客戶', period: '起止日期', method: '收款方式', ETRANSFER: '電子轉賬', TRANSFER: '銀行轉賬', CHEQUE: '支票', CASH: '現金', CARD: '銀行卡', OTHER: '其他',
+         RECEIPT: '收款收據', STATEMENT: '對帳單', customer: '客戶', period: '起止日期', method: '收款方式', ETRANSFER: '電子轉帳', TRANSFER: '銀行轉帳', CHEQUE: '支票', CASH: '現金', CARD: '銀行卡', OTHER: '其他',
          invoice: '發票', paid: '已付', left: '未付', what: '事項', balance: '餘額', RECEIVED: '收到付款', FEE: '銀行手續費（由我方承擔）', REST: '留作貴方餘額',
          OPENING: '期初餘額', CLOSING: '期末餘額', BALANCE: '餘額', REFUND: '退款', WRITTEN_OFF: '已核銷', BACK: '核銷已撤回', CREDIT: '貴方餘額',
          NOT_DUE: '未到期', D30: '逾期 1 至 30 天', D60: '逾期 31 至 60 天', D90: '逾期 61 至 90 天', OLDER: '逾期超過 90 天' },

@@ -36,7 +36,7 @@ export const TESTS = [
   { key: 'SOLVENT', minor: 3400000, parts: [part('Assets', 4500000, { line: 'ASSETS' }), part('Debts', -950000, { line: 'DEBTS' }), TAX, part('Share capital', -10000, { line: `A:${id(704)}` })] },
   { key: 'CASH', minor: 676400, parts: [part('Bank and cash', 2100000, { line: 'CASH' }), ...KINDS.map(([kind, says, v]) => part(says, -v, { kind }))] },
 ];
-export const NOTES = ['Opening balances that are not known and count as nil: Synthetic dollars', 'The last confirmed statement is more than 35 days old: Synthetic chequing 2026-05-31, Synthetic card none', 'Bills that are not in the books yet: 2', 'Transactions that still have to be clarified: 3',
+export const NOTES = ['Opening balances that are not known and count as nil: Synthetic dollars', 'The last confirmed statement is more than 35 days old: Synthetic chequing 2026-05-31', 'No statement is confirmed yet: Synthetic card', 'Bills that are not in the books yet: 2', 'Transactions that still have to be clarified: 3',
   'No tax rate is known for the fiscal year 2028. Its income tax is not taken off.', 'Debts without a known day of payment, not taken off the free cash: Synthetic loan 2,500.00'];
 export const limits = (over = {}) => ({ day: TODAY, months: 3, to: '2026-10-10', tests: TESTS, possible: 676400, failed: [], assets: 4500000, tax: [], items: ITEMS, notes: [], ...over });
 // the shares of a declared dividend that are not paid stand in the books as a debt already, so they are added again
