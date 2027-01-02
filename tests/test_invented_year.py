@@ -93,6 +93,23 @@ class Seen:
         assert not self.off, f"{len(self.off)} differences\n" + "\n".join(self.off)
 
 
+def chapter(f):
+    """A part of the year. When a step cannot be done, the parts after it name that one and fail without trying; what differed before it is named with it."""
+    def one_part(byr):
+        if byr.get("stopped"):
+            pytest.fail(f"not reached: {byr['stopped']} did not come to its end", pytrace=False)
+        see = Seen()
+        try:
+            f(byr, see)
+        except Exception as e:
+            byr["stopped"] = f.__name__
+            e.add_note("\n".join(["before it:", *see.off]))
+            raise
+        see.done()
+    one_part.__name__, one_part.__doc__ = f.__name__, f.__doc__
+    return one_part
+
+
 def go(w, day):
     """The clock goes on to this day, 15:00 UTC."""
     at(w["inst"], datetime.fromisoformat(day).replace(hour=15, tzinfo=timezone.utc))
@@ -165,8 +182,8 @@ def byr(tmp_path_factory, bootstrapped):
 
 # ---------------------------------------------------------------- 1. the change to own books on 1 January (section 2 of the plan)
 # 22.16
-def test_january_begins_with_the_change_to_own_books(byr):
-    w, see = byr, Seen()
+@chapter
+def test_january_begins_with_the_change_to_own_books(w, see):
     w["cedar"] = add(w, "CUSTOMER", CEDAR, **HOME)
     w["prairie"] = add(w, "CUSTOMER", PRAIRIE, **{**HOME, "bill_province": "AB", "bill_city": "Calgary", "bill_postal": "T2P 1J9", "taxes": ["GST"]})
     w["lakeside"] = add(w, "CUSTOMER", LAKESIDE, **{**HOME, "bill_country": "US", "bill_province": "New York", "bill_city": "New York", "bill_postal": "10001", "currency": "USD", "taxes": ["GST_ZERO"]})
@@ -174,7 +191,8 @@ def test_january_begins_with_the_change_to_own_books(byr):
     begin(w)
     text = "Account Code,Account,Debit,Credit\n" + "".join(f"{code},{name},{','.join(sides(a))}\n" for code, name, a in BEFORE) + ",Total,,\n"
     src = w["inst"].register(w["bk"].usr, w["bk"].cid, text.encode(), "trial balance 2025.csv", "text/csv", kind="LEDGER_SNAPSHOT")
-    web(w, "trial_balance_import", source_id=src, as_of=LAST, columns={"account": "Account Code", "name": "Account", "debit": "Debit", "credit": "Credit"})
+    r = w["inst"].call(w["bk"].owner, "trial_balance_import", company_id=w["bk"].cid, source_id=src, as_of=LAST, columns={"account": "Account Code", "name": "Account", "debit": "Debit", "credit": "Credit"})
+    assert r["ok"], r
     aging(w, "AR_AGING", [(CEDAR, "S-90", "2025-12-15", "2026-01-14", "2260.00")])
     aging(w, "AP_AGING", [(GRANITE, "B-88", "2025-12-10", "2026-01-09", "565.00")])
     choose(w, {"4000": acc(w, "Sales and services"), "5200": acc(w, "Office")})
@@ -191,12 +209,11 @@ def test_january_begins_with_the_change_to_own_books(byr):
     # the calendar names what is still to be done for 2025
     web(w, "calendar_update")
     see("deadlines of 2025", {d["rule"]: (d["due"], d["state"]) for d in web(w, "calendar_list", all=True)["deadlines"] if d["to"] == LAST}, {"GST-RETURN": ("2026-01-31", "OPEN"), "T2-BALANCE": ("2026-03-31", "OPEN"), "T2-RETURN": ("2026-06-30", "OPEN")})
-    see.done()
 
 
 # ---------------------------------------------------------------- 2. the first quarter (section 3 of the plan)
-def test_the_first_quarter(byr):
-    w, see = byr, Seen()
+@chapter
+def test_the_first_quarter(w, see):
     # a quote becomes an invoice
     go(w, "2026-01-08")
     q = leave(w, sale(w, "QUOTE", customer=w["cedar"]["id"], title="Studio design", lines=[row("Studio design", "4000.00")]))
@@ -246,12 +263,11 @@ def test_the_first_quarter(byr):
     for rule, day in (("T2-BALANCE", "2025-12-20"), ("T2-RETURN", "2026-03-20")):  # the return of 2025 and its tax were settled outside
         d = next(d for d in deadlines(w, rule) if d["to"] == LAST)
         web(w, "calendar_mark", deadline_id=d["id"], done=True, day=day)
-    see.done()
 
 
 # ---------------------------------------------------------------- 3. the second quarter (section 4 of the plan)
-def test_the_second_quarter(byr):
-    w, see = byr, Seen()
+@chapter
+def test_the_second_quarter(w, see):
     w["inst"].bank_rates(("USD", "2026-04-14", "1.38"))
     # the clock stands on 28 April; an invoice of 14 April is written late, with its own date and the rate of that day
     i3 = leave(w, invoice(w, w["lakeside"], row("Website", "3000.00"), date="2026-04-14"))
@@ -292,12 +308,11 @@ def test_the_second_quarter(byr):
     w["i6"] = leave(w, invoice(w, w["cedar"], row("Advice", "600.00"), date="2026-07-08"))
     go(w, "2026-07-28")
     quarter(w, see, "2026-06-30", ("5340", "124", "0", "0", "0", "124"), file="2026-07-28")
-    see.done()
 
 
 # ---------------------------------------------------------------- 4. the third quarter (section 5 of the plan)
-def test_the_third_quarter(byr):
-    w, see = byr, Seen()
+@chapter
+def test_the_third_quarter(w, see):
     go(w, "2026-10-01")
     settings(w, lambda s: {**s, "tax": {**s["tax"], "F-041": True, "F-042": "RP0001"}})
     w["co"] = {"owner": w["bk"].owner, "cid": w["bk"].cid}
@@ -316,7 +331,6 @@ def test_the_third_quarter(byr):
     see("the books against the statement", against(w)["state"], "OK")
     go(w, "2026-10-28")
     quarter(w, see, "2026-09-30", ("600", "78", "0", "130", "0", "-52"), file="2026-10-28")
-    see.done()
 
 
 # ---------------------------------------------------------------- 5. the fourth quarter (section 6 of the plan)
@@ -328,8 +342,8 @@ def run(w, see, month, last_day):
     see(f"the entry of {last_day}", booked(w, a["entry_no"]), [("Wages", 280800, 0), ("Benefits", 19645, 0), (HELD, 0, 37459), ("Wages owed", 0, 262986)])
 
 
-def test_the_fourth_quarter(byr):
-    w, see = byr, Seen()
+@chapter
+def test_the_fourth_quarter(w, see):
     go(w, "2026-11-02")
     run(w, see, "10", "2026-10-31")
     go(w, "2026-11-10")
@@ -369,12 +383,11 @@ def test_the_fourth_quarter(byr):
     see("the quarter", {k: balance(w, k) for k in ("Chequing", "Corporate card", "US account", OWES, DEBTS, HST, HELD, "Wages owed", "Dividends declared, not yet paid", "To be clarified")},
         {"Chequing": 1874524, "Corporate card": -4520, "US account": 476500, OWES: 0, DEBTS: 0, HST: -122200, HELD: -37459, "Wages owed": 0, "Dividends declared, not yet paid": 0, "To be clarified": 0})
     quarter(w, see, CUT, ("10000", "1300", "0", "0", "78", "1222"))
-    see.done()
 
 
 # ---------------------------------------------------------------- 6. the year-end and the income tax (section 7 of the plan)
-def test_the_year_end_and_the_income_tax(byr):
-    w, see = byr, Seen()
+@chapter
+def test_the_year_end_and_the_income_tax(w, see):
     go(w, "2027-01-08")
     p = year_end(w)
     see("the year-end entries", sorted((x["what"], x["amount_minor"], [(z["account"]["name"], z.get("debit_minor", 0), z.get("credit_minor", 0)) for z in x["lines"]], x["state"]) for x in p["rows"]),
@@ -397,7 +410,6 @@ def test_the_year_end_and_the_income_tax(byr):
     see("the income tax is booked", booked(w, a["entry_no"]), [("Income tax", 65945, 0), ("Income tax owed", 0, 65945)])
     got = steps(w, 2026)
     see("its entry does not change the tax", {k: got.get(k) for k in ("300", "770")}, {"300": 563845, "770": 65945})
-    see.done()
 
 
 # ---------------------------------------------------------------- 7. the reports of the year (section 8 of the plan)
@@ -548,8 +560,8 @@ T | Total tax liability | 80 | 1,123.77
 """
 
 
-def test_the_reports_of_the_year(byr):
-    w, see = byr, Seen()
+@chapter
+def test_the_reports_of_the_year(w, see):
     go(w, "2027-01-12")
     for report, want in (("PROFIT_LOSS", PROFIT), ("BALANCE_SHEET", SHEET), ("CASH_FLOW", CASH), ("TRIAL_BALANCE", TRIAL), ("INCOME_BY_CUSTOMER", CUSTOMERS), ("PURCHASES_BY_VENDOR", SUPPLIERS), ("SALES_TAX", SALES_TAX), ("PAYROLL", PAYROLL)):
         see.table(report, rows(table(w, report, fiscal_year=2026)), page(want))
@@ -558,12 +570,11 @@ def test_the_reports_of_the_year(byr):
     for report in ALL:
         r = ask(w, report, fiscal_year=2026)
         see(f"the checks of {report}", [x for x in holds(r["table"]) if not x[1]], [])
-    see.done()
 
 
 # ---------------------------------------------------------------- 8. the draft of the T2 return (section 9 of the plan)
-def test_the_draft_of_the_return(byr):
-    w, see = byr, Seen()
+@chapter
+def test_the_draft_of_the_return(w, see):
     d = draft(w, CUT)
     for sheet, want in {
         "Return pages 1 to 3": {"300": "5638.45", "360": "5638.45"},
@@ -578,12 +589,11 @@ def test_the_draft_of_the_return(byr):
         got = d.get(sheet)
         see(sheet, {k: got.get(k) for k in want} if isinstance(got, dict) else got, {k: c(v) for k, v in want.items()})
     see("Schedule 8, the computer of class 50: allowance and what is left", [(r[0][:3], *r[9:11]) for r in d["Schedule 8"][:1]], [("50,", c("2000.00"), 0)])
-    see.done()
 
 
 # ---------------------------------------------------------------- 9. nothing is open except what the plan names (section 10 of the plan)
-def test_the_year_is_reviewed_and_only_what_the_plan_names_is_open(byr):
-    w, see = byr, Seen()
+@chapter
+def test_the_year_is_reviewed_and_only_what_the_plan_names_is_open(w, see):
     for side in ("EXPENSE", "INCOME"):
         r = web(w, "invoice_reconcile", fiscal_year=2026, side=side)["sides"][0]
         see(f"problems of the invoice check, {side}", [(p["code"], p.get("party"), p.get("number")) for p in r["problems"]], [])
@@ -605,4 +615,3 @@ def test_the_year_is_reviewed_and_only_what_the_plan_names_is_open(byr):
     see("the next days", [(x["rule"], x["due"], x.get("amount")) for x in home["deadlines"]], [("REMITTANCE", "2027-01-15", 37459), ("GST-RETURN", "2027-01-31", None)])
     see("the deadlines of the year", {d["rule"]: d["due"] for d in web(w, "calendar_list")["deadlines"] if d["state"] == "OPEN" and d["to"] == CUT}, {"GST-RETURN": "2027-01-31", "T4": "2027-02-28", "T5": "2027-02-28", "T2-BALANCE": "2027-03-31", "T2-RETURN": "2027-06-30"})
     see("nothing else waits", {k: home[k] for k in ("bills_wait", "bank_files", "lines_clarify", "sale_drafts", "sale_reminders") if home.get(k)}, {})
-    see.done()
