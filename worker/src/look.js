@@ -344,6 +344,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:3px 16px;margin:6px 0}
 dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
 dl dl{margin:0}
+@media (max-width:760px){dl{grid-template-columns:fit-content(45%) minmax(0,1fr)}.proof dd:has(dl){grid-column:1/-1}.proof dd:has(dl)>ul{margin:0;padding-left:18px}}
 details{margin:8px 0}
 summary{cursor:pointer;color:var(--link);padding:4px 0}
 .pill{display:inline-flex;align-items:center;min-height:36px;padding:6px 15px;border:1px solid var(--gold);border-radius:4px;background:var(--raise);font-weight:600}

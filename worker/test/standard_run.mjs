@@ -30,8 +30,8 @@ function collect() {
   const out = { buttons: [], fields: [], links: [], figures: [] };
   for (const el of root.querySelectorAll('button,input[type="submit"]')) {
     const form = el.type === 'submit' ? el.form : null;
-    out.buttons.push({ says: label(el), to: form ? el.getAttribute('formaction') ?? form.getAttribute('action') ?? '' : '', method: form ? (el.getAttribute('formmethod') ?? form.method ?? 'get').toLowerCase() : 'script',
-      gives: el.name ? `${el.name}=${el.value}` : '', asks: form && form.method === 'get' ? [...new Set([...form.elements].map((x) => x.name).filter(Boolean))] : [] });
+    out.buttons.push({ says: label(el), to: form ? el.getAttribute('formaction') ?? form.getAttribute('action') ?? '' : '', method: form ? (el.getAttribute('formmethod') ?? form.getAttribute('method') ?? 'get').toLowerCase() : 'script',
+      gives: el.name ? `${el.name}=${el.value}` : '', asks: form && (form.getAttribute('method') ?? 'get').toLowerCase() === 'get' ? [...new Set([...form.elements].map((x) => x.name).filter(Boolean))] : [] });
   }
   for (const el of root.querySelectorAll('input:not([type="hidden"]):not([type="submit"]),select,textarea')) out.fields.push({ name: el.name, says: field(el), to: el.form?.getAttribute('action') ?? '', check: el.dataset.check ?? '', type: el.type });
   for (const el of root.querySelectorAll('a[href]')) out.links.push({ says: label(el), to: el.getAttribute('href') });
@@ -55,7 +55,7 @@ function mark() {
   const reach = all.filter((el) => {
     if (el.tabIndex < 0) return false;
     if (el.type !== 'radio') return true;
-    const k = `${el.form?.action}|${el.name}`;
+    const k = `${el.form?.getAttribute('action')}|${el.name}`;
     const on = [...(el.form ?? document).querySelectorAll(`input[type="radio"][name="${CSS.escape(el.name)}"]`)].find((x) => x.checked);
     if (radio.has(k) || (on && on !== el)) return false;
     radio.add(k);
@@ -77,7 +77,7 @@ function mark() {
   return { reach: reach.length, unreachable: all.filter((el) => el.tabIndex < 0).map((el) => el.outerHTML.slice(0, 160)), press: press.map((el) => {
     const form = el.type === 'submit' ? el.form : null;
     return { tag: el.tagName, says: el.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) || el.getAttribute('aria-label') || '', href: el.matches('a') ? el.href : '', own: el.matches('a') ? el.origin === window.location.origin : true, rel: el.rel ?? '',
-      target: el.getAttribute('target') ?? '', action: form ? new URL(el.getAttribute('formaction') ?? form.getAttribute('action') ?? window.location.href, window.location.href).href : '', method: form ? (el.getAttribute('formmethod') ?? form.method).toUpperCase() : '' };
+      target: el.getAttribute('target') ?? '', action: form ? new URL(el.getAttribute('formaction') ?? form.getAttribute('action') ?? window.location.href, window.location.href).href : '', method: form ? (el.getAttribute('formmethod') ?? form.getAttribute('method') ?? 'get').toUpperCase() : '' };
   }) };
 }
 function ready(i) {
@@ -253,7 +253,8 @@ const b = await browser();
 const sites = await Promise.all(Array.from({ length: places }, () => serve(PAGES)));
 const tabs = await Promise.all(Array.from({ length: places }, () => b.tab()));
 const address = (place, name, lang) => `${sites[place].at}/page?name=${encodeURIComponent(name)}&lang=${lang}&look=1`;
-await each(Object.keys(PAGES), places, async (name, place) => {
+const safely = (work) => async (x, place) => { try { await work(x, place); } catch (e) { out.errors.push({ page: [x].flat().join(' '), errors: [String(e.stack ?? e).slice(0, 600)] }); } };
+await each(Object.keys(PAGES), places, safely(async (name, place) => {
   const [t, site] = [tabs[place], sites[place]];
   await t.size(1440, 900);
   await t.go(address(place, name, 'en'));
@@ -265,8 +266,8 @@ await each(Object.keys(PAGES), places, async (name, place) => {
   out.keyboard.push({ page: name, all: marks.reach, missing: [...missing, ...marks.unreachable] });
   for (const [i, x] of marks.press.entries()) out.presses.push(await pressed(t, site, name, x, i));
   if (t.errors.length) out.errors.push({ page: name, errors: t.errors.splice(0) });
-});
-await each(Object.keys(PAGES).flatMap((name) => languages.map((lang) => [name, lang])), places, async ([name, lang], place) => {
+}));
+await each(Object.keys(PAGES).flatMap((name) => languages.map((lang) => [name, lang])), places, safely(async ([name, lang], place) => {
   const t = tabs[place];
   await t.size(1440, 900);
   await t.go(address(place, name, lang));
@@ -280,7 +281,7 @@ await each(Object.keys(PAGES).flatMap((name) => languages.map((lang) => [name, l
       if (got.sideways > 0 || got.cut.length || got.over.length || got.pale.length) out.looks.push({ page: name, lang, look: n, width, ...got });
     }
   }
-});
+}));
 await b.close();
 for (const s of sites) s.close();
 writeFileSync(process.argv[2], JSON.stringify({ ...out, items: [...items.values()] }));
