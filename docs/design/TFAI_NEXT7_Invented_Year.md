@@ -184,7 +184,7 @@ The year is marked as reviewed with the page's own button, which refuses while a
 | T2 return of 2026 | 2027-06-30 |
 | Card, 45.20 | with its next statement |
 
-Before the review the program asks for papers on three groups of accounts: prepaid expenses, the computer, payroll. The CPA chooses the three papers. The invoice check asks once whether the rented room is a home; the answer is that it is none.
+The reconciliation of the year has no open difference: 36 bank lines, 2 payments to the CRA for payroll, 4 payments of HST, 6 amounts of pay runs and 3 balances agree; of 15 invoices 12 agree and 3 are explained. Before the review the program asks for papers on three groups of accounts: prepaid expenses, the computer, payroll. The CPA chooses the three papers. The invoice check asks once whether the rented room is a home; the answer is that it is none.
 
 ## 11. Corrections of this plan
 
@@ -196,4 +196,4 @@ A figure of the plan is changed only when its working was wrong. Found when the 
 | 8, payroll | gross pay in one figure | regular pay and vacation pay apart | The report has a line for each kind of pay; the sum is the same |
 | 10, invoice check | nothing open | one question about the rented room | The program asks it once when a bill is for rent and nothing is said about a home (WP-17) |
 
-What the year found in the program, and what was corrected there, not here: an entry by hand with its paper attached or with the name of a supplier stood in the invoice check as an entry without an invoice; a bill that was booked as a computer was asked again whether it is an asset; a number in US dollars made a gap in the series of the invoices; the payroll deductions owed did not ask for the payroll paper.
+What the year found in the program, and what was corrected there, not here: an entry by hand with its paper attached or with the name of a supplier stood in the invoice check as an entry without an invoice; a bill that was booked as a computer was asked again whether it is an asset; a number in US dollars made a gap in the series of the invoices; the payroll deductions owed did not ask for the payroll paper; the reconciliation missed the employer's share of each pay run, because it stands on the account for benefits, and asked for a bank line behind the year-end value of the US dollar account.

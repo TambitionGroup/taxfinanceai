@@ -542,15 +542,15 @@ T | Total              | 5,385.00 | 1,478.20 | 6,863.20 | 6,863.20 | 0.00
 """
 SALES_TAX = """
 H | GST/HST                          | |
+  | Sales with GST         |  2,400.00 |   120.00
   | Zero-rated sales       |  4,140.00 |
   | Sales with HST Ontario | 15,400.00 | 2,002.00
-  | Sales with GST         |  2,400.00 |   120.00
 S | Sales                  | 21,940.00 | 2,122.00
   | Purchases              |  3,200.00 |  -416.00
   | Bad debts written off  |           |   -78.00
 S | Net tax                |           | 1,628.00
-S | Owed at the beginning  |           | 1,300.00
   | Paid to or received from the CRA |  | -1,706.00
+S | Owed at the beginning  |           | 1,300.00
 T | Owed at the end        |           | 1,222.00
 """
 PAYROLL = """
@@ -608,7 +608,8 @@ def test_the_year_is_reviewed_and_only_what_the_plan_names_is_open(w, see):
     r = web(w, "invoice_answer", fiscal_year=2026, side="EXPENSE", answers=[{"subject": "COST:OFFICE", "question": "FINDING", "target": "OFFICE_NOT_SET", "answer": "ACCEPT", "reason": "It is no home: all of it is a cost of the company"}])
     see("the question about the room is answered", r["counts"]["by_code"], {})
     r = web(w, "reconcile_year", fiscal_year=2026)
-    see("differences of the reconciliation", (r["open_differences"], r["counts"]), (0, r["counts"]))
+    # 36 bank lines, four payments of HST, wages and the employer's share of three pay runs: every one has its entry, and every entry of a bank account its line
+    see("differences of the reconciliation", (r["open_differences"], {k: x["groups"] for k, x in r["counts"].items() if x["n"]}), (0, {"CRA": {"AGREES": 2}, "GST": {"AGREES": 4}, "BANK": {"AGREES": 36}, "COSTS": {"AGREES": 1}, "BALANCE": {"AGREES": 3}, "PAYROLL": {"AGREES": 6}, "INVOICES": {"AGREES": 12, "EXPLAINED": 3}}))
     see("the accounts against their statements", {a["name"]: a["state"] for a in check(w)["accounts"]}, {"Chequing": "OK", "Corporate card": "OK", "US account": "OK"})
     open_points = web(w, "year_review", fiscal_year=2026)["missing"]
     see("what stands before the review", sorted({(x["code"], x.get("paper")) for x in open_points}, key=str), [("ACCOUNT_WITHOUT_PAPER", "PAPER_ASSETS"), ("ACCOUNT_WITHOUT_PAPER", "PAPER_PAYROLL"), ("ACCOUNT_WITHOUT_PAPER", "PAPER_PREPAID")])
