@@ -157,8 +157,9 @@ def quarter(w, see, end, want, *, file=None, **p):
         see(f"deadline of the return to {end}", [d["state"] for d in deadlines(w, "GST-RETURN") if d["to"] == end], ["DONE"])
 
 
-def deadlines(w, rule):
-    return [d for d in web(w, "calendar_list", all=True)["deadlines"] if d["rule"] == rule]
+def deadlines(w, rule=None):
+    """The deadlines of the calendar, of one rule or all, without the lines that say why a rule does not apply."""
+    return [d for d in web(w, "calendar_list", all=True)["deadlines"] if rule in (None, d["rule"]) and d["state"] != "NOT_APPLICABLE"]
 
 
 @pytest.fixture(scope="module")
@@ -208,7 +209,7 @@ def test_january_begins_with_the_change_to_own_books(w, see):
     see("the open papers", [(x["number"], x["state"], x["open"]) for side in ("INCOME", "EXPENSE") for x in papers(w, side).values()], [("S-90", "OPEN", "2,260.00"), ("B-88", "OPEN", "565.00")])
     # the calendar names what is still to be done for 2025
     web(w, "calendar_update")
-    see("deadlines of 2025", {d["rule"]: (d["due"], d["state"]) for d in web(w, "calendar_list", all=True)["deadlines"] if d["to"] == LAST}, {"GST-RETURN": ("2026-01-31", "OPEN"), "T2-BALANCE": ("2026-03-31", "OPEN"), "T2-RETURN": ("2026-06-30", "OPEN")})
+    see("deadlines of 2025", {d["rule"]: (d["due"], d["state"]) for d in deadlines(w) if d["to"] == LAST}, {"GST-RETURN": ("2026-01-31", "OPEN"), "T2-BALANCE": ("2026-03-31", "OPEN"), "T2-RETURN": ("2026-06-30", "OPEN")})
 
 
 # ---------------------------------------------------------------- 2. the first quarter (section 3 of the plan)
