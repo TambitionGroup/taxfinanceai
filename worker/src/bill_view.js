@@ -219,7 +219,7 @@ function editHtml(ctx, r) {
 const partyLink = (ctx, x) => `<a href="${e(`${ctx.base}/records?kind=${ctx.side === 'EXPENSE' ? 'suppliers' : 'customers'}&id=${x.customer_id}`)}" translate="no">${e(x.customer ?? '')}</a>`;
 export const billChip = (x) => (x.state === 'VOID' ? '<span class="state rejected">Taken out</span>' : chip({ ...x, kind: x.kind === 'CREDIT' ? 'CREDIT_NOTE' : 'INVOICE' })) + (x.missing ? ' <span class="state waiting">Paper missing</span>' : '');
 const rowOf = (ctx, x) => `<li><a href="${e(ctx.at({ ...ctx.q, edit: false, id: x.id }))}"${ctx.q.id === x.id ? ' aria-current="true"' : ''}><b translate="no">${e(x.customer ?? '')}</b><span class="sum" translate="no">${x.kind === 'CREDIT' ? '-' : ''}${e(money(x.currency, x.total))}</span>`
-  + `<small class="what"><span class="no" translate="no">${e(x.number ?? x.ref)}</span><span class="day">${e(x.date)}</span><span class="end">${x.end ? `<span>Due</span> ${e(x.end)}` : ''}</span></small><span class="how">${billChip(x)}</span></a></li>`;
+  + `<small class="what"><span class="no" translate="no">${e(x.number ?? x.ref)}</span><span class="day">${e(x.date)}</span><span class="end">${x.end ? `<span class="lab">Due</span> ${e(x.end)}` : ''}</span></small><span class="how">${billChip(x)}</span></a></li>`;
 const pagesOf = (ctx, r) => {
   const total = Number(r.count);
   const from = ctx.q.from ?? 0;

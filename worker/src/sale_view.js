@@ -289,7 +289,7 @@ function rowOf(ctx, x) {
   const now = ctx.q.id === x.id;
   const plan = x.kind === 'PLAN';
   return `<li><a href="${e(ctx.at({ ...ctx.q, id: x.id, edit: x.state === 'DRAFT' }))}"${now ? ' aria-current="true"' : ''}><b translate="no">${e(x.customer)}</b><span class="sum" translate="no">${e(x.currency)} ${e(x.total)}</span>`
-    + `<small class="what"><span class="no">${nameOf(x)}</span><span class="day">${plan ? every(x.every, x.unit) : e(x.date ?? '')}</span><span class="end">${plan ? (x.next_day ? `<span>Next draft</span> ${e(x.next_day)}` : '') : x.end ? `<span>${x.kind === 'QUOTE' ? 'Valid until' : 'Due date'}</span> ${e(x.end)}` : ''}</span></small><span class="how">${chip(x)}</span></a></li>`;
+    + `<small class="what"><span class="no">${nameOf(x)}</span><span class="day">${plan ? every(x.every, x.unit) : e(x.date ?? '')}</span><span class="end">${plan ? (x.next_day ? `<span class="lab">Next draft</span> ${e(x.next_day)}` : '') : x.end ? `<span class="lab">${x.kind === 'QUOTE' ? 'Valid until' : 'Due date'}</span> ${e(x.end)}` : ''}</span></small><span class="how">${chip(x)}</span></a></li>`;
 }
 function listHtml(ctx, r) {
   const { q } = ctx;

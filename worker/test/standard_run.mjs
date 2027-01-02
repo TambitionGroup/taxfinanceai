@@ -18,13 +18,13 @@ function collect() {
     if (!el) return '';
     if (el.closest('[translate="no"]')) return '…';
     const c = el.cloneNode(true);
-    for (const x of c.querySelectorAll('svg,.vh,.msg,select,input,textarea')) x.remove();
+    for (const x of c.querySelectorAll('svg,.vh,.msg,kbd,select,input,textarea')) x.remove();
     for (const x of c.querySelectorAll('[translate="no"]')) x.textContent = ' … ';
     return c.textContent.replace(/\d[\d,.:-]*/g, '#').replace(/\s+/g, ' ').trim();
   };
   const label = (el) => words(el) || el.getAttribute('aria-label') || el.getAttribute('title') || '';
   const field = (el) => {
-    const named = el.labels?.[0];
+    const named = [...el.labels ?? []].find((x) => !x.classList.contains('button'));  // a label drawn as a button only leads to the field
     const near = named?.querySelector('span,b') && el.type !== 'checkbox' && el.type !== 'radio' ? named.querySelector('span,b') : named;
     return words(near) || el.getAttribute('aria-label') || el.getAttribute('placeholder') || words(el.closest('fieldset')?.querySelector('legend')) || '';
   };
@@ -127,7 +127,7 @@ function seen() {
   const style = new Map();
   const of = (el) => { if (!style.has(el)) style.set(el, getComputedStyle(el)); return style.get(el); };
   const floats = (el) => { for (let x = el; x && x !== main; x = x.parentElement) if (/fixed|sticky/.test(of(x).position)) return true; return false; };
-  const vh = (el) => Boolean(el.closest('.vh,.working,[hidden],noscript'));
+  const vh = (el) => Boolean(el.closest('.vh,.working,[hidden],noscript')) || (el.closest('.lab')?.getBoundingClientRect().width ?? 9) < 2;  // the word beside a figure gives way to the head of its column
   // a text, not a hidden frame or an empty part, that goes on outside the box
   const outside = (el) => {
     const box = el.getBoundingClientRect();
@@ -143,7 +143,8 @@ function seen() {
   for (const el of main.querySelectorAll('*')) {
     const s = of(el);
     if (!/hidden|clip/.test(`${s.overflowX}${s.overflowY}`) || s.display === 'inline' || vh(el) || el.closest('svg') || !el.textContent.trim() || !el.checkVisibility()) continue;
-    if (el.clientWidth > 1 && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) && outside(el)) out.cut.push(`${where(el)}: ${says(el.textContent)}`);
+    if (el.clientWidth <= 1) { out.cut.push(`${where(el)} hidden: ${says(el.textContent)}`); continue; }
+    if ((el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) && outside(el)) out.cut.push(`${where(el)}: ${says(el.textContent)}`);
   }
   // the part of the page in which an element shows: a wide table scrolls inside its own frame
   const room = (el) => { let r = { left: -1e9, right: 1e9, top: -1e9, bottom: 1e9 }; for (let x = el.parentElement; x && x !== main; x = x.parentElement) if (/auto|scroll|hidden|clip/.test(`${of(x).overflowX}${of(x).overflowY}`) && of(x).display !== 'inline') { const b = x.getBoundingClientRect(); r = { left: Math.max(r.left, b.left), right: Math.min(r.right, b.right), top: Math.max(r.top, b.top), bottom: Math.min(r.bottom, b.bottom) }; } return r; };

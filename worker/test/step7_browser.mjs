@@ -96,9 +96,11 @@ async function whole(name, lang, width, live) {
     .replaceAll('/app/assets/icon-192.png', 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==');
   return { name, lang, width, live, page };
 }
+// a page with all windows at once is too large for one run of the browser: "1/4" writes the first quarter of the pages, "live" the windows with their script
+const [part, parts] = (process.argv[2] === 'live' ? '0/1' : process.argv[2]).split('/').map(Number);
 const windows = [];
-for (const name of Object.keys(PAGES)) for (const lang of ['en', 'zh', 'zht']) for (const width of [1440, 1100, 390, 360]) if (lang !== 'zht' || width === 390) windows.push(await whole(name, lang, width, false));
-for (const [name, lang, width] of [['customer new', 'en', 1100], ['customer new', 'zh', 1100], ['product open', 'en', 390], ['look', 'en', 1100], ['invoice draft', 'en', 1440], ['invoice draft', 'zh', 1440], ['plan draft', 'en', 390], ['payment new', 'en', 1100], ['payment new', 'zh', 390], ['bill empty', 'en', 1100], ['bill empty', 'zh', 390],
+for (const name of Object.keys(PAGES).filter((_, i) => i % parts === part - 1)) for (const lang of ['en', 'zh', 'zht']) for (const width of [1440, 1100, 390, 360]) if (lang !== 'zht' || width === 390) windows.push(await whole(name, lang, width, false));
+if (!part) for (const [name, lang, width] of [['customer new', 'en', 1100], ['customer new', 'zh', 1100], ['product open', 'en', 390], ['look', 'en', 1100], ['invoice draft', 'en', 1440], ['invoice draft', 'zh', 1440], ['plan draft', 'en', 390], ['payment new', 'en', 1100], ['payment new', 'zh', 390], ['bill empty', 'en', 1100], ['bill empty', 'zh', 390],
   ['transaction empty', 'en', 1100], ['transaction empty', 'zh', 390], ['journal new', 'en', 390], ['account new', 'en', 1100], ['account new', 'zh', 390], ['account below', 'en', 390],
   ['report of a period', 'en', 1100], ['report of a period', 'zh', 390], ['dividends', 'en', 1100], ['dividends', 'zh', 390]]) windows.push(await whole(name, lang, width, true));
 
@@ -453,6 +455,7 @@ addEventListener('load', async () => {
   const all = [...document.querySelectorAll('iframe')];
   const out = { windows: all.map(measure) };
   document.getElementById('result').textContent = JSON.stringify(out);
-  try { out.steps = await play(all.filter((f) => f.dataset.live !== undefined)); } catch (x) { out.failed = String(x?.stack ?? x); }
+  if (!all[0].hasAttribute('data-live')) return;
+  try { out.steps = await play(all); } catch (x) { out.failed = String(x?.stack ?? x); }
   document.getElementById('result').textContent = JSON.stringify(out);
 });</script>`);

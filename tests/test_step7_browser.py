@@ -21,14 +21,19 @@ def seen(tmp_path_factory):
     browser = next((b for b in ("google-chrome", "google-chrome-stable", "chromium") if shutil.which(b)), None)
     assert browser, "no browser on this machine"
     home = tmp_path_factory.mktemp("step7")
-    made = subprocess.run(["node", "--import", "./test/register.mjs", "test/step7_browser.mjs"], cwd=WORKER, capture_output=True, text=True, timeout=120, check=False)
-    assert made.returncode == 0, made.stderr[-3000:]
-    (home / "page.html").write_text(made.stdout, encoding="utf-8")
-    shown = subprocess.run([browser, "--headless=new", "--no-sandbox", "--disable-gpu", f"--user-data-dir={home / 'profile'}", "--window-size=1600,1000", "--virtual-time-budget=60000", "--dump-dom",
-                            (home / "page.html").as_uri()], capture_output=True, text=True, timeout=300, check=False)
-    found = re.search(r'<pre id="result">(.*?)</pre>', shown.stdout, re.DOTALL)
-    assert found and found.group(1), shown.stderr[-3000:]
-    return json.loads(html.unescape(found.group(1)))
+    all_of_it = {"windows": []}
+    for n, part in enumerate(("1/4", "2/4", "3/4", "4/4", "live")):
+        made = subprocess.run(["node", "--import", "./test/register.mjs", "test/step7_browser.mjs", part], cwd=WORKER, capture_output=True, text=True, timeout=120, check=False)
+        assert made.returncode == 0, made.stderr[-3000:]
+        page = home / f"page{n}.html"
+        page.write_text(made.stdout, encoding="utf-8")
+        shown = subprocess.run([browser, "--headless=new", "--no-sandbox", "--disable-gpu", f"--user-data-dir={home / 'profile'}", "--window-size=1600,1000", "--virtual-time-budget=60000", "--dump-dom",
+                                page.as_uri()], capture_output=True, text=True, timeout=300, check=False)
+        found = re.search(r'<pre id="result">(.*?)</pre>', shown.stdout, re.DOTALL)
+        assert found and found.group(1), (part, shown.stderr[-3000:])
+        one = json.loads(html.unescape(found.group(1)))
+        all_of_it = {**all_of_it, **one, "windows": all_of_it["windows"] + one["windows"]}
+    return all_of_it
 
 
 def where(w):
