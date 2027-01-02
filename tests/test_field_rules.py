@@ -232,7 +232,7 @@ def buyers(w0):
     ai(m, rid)
     m["larch"] = f"SRC:{src}"
     m["rowan"] = f"SRC:{read(m, 'Rowan Tools', '226.00', '2026-06-20', 'R-7')[0]}"
-    bank(m, "2026-06-01", "2026-06-30", [("2026-06-21", "ROWAN TOOLS", "-226.00"), ("2026-06-23", "ROWAN TOOLS", "-226.00")], "1000.00")
+    bank(m, "2026-06-01", "2026-06-30", [("2026-06-21", "CHEQUE 101", "-226.00"), ("2026-06-23", "CHEQUE 102", "-226.00")], "1000.00")
     m["others"] = [read(m, name, "56.50", "2026-06-10", number, buyer="Someone Else Ltd") for name, number in (("Aspen Print", "A-1"), ("Elder Print", "E-1"))]
     return m
 
