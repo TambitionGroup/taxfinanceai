@@ -88,6 +88,10 @@ test('a wrong type, an empty file, a large file, the same file, other bytes and 
   await no(pdf('x'), 'Large.pdf', { size: String(35 * 1048576) }, /has 35\.0 MB; at most 20 MB/);
   await no(pdf('one'), 'Again.pdf', {}, /the same file is there already under the name Synthetic receipt\.pdf, kind [^,]+, received on \d{4}-\d{2}-\d{2}/);
   await no(pdf('x'), 'NoYear.pdf', { year: '' }, /choose the fiscal year/);
+  // what stops the step before the database answers the script as well: signed out, and a page that is too old
+  const stops = async (body, more) => JSON.parse(await (await uma.raw('/app/upload/begin', { body, more })).text());
+  assert.match((await stops(announce(FX.k1, pdf('x'), 'Out.pdf'), { '__Host-tfai_s': 'synthetic-old' })).text, /^you are signed out/);
+  assert.match((await stops({ ...announce(FX.k1, pdf('x'), 'Old.pdf'), csrf: 'old' })).text, /^this page is too old/);
   // what arrives is not what was announced
   const r = await uma.json('/app/upload/begin', announce(FX.k1, pdf('two'), 'Synthetic other.pdf'));
   await google.fetch(r.url, { method: 'PUT', body: pdf('TWO') });

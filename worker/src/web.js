@@ -41,7 +41,7 @@ import { marksHtml, marksQuery } from './mark_view.js';
 import { lockPost, papersHtml, papersPost } from './papers_view.js';
 import { logHtml } from './log_view.js';
 import { deviceAsset, deviceHtml } from './device_view.js';
-import { UPLOAD_CSP, storeNotice, uploadPost, uploadScript } from './upload_view.js';
+import { UPLOAD_CSP, storeNotice, uploadPost, uploadScript, uploadStop } from './upload_view.js';
 import { CONFIRM_FRAME_SRC, attestInput, attestScript, chooseInput, confirmInput, confirmListHtml, confirmPageInput,
   confirmRecordHtml, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
@@ -295,11 +295,14 @@ function proposalHtml(p, csrf, cid, pid) {
 }
 
 const USED_UP = new Error('E-CLIENT-LIMIT');
+// the steps of the upload are read by a script, not shown: each stop answers it in its own form (upload_view.js)
+const uploading = (request) => request.method === 'POST' && new URL(request.url).pathname.startsWith('/app/upload/');
 export async function handleWeb(request, deps) {
   try {
     return await answerWeb(request, deps);
   } catch (x) {
     if (x !== USED_UP) throw x;
+    if (uploading(request)) return uploadStop('E-CLIENT-LIMIT', pageLang(request));
     return page('Monthly limit reached', `<p>${signinRefusal('E-CLIENT-LIMIT')}</p>${SUPPORT}`, 403, {}, { look: cookieOf(request, LOOK_COOKIE), lang: pageLang(request), here: '/app/' });
   }
 }
@@ -791,7 +794,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
   const withCookies = (r) => { for (const x of cookies) r.headers.append('set-cookie', x); return r; };
   if (request.method === 'GET') return withCookies(await show(path, {}, url));
   const session = token ? await db.webSessionGet(tokenSha) : { ok: false };
-  if (!session.ok) return html('Signed out', '<p>Sign in again.</p>', 403);
+  if (!session.ok) return uploading(request) ? uploadStop('E-WEB-SESSION', lang) : html('Signed out', '<p>Sign in again.</p>', 403);
   let from = null;  // { cid, on }: the step was taken on the Home page and goes on there
   const done = (path, text) => (from ? show('/app/', { text }, new URL(`/app/?company=${from.cid}&on=${from.on}`, origin))
     : show(path, { text, next: path.match(/^\/app\/c\/([0-9a-f-]{36})\//i)?.[1] }));
@@ -807,7 +810,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return html('Refused', '<p>Malformed request.</p>', 400);
     }
     if (await sha256Hex(String(form.get('csrf') ?? '')) !== session.csrf_sha256) {
-      return html('Refused', '<p>The form has expired. Reload the page.</p>', 403);
+      return uploading(request) ? uploadStop('E-WEB-FORM', lang) : html('Refused', '<p>The form has expired. Reload the page.</p>', 403);
     }
     if (YEAR_NAME.test(String(form.get('page_year') ?? ''))) formYear = String(form.get('page_year'));
     form.delete('page_year');
@@ -1011,7 +1014,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const page = ['processed', 'invoices', 'payroll'].find((k) => k === form.get('back')) ?? 'inbox';
       const r = await call('intake_request', { company_id: cid, entry: 'PROCESS_INBOX' });
       if (r.ok) wakeAfter('intake_request', r);
-      return land(page, { view: backView(form), ok: r.ok, text: !r.ok ? `Not started: ${intakeRefusal(r)}.` : r.coalesced ? 'The Inbox is being processed already.' : 'The Inbox is being processed. The files appear here within a few minutes.' });
+      return land(page, { view: backView(form, page), ok: r.ok, text: !r.ok ? `Not started: ${intakeRefusal(r)}.` : r.coalesced ? 'The Inbox is being processed already.' : 'The Inbox is being processed. The files appear here within a few minutes.' });
     }
     if (path === '/app/intake/cancel') {
       const r = await call('intake_cancel', { company_id: cid, request_id: rid });
@@ -1059,7 +1062,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const lines = path.match(/^\/app\/lines\/([a-z]+)$/);
     if (lines) {
       const r = await linesPost(lines[1], form, cid, { call });
-      if (r) return show(at('bookkeeping'), { text: r.text, more: r.more, ...(r.ok ? {} : { kind: 'bad', status: 409, bad: r.bad }) }, new URL(`${at('bookkeeping')}${r.view}`, origin));
+      if (r) return show(at('bookkeeping'), { text: r.text, more: r.more, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409, bad: r.bad, why: r.why }) }, new URL(`${at('bookkeeping')}${r.view}`, origin));
     }
     // next version, step 7 (R-268): a file of the bank that could not be taken over as it stands, and the answer of a person
     const bankFile = path.match(/^\/app\/bankfiles\/([a-z]+)$/);
@@ -1117,9 +1120,10 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const rec = String(form.get('record_id') ?? '');
       const here = UUID_RE.test(rec) ? at(`confirm/${rec}`) : at('confirm');
       const c = chooseInput(form);
+      if (c.refused === 'PAGE') return show(here, { text: 'The choice was not recorded: enter the page on which you found the value.', kind: 'bad', status: 400, why: { field: c.field } });
       if (c.refused) return refused(here, c.refused === 'NONE' ? 'Choose the right reading of at least one value.' : unknown(c.refused), 400);
       const r = await call('reading_choose', { company_id: cid, ...c.input });
-      if (!r.ok) return refused(here, `The choice was not recorded: ${reviewRefusal(r)}.`);
+      if (!r.ok) return show(here, { text: `The choice was not recorded: ${reviewRefusal(r)}.`, kind: 'bad', status: 409, why: r.key ? { ...r, field: [...form.keys()].filter((k) => /^key_/.test(k) && form.get(k) === r.key).map((k) => k.replace('key_', 'seen_'))[0] } : r });
       return done(at(`confirm/${r.record_id}`), 'The choice is recorded. Both readings stay in the history.');
     }
     // R1B-REV-012: the Decisions view's buttons; each is the K3 tool of the web channel, which decides

@@ -27,8 +27,8 @@ export const wholePage = (body, { lang = 'en', look = '1', here = '/app/', title
   company: { id: CID, name: 'CO-A Synthetic', code: 'COA' } }), lang);
 
 // pages: { name: (lang) => body }, papers: { name: a whole document }, framed: { kind: the document that stands in the frame of a page }. asked: what the browser asked for
-// besides pages and assets
-export async function serve(pages, papers = {}, framed = {}) {
+// besides pages and assets; answer(request): what a POST gets instead of "no answer now": { status, json }, or null
+export async function serve(pages, papers = {}, framed = {}, answer = null) {
   const asked = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -53,6 +53,8 @@ export async function serve(pages, papers = {}, framed = {}) {
     const parts = [];
     for await (const x of req) parts.push(x);
     if (url.pathname !== '/favicon.ico') asked.push({ method: req.method, path: url.pathname, query: url.search, by: req.headers['sec-fetch-dest'] ?? '', body: Buffer.concat(parts).toString('utf8') });
+    const gives = req.method === 'GET' ? null : answer?.(asked.at(-1));
+    if (gives) { res.writeHead(gives.status ?? 200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(gives.json)); }
     res.writeHead(req.headers['sec-fetch-dest'] === 'empty' ? 503 : 204, { 'cache-control': 'no-store' });  // a script of the page hears that there is no answer now, and the page keeps what it has
     return res.end();
   });

@@ -26,16 +26,17 @@ const CODES = {
   'E-INPUT-PRIVATE': 'a social insurance number does not belong here', 'E-INPUT': 'an entry is not right',
   'E-INBOX-USED': 'other entries rest on this file: a confirmed timesheet is corrected on the page Payroll, and lines that a second statement repeats count by this one', 'E-FIGURES-CHANGE': 'figures of a reviewed or filed year change; look at them and confirm', 'E-CONFIRM-PERSON': 'only the CPA or the owner can do this',
 };
+const NONE_LEFT = 'these files are decided already, or they are no longer in the Inbox';
 const NO_PLACE = 'choose the fiscal year or the kind';  // a correction that changes neither
 // why a file is not taken in without a look
 const FINDING = { DUPLICATE: 'The same content is already there', YEAR: 'The year does not agree', KIND: 'The kind does not agree', COMPANY: 'The document names another company', LEGIBLE: 'The document cannot be read' };
 export function filesRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
   if (code === 'E-INPUT-MISSING' && r.field === 'kind') return NO_PLACE;
-  if (code === 'E-INPUT-TEXT' && r.empty) return CODES['E-INPUT-MISSING'];
-  return reasonRefusal(r) ?? billSays(r) ?? (CODES[code] ? `${CODES[code]}${r.name ? `: ${r.name}` : ''}` : intakeRefusal(r));
+  if (code === 'E-NOT-FOUND' && r.field === 'files') return NONE_LEFT;
+  return reasonRefusal(r) ?? (code === 'E-INPUT-TEXT' && r.empty ? CODES['E-INPUT-MISSING'] : undefined) ?? billSays(r) ?? (CODES[code] ? `${CODES[code]}${r.name ? `: ${r.name}` : ''}` : intakeRefusal(r));
 }
-export const filesLabels = () => [STATE, COPY, MAIL, SHARE, { SHARE_FAILED, NO_PLACE }, CODES, FINDING, KIND_TEXT, Object.fromEntries(FILTER)].flatMap((x) => Object.values(x));
+export const filesLabels = () => [STATE, COPY, MAIL, SHARE, { SHARE_FAILED, NO_PLACE, NONE_LEFT }, CODES, FINDING, KIND_TEXT, Object.fromEntries(FILTER)].flatMap((x) => Object.values(x));
 
 export const driveFile = (id, name) => (fileUrl(id) ? `<a translate="no" href="${e(fileUrl(id))}" target="_blank" rel="noopener noreferrer">${e(name)}</a>` : data(name));
 export const openLink = (id, label) => (fileUrl(id) ? `<a href="${e(fileUrl(id))}" target="_blank" rel="noopener noreferrer">${label}</a>` : '');
@@ -57,12 +58,12 @@ const yearOf = (folder) => Number(folder.split('/').find((x) => /^(19|20)[0-9]{2
 export function choiceHtml(action, keep, name, [yes, fix, no], note, off = [], filed = false) {
   const free = filed ? ` data-free="reason_code"` : '';
   const button = (v, label, ic, more) => (off.includes(v) ? '' : `<button name="${name}" value="${v}"${more}>${icon(ic)}${label}</button>`);
-  return `<form method="post" action="${action}" class="choice">${keep}${filed ? reasonSelect() : ''}<div class="field"><textarea name="${note}" aria-label="Note" placeholder="Note" rows="1" maxlength="400" required${filed ? ' data-always data-if="reason_code:OTHER"' : ''}></textarea></div><div class="row">`
+  return `<form method="post" action="${action}" class="choice">${keep}${filed ? reasonSelect() : ''}<div class="field"><label><span>Note</span><textarea name="${note}" rows="1" maxlength="400" required${filed ? ' data-always data-if="reason_code:OTHER"' : ''}></textarea></label></div><div class="row">`
     + `${button(yes, 'Accept', 'yes', ` formnovalidate data-free="${note}"`)}${button(fix, 'Request a correction', 'edit', ` class="quiet"${free}`)}${button(no, 'Reject', 'no', ` class="quiet"${free}`)}</div></form>`;
 }
 export const noteOf = (form, name) => get(form, name).replace(/\s+/g, ' ');
 // the files of each folder under its year; `row` writes one file. empty: every folder of the Inbox, also those without a file
-function foldersHtml(files, q, at, heads, row, { all = false, empty = [] } = {}) {
+function foldersHtml(files, q, at, heads, row, { all = false, empty = [], drawn = new Set() } = {}) {
   const none = empty.filter((p) => !files.some((f) => f.folder === p || f.folder.startsWith(`${p}/`)) && !empty.some((x) => x.startsWith(`${p}/`)));
   const years = [...Map.groupBy([...files, ...none.map((folder) => ({ folder, year: yearOf(folder), none: true }))], (f) => f.year ?? 0)].sort((a, b) => b[0] - a[0]);
   let room = 400;  // a page of more rows is slow to open; the folder names lead to the rest
@@ -71,6 +72,7 @@ function foldersHtml(files, q, at, heads, row, { all = false, empty = [] } = {})
     if (list[0].none) return `<p class="group none"><b translate="no">${e(name)}</b>${count(0)}</p>`;
     const show = list.slice(0, Math.max(room, 0));
     room -= show.length;
+    for (const f of show) drawn.add(f);
     const kind = KIND_TEXT[list[0].kind];
     const wait = list.filter((f) => f.state === 'WAITING').length;
     return `<details class="group"${all || q.folder || files.length <= 60 || wait ? ' open' : ''}><summary><b${name ? ' translate="no"' : ''}>${e(name || 'Directly in the Inbox')}</b>${kind ? `<span>${kind}</span>` : ''}${count(list.length)}${wait ? `<span class="wait">${wait} waiting</span>` : ''}</summary>`
@@ -86,7 +88,7 @@ function changeHtml(ctx, f, keep) {
   if (f.locked) return `<button class="quiet" disabled>${icon('lock')}The fiscal year is closed</button>`;
   const found = Object.fromEntries((f.findings ?? []).map((x) => [x.code, x.proposed]));
   const option = (v, t, on) => `<option value="${e(v)}"${on ? ' selected' : ''}>${t}</option>`;
-  const why = f.processed ? reasonFields() : '';
+  const why = f.processed || f.processed_before ? reasonFields() : '';  // an earlier state of the file was read: the database asks for a reason too
   const button = (v, label, ic, quiet) => `<button name="action" value="${v}"${quiet ? ' class="quiet"' : ''}>${icon(ic)}${label}</button>`;
   if (f.state === 'REMOVED') return `<form method="post" action="/app/inbox/change" class="choice">${keep}${why ? `<div class="fields">${why}</div>` : ''}<div class="row">${button('TAKE_BACK', 'Take back', 'refresh')}</div></form>`;
   const year = Number(found.YEAR ?? f.year ?? 0);
@@ -144,7 +146,10 @@ export function inboxPage(s, r, csrf, cid, q, { client = false, y, all = true, y
   const n = r.counts;
   const running = s.request && OPEN.has(s.request.state);
   const form = (action, extra, label, ic, quiet = false) => `<form method="post" action="${action}">${ctx.head}${extra}<button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${label}</button></form>`;
-  const waiting = r.files.filter((f) => f.state === 'WAITING');
+  const empty = q.state ? [] : (r.folders ?? []).filter((p) => !q.folder || p === q.folder || p.startsWith(`${q.folder}/`));
+  const drawn = new Set();  // the files that stand on the page; a press for many takes these and no others
+  const folders = r.files.length || empty.length ? foldersHtml(r.files, q, at, ['File', 'State', 'Review'], (f) => inboxRow(ctx, f), { empty, drawn }) : '';
+  const waiting = r.files.filter((f) => f.state === 'WAITING' && drawn.has(f));
   const waits = waiting.length;
   const more = Number(n.WAITING ?? 0) - waits;
   const news = n.WAITING ? `<p class="notice warn">${n.WAITING === 1 ? '1 file waits for your review.' : `${e(n.WAITING)} files wait for your review.`}</p>` : '';
@@ -156,11 +161,9 @@ export function inboxPage(s, r, csrf, cid, q, { client = false, y, all = true, y
   const kinds = Object.entries(KIND_TEXT).map(([k, t]) => [k, t, waiting.filter((f) => f.kind === k)]).filter(([, , l]) => l.length);
   const process = kinds.length && s.binding && !running ? `<section class="panel"><h2>Process one kind</h2><p>The files of this kind that wait here are accepted and processed. A file that something speaks against stays and is named.</p><table><tr><th>Kind</th><th class="num">Waiting</th><th></th></tr>${
     kinds.map(([k, t, l]) => `<tr><td>${t}</td><td class="num">${l.length}</td><td class="acts">${form('/app/inbox/process', hidden('kind', k) + hidden('seen', l.map((f) => `${f.file_id} ${f.revision}`).join(',')) + (l.some((f) => filed.has(Number(f.year))) ? reasonAsk() : ''), 'Process this kind', 'play', true)}</td></tr>`).join('')}</table></section>` : '';
-  const nav = `${more > 0 && !client ? `<p><span>${more === 1 ? '1 more file waits outside this selection.' : `${e(more)} more files wait outside this selection.`}</span> <a href="${at({ year: 'all', state: 'WAITING' })}">Show every waiting file</a></p>` : ''}<p class="row" role="group" aria-label="State">${FILTER.map(([k, t]) => pill(at({ ...q, state: k }), t, (q.state ?? '') === k)).join('')}</p>`
+  const nav = `${more > 0 && !client ? `<p><span>${more === 1 ? '1 more file waits that is not shown here.' : `${e(more)} more files wait that are not shown here.`}</span> <a href="${at({ year: 'all', state: 'WAITING' })}">Show every waiting file</a></p>` : ''}<p class="row" role="group" aria-label="State">${FILTER.map(([k, t]) => pill(at({ ...q, state: k }), t, (q.state ?? '') === k)).join('')}</p>`
     + `${q.folder ? `<p class="row"><strong class="pill" translate="no">${e(q.folder)}</strong><a href="${at({ ...q, folder: '' })}">Show all folders</a></p>` : ''}`;
-  const empty = q.state ? [] : (r.folders ?? []).filter((p) => !q.folder || p === q.folder || p.startsWith(`${q.folder}/`));
-  const list = r.files.length || empty.length ? foldersHtml(r.files, q, at, ['File', 'State', 'Review'], (f) => inboxRow(ctx, f), { empty })
-    : `<p>${n.WAITING + n.ACCEPTED + n.REJECTED + n.CORRECTION + (n.REMOVED ?? 0) ? 'No file fits this selection.' : 'The Inbox has not been read yet, or it is empty.'}</p>`;
+  const list = folders || `<p>${n.WAITING + n.ACCEPTED + n.REJECTED + n.CORRECTION + (n.REMOVED ?? 0) ? 'No file fits this selection.' : 'The Inbox has not been read yet, or it is empty.'}</p>`;
   // step 6: where the files lie in the platform's Drive they come in here; nobody sets up folders or a mailbox, and no address of a folder exists
   const first = store === 'READY' ? uploadHtml(csrf, cid, { years, y: all ? undefined : y }) : store ? (store === 'ENDED' ? '' : storeNotice(store)) : client ? '' : setupHtml(s, csrf, cid);
   return { status: 200, ...(store === 'READY' ? { headers: { 'content-security-policy': UPLOAD_CSP } } : {}), body: `${first}${lostHtml(r.uploads)}${top}${process}${store ? '' : mailHtml(r.mail)}${nav}${r.total > r.files.length ? `<p class="notice warn">Only the first ${r.files.length} of ${r.total} files are shown. Choose a year or a folder.</p>` : ''}${list}${systemHtml(r.system)}${inboxProgress(s, csrf, cid, !!store)}`
@@ -223,7 +226,9 @@ export function kindFilesHtml(s, r, csrf, cid, { back, title, says, none, done =
 
 const BACK = ['invoices', 'payroll'];
 // the address of the page a form of kindFilesHtml stands on
-export const backView = (form) => query({ side: /^(EXPENSE|INCOME)$/.test(get(form, 'k_side')) ? get(form, 'k_side') : '' }) + (BACK.includes(get(form, 'back')) ? '#files' : '');
+const keptView = (form) => query(filesQuery({ searchParams: new URLSearchParams(Object.fromEntries(['year', 'folder', 'state'].map((k) => [k, get(form, `q_${k}`)]).filter(([, v]) => v))) }));
+// the Inbox comes back with the year, the folder and the state that were chosen
+export const backView = (form, page = '') => (page === 'inbox' ? keptView(form) : query({ side: /^(EXPENSE|INCOME)$/.test(get(form, 'k_side')) ? get(form, 'k_side') : '' }) + (BACK.includes(get(form, 'back')) ? '#files' : ''));
 const seenOf = (form) => get(form, 'seen').split(',').map((x) => x.split(' ')).map(([file_id, revision]) => ({ file_id, revision }));
 // the files that a batch left, each with what speaks against it
 export const waitingHtml = (list) => (list?.length ? `<section class="panel"><h2>These files wait for you</h2><table><tr><th>File</th><th>Reason</th></tr>${list.map((f) => `<tr><td>${driveFile(f.file_id, f.name)}</td><td><ul class="findings">${f.findings.map(findingHtml).join('')}</ul></td></tr>`).join('')}</table></section>` : '');
@@ -234,7 +239,7 @@ const figuresHtml = (r, form, w) => `<section class="panel"><h2>These figures ch
 export async function inboxPost(action, form, cid, { call }) {
   const q = Object.fromEntries(['year', 'folder', 'state'].map((k) => [k, get(form, `q_${k}`)]).filter(([, v]) => v));
   const page = BACK.includes(get(form, 'back')) ? get(form, 'back') : 'inbox';  // the page the form stands on
-  const view = page === 'inbox' ? query(filesQuery({ searchParams: new URLSearchParams(q) })) : backView(form);
+  const view = backView(form, page);
   const no = (r) => ({ view, page, ok: false, text: `Not done: ${filesRefusal({ ...r, empty: r.field && !get(form, r.field) })}.`, more: refusedHtml(r, cid), why: r });
   if (action === 'recheck') {
     const r = await call('inbox_recheck', { company_id: cid, file_id: get(form, 'file_id'), ...(get(form, 'note') ? { note: get(form, 'note') } : {}) });

@@ -319,7 +319,13 @@ BEGIN
       v_text := CASE WHEN p_fixed ? 'line' THEN 'STATEMENT' ELSE 'OWN' END;
       IF v_cur = 'CAD' THEN v_value := jsonb_build_object('cad', v_minor, 'rate', '{}'::jsonb);
       ELSIF v_cur2 = 'CAD' THEN v_value := jsonb_build_object('cad', v_minor2, 'rate', jsonb_build_object('currency', v_cur, 'rate', trim_scale(round(v_minor2 / 100.0 / (v_minor / 10::numeric ^ v_dec), 8))::text, 'rate_source', v_text));
-      ELSE v_value := public.tfai_settle_value(p_company, public.tfai_uuid(p_fixed ->> 'line'), v_cur, v_day, v_minor); END IF;
+      ELSE  -- both are foreign: what left the first account says the value, so the entry is the same from whichever of the two bank lines it is written; only without a rate for it the line that arrived does
+        v_value := public.tfai_settle_value(p_company, public.tfai_uuid(CASE WHEN (p_fixed ->> 'incoming')::boolean THEN p_fixed ->> 'other' ELSE p_fixed ->> 'line' END), v_cur, v_day, v_minor);
+        IF v_value IS NULL AND (p_fixed ->> 'incoming')::boolean THEN
+          x := public.tfai_settle_value(p_company, public.tfai_uuid(p_fixed ->> 'line'), v_cur2, v_day, v_minor2);
+          IF x IS NOT NULL THEN v_value := jsonb_build_object('cad', x -> 'cad', 'rate', jsonb_build_object('currency', v_cur, 'rate', trim_scale(round((x ->> 'cad')::numeric / 100.0 / (v_minor / 10::numeric ^ v_dec), 8))::text, 'rate_source', v_text)); END IF;
+        END IF;
+      END IF;
       IF v_cur2 <> 'CAD' AND v_value IS NOT NULL THEN v_rate2 := jsonb_build_object('currency', v_cur2, 'rate', trim_scale(round((v_value ->> 'cad')::numeric / 100.0 / (v_minor2 / 10::numeric ^ v_dec2), 8))::text, 'rate_source', v_text); END IF;
       IF (v_value #>> '{rate,rate}')::numeric = 0 OR (v_rate2 ->> 'rate')::numeric = 0 THEN faults := faults || public.tfai_trade_fault('to_amount', 'F-504', 'These two amounts give no rate. Check them.'); END IF;
     ELSE v_value := public.tfai_settle_value(p_company, public.tfai_uuid(p_fixed ->> 'line'), v_cur, v_day, v_minor); v_rate2 := coalesce(v_value -> 'rate', '{}'); END IF;

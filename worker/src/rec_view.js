@@ -30,7 +30,7 @@ const WHAT = { PAID: 'GST/HST paid', REFUND: 'GST/HST refund', INSTALMENT: 'Inst
 const MARK = { NEW: 'New', CHANGED: 'Changed' };
 const CODES = { 'E-REC-OPEN': 'something of this year still waits for a confirmation or a review', 'E-LEDGER-ACCOUNT-USED': 'this account of the ledger belongs to another bank account already' };
 const FIELD = { keys: 'mark at least one difference; one that has its answer already cannot be answered again', reason: 'write the reason in at least three letters', adjustment_id: 'choose the adjusting entry', reason_code: 'choose a reason that fits this kind of difference',
-  ledger_account: 'the ledger has no such account' };
+  ledger_account: 'the ledger has no such account', proposed: 'mark only differences that have a proposed reason', answered: 'mark only differences that have a reason or a proposed reason', many: 'mark at most 200 differences at once' };
 export const recLabels = () => [SOURCE, GROUP, CODE, REASON, Object.fromEntries(Object.entries(OPEN).map(([k, [t]]) => [k, t])), GAP, WHY, PART, WHAT, MARK, CODES, FIELD].flatMap((x) => Object.values(x));
 export const recRefusal = (r) => CODES[r?.code] ?? (['E-INPUT', 'E-INPUT-TEXT', 'E-NOT-FOUND', 'E-STATE-TRANSITION'].includes(r?.code) ? FIELD[r.field] : undefined) ?? invoiceRefusal(r);
 
@@ -186,13 +186,15 @@ export async function recPost(action, form, cid, { call }) {
     const r = await call('reconcile_year', { company_id: cid, ...year });
     return r.ok ? { view, ok: true, text: r.open_differences === 1 ? 'The year is reconciled: 1 difference.' : `The year is reconciled: ${r.open_differences} differences.` } : no(r);
   }
-  const keys = form.getAll('key').map(String).filter((k) => k && k.length <= 120).slice(0, 200);
+  const keys = form.getAll('key').map(String).filter((k) => k && k.length <= 120);
+  const at = (r, field) => ({ ...no({ ...r, field }), why: { ...r, field: 'key' } });
   if (!keys.length) return no({ code: 'E-INPUT', field: 'keys' });
+  if (keys.length > 200) return at({ code: 'E-INPUT' }, 'many');
   const how = get(form, 'do');
   const [code, reason, entry] = ['reason_code', 'reason', 'adjustment_id'].map((k) => get(form, k));
   if (how === 'explain' && !Object.hasOwn(REASON, code)) return no({ code: 'E-INPUT', field: 'reason_code' });
   const said = how === 'accept' ? { accept: true } : how === 'withdraw' ? { withdraw: true } : { reason_code: code, ...(reason ? { reason } : {}), ...(code === 'ADJUSTING_ENTRY' && entry ? { adjustment_id: entry } : {}) };
   const r = await call('difference_explain', { company_id: cid, ...year, keys, ...said });
-  if (!r.ok) return no(r);
+  if (!r.ok) return r.code === 'E-STATE-TRANSITION' && r.field === 'keys' && ['accept', 'withdraw'].includes(how) ? at(r, how === 'accept' ? 'proposed' : 'answered') : no(r);
   return { view, ok: true, text: `${how === 'withdraw' ? 'The answer is taken back' : 'The reason is recorded'}. Differences left: ${r.open_differences}.` };
 }

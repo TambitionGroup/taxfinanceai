@@ -52,7 +52,23 @@ Before, most forms of the steps 1 to 6 relied on the words of the browser, in th
 - The labels of every value that a reading can give are complete in Chinese. What an AI writes about a reading is shown as its own words and is not translated.
 - The page of the import, the ledger, the reconciliation, the exceptions and the to-dos use the same fields and messages.
 
-## 5. Tests
+What the review of this block found in the code, and what was done:
+
+- A refused correction puts only the fields back that the person changed. A line that somebody else corrected meanwhile is marked, and the page says what it reads now. Before, pressing again could undo the correction of the other person.
+- The sums of a statement cover all its lines, also those of another year; the page and the area Banking say how many lie outside the days shown and how many of them wait.
+- A statement that does not add up shows its two balances. A wrong amount or text is refused with its line and its field. The currency decides how many decimals an amount has.
+- Where two readings differ, a value on page two or later is chosen only with the statement that the person compared it there, as with every other confirmation. A value that only the second reading has is stored with the page that the person names.
+- A report that an AI read is confirmed under its last lines, not before them. Rows before the first year without an answer stand first.
+- The import of a year and the confirmation of a report that an AI read are for the CPA where the company has one (`year_import`, `ledger_reading_confirm`). The answer about rows before the first year stays open to the owner too.
+- More marked lines than one step takes are refused with the limit, never cut in silence.
+
+All changes of this pass to functions of earlier migrations stand in `banking/sql/pass_run.sql`, each as one exact text in place of another; `pass_reverse.sql` takes each of them back. They belong to migration 0068, which is not merged yet.
+
+## 5. Calculations of step 7
+
+- A transfer between two accounts in different foreign currencies has the same value from either bank line: the rate of the currency that left decides, and the rate of the other side comes out of it. Before, an entry made from the line that arrived carried the rate of the wrong currency on the side that left. The amounts in Canadian dollars were balanced (found by ChatGPT, part A of its review).
+
+## 6. Tests
 
 - `worker/test/all_pages.mjs` gives every page of the program with invented answers of the database, in groups. `tests/test_standard.py` opens each in a real browser, presses every link and button, reaches every field with the keyboard, measures the page in three languages, three styles and three widths, and compares what it finds with the list of the standard.
 - New in it: every field is left empty and filled with something wrong. What is then said must stand beside the field, in the language of the page, and not in the words of the browser.

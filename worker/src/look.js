@@ -45,7 +45,7 @@ const COMMON = { 'E-AUTH-ROLE': 'only the CPA can do this', 'E-COMPANY-FROZEN': 
   'E-REVIEW-DONE': 'this year is marked as reviewed already', 'E-REVIEW-NONE': 'this year is not marked as reviewed',
   'E-HOLDER-ONLY': 'only the person who holds this company can do this', 'E-CPA-DOES': 'this company has a CPA, who does this step', 'E-ADMIN-ONLY': 'only the administrator can do this',
   'E-ACCOUNT-SUSPENDED': 'this account is suspended: it can read and export, nothing else', 'E-ACCESS-READ-ONLY': 'the permission of the CPA is for reading only', 'E-AUTH-ENTITLEMENT': 'this account cannot open a company',
-  'E-INPUT': 'an entry is not right', 'E-NOT-FOUND': 'not found in this company', 'E-STORE-PLATFORM': 'the files of this company lie in the storage of the platform, which needs no set-up',
+  'E-INPUT': 'an entry is not right', 'E-AMT-PRECISION': 'this amount has too many decimals', 'E-AMT-RANGE': 'this amount is too large', 'E-NOT-FOUND': 'not found in this company', 'E-STORE-PLATFORM': 'the files of this company lie in the storage of the platform, which needs no set-up',
   'E-STORE-OWN-DRIVE': 'the files of this company lie in the Google Drive of its owner', 'E-RELEASE-STATE': 'this version cannot be released; look at the list again', 'E-MAINTENANCE': 'the system is being updated; try again in a few minutes' };
 export const commonLabels = () => Object.values(COMMON);
 export const unknown = (code) => COMMON[code] ?? `the system could not complete this step (reference ${/^E-[A-Z0-9-]{1,40}$/.test(String(code)) ? code : 'E-UNAVAILABLE'})`;
@@ -358,7 +358,7 @@ td.acts{min-width:250px}.choice textarea{min-height:36px;height:36px;padding:5px
 textarea{width:100%;min-height:72px;padding:6px 10px;border:1px solid var(--edge);border-radius:3px;background:var(--deep);color:var(--text);font:inherit}
 .group>summary span{margin-left:12px;color:var(--soft)}
 .review{display:grid;grid-template-columns:minmax(320px,5fr) minmax(0,7fr);gap:16px;align-items:start}
-.document{position:sticky;top:10px}
+.review>*{min-width:0}.document{position:sticky;top:10px}
 .document iframe{width:100%;height:calc(100vh - 70px);border:1px solid var(--rule);background:#fff}
 .review form{margin:0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .review td form label{flex:1 1 100%}
@@ -529,9 +529,11 @@ const working = (here) => `<div class="working" role="status" hidden><span>Loadi
 export const poll = (to) => `<span hidden data-poll="${e(to)}"></span><p class="hint" data-still hidden>This page no longer updates by itself. Load it again to see the present state.</p>`;
 function bindPage(doc, win) {
   let timer = 0;
+  let sent = 0;
   const box = () => doc.querySelector('.working');
   const rest = () => {
     win.clearTimeout(timer);
+    sent = 0;
     doc.body.classList.remove('busy', 'late');
     if (box()) box().hidden = true;
     for (const x of doc.querySelectorAll('[aria-busy]')) x.removeAttribute('aria-busy');
@@ -543,7 +545,13 @@ function bindPage(doc, win) {
     win.clearTimeout(timer);
     timer = win.setTimeout(() => doc.body.classList.add('late'), 5000);
   };
-  doc.addEventListener('submit', (ev) => { if (!ev.defaultPrevented) press(ev.submitter); });
+  // a second press within 5 seconds sends nothing: the first one is on its way
+  doc.addEventListener('submit', (ev) => {
+    if (ev.defaultPrevented) return;
+    if (sent && Date.now() - sent < 5000) { ev.preventDefault(); return; }
+    sent = Date.now();
+    press(ev.submitter);
+  });
   doc.addEventListener('click', (ev) => {
     const a = ev.target.closest?.('a[href]');
     if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;

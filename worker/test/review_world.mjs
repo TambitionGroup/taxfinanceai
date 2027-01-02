@@ -5,7 +5,7 @@ import { Y, id } from './match_world.mjs';
 
 export const ACCOUNT = id(700), STATEMENT = id(701), FAILED = id(702), LINE = id(711);
 const FILES = { [id(720)]: { file_id: 'Synthetic-july', name: 'synthetic july.pdf' }, [id(721)]: { file_id: 'Synthetic-august', name: 'synthetic august.pdf' }, [id(722)]: { file_id: 'Synthetic-bill', name: 'synthetic bill.pdf' } };
-const STATED = { statement_id: STATEMENT, account_id: ACCOUNT, source_id: id(720), from: '2025-07-01', to: '2025-07-31', currency: 'CAD', opening_minor: 100, closing_minor: 541100, in_minor: 545000, out_minor: 4000, lines: 5, waiting: 4 };
+const STATED = { statement_id: STATEMENT, account_id: ACCOUNT, source_id: id(720), from: '2025-07-01', to: '2025-07-31', currency: 'CAD', opening_minor: 100, closing_minor: 541100, in_minor: 545000, out_minor: 4000, lines: 5, waiting: 4, others: 2, others_waiting: 1 };
 const line = (i, over = {}) => ({ line_id: id(710 + i), statement_id: STATEMENT, line_no: i, date: `2025-07-0${i}`, description: `SYNTHETIC <b>${i}</b>`, out_minor: 1000 * i, currency: 'CAD', class: 'OPERATING_EXPENSE', mark: `${i}.1.1`, ...over });
 const ACCOUNTS = [{ account_id: ACCOUNT, account: 'Synthetic chequing', kind: 'BANK', currency: 'CAD' }];
 export const NOTHING = { line: '', statement: '', account: '', month: '', all: false, question: false };

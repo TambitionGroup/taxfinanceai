@@ -17,6 +17,7 @@ const attrsOf = (raw) => Object.fromEntries([...raw.matchAll(ATTR)].map((m) => [
 // Every form of the page with its controls: where each tag stands, and the details and the field box around each control
 export function formsOf(body) {
   const forms = [];
+  const apart = [];  // controls that stand outside their form and name it (form="id")
   const stack = [];
   let form = null;
   let open = null;  // the select or the text area whose end is looked for
@@ -38,9 +39,11 @@ export function formsOf(body) {
     if (CONTROL.has(name)) {
       const c = { tag: name, raw, at: m.index, after: m.index + raw.length, attrs, name: attrs.name ?? '', type: name === 'input' ? attrs.type ?? 'text' : name, options: [], around: [...stack] };
       if (name !== 'input') open = c;
-      if (form) form.controls.push(c);
+      if (attrs.form) apart.push(c);
+      else if (form) form.controls.push(c);
     } else if (!VOID.has(name) && !raw.endsWith('/>')) stack.push({ name, raw, at: m.index, attrs });
   }
+  for (const c of apart) forms.find((f) => f.attrs.id === c.attrs.form)?.controls.push(c);
   return forms;
 }
 const shownOf = (f) => f.controls.filter((c) => c.name && !SILENT.has(c.type) && !('disabled' in c.attrs));
@@ -60,6 +63,8 @@ function findForm(forms, action, sent) {
         const same = sent.has(c.name) && valuesOf(sent, c.name).includes(c.attrs.value ?? '');
         if (!same && RECORD.test(c.name)) other = true;
         score += same ? 2 : -1;
+      } else if (['checkbox', 'radio'].includes(c.type)) {
+        if (valuesOf(sent, c.name).includes(c.attrs.value ?? 'on')) score += 2;  // the box that was ticked, not only one of the same name
       } else if (c.name && sent.has(c.name)) score += 1;
     }
     for (const name of new Set(sent.keys())) if (RECORD.test(name) && name !== 'company_id' && !f.controls.some((c) => c.name === name)) score -= 1;
@@ -69,15 +74,19 @@ function findForm(forms, action, sent) {
 }
 
 // Names under which the database speaks of a field that the form calls otherwise
-const ALSO = { note: ['reason', 'text'], reason: ['note', 'reason_code'], body: ['text', 'note'], text: ['note', 'body'], year: ['to_year', 'fiscal_year'], fiscal_year: ['year'], kind: ['to_kind'], folder_id: ['link'], account_id: ['account'], day: ['date'] };
+const ALSO = { note: ['reason', 'text'], reason: ['note', 'reason_code'], body: ['text', 'note'], text: ['note', 'body'], year: ['to_year', 'fiscal_year'], fiscal_year: ['year'], kind: ['to_kind'], folder_id: ['link'], account_id: ['account'], day: ['date', 'own'], currency: ['own'],
+  supplier: ['v_party'], customer: ['v_party'], opening_km: ['km:*'], kinds: ['kind', 'kind:*'], accounts: ['account:*'], includes: ['in:*'], areas: ['name:*', 'size:*'] };
 // Codes that name no field, with the field they always mean
 const OF_CODE = { 'E-REASON-MISSING': ['reason_code', 'reason', 'note'], 'E-INPUT-REASON': ['reason', 'note', 'reason_code'], 'E-INVOICE-REASON': ['reason', 'note', 'reason_code'], 'E-INPUT-FOLDER': ['link'], 'E-INPUT-DATE': ['day', 'date'], 'E-INPUT-AMOUNT': ['amount'], 'E-INPUT-TEXT': ['note', 'reason', 'text', 'body', 'name'],
-  'E-NAME-EXISTS': ['name', 'legal_name'], 'E-RESET-NAME-MISMATCH': ['typed_name'], 'E-ACCOUNT-NUMBER-USED': ['number', 'account_number'], 'E-NUMBER-TAKEN': ['number'], 'E-INBOX-SAME': ['to_kind', 'to_year'], NOTHING: ['line'] };
+  'E-NAME-EXISTS': ['name', 'legal_name'], 'E-RESET-NAME-MISMATCH': ['typed_name'], 'E-ACCOUNT-NUMBER-USED': ['number', 'account_number'], 'E-NUMBER-TAKEN': ['number'], 'E-INBOX-SAME': ['to_kind', 'to_year'], 'E-SIN': ['sin'], 'E-SIN-KEY': ['sin'], NOTHING: ['line'] };
 // The field a refusal speaks of: the one it names, else the one its code always means, else the first one that the form itself needs and that is empty
 function faultOf(form, sent, refusal) {
   const shown = shownOf(form);
-  const has = (name) => shown.find((c) => c.name === name);
-  const named = refusal?.field ? [refusal.field, ...(ALSO[refusal.field] ?? [])] : [];
+  const filled = (c) => valuesOf(sent, c.name).some((v) => v.trim());
+  // kind:* stands for a row of fields of one sort: the first one that was filled in, else the first one
+  const has = (name) => { if (!name.endsWith('*')) return shown.find((c) => c.name === name); const row = shown.filter((c) => c.name.startsWith(name.slice(0, -1))); return row.find(filled) ?? row[0]; };
+  const at = refusal?.field;
+  const named = at ? [at, `v_${at}`, ...(ALSO[at] ?? [])] : [];
   for (const name of [...named, ...(OF_CODE[refusal?.code] ?? [])]) {
     const c = has(name);
     if (!c) continue;
@@ -87,14 +96,14 @@ function faultOf(form, sent, refusal) {
   }
   const code = String(refusal?.code ?? '');
   if (code && !/^E-(INPUT|FIELD)/.test(code)) return null;
-  return shown.find((c) => 'required' in c.attrs && !valuesOf(sent, c.name).some((v) => v.trim())) ?? null;
+  return shown.find((c) => 'required' in c.attrs && !filled(c)) ?? null;
 }
 
 // one attribute of a tag set or (null) taken away; the others stay as they are
 const setAttr = (raw, name, value) => {
   const [, tag, rest, end] = raw.match(/^<([a-z][a-z0-9]*)([^]*?)\s*(\/?)>$/);
   const kept = [...rest.matchAll(ATTR)].filter((m) => m[1] !== name).map((m) => m[0]).join('');
-  return `<${tag}${kept}${value === null ? '' : value === '' ? ` ${name}` : ` ${name}="${e(value)}"`}${end}>`;
+  return `<${tag}${kept}${value === null ? '' : value === '' && name !== 'value' ? ` ${name}` : ` ${name}="${e(value)}"`}${end}>`;
 };
 
 // body: the finished page; sent: { action, form: what arrived (FormData), refusal: the answer of the database or { field }, says: the reason in the
@@ -111,7 +120,9 @@ export function formState(body, { action, form: sent, refusal = null, says = '' 
     const given = valuesOf(sent, c.name);
     const keep = !('data-secret' in c.attrs) && !['password', 'file'].includes(c.type);
     let raw = c.raw;
-    if (keep && ['checkbox', 'radio'].includes(c.type)) raw = setAttr(raw, 'checked', given.includes(c.attrs.value ?? 'on') ? '' : null);
+    // a box with data-of stands only for what the page offered: one that the sent page did not show keeps its tick
+    if (c.attrs['data-of'] && !valuesOf(sent, c.attrs['data-of']).includes(c.attrs.value ?? 'on')) raw = c.raw;
+    else if (keep && ['checkbox', 'radio'].includes(c.type)) raw = setAttr(raw, 'checked', given.includes(c.attrs.value ?? 'on') ? '' : null);
     else if (keep && c.tag === 'input' && sent.has(c.name)) raw = setAttr(raw, 'value', given[shownOf(form).filter((x) => x.name === c.name).indexOf(c)] ?? given[0]);
     else if (keep && c.tag === 'textarea' && sent.has(c.name)) put(c.after, c.close, e(given[0] ?? ''));
     else if (keep && c.tag === 'select' && sent.has(c.name) && c.options.some((o) => given.includes(o.attrs.value ?? ''))) {
@@ -129,7 +140,7 @@ export function formState(body, { action, form: sent, refusal = null, says = '' 
     const text = `<span class="msg wrong" id="m-${e(id)}" translate="no">${e(says)}</span>`;
     const box = fault.around.findLast((x) => /(^|\s)(field|share)(\s|$)/.test(x.attrs.class ?? ''));
     const label = fault.around.findLast((x) => x.name === 'label');
-    const table = fault.type === 'checkbox' ? fault.around.findLast((x) => x.name === 'table') : null;  // the boxes of a list: the message stands above the list
+    const table = fault.type === 'checkbox' ? fault.around.slice(fault.around.findLastIndex((x) => x.name === 'form') + 1).findLast((x) => x.name === 'table') : null;  // the boxes of a list: the message stands above the list
     if (box) {
       put(box.at, box.at + box.raw.length, setAttr(box.raw, 'class', `${box.attrs.class} bad`));
       put(box.close, box.close, text);

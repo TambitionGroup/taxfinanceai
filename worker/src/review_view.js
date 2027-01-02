@@ -141,13 +141,22 @@ export function acceptanceHtml(q, kind) {
 
 // Two readings of a paper that differ stand side by side beside the document; a person says for each value which one is right (R-242)
 const HEAD = { kind: (rec) => words(rec.kind), account_last4: (rec) => rec.account_last4 ?? '', currency: (rec) => rec.currency ?? '' };
+const BOUND = { BOUND: 'Proven', UNBOUND: 'Not proven' };
 function chooseHtml(rec, csrf, cid) {
   const list = rec.second_reading?.differences ?? [];
   if (!PAPERS.has(rec.kind) || rec.state !== 'ACTIVE' || rec.second_reading?.accepted_at || !list.length) return '';
   const first = (d) => (HEAD[d.key] ? HEAD[d.key](rec) : (rec.values ?? []).find((v) => v.key === d.key && v.present)?.value);
   const shown = (v, code) => (v === undefined || v === null || v === '' ? '<em>not present</em>' : `<strong${code ? '' : ' translate="no"'}>${e(code ? words(v) : v)}</strong>`);
   const pick = (d, i, take, name) => `<label><input type="radio" name="take_${i}" value="${take}"> ${name}</label>`;
-  const rows = list.slice(0, 200).map((d, i) => `<tr><td>${e(keyText(d.key))}${hidden(`key_${i}`, d.key)}</td><td>${shown(first(d))}<br>${pick(d, i, 'FIRST', 'First reading')}</td><td>${shown(d.second, d.key === 'kind')}<br>${pick(d, i, 'SECOND', 'Second reading')}</td></tr>`).join('');
+  // a value of a later page is chosen only after the person went there, as with every other confirmation; what only the second reading has names the page on which the person found it
+  const value = (d) => (rec.values ?? []).find((v) => v.key === d.key);
+  const where = (d, i) => {
+    const pg = laterPage(value(d)?.locator);
+    if (pg) return `<br><label><input type="checkbox" name="seen_${i}" value="${pg}" data-if="take_${i}:*" data-need="Go to page ${pg} and compare the value there first."> I went to page ${pg} of the document and compared the value there</label>`;
+    if (d.difference === 'ONLY_IN_SECOND' && !HEAD[d.key]) return `<br><label>Found on page <input type="text" name="page_${i}" inputmode="numeric" pattern="[0-9]{1,4}" size="4" autocomplete="off" data-if="take_${i}:SECOND" data-need="Enter the page on which you found the value."></label>`;
+    return '';
+  };
+  const rows = list.slice(0, 200).map((d, i) => `<tr><td>${e(keyText(d.key))}${hidden(`key_${i}`, d.key)}${where(d, i)}</td><td>${shown(first(d))}<br>${pick(d, i, 'FIRST', 'First reading')}</td><td>${shown(d.second, d.key === 'kind')}<br>${pick(d, i, 'SECOND', 'Second reading')}</td></tr>`).join('');
   return `<section class="panel" id="choose"><h2>Two readings differ</h2><p>Compare each value with the document and choose the reading that is right. Both readings stay in the history.</p>`
     + `<form method="post" action="/app/extraction/choose">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('record_id', rec.record_id)}<table><tr><th>Field</th><th>First reading</th><th>Second reading</th></tr>${rows}</table>`
     + `${list.length > 200 ? '<p>The first 200 differences are shown. The others follow after this choice.</p>' : ''}<p><button data-some="take_*" data-says="Choose the right reading of at least one value.">${icon('yes')}Use the chosen values</button></p></form></section>`;
@@ -157,7 +166,10 @@ export function chooseInput(form) {
   const choices = [];
   for (let i = 0; i < 200; i += 1) {
     const [key, take] = [form.get(`key_${i}`), form.get(`take_${i}`)];
-    if (key && ['FIRST', 'SECOND'].includes(take)) choices.push({ key: String(key).slice(0, 200), take });
+    if (!key || !['FIRST', 'SECOND'].includes(take)) continue;
+    const [seen, page] = [form.get(`seen_${i}`), String(form.get(`page_${i}`) ?? '').trim()];
+    if (take === 'SECOND' && form.has(`page_${i}`) && !/^[1-9][0-9]{0,3}$/.test(page)) return { refused: 'PAGE', field: `page_${i}` };
+    choices.push({ key: String(key).slice(0, 200), take, ...(/^[1-9][0-9]{0,5}$/.test(String(seen ?? '')) ? { page_seen: Number(seen) } : {}), ...(page && take === 'SECOND' ? { page: Number(page) } : {}) });
   }
   if (!UUID_RE.test(rec)) return { refused: 'Malformed request.' };
   return choices.length ? { input: { record_id: rec, choices } } : { refused: 'NONE' };
@@ -229,7 +241,7 @@ function valueRow(v, rec, csrf, cid, view) {
       + `<label><input type="checkbox" name="confirm" value="true" data-rule="F-077" data-need="${e(rule('F-077').message)}" required> `
       + 'This value matches the document</label> '
       + `<button name="decision" value="CONFIRM">${icon('yes')}Confirm</button> `
-      + `<button class="quiet" name="decision" value="REJECT" data-free="confirm page_seen">${icon('no')}Does not match</button></form>`
+      + `<button class="quiet" name="decision" value="REJECT" data-free="confirm${pg ? ' page_seen' : ''}">${icon('no')}Does not match</button></form>`
     : '';
   // OD-109: a value used without the user's confirmation can still be rejected here
   const undo = !form && rec.second_reading?.holds && v.present && v.state === 'VALIDATED'
@@ -288,7 +300,7 @@ export function confirmRecordHtml(r, csrf, cid) {
       + 'matches, the button under the page confirms them together; when one does not, reject that one first. A wrong value is '
       + 'read again through your AI assistant; it is never edited.</p>'
       + `<details><summary>Technical details</summary><dl><dt>Read by</dt><dd>${e(rec.method)} (${e(rec.method_version)})</dd>`
-      + `<dt>Binding</dt><dd>${e(rec.binding)}${rec.binding_reason ? ` (${e(rec.binding_reason)})` : ''}</dd><dt>State</dt><dd>${e(rec.state)}: ${e(rec.review)}</dd>`
+      + `<dt>Proof that the original was read</dt><dd>${BOUND[rec.binding] ?? e(words(rec.binding))}</dd><dt>State</dt><dd><span>${e(words(rec.state))}</span>: <span>${e(words(rec.review))}</span></dd>`
       + `<dt>Revision of the copy</dt><dd>${e(rec.copy_revision)}</dd></dl></details></div></div>`,
   };
 }

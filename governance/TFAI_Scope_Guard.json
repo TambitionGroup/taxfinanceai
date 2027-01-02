@@ -2541,7 +2541,7 @@
     "./bankfile_view.js: filesHtml",
     "./entry_view.js: entryLink",
     "./files_view.js: driveFile",
-    "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
+    "./invoice_view.js: data, digits, get, hidden, invoiceRefusal, minor",
     "./look.js: icon, unknown, when",
     "./reason_view.js: filedYears, reasonAsk, reasonFields, reasonOf, reasonRefusal",
     "./review_view.js: WAITS, driveLink",
@@ -2869,8 +2869,8 @@
   "field_script.js": {
    "imports": [],
    "literals": [
-    "'(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?'",
-    "'This is not a web address. Example: www.company.ca, with https:// in front'"
+    "'This is not a web address. Example: www.company.ca, with https:// in front'",
+    "'\\s*(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?\\s*'"
    ],
    "names": {
     "addEventListener": 5,
@@ -3094,7 +3094,7 @@
    "literals": [
     "'/app/intake/cancel'",
     "'/app/intake/setup'",
-    "'<input type=\"text\" id=\"inbox-link\" name=\"link\" maxlength=\"300\" pattern=\"(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?\" required autocomplete=\"off\" placeholder=\"https://drive.google.com/drive/folders/...\"><span class=\"hint\">In Google Drive: Share, Copy link. The client gives the account of the CPA the right to edit.</span></div></div>'",
+    "'<input type=\"text\" id=\"inbox-link\" name=\"link\" maxlength=\"300\" pattern=\"\\s*(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?\\s*\" required autocomplete=\"off\" placeholder=\"https://drive.google.com/drive/folders/...\"><span class=\"hint\">In Google Drive: Share, Copy link. The client gives the account of the CPA the right to edit.</span></div></div>'",
     "`/`",
     "`<a class=\"button quiet\" href=\"https://drive.google.com/drive/folders/`"
    ],
@@ -3195,7 +3195,7 @@
     "`/costs\">Answer it on the page Office and vehicle</a></p>`"
    ],
    "names": {
-    "export": 24,
+    "export": 25,
     "import": 4,
     "searchParams": 1
    },
@@ -3657,8 +3657,11 @@
     "'/app/cpa/archive'",
     "'/app/cpa/package'",
     "'/app/dividends/accept'",
+    "'/app/extraction/choose'",
     "'/app/extraction/confirm'",
     "'/app/extraction/confirm-page'",
+    "'/app/import/confirm'",
+    "'/app/import/start'",
     "'/app/inbox/decide'",
     "'/app/inbox/folder'",
     "'/app/inbox/recheck'",
@@ -3982,7 +3985,7 @@
     "./task_view.js: tasksHtml, tasksPost, tasksRead",
     "./todo_view.js: answeredHtml, titleHtml, todoPost, todosHtml",
     "./trade_view.js: partsHtml, tradeFile, tradeHtml, tradePart, tradePost, tradeQuery, tradeTitle",
-    "./upload_view.js: UPLOAD_CSP, storeNotice, uploadPost, uploadScript",
+    "./upload_view.js: UPLOAD_CSP, storeNotice, uploadPost, uploadScript, uploadStop",
     "./util.js: escapeHtml, randomToken, sha256Hex, storedFiles, UUID_RE",
     "./yearend_view.js: yearEndPost",
     "./years.js: YEAR_NAME, keepYear, keptYears, yearOfUrl"
@@ -4013,6 +4016,7 @@
     "'/app/clients'",
     "'/app/drive/callback'",
     "'/app/register'",
+    "'/app/upload/'",
     "'https://docs.google.com'",
     "/^\\/app\\/[a-z0-9/-]*(\\?[a-z_]+=[A-Za-z0-9%._~+-]*(&[a-z_]+=[A-Za-z0-9%._~+-]*)*)?$/",
     "/^\\/app\\/c\\/([0-9a-f-]{36})\\//",
@@ -4036,7 +4040,7 @@
     "export": 7,
     "fetchImpl": 3,
     "import": 70,
-    "pathname": 3,
+    "pathname": 4,
     "searchParams": 10,
     "trace": 2
    },
@@ -4066,6 +4070,7 @@
     "r ) return show ( path ) ; return",
     "r ) return show ( path ) ; return",
     "request . url ) . pathname , form :",
+    "request . url ) . pathname . startsWith (",
     "store ) return show ( path ) ; const",
     "withCookies ( await show ( path , { }",
     "{ text , next : path . match (",
@@ -4242,13 +4247,14 @@
    "literals": [
     "'/app/upload/begin'",
     "'/app/upload/finish'",
+    "'/app/upload/finish'",
     "'/app/upload/send'",
     "/^application\\/json/",
     "`/inbox\" data-again hidden>`"
    ],
    "names": {
     "addEventListener": 2,
-    "export": 11,
+    "export": 12,
     "fetch": 2,
     "import": 5
    },

@@ -48,7 +48,7 @@ function rootsHtml(s, csrf, cid) {
   const reqs = waiting.map((q) => `<li><span>${q.role === 'INBOX' ? 'Inbox' : 'Processed'}</span>: <span>${ROOT_STATE[q.state] ?? escapeHtml(words(q.state))}</span></li>`).join('');
   return `<h3>Folders in Google Drive</h3><dl>${row('INBOX', 'Inbox')}${row('PROCESSED', 'Processed')}</dl>${reqs ? `<ul>${reqs}</ul>` : ''}`
     + `<details><summary>Use the Inbox folder that the client shared</summary><form method="post" action="/app/inbox/folder">${hidden('csrf', csrf)}${hidden('company_id', cid)}<div class="fields"><div class="field"><label for="inbox-link">Link of the folder</label>`
-    + '<input type="text" id="inbox-link" name="link" maxlength="300" pattern="(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?" required autocomplete="off" placeholder="https://drive.google.com/drive/folders/..."><span class="hint">In Google Drive: Share, Copy link. The client gives the account of the CPA the right to edit.</span></div></div>'
+    + '<input type="text" id="inbox-link" name="link" maxlength="300" pattern="\\s*(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?\\s*" required autocomplete="off" placeholder="https://drive.google.com/drive/folders/..."><span class="hint">In Google Drive: Share, Copy link. The client gives the account of the CPA the right to edit.</span></div></div>'
     + `<p><button>${icon('link')}Connect this folder</button></p></form></details>`;
 }
 
@@ -57,7 +57,14 @@ const ITEM_TEXT = {
   'E-INTAKE-FOLDER-DEPTH': 'Not read: the folder lies more than 6 levels below the Inbox',
   'E-INTAKE-FOLDER-COUNT': 'Not read: one run reads at most 200 folders',
   'E-INTAKE-FOLDER-PAYROLL': 'Not read yet: read the Inbox again',
+  'E-VERIFY-UNREADABLE': 'Google Drive did not give the file. It is tried again with the next run', 'E-VERIFY-CHAIN': 'The file changed while it was read. It is tried again with the next run',
+  'E-VERIFY-METADATA': 'The file changed while it was read. It is tried again with the next run', 'E-VERIFY-FILE-MISMATCH': 'The file changed while it was read. It is tried again with the next run',
+  'E-VERIFY-TYPE': 'This type of file is not accepted', 'E-FMT-SIZE': 'The file is too large', 'E-EXPORT-LIMIT': 'The document is too large to be read from Google Drive. Save it as a PDF in the Inbox',
 };
+const STEP_TEXT = { LISTED: 'Found in the Inbox', COPIED: 'Being copied', VERIFIED: 'Copy checked', REGISTERED: 'In Processed' };
+const ITEM_STATE = { PENDING: 'In progress', DONE: 'Completed', FAILED: 'Not completed', SKIPPED_REGISTERED: 'Processed before', HELD: 'Not accepted yet' };
+// a code without words of its own stands only as the reference for the administrator
+const faultText = (code) => ITEM_TEXT[code] ?? (/^E-/.test(code) ? `Not completed; it is tried again with the next run (reference ${code})` : words(code));
 export const KIND_TEXT = {
   BANKING: 'Bank and card statements', INVESTMENT: 'Investment statements', INVOICE_INCOME: 'Invoices to customers',
   INVOICE_EXPENSE: 'Invoices from suppliers', LEDGER_REPORT: 'Ledger reports', TIMESHEET_PAYROLL: 'Timesheets and payroll',
@@ -80,8 +87,8 @@ function countsOf(items) {
 function itemRow(i) {
   const alone = i.error_code === 'E-INTAKE-FOLDER-PAYROLL' && i.revision === 'folder';
   return `<tr><td translate="no">${escapeHtml(i.name || i.file_id)}</td>`
-    + `${alone ? '<td>Folder</td><td>Left alone</td>' : `<td>${escapeHtml(words(i.step))}</td><td>${escapeHtml(words(i.state))}</td>`}`
-    + `<td>${escapeHtml(ITEM_TEXT[i.error_code] ?? words(i.outcome ?? i.error_code ?? ''))}</td></tr>`;
+    + `${alone ? '<td>Folder</td><td>Left alone</td>' : `<td>${escapeHtml(STEP_TEXT[i.step] ?? words(i.step))}</td><td>${escapeHtml(ITEM_STATE[i.state] ?? words(i.state))}</td>`}`
+    + `<td>${escapeHtml(ITEM_TEXT[i.error_code] ?? (i.outcome ? words(i.outcome) : i.error_code ? faultText(i.error_code) : ''))}</td></tr>`;
 }
 function documentsHtml(items, told) {
   const by = new Map((told ?? []).map((f) => [f.folder, { ...f, items: [] }]));
@@ -159,7 +166,7 @@ export function setupHtml(s, csrf, cid) {
   const list = (r.folders ?? []).filter((f) => f.path).map((f) => `<li>${escapeHtml(f.path)}: ${escapeHtml(HOW_TEXT[f.how] ?? words(f.how))}</li>`).join('');
   const choose = r.state === 'CHOOSE' ? `<div class="row">${(r.choices ?? []).map((c) => go(`Use ${c.name}`, hidden('folder_id', c.folder_id))).join('')}`
     + `${go(r.choices?.length ? 'None of these, create new folders' : 'Create new folders', hidden('new_folders', 'true'), true)}</div>` : '';
-  const said = u ? `<p class="notice">${escapeHtml(old ? OLD_SCRIPT : SETUP_TEXT[r.state] ?? (u.last_error ? `The set-up ended with ${u.last_error}.` : `The set-up is ${words(u.state)}.`))}`
+  const said = u ? `<p class="notice">${escapeHtml(old ? OLD_SCRIPT : SETUP_TEXT[r.state] ?? (u.last_error ? `The set-up was not completed. Set up the company again (reference ${u.last_error}).` : `The set-up is ${words(u.state)}.`))}`
     + `</p>${list ? `<ul>${list}</ul>` : ''}` : '';
   return `<section class="panel"><h2>Set up this company</h2>${said}${choose || `<p>This connects the automation agent, finds the Inbox and Processed folders of the company in Google Drive and creates the ones that are missing. `
     + `No folder is renamed, moved or deleted.</p>${go('Set up this company')}`}</section>`;

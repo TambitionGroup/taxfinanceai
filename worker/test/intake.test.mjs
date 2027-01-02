@@ -237,7 +237,7 @@ test('Cancel is the web tool intake_cancel, nothing else; a company is connected
   assert.equal((await post('/app/intake/cancel', { company_id: FX.a.cid, request_id: FX.a.req })).status, 200);
   assert.equal((await post('/app/intake/bind', { company_id: FX.a.cid, agent_id: 'ignored' })).status, 404);
   assert.deepEqual(seen, [['intake_cancel', { company_id: FX.a.cid, request_id: FX.a.req }]]);
-  assert.deepEqual(await settled(), ['FAILED', 'NOT_DUE']);  // no intake wake-up; one for the log lines in ten minutes (WP-12)
+  assert.deepEqual(await settled(), ['FAILED']);  // no intake wake-up, only the one for the log lines (WP-12)
 });
 
 test('Set up this company is one web tool with the user\'s choice; it wakes the agent only when a set-up is open', async () => {

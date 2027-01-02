@@ -64,6 +64,27 @@ test('a refusal without a field stands beside the field that its code means, and
   assert.deepEqual([reasonIn('Not done: write a note.'), reasonIn('未完成：请写备注。'), reasonIn('A sentence.'), reasonIn('')], ['Write a note.', '请写备注。', 'A sentence.', '']);
 });
 
+test('a text area, a box outside its form and a secret: each comes back as it must', () => {
+  const page = '<input type="checkbox" name="pick" value="1" form="many"><input type="checkbox" name="pick" value="2" form="many"><form method="post" id="many" action="/app/m"><input name="note"></form>'
+    + '<form method="post" action="/app/t"><textarea name="body">What the draft said</textarea><input type="text" name="sin" data-secret></form>';
+  const many = formState(page, { action: '/app/m', form: new URLSearchParams([['pick', '2'], ['note', 'a']]), refusal: { field: 'note' }, says: 'Synthetic.' });
+  assert.ok(many.includes('value="2" form="many" checked') && !many.includes('value="1" form="many" checked'), many);
+  const text = formState(page, { action: '/app/t', form: new URLSearchParams([['body', 'Mine <b>'], ['sin', '123 456 782']]), refusal: { code: 'E-SIN' }, says: 'Not valid.' });
+  assert.ok(text.includes('<textarea name="body">Mine &lt;b&gt;</textarea>') && !text.includes('123 456 782'), text);
+  assert.match(text, /name="sin" data-secret id="refused-field"/);
+  // an offer that the sent page did not show yet keeps its tick; one that the person took away stays away
+  const offers = ['a', 'b'].map((v) => `<input type="hidden" name="offer" value="${v}"><input type="checkbox" name="take" value="${v}" checked data-of="offer">`).join('');
+  const back = formState(`<form method="post" action="/app/o">${offers}<input name="note"></form>`, { action: '/app/o', form: new URLSearchParams([['offer', 'a'], ['note', 'x']]), refusal: { field: 'note' }, says: 'Synthetic.' });
+  assert.deepEqual(formsOf(back)[0].controls.filter((c) => c.name === 'take').map((c) => 'checked' in c.attrs), [false, true]);
+});
+
+test('a refusal finds the field that the page calls otherwise', () => {
+  const form = (fields) => `<form method="post" action="/app/x">${fields}</form>`;
+  const at = (fields, field, sent = {}) => formsOf(formState(form(fields), { action: '/app/x', form: new URLSearchParams(sent), refusal: { field }, says: 'Synthetic.' }))[0].controls.find((c) => 'aria-invalid' in c.attrs)?.name;
+  assert.deepEqual([at('<input name="v_total">', 'total'), at('<input name="v_party">', 'supplier'), at('<input name="km:2025"><input name="km:2026">', 'opening_km', { 'km:2026': '5' }), at('<input name="km:2025">', 'opening_km'), at('<input name="note">', 'total')],
+    ['v_total', 'v_party', 'km:2026', 'km:2025', undefined]);
+});
+
 test('each rule on a field has its own sentence, and each sentence its Chinese one', () => {
   const src = new URL('../src/', import.meta.url);
   const rules = new Map();

@@ -107,6 +107,7 @@ DECLARE
   x jsonb;
   d jsonb;
   k text;
+  v_page jsonb;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
   IF public.tfai_call_kind() IS DISTINCT FROM 'APP' THEN RAISE EXCEPTION 'E-USER-ACTION-REQUIRED' USING ERRCODE = 'TFA01'; END IF;
@@ -121,13 +122,20 @@ BEGIN
     SELECT z.v INTO d FROM jsonb_array_elements(q.differences) z (v) WHERE z.v ->> 'key' = k;
     IF NOT FOUND OR k = ANY (v_keys) OR coalesce(x ->> 'take', '') NOT IN ('FIRST', 'SECOND') THEN PERFORM public.tfai_refuse('E-INPUT-DECISIONS', jsonb_build_object('field', 'choices')); END IF;
     v_keys := v_keys || k;
-    IF x ->> 'take' = 'SECOND' THEN v_two := v_two || jsonb_build_object(k, d); END IF;
+    -- as with every other confirmation: a value on page two or later needs the statement of the person that they compared it there
+    v_page := (SELECT v.locator -> 'page' FROM public.tfai_extracted_value v WHERE v.company_id = p_company AND v.record_id = r.id AND v.key = k);
+    IF jsonb_typeof(v_page) = 'number' AND (v_page)::numeric > 1 AND (jsonb_typeof(x -> 'page_seen') IS DISTINCT FROM 'number' OR (x -> 'page_seen')::numeric <> (v_page)::numeric) THEN
+      PERFORM public.tfai_refuse('E-PAGE-NOT-SEEN', jsonb_build_object('field', 'choices', 'key', k, 'param', v_page));
+    END IF;
+    -- where the person found a value that only the second reading has
+    IF x ? 'page' AND NOT public.tfai_intake_int(x -> 'page', 1, 100000) THEN PERFORM public.tfai_refuse('E-INPUT-DECISIONS', jsonb_build_object('field', 'choices', 'key', k)); END IF;
+    IF x ->> 'take' = 'SECOND' THEN v_two := v_two || jsonb_build_object(k, d || jsonb_build_object('page', coalesce(x -> 'page', '1'::jsonb))); END IF;
   END LOOP;
   SELECT jsonb_agg(z.v ORDER BY z.o, z.k) INTO v_vals FROM (
-    SELECT v.ord AS o, v.key AS k, jsonb_strip_nulls(CASE WHEN v_two ? v.key THEN jsonb_build_object('key', v.key, 'value', v_two #>> ARRAY[v.key, 'second'], 'locator', CASE WHEN v.locator = '{}'::jsonb THEN '{"page": 1}'::jsonb ELSE v.locator END, 'confidence_reason', 'A person chose the second reading')
+    SELECT v.ord AS o, v.key AS k, jsonb_strip_nulls(CASE WHEN v_two ? v.key THEN jsonb_build_object('key', v.key, 'value', v_two #>> ARRAY[v.key, 'second'], 'locator', CASE WHEN v.locator = '{}'::jsonb THEN jsonb_build_object('page', v_two #> ARRAY[v.key, 'page']) ELSE v.locator END, 'confidence_reason', 'A person chose the second reading')
         WHEN v.present THEN jsonb_build_object('key', v.key, 'value', v.value, 'locator', v.locator, 'confidence', v.confidence, 'confidence_reason', v.confidence_reason) ELSE jsonb_build_object('key', v.key, 'absent', true) END) AS v
       FROM public.tfai_extracted_value v WHERE v.company_id = p_company AND v.record_id = r.id AND coalesce(v_two #>> ARRAY[v.key, 'difference'], '') <> 'ONLY_IN_FIRST'
-    UNION ALL SELECT 1000000, t.key, jsonb_build_object('key', t.key, 'value', t.value ->> 'second', 'locator', '{"page": 1}'::jsonb, 'confidence_reason', 'A person chose the second reading')
+    UNION ALL SELECT 1000000, t.key, jsonb_build_object('key', t.key, 'value', t.value ->> 'second', 'locator', jsonb_build_object('page', t.value -> 'page'), 'confidence_reason', 'A person chose the second reading')
       FROM jsonb_each(v_two) t WHERE t.key NOT IN ('kind', 'account_last4', 'currency') AND t.value ->> 'difference' = 'ONLY_IN_SECOND' AND NOT EXISTS (SELECT 1 FROM public.tfai_extracted_value v WHERE v.company_id = p_company AND v.record_id = r.id AND v.key = t.key)) z;
   x := public.tfai_extraction_submit_do(p_company, p_user, jsonb_strip_nulls(jsonb_build_object('source_id', r.source_id, 'supersedes_record_id', r.id, 'host', substr(r.method, 4), 'model', r.method_version, 'copy_file_id', r.copy_file_id,
          'observed_sha256', r.observed_sha256, 'observed_md5', r.observed_md5, 'observed_revision', r.observed_revision, 'currency', coalesce(v_two #>> '{currency,second}', r.currency), 'account_last4', CASE WHEN v_two ? 'account_last4' THEN v_two #>> '{account_last4,second}' ELSE r.account_last4 END,

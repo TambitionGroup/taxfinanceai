@@ -3,8 +3,8 @@
 // (required, pattern, type, maxlength); the database decides again when the form arrives. The forms of step 7 (data-form) and forms with a script of
 // their own (novalidate) are left alone. Part of page.js, so it holds on every page. No company data.
 //   data-says            the sentence for a wrong entry, when the one of the pattern does not fit
-//   data-if="name:VALUE" the field is needed only while the field `name` has this value; with data-always it is needed in every case, and with this
-//                        value a button cannot do without it
+//   data-if="name:VALUE" the field is needed only while the field `name` has this value (A|B is the value A|B, A,B stands for A or B, * for any
+//                        entry); with data-always it is needed in every case, and with this value a button cannot do without it
 //   data-free="a b!"     on a button: these fields are not needed for this button; with ! also when another field asks for them
 //   data-some="a b*"     on a button: at least one box or choice with one of these names is ticked (* stands for any ending)
 //   data-one="a b"       on a button: at least one of these fields is filled in
@@ -17,14 +17,14 @@ export const FIELD_SAYS = {
 export const PATTERN_SAYS = {
   '[0-9]+': 'Enter a whole number.', '[0-9]{1,2}': 'Enter a whole number with at most 2 digits.', '[0-9]{1,3}': 'Enter a whole number with at most 3 digits.', '[0-9]{4}': 'Enter four digits.', '(19|20)[0-9]{2}': 'Enter the year with four digits, for example 2027.',
   '[0-9]{1,6}(\\.[0-9]{1,2})?': 'Enter an amount with at most 2 decimals, for example 120.00.', '[0-9]{1,5}(\\.[0-9]{1,6})?': 'Enter an amount with at most 6 decimals, for example 12.50.', '[0-9]{1,12}([.][0-9]{1,2})?': 'Enter an amount with at most 2 decimals, for example 120.00.',
-  '[0-9]{1,12}([.][0-9]{1,4})?': 'Enter an amount with at most 4 decimals, for example 120.00.', '[0-9]{1,2}(\\.[0-9]{1,2})?': 'Enter a percentage below 100 with at most 2 decimals.', '[0-9]{1,6}(\\.[0-9]{1,10})?': 'Enter a rate with at most 10 decimals, for example 1.3652.',
+  '[0-9]{1,12}': 'Enter a whole amount without decimals, for example 1200.', '[0-9]{1,2}(\\.[0-9]{1,2})?': 'Enter a percentage below 100 with at most 2 decimals.', '[0-9]{1,6}(\\.[0-9]{1,10})?': 'Enter a rate with at most 10 decimals, for example 1.3652.',
   '[0-9]{1,2}([.][0-9])?': 'Enter the class as a number, for example 50 or 14.1.', '20[0-9]{2}-(0[1-9]|1[0-2])': 'Enter the month in this form: 2027-01.', '[0-9]{4}-[0-9]{2}-[0-9]{2}': 'Enter a day, for example 2027-01-31.', '[A-Z]{3}': 'Enter the three capital letters of the currency, for example USD.',
   '[0-9]{1,9}(\\.[0-9]{1,2})?': 'Enter an amount with at most 2 decimals, for example 120.00.', '[0-9,]+(\\.[0-9]{1,2})?': 'Enter an amount with at most 2 decimals, for example 120.00.', '-?[0-9,]+(\\.[0-9]{1,2})?': 'Enter an amount with at most 2 decimals, for example 120.00 or -120.00.',
   '-?[0-9]{1,12}([.][0-9]{1,4})?': 'Enter an amount with at most 4 decimals, for example 120.00 or -120.00.', '[0-9]{1,4}(\\.[0-9]{1,2})?': 'Enter a number with at most 2 decimals, for example 37.5.', '[0-9]{1,3}(\\.[0-9]{1,4})?': 'Enter a percentage with at most 4 decimals, for example 5.25.',
   '[0-9]{1,12}(\\.[0-9]{1,6})?': 'Enter a number with at most 6 decimals, for example 100 or 12.5.', '[0-9]{1,4}': 'Enter a whole number with at most 4 digits.', '[0-9]{1,2}(\\.[0-9])?': 'Enter the class as a number, for example 50 or 14.1.', '[0-9]{3,4}': 'Enter a code of 3 or 4 digits.',
   '[A-Za-z]{3}': 'Enter the three letters of the currency, for example USD.', '[0-9]{9}RT[0-9]{4}': 'A GST/HST number has nine digits, the letters RT and four digits.', '[0-9]{9} ?[Rr][Cc] ?[0-9]{4}': 'A corporation income tax number has nine digits, the letters RC and four digits.',
   '[0-9]{3}[ \\-]?[0-9]{3}[ \\-]?[0-9]{3}': 'A social insurance number has nine digits.', '[A-Za-z][A-Za-z0-9]{0,9}': 'Start with a letter; then at most 9 letters or digits.', '[A-Za-z][A-Za-z0-9\\-]{1,11}': 'Start with a letter; then 1 to 11 letters, digits or hyphens.',
-  '(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?': 'This is not the link of a folder in Google Drive.' };
+  '\\s*(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?\\s*': 'This is not the link of a folder in Google Drive.' };
 
 export function bindFields(doc, win, S, P) {
   const mine = (form) => form && !form.noValidate && form.dataset.form === undefined;
@@ -42,7 +42,8 @@ export function bindFields(doc, win, S, P) {
   let n = 0;
   const say = (el, text) => {
     const box = el.closest('.field,.share');
-    const table = !box && el.type === 'checkbox' && el.closest('table');  // the boxes of a list: the message stands above the list
+    const within = !box && el.type === 'checkbox' && el.closest('table');  // the boxes of a list: the message stands above the list
+    const table = within && el.form.contains(within) ? within : null;
     const old = (el.getAttribute('aria-describedby') || '').split(' ').map((id) => id && doc.getElementById(id)).find((x) => x && x.classList.contains('msg'));
     let msg = old;
     if (!msg && !text) return;
@@ -60,8 +61,10 @@ export function bindFields(doc, win, S, P) {
   };
   // a field that is needed only for one entry of another field
   const asked = (el) => {
-    const [name, value] = (el.dataset.if || '').split(':');
-    return Boolean(name) && el.form.elements[name]?.value === value;
+    const [name, ...rest] = (el.dataset.if || '').split(':');
+    const now = el.form.elements[name]?.value ?? '';
+    const value = rest.join(':');
+    return Boolean(name) && (value === '*' ? Boolean(now.trim()) : value.split(',').includes(now));
   };
   const settle = (form) => { for (const el of form.querySelectorAll('[data-if]')) el.required = el.dataset.always !== undefined || asked(el); };
   for (const form of doc.querySelectorAll('form')) if (mine(form)) settle(form);
@@ -74,7 +77,7 @@ export function bindFields(doc, win, S, P) {
     const named = (names) => [...form.elements].filter((el) => !el.disabled && el.type !== 'hidden' && names.split(' ').some((n) => (n.endsWith('*') ? el.name.startsWith(n.slice(0, -1)) : el.name === n)));
     const ask = (list, full, text) => { if (list.length && !list.some(full)) list[0].setCustomValidity(text); };
     if (button.dataset.some) ask(named(button.dataset.some), (el) => el.checked, button.dataset.says || S.some);
-    if (button.dataset.one) ask(named(button.dataset.one), (el) => el.value.trim(), S.one);
+    if (button.dataset.one) ask(named(button.dataset.one), (el) => (['checkbox', 'radio'].includes(el.type) ? el.checked : el.value.trim()), button.dataset.says || S.one);
     // the fields that only some buttons need: what was set aside for the last button comes back first
     for (const el of form.querySelectorAll('[data-was-needed]')) { el.required = true; delete el.dataset.wasNeeded; }
     if (button.dataset.free === undefined) return;

@@ -173,6 +173,9 @@ test('a notice, a return, statements of a CPA and an investment statement: read 
   assert.deepEqual([...f.matchAll(/name="key_(\d)" value="([^"]*)"/g)].map((m) => m[2]), ['line.300', 'currency', 'line.&lt;b&gt;']);
   assert.ok(f.includes('action="/app/extraction/choose"') && f.includes('1200.00') && f.includes('1,300.00') && f.includes('USD') && f.includes('not present') && !f.includes('<i>7') && f.includes('&lt;i&gt;7'));
   assert.equal((f.match(/type="radio"/g) ?? []).length, 6);
+  assert.equal((f.match(/name="page_2"/g) ?? []).length, 1, 'a value that only the second reading has asks for its page');
+  const later = rec(differ, { values: [v('line.300', '1200.00', { locator: { page: 4 } })] }).match(/<section class="panel" id="choose">[^]*?<\/section>/)[0];
+  assert.ok(/type="checkbox" name="seen_0" value="4"/.test(later) && !/name="seen_1"/.test(later) && !/name="seen_/.test(f), 'a value on a later page asks whether the person went there');
   assert.ok(!/type="radio"[^>]*checked/.test(f), 'nobody is chosen beforehand');
   for (const t of [rec({ ...differ, accepted_at: 'x' }), rec(differ, { state: 'SUPERSEDED' }), rec({ ...differ, differences: [] }), rec(differ, { kind: 'BANK_STATEMENT' })]) assert.ok(!t.includes('id="choose"'));
   const checks = rec({ holds: false, accepted_at: null, reasons: ['CHECK_FAILED'], differences: [] });
@@ -181,6 +184,8 @@ test('a notice, a return, statements of a CPA and an investment statement: read 
   const form = (o) => new URLSearchParams({ record_id: one, key_0: 'line.300', key_1: 'currency', ...o });
   assert.deepEqual(chooseInput(form({ take_0: 'SECOND', take_1: 'FIRST' })), { input: { record_id: one, choices: [{ key: 'line.300', take: 'SECOND' }, { key: 'currency', take: 'FIRST' }] } });
   assert.deepEqual(chooseInput(form({ take_1: 'SECOND' })).input.choices, [{ key: 'currency', take: 'SECOND' }]);
+  assert.deepEqual(chooseInput(form({ take_0: 'SECOND', page_0: '3', take_1: 'FIRST', seen_1: '4' })).input.choices, [{ key: 'line.300', take: 'SECOND', page: 3 }, { key: 'currency', take: 'FIRST', page_seen: 4 }]);
+  assert.deepEqual(chooseInput(form({ take_0: 'SECOND', page_0: '' })), { refused: 'PAGE', field: 'page_0' });
   assert.deepEqual([chooseInput(form({ take_0: 'BOTH' })).refused, chooseInput(form({ record_id: 'x', take_0: 'FIRST' })).refused], ['NONE', 'Malformed request.']);
 });
 

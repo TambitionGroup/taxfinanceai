@@ -45,7 +45,7 @@ export function answeredHtml(r, csrf, cid) {
   const list = (r?.open ?? []).filter((t) => t.state === 'ANSWERED');
   if (!list.length) return '';
   return `<h2>Answers of the client</h2>${list.map((t) => `<section class="card todo"><h3>${titleHtml(t)}</h3>${about(t)}${said(t)}<div class="row">${post('close', csrf, cid, t, `${hidden('decision', 'CLOSE')}<button>${icon('yes')}Confirm and close</button>`)}</div>`
-    + `<details><summary>Send it back</summary>${post('close', csrf, cid, t, `${hidden('decision', 'BACK')}<div class="fields">${text('note', 'What is still missing', { max: 1000 })}</div><p><button class="quiet">${icon('back')}Send it back</button></p>`)}</details></section>`).join('')}`;
+    + `<details><summary>Send it back</summary>${post('close', csrf, cid, t, `${hidden('decision', 'BACK')}<div class="fields">${text('note', 'What is still missing', { max: 400 })}</div><p><button class="quiet">${icon('back')}Send it back</button></p>`)}</details></section>`).join('')}`;
 }
 
 // deps: { call(tool, input) } -> { view, text, ok }

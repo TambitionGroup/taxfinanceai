@@ -257,6 +257,23 @@ def test_other_currencies_need_an_amount_and_a_rate(txn):
     assert last(w, enter(w, "JOURNAL", j(**full))["no"])[2] == [("US account", 0, 1370, None), ("Bank fees and interest", 1370, 0, None)]
 
 
+def test_a_transfer_between_two_foreign_accounts_has_the_same_value_from_either_bank_line(txn):
+    """The rate of what left the first account gives the value; the rate of the other side comes out of it. Each currency keeps a rate of its own."""
+    w = company(txn, "TXE", usd=True, eur=True)
+    w["inst"].bank_rates(("USD", "2026-06-15", "1.35"), ("USD", "2026-06-16", "1.35"), ("EUR", "2026-06-16", "1.5"))
+    eu = money(w, "EU account")
+    confirm(w, csv_import(w["bk"], w["usd"], "2026-06-01", "2026-06-30", [("2026-06-15", "CAME EARLY", "110.00"), ("2026-06-16", "CAME LATE", "110.00")], "0.00", "220.00")[1])
+    sides = lambda no: [(x["foreign"], x["currency"], D(x["rate"]), x["source"]) for x in rec(w, no)["lines"]]
+    # 100.00 EUR at 1.50 are 150.00 CAD; 150.00 / 110.00 USD = 1.36363636
+    late = enter(w, "MOVE", {"account": eu, "amount": "100.00"}, line=line(w, "CAME LATE"))
+    assert last(w, late["no"])[2] == [("EU account", 0, 15000, None), ("US account", 15000, 0, None)]
+    assert sides(late["no"]) == [("100.00", "EUR", D("1.5"), "BANK_OF_CANADA"), ("110.00", "USD", D("1.36363636"), "STATEMENT")]
+    # the day before there was no rate for the euro: 110.00 USD at 1.35 are 148.50 CAD, so a euro is 1.485
+    early = enter(w, "MOVE", {"account": eu, "amount": "100.00"}, line=line(w, "CAME EARLY"))
+    assert last(w, early["no"])[2] == [("EU account", 0, 14850, None), ("US account", 14850, 0, None)]
+    assert sides(early["no"]) == [("100.00", "EUR", D("1.485"), "STATEMENT"), ("110.00", "USD", D("1.35"), "STATEMENT")]
+
+
 def test_every_field_names_its_own_fault_on_the_page_and_in_the_call(txn):
     w, before = txn, count(txn, "tfai_entry")
     good = out(w, "2026-06-10", "10.00", part(w, "Office"))

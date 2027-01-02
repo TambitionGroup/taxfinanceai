@@ -26,6 +26,7 @@ dividend_run.sql works out the income tax that the books do not show yet, the mo
 dividend; dividend_act.sql takes a dividend from the plan over the signed resolution to the bank line that paid it.
 pack_run.sql counts the nine internal reports of a year, a quarter or a month, and checks every number of the sentences about them.
 t2_run.sql corrects the lines of the T2 draft that were compared with the forms of the CRA.
+pass_run.sql holds what the full pass over the whole version corrected in functions of earlier steps (TFAI-DEC-NEXT-008).
 """
 import hashlib
 import json
@@ -59,6 +60,8 @@ DIVIDEND = (Path(__file__).resolve().parent.parent / "sql" / "dividend_run.sql")
 DIVIDEND_ACT = (Path(__file__).resolve().parent.parent / "sql" / "dividend_act.sql").read_text(encoding="utf-8")
 PACK = (Path(__file__).resolve().parent.parent / "sql" / "pack_run.sql").read_text(encoding="utf-8")
 T2 = (Path(__file__).resolve().parent.parent / "sql" / "t2_run.sql").read_text(encoding="utf-8")
+PASS = (Path(__file__).resolve().parent.parent / "sql" / "pass_run.sql").read_text(encoding="utf-8")
+PASS_REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "pass_reverse.sql").read_text(encoding="utf-8")
 OUT = (Path(__file__).resolve().parent.parent / "sql" / "trade_out.sql").read_text(encoding="utf-8")
 REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "trade_reverse.sql").read_text(encoding="utf-8")
 
@@ -82,5 +85,6 @@ class Migration(migrations.Migration):
 
     operations = [migrations.RunSQL(sql=[FIRST, BASE, PRESS, MAIL, TRADE, SALE_BOOK, SALE, SALE_ACT, SETTLE,
                                          SETTLE_ACT, BILL, POST, BOOKS, BANK_FILE, INVEST, OWED, YEAR, CHANGE,
-                                         REPORT, REPORT_BOOK, REPORT_PAY, REPORT_ACT, DIVIDEND, DIVIDEND_ACT, PACK, T2, OUT], reverse_sql=[REVERSE]),
+                                         REPORT, REPORT_BOOK, REPORT_PAY, REPORT_ACT, DIVIDEND, DIVIDEND_ACT, PACK, T2, PASS,
+                                         OUT], reverse_sql=[PASS_REVERSE, REVERSE]),
                   migrations.RunPython(add_package, migrations.RunPython.noop)]

@@ -99,13 +99,16 @@ test('a line is corrected beside the original: only what was changed is sent, wi
   assert.ok(r.frame && r.body.includes('/file/d/Synthetic-2/preview'));
   const f = formOf(r.body, 'correct');
   assert.match(f, /name="a_1" value="10\.00"/);
-  const form = new FormData();
-  for (const m of f.matchAll(/name="([^"]+)" value="([^"]*)"/g)) form.append(m[1], m[2].replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>'));
-  form.append('r_1', 'OUT'); form.append('r_2', 'IN'); form.append('reason_code', 'WRONG_AMOUNT');
+  const fresh = () => {
+    const x = new FormData();
+    for (const m of f.matchAll(/name="([^"]+)" value="([^"]*)"/g)) if (!/^r_/.test(m[1])) x.append(m[1], m[2].replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>'));
+    x.append('r_1', 'OUT'); x.append('r_2', 'IN'); x.append('reason_code', 'WRONG_AMOUNT');
+    return x;
+  };
   const sent = [];
   const call = async (tool, input) => { sent.push(input); return { ok: true, outcome: 'RECORDED', lines: 1, balance_state: 'BALANCED' }; };
-  assert.equal((await linesPost('correct', form, CID, { call })).text, 'Not done: no line was changed.');
-  form.set('a_1', '11.00'); form.append('reason', 'Typed from the paper');
+  assert.equal((await linesPost('correct', fresh(), CID, { call })).text, 'Not done: no line was changed.');
+  const form = fresh(); form.set('a_1', '11.00'); form.append('reason', 'Typed from the paper');
   const done = await linesPost('correct', form, CID, { call });
   assert.deepEqual(sent.map((x) => [x.statement_id, x.lines]), [[u(11), [{ line_no: 1, version_no: 1, amount: '11.00' }]]]);
   assert.deepEqual([done.ok, done.view, sent[0].reason_code, sent[0].reason], [true, '', 'WRONG_AMOUNT', 'Typed from the paper']);
@@ -113,6 +116,44 @@ test('a line is corrected beside the original: only what was changed is sent, wi
     versions: [{ version_no: 1, date: '2025-07-01', amount_minor: 1000, currency: 'CAD', description: 'x', confirmation: { basis: 'PERSON', by: 'Synthetic CPA', at: '2026-01-01T00:00:00Z' }, replaced_at: '2026-01-02T00:00:00Z', reason: 'Wrong amount' },
       { version_no: 2, date: '2025-07-01', amount_minor: 1100, currency: 'CAD', description: 'x' }] }, { line: u(101) }).body;
   assert.ok(h.includes('10.00') && h.includes('11.00') && h.includes('Synthetic CPA') && h.includes('Waits for the confirmation'));
+});
+
+test('a refused correction keeps what the person changed and nothing else, so that a correction of another person is never undone', async () => {
+  const one = { ...R, statements: [], lines: R.lines.slice(0, 2) };
+  const f = formOf(page(one, { statement: u(11) }).body, 'correct');
+  const fresh = () => {
+    const x = new FormData();
+    for (const m of f.matchAll(/name="([^"]+)" value="([^"]*)"/g)) if (!/^r_/.test(m[1])) x.append(m[1], m[2].replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>'));
+    x.append('r_1', 'OUT'); x.append('r_2', 'IN'); x.append('reason_code', 'WRONG_AMOUNT');
+    return x;
+  };
+  const form = fresh(); form.set('a_1', '11.00');
+  const r = await linesPost('correct', form, CID, { call: async () => ({ ok: false, code: 'E-LINE-CHANGED', row: 1 }) });
+  assert.equal(r.ok, false);
+  assert.deepEqual([...form.keys()].filter((k) => /^[adrt]_/.test(k)), ['a_1'], 'only the field that this person changed stands in the page again');
+  assert.deepEqual([r.typed.own, Object.keys(r.typed.was)], [[1], ['1', '2']]);
+  // meanwhile both lines were corrected by somebody else: both are marked, and the one that is typed over says what it reads now
+  const now = page({ ...one, lines: [line(1, { out_minor: 4200, mark: '1.2.1' }), line(2, { in_minor: 700000, out_minor: null, mark: '2.2.1' })] }, { statement: u(11) }, { typed: r.typed }).body;
+  const rows = formOf(now, 'correct').match(/<tr[^>]*>[^]*?<\/tr>/g).filter((x) => /name="a_/.test(x));
+  assert.deepEqual(rows.map((x) => [x.includes('Now it reads'), /class="bad"/.test(x)]), [[true, true], [false, true]]);
+  assert.ok(rows[0].includes('42.00'));
+  // a refusal of the database names the field of its line
+  const wrong = fresh(); wrong.set('d_2', '2025-07-05'); wrong.set('t_1', 'Synthetic');
+  for (const [field, name] of [['date', 'd_2'], ['amount', 'a_2'], ['description', 't_2']]) assert.equal((await linesPost('correct', wrong, CID, { call: async () => ({ ok: false, code: 'E-INPUT', row: 2, field }) })).why.field, name);
+  const none = fresh(); none.set('t_1', '  ');
+  const empty = await linesPost('correct', none, CID, { call: async () => assert.fail('nothing is sent') });
+  assert.deepEqual([empty.ok, empty.why.field], [false, 't_1']);
+});
+
+test('more lines than one step takes are refused, never cut; a statement over two years names its other lines', async () => {
+  const form = new FormData();
+  for (let i = 0; i < 501; i += 1) form.append('line', u(1000 + i));
+  form.append('note', 'Synthetic');
+  const r = await linesPost('answer', form, CID, { call: async () => assert.fail('nothing is sent') });
+  assert.equal(r.text, 'Not done: mark at most 500 lines at once.');
+  const body = (x) => page({ ...R, statements: [{ ...R.statements[0], ...x }] }).body;
+  assert.ok(body({ others: 2, others_waiting: 1 }).includes('2 lines of this statement lie outside the days shown here.') && body({ others: 2, others_waiting: 1 }).includes('1 of them waits for the confirmation.'));
+  assert.ok(!body({}).includes('outside the days shown'));
 });
 
 test('the address chooses the month and the account; the page asks the database once', () => {
