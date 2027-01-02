@@ -132,7 +132,7 @@ def beside(html, c, says):
     if place == "top":
         return None if any(n.tag in ("p", "div") and (n.has("notice") or n.has("msg") or n.has("done") or n.attrs.get("role")) and holds(n, says) for n in every) else f"no line of the page says it; it stands in {[(n.tag, n.attrs) for n in every if holds(n, says)][-2:]}"
     forms = [f for f in every if f.tag == "form" and (f.attrs.get("action") == c["action"] or any(b.attrs.get("formaction") == c["action"] for b in f.all()) if c["action"] else f.attrs.get("method") == "get")]
-    if place:  # a sum or a mark that belongs to no single field
+    if place and place != "row":  # a sum or a mark that belongs to no single field
         found = [n for f in forms for n in f.all() if n.attrs.get("id") == place]
         return None if any(holds(n, says) for n in found) else f"{place} says {[n.text() for n in found]}"
     near = []
@@ -360,7 +360,7 @@ def cases_of(w):
          {"day": "2026-07-06", "what": "Cost in US dollars", "k1.account": a["office"], "k1.currency": "USD", "k1.foreign": "100.00", "k1.debit": "137.00", "k2.account": owed, "k2.credit": "137.00"})
     case("F-505", "A", *entry("out"), "k2.amount", "50.00", "The parts add up to 90.00, the amount is 100.00.", "60.00",
          {**spent, "day": "2026-07-07", "amount": "100.00", "line": ["k1", "k2"], "k1.amount": "40.00", "k2.account": a["office"]}, at="m-parts", add=["k1.amount", "k2.account", "k2.amount"])
-    case("F-507", "A", f"/transactions?id={a['bus']['entry_no']}", "/app/entries/out/void", "reason", "x", WHY, "Entered twice")
+    case("F-507", "A", f"/transactions?id={a['bus']['no']}", "/app/entries/out/void", "reason", "x", WHY, "Entered twice")
     case("F-508", "A", "/accounts?new=1", "/app/accounts/add", "code", "8810", "8810 is a cost code. The group is Income.", "8230", {"name": "Consulting abroad", "group": "INCOME"})
     case("F-520", "A", *entry("asset"), "k1.in_service", "", "Enter the first day of use.", "2026-07-08",
          {"day": "2026-07-08", "amount": "1500.00", "account": a["chequing"], "what": "Laptop", "k1.account": acc(a, "Computers"), "k1.class": "50", "k1.name": "Laptop"}, add=["k1.in_service", "k1.class", "k1.name"])
