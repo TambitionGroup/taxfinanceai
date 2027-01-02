@@ -108,7 +108,7 @@ def test_every_link_and_button_does_what_its_line_says_when_the_keyboard_presses
     for x in seen["presses"]:
         want, got = x.get("want", ""), x["got"]
         right = (x.get("safe") if got == "outside" else got in ("opens and shuts",) if x["tag"] == "SUMMARY" else got in ("changes the page",) if not want else
-                 got == want or (got == "the place on this page" and "#" in want))
+                 x.get("gives") == "add" if got == "changes the page" else got == want or (got == "the place on this page" and "#" in want))
         if not right:
             bad.append(f"{x['page']} | {x['tag']} {x['says']} | {want} | {got} | {'; '.join(x.get('turns', []))[:200]}")
     assert seen["errors"] == [], json.dumps(seen["errors"])[:3000]

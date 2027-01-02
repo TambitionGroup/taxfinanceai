@@ -1,6 +1,7 @@
 // What the pages of step 7 offer, and what they do in a real browser (tests/test_standard.py; criteria 5.37, 5.38 and 22.14):
 // 1. every button, field, link and figure of every page, by its words and by where it leads, for the list of the standard;
-// 2. the keyboard reaches each of them, and Enter on each link and button asks for the address that it names, or says what is missing;
+// 2. the keyboard reaches each of them, and Enter on each link and button asks for the address that it names, or says what is missing (a form has a first button that is
+//    hidden: Enter in a field then does what its main button does);
 // 3. every page in three languages, three styles and three widths: nothing goes sideways, no text is cut off, covered or pale.
 // The functions between "in the page" and its end run in the browser and use nothing from outside. Synthetic values only.
 import { writeFileSync } from 'node:fs';
@@ -74,9 +75,9 @@ function mark() {
   press.forEach((el, i) => { el.dataset.press = i; });
   root.tabIndex = -1;
   root.focus();
-  return { reach: reach.length, unreachable: all.filter((el) => el.tabIndex < 0).map((el) => el.outerHTML.slice(0, 160)), press: press.map((el) => {
+  return { reach: reach.length, unreachable: all.filter((el) => el.tabIndex < 0 && !(el.closest('[aria-hidden="true"]') && reach.some((x) => x.type === 'submit' && x.form === el.form))).map((el) => el.outerHTML.slice(0, 160)), press: press.map((el) => {
     const form = el.type === 'submit' ? el.form : null;
-    return { tag: el.tagName, says: el.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) || el.getAttribute('aria-label') || '', href: el.matches('a') ? el.href : '', own: el.matches('a') ? el.origin === window.location.origin : true, rel: el.rel ?? '',
+    return { tag: el.tagName, says: el.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) || el.getAttribute('aria-label') || '', gives: el.name ?? '', href: el.matches('a') ? el.href : '', own: el.matches('a') ? el.origin === window.location.origin : true, rel: el.rel ?? '',
       target: el.getAttribute('target') ?? '', action: form ? new URL(el.getAttribute('formaction') ?? form.getAttribute('action') ?? window.location.href, window.location.href).href : '', method: form ? (el.getAttribute('formmethod') ?? form.getAttribute('method') ?? 'get').toUpperCase() : '' };
   }) };
 }
@@ -86,13 +87,17 @@ function ready(i) {
   if (!el) return null;
   for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) if (!(el.matches('summary') && el.parentElement === d)) d.open = true;
   el.focus();
-  return { on: document.activeElement === el, html: document.querySelector('main').innerHTML.length, open: el.matches('summary') ? el.parentElement.open : null, hash: window.location.hash };
+  let html = 0;  // a line that moves changes the page, not its length
+  for (const x of document.querySelector('main').innerHTML) html = (html * 31 + x.codePointAt(0)) | 0;
+  return { on: document.activeElement === el, html, open: el.matches('summary') ? el.parentElement.open : null, hash: window.location.hash };
 }
 function after(i) {
   const el = document.querySelector(`[data-press="${i}"]`);
   const a = document.activeElement;
   const box = a?.closest('.field,.share');
-  return { html: document.querySelector('main').innerHTML.length, open: el?.matches('summary') ? el.parentElement.open : null, hash: window.location.hash, name: a?.name ?? '', wrong: Boolean(a?.matches?.(':invalid,[aria-invalid="true"]')), says: box?.querySelector('.msg')?.textContent ?? a?.validationMessage ?? '' };
+  let html = 0;
+  for (const x of document.querySelector('main').innerHTML) html = (html * 31 + x.codePointAt(0)) | 0;
+  return { html, open: el?.matches('summary') ? el.parentElement.open : null, hash: window.location.hash, name: a?.name ?? '', wrong: Boolean(a?.matches?.(':invalid,[aria-invalid="true"]')), says: box?.querySelector('.msg')?.textContent ?? a?.validationMessage ?? '' };
 }
 // what a person does when a field is asked for: the n-th try at the field that has the cursor
 function fill(n) {
@@ -123,10 +128,22 @@ function seen() {
   const of = (el) => { if (!style.has(el)) style.set(el, getComputedStyle(el)); return style.get(el); };
   const floats = (el) => { for (let x = el; x && x !== main; x = x.parentElement) if (/fixed|sticky/.test(of(x).position)) return true; return false; };
   const vh = (el) => Boolean(el.closest('.vh,.working,[hidden],noscript'));
+  // a text, not a hidden frame or an empty part, that goes on outside the box
+  const outside = (el) => {
+    const box = el.getBoundingClientRect();
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      if (!t.data.trim() || vh(t.parentElement) || !t.parentElement.checkVisibility({ visibilityProperty: true })) continue;
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      if ([...range.getClientRects()].some((r) => r.width > 0 && (r.right > box.right + 1 || r.left < box.left - 1 || r.bottom > box.bottom + 1 || r.top < box.top - 1))) return true;
+    }
+    return false;
+  };
   for (const el of main.querySelectorAll('*')) {
     const s = of(el);
     if (!/hidden|clip/.test(`${s.overflowX}${s.overflowY}`) || s.display === 'inline' || vh(el) || el.closest('svg') || !el.textContent.trim() || !el.checkVisibility()) continue;
-    if (el.clientWidth > 1 && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) out.cut.push(`${where(el)}: ${says(el.textContent)}`);
+    if (el.clientWidth > 1 && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) && outside(el)) out.cut.push(`${where(el)}: ${says(el.textContent)}`);
   }
   // the part of the page in which an element shows: a wide table scrolls inside its own frame
   const room = (el) => { let r = { left: -1e9, right: 1e9, top: -1e9, bottom: 1e9 }; for (let x = el.parentElement; x && x !== main; x = x.parentElement) if (/auto|scroll|hidden|clip/.test(`${of(x).overflowX}${of(x).overflowY}`) && of(x).display !== 'inline') { const b = x.getBoundingClientRect(); r = { left: Math.max(r.left, b.left), right: Math.min(r.right, b.right), top: Math.max(r.top, b.top), bottom: Math.min(r.bottom, b.bottom) }; } return r; };
@@ -198,7 +215,7 @@ const fieldName = (x) => x.replace(UUID, '<id>').replace(/\d+/g, '<n>');
 const steps = (at, by) => (Array.isArray(by) ? by.map((x) => `/app/${at}/${x}`) : Object.entries(by).flatMap(([k, xs]) => xs.map((x) => `/app/${at}/${k}/${x}`)));
 const KEEP = ['save', 'archive', 'restore', 'delete'];
 const TAKEN = [...new Set([...steps('records', { customers: [...KEEP, 'take', 'file', 'filetake'], suppliers: [...KEEP, 'take', 'file', 'filetake'], products: [...KEEP, 'file', 'filetake'], taxes: KEEP, look: ['save', 'logo', 'logoremove'] }),
-  ...steps('sales', SALE_STEPS), ...steps('payments', SETTLE_STEPS), ...steps('payments', PAID_STEPS), ...steps('bills', BILL_STEPS), ...steps('entries', ENTRY_STEPS), ...steps('accounts', ACCOUNT_STEPS), ...steps('bankfiles', BANK_FILE_STEPS),
+  ...steps('sales', SALE_STEPS), ...steps('payments', SETTLE_STEPS), ...steps('paid', PAID_STEPS), ...steps('bills', BILL_STEPS), ...steps('entries', ENTRY_STEPS), ...steps('accounts', ACCOUNT_STEPS), ...steps('bankfiles', BANK_FILE_STEPS),
   ...steps('yearend', YEAR_END_STEPS), ...steps('change', CHANGE_STEPS), ...steps('inside', INSIDE_STEPS), ...steps('dividends', DIVIDEND_STEPS), ...steps('match', ['start', 'confirm', 'join', 'undo']), ...steps('review', ['decide', 'list', 'series']),
   ...steps('decision', ['confirm', 'decline', 'together']), ...steps('outlook', ['connect', 'disconnect']), '/app/processed/rename', '/app/reports/make', '/app/reports/release'])];
 
@@ -238,8 +255,10 @@ async function pressed(t, site, name, x, i) {
     const then = await t.run(after, i);
     if (x.tag === 'SUMMARY') return { ...base, got: then.open === !now.open ? 'opens and shuts' : 'nothing' };
     if (x.tag === 'A' && want.hash) return { ...base, got: then.hash === want.hash ? 'the place on this page' : `nothing (${then.hash})` };
-    if (!x.method) return { ...base, got: then.html !== now.html || site.asked.length ? 'changes the page' : 'nothing' };
-    if (!then.wrong) return { ...base, got: site.asked.length ? `another address: ${site.asked.map((a) => `${a.method} ${plainAddress(a.path)}`).join(', ')}` : 'nothing', ...(turns.length ? { turns } : {}) };
+    const left = site.asked.filter((a) => a.by === 'document');  // what the page asks for by itself, such as the picture of the paper, is not the answer to the press
+    if (!x.method) return { ...base, got: then.html !== now.html || left.length ? 'changes the page' : 'nothing' };
+    if (!then.wrong && !left.length && then.html !== now.html) return { ...base, got: 'changes the page', gives: x.gives };
+    if (!then.wrong) return { ...base, got: left.length ? `another address: ${left.map((a) => `${a.method} ${plainAddress(a.path)}`).join(', ')}` : 'nothing', ...(turns.length ? { turns } : {}) };
     turns.push(`${fieldName(then.name)}: ${then.says}`);
     const again = turns.filter((z) => z.startsWith(`${fieldName(then.name)}:`)).length - 1;
     if (!await t.run(fill, again)) return { ...base, got: 'a field that cannot be filled', turns };
@@ -261,10 +280,18 @@ await each(Object.keys(PAGES), places, safely(async (name, place) => {
   await offered(t, name);
   const marks = await t.run(mark);
   const reached = new Set();
-  for (let n = 0; n < marks.reach + 12 && reached.size < marks.reach; n++) { await t.key('Tab'); const i = await t.run(() => document.activeElement?.dataset?.reach ?? ''); if (i !== '') reached.add(i); }
+  for (let n = 0; n < marks.reach * 5 + 60 && reached.size < marks.reach; n++) {  // a day has four stops of its own
+    await t.key('Tab');
+    const i = await t.run(() => document.activeElement?.dataset?.reach ?? '');
+    if (i !== '') reached.add(i);
+  }
   const missing = await t.run((got) => [...document.querySelectorAll('[data-reach]')].filter((x) => !got.includes(x.dataset.reach)).map((x) => x.outerHTML.slice(0, 160)), [...reached]);
   out.keyboard.push({ page: name, all: marks.reach, missing: [...missing, ...marks.unreachable] });
-  for (const [i, x] of marks.press.entries()) out.presses.push(await pressed(t, site, name, x, i));
+  for (const [i, x] of marks.press.entries()) {
+    const got = await pressed(t, site, name, x, i);
+    out.presses.push(got);
+    if (got.turns || got.got === 'changes the page') { await t.go(address(place, name, 'en')); await t.run(mark); }  // the next press finds the page as it was
+  }
   if (t.errors.length) out.errors.push({ page: name, errors: t.errors.splice(0) });
 }));
 await each(Object.keys(PAGES).flatMap((name) => languages.map((lang) => [name, lang])), places, safely(async ([name, lang], place) => {

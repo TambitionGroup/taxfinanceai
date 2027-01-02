@@ -57,11 +57,11 @@ export const customerAnswer = (over = {}) => head('CUSTOMER', { customer: { id: 
   papers_all: 3, rows: [rowOf('PAYMENT')], rows_all: 1, ...over });
 
 // criterion 16.40: an invoice, a payment, a credit note, a refund. Opening balance, movements and closing balance add up
-export const statementAnswer = (view, over = {}) => head(undefined, { customer: { id: id(1), name: BIRCH }, view, currency: 'CAD', currencies: ['CAD'], from: '2026-01-01', to: '2026-07-10', output: null, mail: mail('statement'), ...(view === 'OPEN'
+export const statementAnswer = (view, over = {}) => head(undefined, { customer: { id: id(1), name: BIRCH }, view, currency: 'CAD', currencies: ['CAD'], from: '2026-01-01', to: '2026-07-10', output: null, files: [], mail: mail('statement'), ...(view === 'OPEN'
   ? { closing: '65.00', open: '100.00', credit: '35.00', ages: [{ key: 'D30', value: '100.00' }],
     rows: [{ id: id(32), number: 'Syn-Y26-0002', date: '2026-06-01', due: '2026-07-01', late: 9, total: '300.00', open: '100.00' }] }
-  : { opening: '20.00', closing: '65.00', rows: [{ day: '2026-06-01', kind: 'INVOICE', id: id(32), number: 'Syn-Y26-0002', amount: '300.00', balance: '320.00' }, { day: '2026-06-20', kind: 'CREDIT_NOTE', number: 'Syn-Y26-0009', amount: '-113.00', balance: '207.00' },
-    { day: '2026-07-05', kind: 'RECEIVED', number: '0001', amount: '-255.00', balance: '-48.00' }, { day: '2026-07-07', kind: 'REFUND', number: '0003', amount: '113.00', balance: '65.00' }] }), ...over });
+  : { opening: '20.00', closing: '65.00', rows: [{ day: '2026-06-01', kind: 'INVOICE', id: id(32), number: 'Syn-Y26-0002', amount: '300.00', balance: '320.00' }, { day: '2026-06-20', kind: 'CREDIT_NOTE', id: id(39), number: 'Syn-Y26-0009', amount: '-113.00', balance: '207.00' },
+    { day: '2026-07-05', kind: 'RECEIVED', id: id(80), number: '0001', amount: '-255.00', balance: '-48.00' }, { day: '2026-07-07', kind: 'REFUND', id: id(82), number: '0003', amount: '113.00', balance: '65.00' }] }), ...over });
 // the two papers, as tfai_settle_receipt and tfai_settle_statement write them
 const PLACE = { currency: 'CAD', layout: 'CLEAR', language: 'EN', colour: '1F4E79', company: { name: 'Synthetic Seller', legal: 'CO-A Synthetic Seller Inc', lines: ['100 Synthetic Street'], email: 'books@synthetic.example', gst: '123456782 RT0001' }, customer: { name: BIRCH, lines: ['1 Synthetic Lane'] } };
 const columns = (...keys) => keys.map((key) => (['invoice', 'date', 'due', 'what'].includes(key) ? { key } : { key, right: true }));

@@ -424,6 +424,11 @@ test('the statement of account: open invoices with their age, or every movement 
   has(plain(statement('OPEN', { rows: [], ages: [] }).body), 'No invoice is open.');
   const period = statement('PERIOD', {}, { first: '2026-01-01', last: '2026-07-10' }).body;
   has(plain(period), '2026-01-01 Balance before 20.00', '2026-06-01 Invoice Syn-Y26-0002 300.00 320.00', 'Credit note Syn-Y26-0009 -113.00 207.00', 'Payment received 0001 -255.00 -48.00', 'Refund 0003 113.00 65.00', '2026-07-10 Balance 65.00');
+  // each row leads to what it stands for; an invoice that came as a file stands with the bills
+  const to = (html) => [...html.matchAll(/<a href="([^"]+)" translate="no">([^<]+)<\/a>/g)].map((m) => `${m[2]} ${m[1].replaceAll('&amp;', '&').split(CID)[1]}`);
+  assert.deepEqual(to(open), [`Syn-Y26-0002 /sales?kind=invoices&id=${id(32)}`]);
+  assert.deepEqual(to(statement('OPEN', { files: [id(32)] }).body), [`Syn-Y26-0002 /bills?side=INCOME&id=${id(32)}`]);
+  assert.deepEqual(to(period), [`Syn-Y26-0002 /sales?kind=invoices&id=${id(32)}`, `Syn-Y26-0009 /sales?kind=invoices&id=${id(39)}`, `0001 /payments?id=${id(80)}`, `0003 /payments?id=${id(82)}`]);
   for (const [html, p] of [[open, { view: 'OPEN' }], [period, { view: 'PERIOD', from: '2026-01-01', to: '2026-07-10' }]]) {
     const k = recorder({ ok: true, outcome: 'RECORDED' });
     const r = await settlePost('statement', 'paper', sent(formOf(html, 'statement/paper')), CID, k);

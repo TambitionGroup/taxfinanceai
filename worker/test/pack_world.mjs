@@ -12,11 +12,11 @@ export const OWES = 'Synthetic loan of the owner';
 export const PAPER = 'Synthetic Paper Ltd. <b>';
 
 // ------ the questions behind the figures: the year runs, so they name the days
-const days = (report, from, to) => ({ report, span: 'DAYS', from, to });
+export const days = (report, from, to) => ({ report, span: 'DAYS', from, to });
 const YEAR = ['2026-01-01', TODAY];
 const ENDS = ['01-31', '02-28', '03-31', '04-30', '05-31', '06-30', '07-10'];
 const MONTHS = ENDS.map((d, n) => [`2026-${d.slice(0, 2)}-01`, `2026-${d}`, n]);
-const fig = (a, k, w, c = 'v') => ({ a, k, c, ...(w ? { w } : {}) });
+export const fig = (a, k, w, c = 'v') => ({ a, k, c, ...(w ? { w } : {}) });
 const text = (title, d) => ({ title, type: 'TEXT', ...(d ? { d } : {}) });
 const date = (title) => ({ title, type: 'DATE' });
 const int = (title) => ({ title, type: 'INT' });

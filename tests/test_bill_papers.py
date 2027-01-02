@@ -167,6 +167,9 @@ def test_the_invoice_of_a_customer_that_comes_as_a_file_is_income_and_is_paid_li
     r = record(bil, a)
     assert (r["side"], r["kind"], r["open"], r["customer"]) == ("INCOME", "BILL", "113.00", "Fir Lodge Ltd.")
     assert a["id"] in [x["id"] for x in web(bil, "bill_list", side="INCOME")["rows"]] and a["id"] not in [x["id"] for x in web(bil, "bill_list")["rows"]]
+    # on the statement of account it is marked as a file, so that its link leads to this record
+    x = web(bil, "customer_statement", customer=r["customer_id"])
+    assert ([(y["id"], y["open"]) for y in x["rows"]], x["files"]) == ([(a["id"], "113.00")], [a["id"]])
     p = settle(bil, "PAYMENT", {"customer": r["customer_id"], "day": "2026-07-01", "account": money(bil), "amount": "113.00", "shares": share(a, "113.00")})
     assert booked_lines(bil, p) == [("Chequing", 11300, 0, None), ("Customers owe us", 0, 11300, None)] and stand(bil, a) == ("PAID", "0.00")
     s = shown(bil, a)["settled"]["rows"]

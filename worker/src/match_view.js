@@ -64,7 +64,9 @@ const amount = (v) => String(v ?? '').replace(/^(-?)([0-9]+)/, (_, sign, n) => s
 const sum = (v, cur) => `${amount(v)}${cur && cur !== 'CAD' ? ` ${cur}` : ''}`;
 const money = (v, cur) => `<span translate="no">${e(sum(v, cur))}</span>`;
 const lineText = (l) => [l.date, l.text, sum(l.amount, l.currency)].join(' ');
-const lineHtml = (l) => `<li><span translate="no">${e(l.date)} ${e(l.text ?? '')}</span> <b>${money(l.amount, l.currency)}</b>${l.account ? ` <small translate="no">${e(l.account)}</small>` : ''}${l.marked ? ' <span class="state">Recorded without an invoice</span>' : ''}</li>`;
+// the words of a bank line lead to the line and its statement
+const toLine = (ctx, id, says) => (id ? `<a href="${ctx.base}/bookkeeping?line=${e(id)}" translate="no">${e(says)}</a>` : data(says));
+const lineHtml = (ctx, l) => `<li>${toLine(ctx, l.id, `${l.date} ${l.text ?? ''}`)} <b>${money(l.amount, l.currency)}</b>${l.account ? ` <small translate="no">${e(l.account)}</small>` : ''}${l.marked ? ' <span class="state">Recorded without an invoice</span>' : ''}</li>`;
 const askText = (code) => ASKS[code] ?? findingText({ code });
 const msg = (t) => `<span class="msg">${e(t)}</span>`;
 const options = (list, chosen, first) => `${first ? `<option value="">${first}</option>` : ''}${list.map(([v, t, own]) => `<option value="${e(v)}"${own ? ' translate="no"' : ''}${v === chosen ? ' selected' : ''}>${e(t)}</option>`).join('')}`;
@@ -100,7 +102,7 @@ function rowHtml(ctx, r) {
   const shut = asks.includes('YEAR_LOCKED') && !r.booked;
   const keep = { record_id: r.record_id, lines: (r.lines ?? []).map((l) => l.token), seen: asks, with: r.with ?? [], account: r.account, booked: r.booked, name: r.party ?? r.name };
   const choose = `${ctx.at({ side: line ? '' : r.side, view: 'CHOOSE', key: r.key })}`;
-  const paper = line ? `${data(r.party ?? '')}<br><small translate="no">${e(r.lines?.[0]?.account ?? '')}</small>`
+  const paper = line ? `${toLine(ctx, r.lines?.[0]?.id, r.party ?? '')}<br><small translate="no">${e(r.lines?.[0]?.account ?? '')}</small>`
     : `${r.source_id && !ctx.client ? `<a href="${ctx.base}/review?id=${e(r.source_id)}" translate="no"><strong>${e(r.party ?? r.name)}</strong></a>` : `<strong translate="no">${e(r.party ?? r.name)}</strong>`}${ctx.q.side ? '' : ` <span class="state">${ONE[r.side]}</span>`}`
       + `<br><small translate="no">${e([r.given, r.number].filter(Boolean).join(' '))}</small> <small>${driveFile(r.copy_file_id, r.name)}</small>${r.booked ? '<br><small>Accepted earlier; the payment is new</small>' : ''}`;
   const chosen = was('p', r.payment === 'PERSON' ? (r.person ? `PERSON:${r.person}` : '') : r.payment);
@@ -110,7 +112,7 @@ function rowHtml(ctx, r) {
   const says = [...asks.map((c) => `<li><span class="msg">${e(askText(c))}</span></li>`), ...(r.needs ?? []).filter((n) => !(n === 'account' ? was('a') : was('p'))).map((n) => `<li><span class="msg">${NEEDS[n]}</span></li>`), ...(HOW[r.how] ? [`<li>${HOW[r.how]}${r.with?.length ? ` ${r.with.map((k) => data(ctx.names.get(k) ?? '')).join(', ')}` : ''}</li>`] : [])].join('');
   return `<tr${left ? ' class="bad"' : ''}><td><input type="checkbox" name="${BOX[r.group]}" value="${e(r.key)}" aria-label="Mark this row"${(ticked ?? r.tick === true) && !shut ? ' checked' : ''}${shut ? ' disabled' : ''}>${hidden(`d_${r.key}`, JSON.stringify(keep))}</td><td>${paper}</td><td>${e(r.issue ?? '')}</td>`
     + `<td class="num"><strong>${money(r.total, r.currency)}</strong>${r.tax ? `<br><small><span>GST/HST</span> ${money(r.tax)}</small>` : ''}${r.paid ? `<br><small><span>Paid in part</span> ${money(r.paid)}</small>` : ''}</td>`
-    + `<td class="acts">${left ? `<p class="msg">${leftText(left)}</p>` : ''}${!line && r.lines?.length ? `<ul class="findings">${r.lines.map(lineHtml).join('')}</ul>` : ''}${says ? `<ul class="findings">${says}</ul>` : ''}${pay}${note}<a href="${choose}">${line ? 'Add the invoice' : r.lines?.length || r.candidates?.length ? 'Choose another bank line' : 'Choose a bank line'}</a></td>`
+    + `<td class="acts">${left ? `<p class="msg">${leftText(left)}</p>` : ''}${!line && r.lines?.length ? `<ul class="findings">${r.lines.map((l) => lineHtml(ctx, l)).join('')}</ul>` : ''}${says ? `<ul class="findings">${says}</ul>` : ''}${pay}${note}<a href="${choose}">${line ? 'Add the invoice' : r.lines?.length || r.candidates?.length ? 'Choose another bank line' : 'Choose a bank line'}</a></td>`
     + `<td class="acts">${r.booked ? data(r.account ?? '') : `${accountSelect(ctx, r.side, r.key, was('a', r.account))}${BY[r.account_by] && was('a', r.account) === r.account ? `<br><small>${BY[r.account_by]}</small>` : ''}`}</td></tr>`;
 }
 
@@ -168,7 +170,7 @@ function noneHtml(ctx, r) {
     const html = `<a href="${ctx.at({ view: 'CHOOSE', key: x.key })}">Add the invoice</a>${`<details><summary>Take the mark back</summary>${formOf(ctx, 'undo', `${hidden('key', x.key)}<input type="text" name="reason" aria-label="Reason" placeholder="Reason" maxlength="400" autocomplete="off" required><button class="quiet">${icon('no')}Take the mark back</button>`)}</details>`}`;
     return free ? html : greyFields(html);
   };
-  const rows = r.rows.map((x) => `<tr><td>${e(x.date)}</td><td>${data(x.text)}<br><small translate="no">${e(x.bank_account)}</small></td><td class="num">${money(x.amount, x.currency)}</td><td>${data(x.account ?? '')}</td><td>${data(x.note ?? '')}</td><td>${data(x.marked_by ?? '')}<br><small>${e(when(x.marked_at))}</small></td><td class="acts">${acts(x)}</td></tr>`).join('');
+  const rows = r.rows.map((x) => `<tr><td>${e(x.date)}</td><td>${toLine(ctx, String(x.key).split(':')[1], x.text)}<br><small translate="no">${e(x.bank_account)}</small></td><td class="num">${money(x.amount, x.currency)}</td><td>${data(x.account ?? '')}</td><td>${data(x.note ?? '')}</td><td>${data(x.marked_by ?? '')}<br><small>${e(when(x.marked_at))}</small></td><td class="acts">${acts(x)}</td></tr>`).join('');
   return `${back}<h2>Purchases without an invoice</h2><p>The bank or card statement is the evidence of these purchases. No GST/HST is claimed for them. When the invoice arrives, add it here: the purchase then counts by its invoice.</p>`
     + (rows ? `<table><tr><th>Date</th><th>Purchase</th><th class="num">Amount</th><th>Account in the books</th><th>Note</th><th>Recorded by</th><th></th></tr>${rows}${(r.no_invoice?.sums ?? []).map((s) => `<tr class="total"><td></td><td>Total</td><td class="num">${money(s.total, s.currency)}</td><td></td><td></td><td></td><td></td></tr>`).join('')}</table>` : '<p>No purchase of this fiscal year is recorded without an invoice.</p>');
 }
@@ -188,13 +190,13 @@ function chooseHtml(ctx, r) {
       return `<tr><td><input type="radio" name="paper" value="${e(keep)}" aria-label="Choose this invoice"${was('paper') === keep ? ' checked' : ''}></td><td><strong translate="no">${e(x.party ?? x.name ?? '')}</strong><br><small translate="no">${e([x.given, x.number].filter(Boolean).join(' '))}</small> <small>${driveFile(x.copy_file_id, x.name)}</small></td><td>${e(x.issue ?? '')}</td><td class="num">${money(x.total, x.currency)}</td>`
         + `<td>${data(x.account ?? '')}${(x.asks ?? []).filter((c) => !['AMOUNT_ONLY', 'SEVERAL_LINES', 'PAID_NO_LINE'].includes(c)).map((c) => `<br>${msg(askText(c))}`).join('')}</td></tr>`;
     };
-    body = `<h2>Add the invoice</h2><p>Choose the invoice of this purchase. The nearest amount stands first.</p><ul>${lineHtml(r.line)}</ul>`
+    body = `<h2>Add the invoice</h2><p>Choose the invoice of this purchase. The nearest amount stands first.</p><ul>${lineHtml(ctx, r.line)}</ul>`
       + (r.rows.length ? formOf(ctx, 'join', `${hidden('key', r.key)}${hidden('token', r.line.token)}<table class="wide"><tr><th>Choose</th><th>Invoice</th><th>Date</th><th class="num">Amount</th><th>Account in the books</th></tr>${r.rows.map(row).join('')}</table>${fields('')}${press('Add this invoice')}`) : '<p>No invoice that fits is here.</p>')
       + `<p><span>The invoice is not in the list? Put it into the Inbox and press Match invoices again.</span></p><p class="row">${link(`${ctx.base}/inbox`, 'Open the Inbox page', 'inbox')}</p>`;
   } else {
     const d = r.row;
     const mine = new Set(ctx.typed ? ctx.typed.getAll('line').map(String) : (d.lines ?? []).map((l) => l.token));
-    const row = (l) => `<tr><td><input type="checkbox" name="line" value="${e(l.token)}" aria-label="Choose this bank line"${mine.has(l.token) ? ' checked' : ''}></td><td>${e(l.date)}</td><td>${data(l.text ?? '')}</td><td class="num">${money(l.amount, l.currency)}</td><td>${data(l.account ?? '')}</td></tr>`;
+    const row = (l) => `<tr><td><input type="checkbox" name="line" value="${e(l.token)}" aria-label="Choose this bank line"${mine.has(l.token) ? ' checked' : ''}></td><td>${e(l.date)}</td><td>${toLine(ctx, l.id, l.text ?? '')}</td><td class="num">${money(l.amount, l.currency)}</td><td>${data(l.account ?? '')}</td></tr>`;
     body = `<h2>Choose the bank line</h2><p><strong translate="no">${e(d.party ?? d.name ?? '')}</strong> <span translate="no">${e([d.number, d.issue].filter(Boolean).join(' '))}</span> <b>${money(d.total, d.currency)}</b> ${driveFile(d.copy_file_id, d.name)}</p>${(d.asks ?? []).filter((c) => !ASKS[c]).map((c) => `<p>${msg(askText(c))}</p>`).join('')}<p>Mark the line that paid this invoice, or several lines. The nearest amount stands first.</p>`
       + (r.rows.length ? formOf(ctx, 'join', `${hidden('key', r.key)}${hidden('side', r.side)}${hidden('row', JSON.stringify({ record_id: d.record_id, seen: d.asks ?? [], account: d.account }))}<table class="wide"><tr><th>Choose</th><th>Date</th><th>Text</th><th class="num">Amount</th><th>Bank or card</th></tr>${r.rows.map(row).join('')}</table>${fields(d.booked || String(r.key).startsWith('DOC:') ? null : d.account ?? '')}${press('Confirm this payment')}`)
         : '<p>No bank line that fits is here. Import the statement first.</p>');

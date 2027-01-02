@@ -36,7 +36,7 @@ def where(w):
 
 
 def test_no_page_goes_sideways_and_no_field_lies_over_another(seen):
-    assert len(seen["windows"]) == 100 * 9 + 21
+    assert len(seen["windows"]) == 106 * 9 + 21
     assert [(where(w), w["sideways"], w["over"]) for w in seen["windows"] if w["sideways"] > 0] == []
     assert [(where(w), w["twice"]) for w in seen["windows"] if w["twice"]] == []
     assert [(where(w), w["small"]) for w in seen["windows"] if w["small"]] == []  # 16 pixels in every field of a form, so that a phone does not zoom into it

@@ -468,6 +468,7 @@ def test_the_receipt_and_both_statements_of_a_customer_add_up_to_the_same_balanc
     assert (s["opening"], [(x["day"], x["kind"], x["amount"], x["balance"]) for x in s["rows"]], s["closing"]) == ("630.00", [("2026-06-15", "INVOICE", "226.00", "856.00"), ("2026-07-02", "RECEIVED", "-130.00", "726.00")], "726.00")
     s = web(pay, "customer_statement", customer=c["id"], view="PERIOD")
     assert (s["from"], s["to"], s["opening"], len(s["rows"]), s["closing"]) == ("2026-01-01", "2026-07-10", "0.00", 4, "726.00")
+    assert ({x["number"]: x["id"] for x in s["rows"] if x["kind"] == "INVOICE"}, [x["id"] for x in s["rows"]][-1], s["files"]) == ({a["number"]: a["id"], b["number"]: b["id"]}, r["id"], [])
     o = web(pay, "customer_statement", customer=c["id"])
     assert (o["view"], o["open"], o["closing"], o["ages"]) == ("OPEN", "726.00", "726.00", [{"key": "NOT_DUE", "value": "226.00"}, {"key": "D60", "value": "500.00"}])
     assert [(x["number"], x["due"], x.get("late"), x["open"]) for x in o["rows"]] == [(a["number"], "2026-06-03", 37, "500.00"), (b["number"], "2026-07-15", None, "226.00")]

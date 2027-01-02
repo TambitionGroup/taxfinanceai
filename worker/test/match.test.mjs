@@ -60,6 +60,8 @@ test('the list shows five groups; what the program found is marked, a question n
   assert.ok(!formOf(body, 'confirm').includes('group-read'), 'a file that is not read yet can not be confirmed');
   assert.ok(body.includes('This press books nothing there') && !page(answer({ books: 'OWN' })).body.includes('This press books nothing there'));
   assert.ok(body.includes('Recorded without an invoice') && body.includes('20.00') && body.includes('match?view=none'));
+  // the words of a bank line lead to the line with its statement
+  for (const n of [901, 905, 6]) assert.ok(body.includes(`/app/c/${CID}/bookkeeping?line=${id(n)}" translate="no">`), String(n));
   // each way to pay: an employee or the shareholder pays a purchase, never a sale and never a credit note
   assert.ok(paid.includes('Paid by Synthetic Owner'));
   assert.ok(!page(answer({ groups: [group('MATCHED', [row(8, { side: 'INCOME' }), row(9, { total: '-20.00' })])] })).body.includes('Paid by Synthetic Owner'));
@@ -191,7 +193,7 @@ const MARKED = { key: LINE.key, date: '2025-10-02', text: 'SYNTHETIC PARKING', a
 
 test('the purchases without an invoice stand in one list with their sum; each takes its invoice later or gives the mark back (16.61)', async () => {
   const { body } = page(NONE([MARKED]), {}, { view: 'NO_INVOICE' });
-  assert.ok(body.includes('Purchases without an invoice') && body.includes('No GST/HST is claimed for them') && body.includes('synthetic &lt;i&gt;note') && body.includes(`match?view=choose&amp;key=${encodeURIComponent(LINE.key)}`));
+  assert.ok(body.includes('Purchases without an invoice') && body.includes('No GST/HST is claimed for them') && body.includes('synthetic &lt;i&gt;note') && body.includes(`match?view=choose&amp;key=${encodeURIComponent(LINE.key)}`) && body.includes(`/bookkeeping?line=${id(6)}" translate="no">SYNTHETIC PARKING</a>`));
   assert.match(body, /<tr class="total"><td><\/td><td>Total<\/td><td class="num"><span translate="no">56\.50<\/span>/);
   assert.ok(page(NONE([]), {}, { view: 'NO_INVOICE' }).body.includes('No purchase of this fiscal year is recorded without an invoice.'));
   assert.ok(/<button disabled/.test(formOf(page(NONE([MARKED], { can_confirm: false }), {}, { view: 'NO_INVOICE' }).body, 'undo')));

@@ -18,6 +18,7 @@ import { matchHtml, matchPanel } from '../src/match_view.js';
 import { processedPage } from '../src/files_view.js';
 import { outlookCard } from '../src/outlook_view.js';
 import { reviewHtml } from '../src/invoice_review_view.js';
+import { marksHtml } from '../src/mark_view.js';
 import { decisionsHtml } from '../src/decision_view.js';
 import { CID, FILE, VALUES, formAnswer, id, listAnswer, recordOf } from './trade_world.mjs';
 import * as sold from './sale_world.mjs';
@@ -31,6 +32,7 @@ import * as told from './report_world.mjs';
 import * as inside from './pack_world.mjs';
 import * as gave from './dividend_world.mjs';
 import * as press from './match_world.mjs';
+import * as looked from './review_world.mjs';
 
 const LONG = 'Synthetic Company With A Very Long Name That Goes On For Quite A While Incorporated';
 const records = (k) => Array.from({ length: 9 }, (_, i) => recordOf(k, { id: id(i + 1), no: i + 1, name: i === 2 ? LONG : `${VALUES[k].name} ${i + 1}` }));
@@ -78,7 +80,9 @@ const MADE = ['REQUESTED', 'WRITTEN', 'WRITTEN'].map((state, i) => told.madeOf(s
 // the nine internal reports with their charts: each one with a long name where it has names; a year of twelve months; a draft of the comment, a released one, one whose figures changed, a refused one and the files
 const pack = (part, over = {}, more = {}) => (lang) => packHtml(named(inside.packAnswer(part, over)), { inside: true, of: part }, { csrf: 'c', cid: CID, lang, client: false, store: false, company: LONG, ...more }).body;
 const named = (r) => ({ ...r, report: { ...r.report, sheets: r.report.sheets.map((x) => ({ ...x, rows: x.rows.map((l) => ({ ...l, c: l.c.map((v) => ([done.MAPLE, inside.PAPER, inside.OWES, 'Synthetic insurance'].includes(v) ? LONG : v)) })) })) } });
-const TWELVE = { sheets: [{ ...inside.packAnswer('MONTHS').report.sheets[0], rows: Array.from({ length: 12 }, (_, i) => ({ c: [`2026-${String(i + 1).padStart(2, '0')}`, 1234567890 - i * 1e7, 987654321 + i * 1e7, 246913569 - i * 2e7], l: [null, null, null, null] })) }] };
+const ENDS = ['01-31', '02-28', '03-31', '04-30', '05-31', '06-30', '07-31', '08-31', '09-30', '10-31', '11-30', '12-31'];
+const TWELVE = { asks: Object.fromEntries(ENDS.map((d, i) => [`M${i}`, inside.days('PROFIT_LOSS', `2026-${d.slice(0, 2)}-01`, `2026-${d}`)])), sheets: [{ ...inside.packAnswer('MONTHS').report.sheets[0],
+  rows: ENDS.map((d, i) => ({ c: [`2026-${d.slice(0, 2)}`, 1234567890 - i * 1e7, 987654321 + i * 1e7, 246913569 - i * 2e7], l: [null, ...['INCOME', 'COSTS', 'PROFIT'].map((k) => inside.fig(`M${i}`, k))] })) }] };
 const REFUSED = { form: 'comment', values: { sentences_1: [inside.SAYS[0]], sentences_2: ['Synthetic costs of 999.00.'] }, faults: [{ field: 'sentences_2', rule: 'F-521', says: 'The number 999.00 is in no figure of this part.' }] };
 // the dividends: the count with every note, a plan that was refused, nothing possible, the list, a proposal of the AI, an accepted plan, one that waits for a look at its payment
 const gives = (r, q = {}, more = {}) => (lang) => dividendHtml(r, CID, q, { csrf: 'c', lang, ...more }).body;
@@ -97,6 +101,9 @@ const MAILBOX = { ok: true, state: 'CONNECTED', account: 'owner@synthetic.invali
 const DOUBT = (n, over) => ({ source_id: press.id(n), record_id: press.id(n + 500), side: 'EXPENSE', party: n === 1 ? LONG : 'Synthetic Supply', number: `S-${n}`, issue: '2025-07-01', currency: 'CAD', total: '113.00', account: '5000', copy_file_id: `Synthetic-Copy-${n}`, fits: true, others: [], said: [], ...over });
 const ASKING = { ok: true, documents: [], fiscal_year: 2025, review: { filter: 'FINDING', finding: 'SMALL_DIFFERENCE', accept: true, reason: true, groups: [{ code: 'SMALL_DIFFERENCE', count: 2, weight: 'REASON' }, { code: 'BAD_ARITHMETIC', count: 1, weight: 'HARD' }],
   list: [DOUBT(1, { said: [{ field: 'total', reason: 'Synthetic doubt' }] }), DOUBT(2, { fits: false, others: ['WRONG_YEAR'] })], more: false, accounts: [{ account: '5000', name: 'Office' }], rows: [1, 2].map((n) => ({ ...DOUBT(n), state: 'WAITING', ai: 'QUESTION', question: true })) } };
+// the lines of the bank and card statements, one statement beside its original, one line with its versions; an invoice in review, those in order, the list of those that came as files
+const stated = (r, q = {}) => (lang) => bookkeepingHtml(r, 'c', CID, { ...looked.NOTHING, ...q }, { y: press.Y, years: [{ ...press.Y, filed: true }], docs: looked.PAPERS, lang }).body;
+const reviewed = (r, q = {}) => () => reviewHtml(r, 'c', CID, { view: 'REVIEW', ...q }, press.Y).body;
 const DECISION = (n, tool, input, over) => ({ decision_id: press.id(n), decision_sha256: 'ab'.repeat(32), tool, input, preview: {}, subject: {}, subject_current: 'UNCHANGED', proposed_at: '2026-12-26T00:00:00Z', proposed_via: 'MCP', ...over });
 const LENT = (n, over) => DECISION(n, 'register_set', { entries: [{ kind: 'LOAN', values: { name: LONG, principal: '98765.43' } }] }, over);
 export const PAGES = {
@@ -147,5 +154,7 @@ export const PAGES = {
   'match a line': pressed({ ...YES, view: 'CHOOSE', key: press.PAID.key, side: 'EXPENSE', row: press.PAID, accounts: [], rows: [press.bank(901), press.bank(902, { text: LONG })] }, { view: 'CHOOSE', key: press.PAID.key, side: 'EXPENSE' }),
   'files to rename': () => processedPage(RENAMED, 'c', CID, { view: 'RENAME' }, { y: press.Y }).body, 'mailbox': () => outlookCard(MAILBOX, { ready: true, ends: '2028-12-29' }, { csrf: 'c', cid: CID, today: '2027-01-01' }),
   'same question': () => reviewHtml(ASKING, 'c', CID, { view: 'REVIEW', filter: 'FINDING' }, press.Y).body, 'decisions': () => decisionsHtml({ ok: true, decisions: [LENT(1), LENT(2), LENT(3, { subject_current: 'CHANGED' })] }, CID, 'c').body,
+  'statements to confirm': stated(looked.waiting(LONG)), 'statement beside its original': stated(looked.BESIDE, { statement: looked.STATEMENT }), 'history of a bank line': stated(looked.PAST, { line: looked.LINE }),
+  'invoice in review': reviewed(looked.inHand(LONG)), 'invoices in order': reviewed(looked.inOrder(LONG), { filter: 'CLEAR' }), 'invoices from files': () => marksHtml(looked.fromFiles(LONG), { from: 0 }, CID, 'EXPENSE'),
   'bank files': banked([...kept.REASONS.map((x) => kept.fileOf(x, { name: `${LONG}.qfx` })), kept.TAKEN, kept.REPEATED, kept.ASIDE]),
 };
