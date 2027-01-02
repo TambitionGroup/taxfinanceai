@@ -5,7 +5,7 @@
 | Document | TFAI-LL-NEXT-007 |
 | Requirement | R-279, criteria 5.36 and 5.37 of the private design (revision 11 of 2026-12-30) |
 | Authority | [TFAI-DEC-NEXT-007](../../governance/decisions/TFAI-DEC-NEXT-007.md) |
-| Pictures | [`tests/test_step7_pictures.py`](../../tests/test_step7_pictures.py) and the last test of [`tests/test_invented_year.py`](../../tests/test_invented_year.py), drawn by Chromium on GitHub; last run 53267322981 |
+| Pictures | [`tests/test_step7_pictures.py`](../../tests/test_step7_pictures.py) and the last test of [`tests/test_invented_year.py`](../../tests/test_invented_year.py), drawn by Chromium on GitHub; last run 53269846887; the papers of the invented year in run 53268619312 |
 | Data | Every name, number and amount is made up |
 
 The test draws the pages and papers and measures them: nothing stands outside its sheet or screen, no table is cut by the edge of a sheet, and a paper prints as many sheets as it has pages. Whether they look right, a person or an AI has to see. The builder looked at the pictures in three rounds, in the last one at every single picture, and then at the corrected pages again. This list is builder evidence; the Owner and the reviewer look for themselves.
