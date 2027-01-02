@@ -318,6 +318,8 @@ def test_the_second_quarter(w, see):
 def test_the_third_quarter(w, see):
     go(w, "2026-10-01")
     settings(w, lambda s: {**s, "tax": {**s["tax"], "F-041": True, "F-042": "RP0001"}})
+    web(w, "calendar_update")
+    see("slips of pay are due for 2026 only", [(d["due"], d["state"]) for d in deadlines(w, "T4")], [("2027-02-28", "OPEN")])  # no pay of 2025: its day, 2026-02-28, is not opened again
     w["co"] = {"owner": w["bk"].owner, "cid": w["bk"].cid}
     for name, rate in (("Synthetic One", "1200.00"), ("Synthetic Two", "1500.00")):
         do(w, w["co"], "employee_set", **{**STAFF, "name": name, "start_date": "2026-10-01", "effective_from": "2026-10-01", "rate": rate})

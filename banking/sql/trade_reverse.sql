@@ -142,6 +142,10 @@ $a$],
     ['public.tfai_book_tb(uuid,public.tfai_fiscal_period)', $a$'side', CASE WHEN q.left_out THEN 'OUT' ELSE public.tfai_tax_side(q.gifi, q.type) END) || CASE WHEN q.left_out THEN '{"left_out": true}'::jsonb ELSE '{}'::jsonb END ORDER BY$a$, $a$'side', public.tfai_tax_side(q.gifi, q.type)) ORDER BY$a$],
     ['public.tfai_book_tb(uuid,public.tfai_fiscal_period)', $a$coalesce(b.opening, 0) + b.moved AS amount, b.adjusted,
            b.gifi_code IS NULL AND coalesce((SELECT c.no_code FROM public.tfai_chart_account c WHERE c.company_id = p_company AND c.id = b.account_id), false) AS left_out,$a$, $a$coalesce(b.opening, 0) + b.moved AS amount, b.adjusted,$a$],
+    ['public.tfai_calendar_diff(uuid)', $a$WHEN d.state = 'DONE' AND d.done_by <> 'RECORD' THEN NULL
+           WHEN d.state = 'NOT_APPLICABLE' AND e.state = 'OPEN' AND e.rule_id IN ('T4', 'T5') AND e.day < w.t AND NOT CASE e.rule_id
+             WHEN 'T4' THEN EXISTS (SELECT 1 FROM public.tfai_pay_line l JOIN public.tfai_pay_period p ON p.company_id = l.company_id AND p.id = l.period_id WHERE l.company_id = p_company AND l.state IN ('DRAFT', 'STALE', 'FINAL') AND extract(year FROM p.pay_date)::text = e.period_key)
+             ELSE EXISTS (SELECT 1 FROM public.tfai_register_now(p_company, 'DIVIDEND') v WHERE extract(year FROM (v.content ->> 'paid')::date)::text = e.period_key) END THEN NULL$a$, $a$WHEN d.state = 'DONE' AND d.done_by <> 'RECORD' THEN NULL$a$],
     ['public.tfai_calendar_step(jsonb,text,jsonb)', $a$    PERFORM public.tfai_bill_due();
     PERFORM public.tfai_bank_due();$a$, $a$    PERFORM public.tfai_bank_due();$a$],
     ['public.tfai_calendar_step(jsonb,text,jsonb)', $a$    PERFORM pg_advisory_xact_lock(hashtextextended('tfai-trade:' || b.company_id, 0)) FROM (SELECT DISTINCT y.company_id FROM public.tfai_book y WHERE y.source = 'OWN' ORDER BY 1) b;  -- the bills need it below, and it comes before the locks of the sales and the calendars

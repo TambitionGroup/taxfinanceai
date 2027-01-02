@@ -201,7 +201,12 @@ DO $do$ DECLARE x text[]; f text; d text; pairs text[] := ARRAY[
       IF v_kind = 'VOID' THEN PERFORM public.tfai_gst_unbook(p_company, p_user, v_void, v_reason);
       ELSIF v_kind = 'FILED' THEN PERFORM public.tfai_gst_book(p_company, p_user, q.to_date, v_reason);
       ELSIF v_line IS NOT NULL THEN PERFORM public.tfai_owed_lines(p_company, p_user, ARRAY[ev.line_id]); END IF;$a$],
-  ['public.tfai_gst_record_do(uuid,bigint,jsonb)', $a$'draft_minor', ev.detail -> 'draft')));$a$, $a$'draft_minor', ev.detail -> 'draft', 'entry_no', CASE WHEN ev.kind = 'FILED' THEN (SELECT a.entry_no FROM public.tfai_book_act a WHERE a.company_id = p_company AND a.act = 'GST' AND a.key = ev.to_date::text) END)));$a$]
+  ['public.tfai_gst_record_do(uuid,bigint,jsonb)', $a$'draft_minor', ev.detail -> 'draft')));$a$, $a$'draft_minor', ev.detail -> 'draft', 'entry_no', CASE WHEN ev.kind = 'FILED' THEN (SELECT a.entry_no FROM public.tfai_book_act a WHERE a.company_id = p_company AND a.act = 'GST' AND a.key = ev.to_date::text) END)));$a$],
+  -- payroll that begins today, or the first dividend, asks for no slips of a year whose day has passed; slips of that year are asked for when pay or a dividend of it is recorded
+  ['public.tfai_calendar_diff(uuid)', $a$WHEN d.state = 'DONE' AND d.done_by <> 'RECORD' THEN NULL$a$, $a$WHEN d.state = 'DONE' AND d.done_by <> 'RECORD' THEN NULL
+           WHEN d.state = 'NOT_APPLICABLE' AND e.state = 'OPEN' AND e.rule_id IN ('T4', 'T5') AND e.day < w.t AND NOT CASE e.rule_id
+             WHEN 'T4' THEN EXISTS (SELECT 1 FROM public.tfai_pay_line l JOIN public.tfai_pay_period p ON p.company_id = l.company_id AND p.id = l.period_id WHERE l.company_id = p_company AND l.state IN ('DRAFT', 'STALE', 'FINAL') AND extract(year FROM p.pay_date)::text = e.period_key)
+             ELSE EXISTS (SELECT 1 FROM public.tfai_register_now(p_company, 'DIVIDEND') v WHERE extract(year FROM (v.content ->> 'paid')::date)::text = e.period_key) END THEN NULL$a$]
 ]; BEGIN FOREACH x SLICE 1 IN ARRAY pairs || ARRAY[['', '', '']] LOOP IF x[1] IS DISTINCT FROM f THEN IF f IS NOT NULL THEN EXECUTE d; END IF; f := x[1]; EXIT WHEN f = ''; d := pg_get_functiondef(f::regprocedure); END IF; IF (length(d) - length(replace(d, x[2], ''))) / length(x[2]) <> 1 THEN RAISE EXCEPTION 'E-PATCH-ANCHOR: % : %', f, x[2]; END IF; d := replace(d, x[2], x[3]); END LOOP; END
 $do$;
 
