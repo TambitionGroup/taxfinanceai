@@ -727,7 +727,11 @@ With 20,000 entry lines each of the 15 reports, the internal report and the divi
 
 The pages and the papers were drawn on GitHub and looked at one by one: every page on a wide screen in English and on a phone in Chinese, the pages with charts at 1,100 pixels as well, eight pages in the other two styles in Traditional Chinese, every paper for a customer in its three layouts and three languages, the 15 reports, the payroll reports, the internal report and the resolution. [The look list](TFAI_NEXT7_Look_List.md) names each with its result, what was corrected, and what a picture from GitHub cannot show.
 
-### 18.7 Files
+### 18.7 What the first full test run found
+
+The first run of the whole suite on the finished step (commit `57c5734`) had 9 failures, and one test file could not start. One of the nine was a fault of the program: eight functions looked at their input before they checked that the call was a verified one, so a call from outside got the answer "wrong input" instead of "not a verified call". It was refused either way and saw no data. The check of the call now stands first in `trade_run.sql`, `sale_act.sql` and `report_act.sql`. The release manifest did not name the package MAIL_INTAKE_V1 yet, and that package held an invented mail address; both are corrected. The other failures came from tests that looked for the markup or the wording of before this step, and the file that could not start shared the name of its database with another one.
+
+### 18.8 Files
 
 | Part | File |
 |---|---|
