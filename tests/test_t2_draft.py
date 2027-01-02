@@ -17,6 +17,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
+from .step5_world import COA as WORLD
 from .step5_world import company, trial_balance
 from .test_papers import CODES, c, no, press
 from .test_statement_accept import read, reasons, verify
@@ -284,7 +285,8 @@ def test_every_line_that_a_draft_prints_stands_in_the_table_of_the_forms(tax):
     own = {r for r in seen if r[:2] in {("Schedule 1", "296"), ("Schedule 1", "396")}}  # an adjustment of the CPA carries the words of the CPA
     assert seen - own - KNOWN == set(), sorted(seen - own - KNOWN)
     # a code of the ledger stands under the name of its invented account, which the worksheets write with the number of the account
-    names = {(GIFI[a], n) for a, n, _ in COA} | {(GIFI[a], f"{a} {n}") for a, n, _ in COA}
+    charts = [(GIFI[a], a, n) for a, n, _ in COA] + [(CODES[a], a, n) for a, n, _ in WORLD]
+    names = {(code, n) for code, _, n in charts} | {(code, f"{a} {n}") for code, a, n in charts}
     assert accounts and {(x[1], x[2]) for x in accounts} <= names, sorted({(x[1], x[2]) for x in accounts} - names)
 
 
@@ -311,12 +313,13 @@ def test_capital_losses_stand_in_full_and_amortization_on_two_lines(tax):
     coa = [*COA, ("1900", "Customer list", "Asset"), ("5650", "Amortization of the customer list", "Operating Expense")]
     w = company(None, "t2", (), None, None, coa=coa, codes={**GIFI, "1900": "2010", "5650": "8570"}, inst=inst, name="LOSSES", **{"F-016": "2020-01-15"})
     # fees 50,000 and a book gain of 8,000 less supplies 10,000 and amortization of 1,500 and 700: 45,800. The cabinet was sold 8,000 above its cost, so 4,000
-    # are taxable. Class 8 keeps 10,000 less the cost of 1,000, of which 20 percent, 1,800, are deducted: 45,800 + 2,200 + 4,000 - 8,000 - 1,800 = 42,200
+    # are taxable. Class 8 still holds the shelves and keeps 10,000 less the cost of 1,000, of which 20 percent, 1,800, are deducted: 45,800 + 2,200 + 4,000 - 8,000 - 1,800 = 42,200
     v = {"4000": "-50000.00", "4300": "-8000.00", "5200": "10000.00", "5600": "1500.00", "5650": "700.00", "1010": "45800.00"}
     trial_balance(w, [], coa=coa, end="2026-12-31", extra=v)
     put(w, "TAX_YEAR", year_end="2026-12-31", **{**EASY, "capital_loss_applied": "3000.00"})
     put(w, "CCA_CLASS", **{"class": "8", "year_end": "2026-12-31", "opening": "10000.00", "basis": "FILED_RETURN"})
     put(w, "ASSET", name="Display cabinet", category="OTHER", how="PURCHASE", acquired="2021-03-01", in_service="2021-03-01", cost="1000.00", tax_class="8", disposed="2026-06-01", disposal="SOLD", proceeds="9000.00")
+    put(w, "ASSET", name="Shelves", category="OTHER", how="PURCHASE", acquired="2021-03-01", in_service="2021-03-01", cost="9000.00", tax_class="8")
     put(w, "TAX_BALANCE", type="NET_CAPITAL_LOSS", day="2025-12-31", amount="5000.00", status="CONFIRMED_BY_CPA")
     d = draft(w, "2026-12-31")
     lines(d["Schedule 1"], _104="1500", _106="700", _113="4000", _300="42200")

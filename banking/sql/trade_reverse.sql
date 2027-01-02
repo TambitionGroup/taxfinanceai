@@ -841,6 +841,193 @@ BEGIN
   END LOOP;
 END
 $do$;
+CREATE OR REPLACE FUNCTION public.tfai_api_call(p_tool text, p_cred jsonb, p_input jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+DECLARE
+  t record;
+  e jsonb;
+  v_chk text;
+  v_uid bigint;
+  v_raw text;
+  v_res jsonb;
+  v_code text;
+  v_msg text;
+  v_detail text;
+  v_extra jsonb := '{}'::jsonb;
+  v_bad text;
+  v_state text;
+  v_subject text;
+  v_block text;
+  v_input jsonb := coalesce(p_input, '{}'::jsonb);
+  v_work jsonb;
+  v_gate jsonb;
+BEGIN
+  -- REV-023 H2I-B07: the channel of this call is the entry its entry point recorded in this transaction
+  e := public.tfai_call_entry_take(p_tool, p_cred);
+  IF e ? 'code' THEN
+    RETURN jsonb_build_object('ok', false, 'code', e->>'code');
+  END IF;
+  SELECT * INTO t FROM public.tfai_tool WHERE name = p_tool;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'E-UNKNOWN-TOOL');
+  END IF;
+  IF jsonb_typeof(v_input) <> 'object' THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'E-INPUT-JSON');
+  END IF;
+  v_uid := public.tfai_api_authn(p_cred);
+  IF v_uid IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'E-AUTH-REQUIRED');
+  END IF;
+  PERFORM set_config('app.user_id', v_uid::text, true);
+  -- REV-013 S03R-07: the authenticated logical connection (session) of this call, for live-run relay
+  PERFORM set_config('app.connection_id', (p_cred->>'connection_id')::uuid::text, true);
+  -- WP-09a: the sign-in time of this call's web session (FU-33 step 1 and F-134), empty on any other channel
+  PERFORM set_config('app.signin_at', public.tfai_call_signin_at(e), true);
+  PERFORM set_config('app.company_id', '', true);
+  -- two kinds of users: a client's call goes no further than the tools opened to clients, whatever the page shows
+  IF public.tfai_is_client(v_uid) THEN
+    IF t.client_use = 'NO' THEN
+      PERFORM public.tfai_deny(t.deny_action, 'tool:' || p_tool, 'E-AUTH-ROLE', jsonb_build_object('tool', p_tool));
+      RETURN jsonb_build_object('ok', false, 'code', 'E-AUTH-ROLE');
+    END IF;
+    PERFORM set_config('app.client_use', t.client_use, true);
+  ELSE
+    PERFORM set_config('app.client_use', '', true);
+  END IF;
+  -- WP-07 (FU-12): instructions_get works without a company; with one, every rule of a company tool applies
+  IF p_tool = 'instructions_get' AND v_input ? 'company_id' THEN t.needs_company := true; END IF;
+  IF t.needs_company THEN
+    v_raw := left(coalesce(v_input->>'company_id', ''), 64);
+    PERFORM set_config('app.company_id', v_raw, true);
+    IF public.tfai_ctx_company_id() IS NULL OR public.tfai_ctx_role() = 'ADMIN' THEN
+      -- not an ACTIVE member: same refusal as an absent company, with the companies this person has. The administrator reads a company of a CPA while the CPA allows it.
+      v_state := public.tfai_platform_seen(v_raw, v_uid, p_tool);
+      IF v_state IS DISTINCT FROM 'READ' THEN
+        v_code := CASE v_state WHEN 'WRITE' THEN 'E-ACCESS-READ-ONLY' ELSE 'E-NOT-FOUND' END;
+        PERFORM public.tfai_deny('DENY_COMPANY_ACCESS', 'company:' || v_raw, v_code, jsonb_build_object('tool', p_tool));
+        IF v_state IS NULL THEN v_extra := public.tfai_own_companies(v_raw, v_uid); END IF;
+        RETURN jsonb_build_object('ok', false, 'code', v_code) || v_extra;
+      END IF;
+    END IF;
+  END IF;
+  -- beyond the role: what only the holder, the CPA or the administrator may do; a suspended account reads and exports
+  v_code := public.tfai_tool_right(t.allowed_to, public.tfai_ctx_company_id(), v_uid);
+  IF v_code IS NULL AND NOT t.read_only AND NOT t.while_suspended AND public.tfai_account_suspended(v_uid) THEN v_code := 'E-ACCOUNT-SUSPENDED'; END IF;
+  IF v_code IS NOT NULL THEN
+    v_subject := coalesce(t.subject_prefix, 'company') || ':' || left(coalesce(v_input->>coalesce(t.subject_key, 'company_id'), 'unknown'), 64);
+    PERFORM public.tfai_deny(t.deny_action, v_subject, v_code, jsonb_build_object('tool', p_tool));
+    RETURN jsonb_build_object('ok', false, 'code', v_code);
+  END IF;
+  -- WP-07 (FU-6 point 5): what a call says about its work task is read here and not by the tool
+  v_work := v_input;
+  IF t.needs_company THEN
+    v_input := v_input - public.tfai_work_keys(public.tfai_ctx_company_id(), p_tool, v_input);
+  END IF;
+  -- WP-01 GATE-006: a tool that declares its parameters refuses any other one (for example a "capacity" value)
+  IF t.params IS NOT NULL THEN
+    SELECT k INTO v_bad FROM jsonb_object_keys(v_input) k
+     WHERE k <> 'company_id' AND NOT (k = ANY (t.params)) ORDER BY k LIMIT 1;
+    IF v_bad IS NOT NULL THEN
+      v_subject := coalesce(t.subject_prefix, 'company') || ':' ||
+                   left(coalesce(v_input->>coalesce(t.subject_key, 'company_id'), 'unknown'), 64);
+      PERFORM public.tfai_deny(t.deny_action, v_subject, 'E-PARAM-UNKNOWN',
+                               jsonb_build_object('tool', p_tool, 'param', left(v_bad, 64)));
+      RETURN jsonb_build_object('ok', false, 'code', 'E-PARAM-UNKNOWN', 'param', left(v_bad, 64));
+    END IF;
+  END IF;
+  -- instance mode (B-11A): every writer holds the shared backup lock for its whole transaction and
+  -- then reads the mode, so a mode change (exclusive lock) waits for in-flight writers and every
+  -- later writer sees it (I-14). Mutating tools are refused in MAINTENANCE.
+  IF NOT t.read_only THEN
+    PERFORM pg_advisory_xact_lock_shared(public.tfai_backup_lock_key());
+    SELECT mode INTO v_state FROM public.tfai_instance WHERE id = 1;
+    IF v_state = 'MAINTENANCE' THEN
+      RETURN jsonb_build_object('ok', false, 'code', 'E-MAINTENANCE');
+    END IF;
+    -- B-19 (§4.11): in a restored instance, a quarantined company (and every company-less writer)
+    -- may use only the quarantine allowlist; everything else is refused and audited, never replayed
+    IF v_state = 'RESTORED_QUARANTINE' AND NOT t.quarantine_allowed
+       AND (NOT t.needs_company OR public.tfai_company_quarantined(public.tfai_ctx_company_id())) THEN
+      PERFORM public.tfai_deny(t.deny_action, coalesce(t.subject_prefix, 'company') || ':' ||
+                               left(coalesce(v_input->>coalesce(t.subject_key, 'company_id'), 'unknown'), 64),
+                               'E-QUAR-FROZEN', jsonb_build_object('tool', p_tool));
+      RETURN jsonb_build_object('ok', false, 'code', 'E-QUAR-FROZEN');
+    END IF;
+    IF t.needs_company AND NOT t.locks_company THEN
+      PERFORM public.tfai_lock_company_for_write();
+    END IF;
+    -- WP-09a (FU-33 (b) step 1, (c)): the company of an open reset, archive or deletion request, or an archived
+    -- company, takes no other write
+    IF t.needs_company AND NOT t.while_frozen THEN
+      v_block := public.tfai_company_write_block(public.tfai_ctx_company_id());
+      IF v_block IS NOT NULL THEN
+        PERFORM public.tfai_deny(t.deny_action, coalesce(t.subject_prefix, 'company') || ':' ||
+                                 left(coalesce(v_input->>coalesce(t.subject_key, 'company_id'), 'unknown'), 64),
+                                 v_block, jsonb_build_object('tool', p_tool));
+        RETURN jsonb_build_object('ok', false, 'code', v_block);
+      END IF;
+    END IF;
+  END IF;
+  -- REV-023 H2I-B06/B08: after every lock the call may have waited for, the channel's binding and session hold
+  IF e IS NOT NULL THEN
+    v_chk := public.tfai_call_entry_check(e);
+    IF v_chk IS NOT NULL THEN
+      RETURN jsonb_build_object('ok', false, 'code', v_chk);
+    END IF;
+  END IF;
+  -- WP-07 (FU-6, CX-04): after the company lock, the write control of the work tasks; a refusal is an answer and stays on record
+  IF public.tfai_work_gated(p_tool) THEN
+    v_gate := public.tfai_work_gate(public.tfai_ctx_company_id(), v_uid, p_tool, v_work);
+    IF v_gate -> 'go' IS DISTINCT FROM 'true'::jsonb THEN
+      RETURN v_gate;
+    END IF;
+  END IF;
+  BEGIN
+    EXECUTE format('SELECT public.%I($1)', t.fn) INTO v_res USING v_input;
+    IF v_gate IS NOT NULL THEN
+      v_res := public.tfai_work_done(public.tfai_ctx_company_id(), v_uid, p_tool, v_work, v_gate, v_res);
+    END IF;
+    -- WP-09a: a writer that locks the company itself is checked again under its own lock
+    IF NOT t.read_only AND t.needs_company AND t.locks_company AND NOT t.while_frozen THEN
+      v_block := public.tfai_company_write_block(public.tfai_ctx_company_id());
+      IF v_block IS NOT NULL THEN
+        RAISE EXCEPTION '%', v_block USING ERRCODE = 'TFA01';
+      END IF;
+    END IF;
+    IF e IS NOT NULL THEN
+      -- the linearization point: after the tool's own locks, before commit; a refusal here undoes the tool
+      v_chk := public.tfai_call_entry_check(e);
+      IF v_chk IS NOT NULL THEN
+        RAISE EXCEPTION '%', v_chk USING ERRCODE = 'TFA01';
+      END IF;
+      -- REV-022 H2I-B07: the channel of a successful write, recorded by the call itself in the same transaction,
+      -- as the authenticated user in the validated company context (audit_app_insert)
+      IF NOT t.read_only THEN
+        PERFORM public.tfai_audit('CALL_CHANNEL', 'tool:' || p_tool, jsonb_build_object(
+          'channel', e->>'kind', 'client_id', e->>'client_id', 'connection_id', e->>'connection_id'));
+      END IF;
+    END IF;
+    RETURN jsonb_build_object('ok', true) || coalesce(v_res, '{}'::jsonb);
+  EXCEPTION
+    WHEN SQLSTATE 'TFA01' THEN
+      GET STACKED DIAGNOSTICS v_code = MESSAGE_TEXT, v_detail = PG_EXCEPTION_DETAIL;
+      v_extra := public.tfai_refusal_detail(v_detail);  -- WP-01: E-FIELD-RULE names its rule (FU-27 item 4)
+    WHEN insufficient_privilege THEN
+      GET STACKED DIAGNOSTICS v_msg = MESSAGE_TEXT;
+      IF v_msg NOT LIKE '%row-level security policy%' THEN
+        RAISE;
+      END IF;
+      v_code := 'E-AUTH-ROLE';  -- authority no longer holds at write time (S02R-05)
+  END;
+  v_subject := coalesce(t.subject_prefix, 'company') || ':' ||
+               left(coalesce(v_input->>coalesce(t.subject_key, 'company_id'), 'unknown'), 64);
+  PERFORM public.tfai_deny(t.deny_action, v_subject, v_code, jsonb_build_object('tool', p_tool) || v_extra);
+  RETURN jsonb_build_object('ok', false, 'code', v_code) || v_extra;
+END
+$function$;
 CREATE OR REPLACE FUNCTION public.tfai_book_open()
  RETURNS trigger
  LANGUAGE plpgsql
