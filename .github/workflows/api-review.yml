@@ -1,13 +1,14 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
-# One review round of a pull request by the Claude API (TFAI-DEC-DEVOPS-008). Started by hand only, from main only;
+# One review round by the Claude API, of a pull request (TFAI-DEC-DEVOPS-008) or of a block of it, a named list of files
+# that is read whole (TFAI-DEC-DEVOPS-009; fields block and files). Started by hand only, from main only;
 # never by a pull request. The reviewed commit is read with git and none of its code runs. It reviews and runs no test.
 #   count   counts the input tokens of the round, free of charge, and writes nothing to the pull request
 #   review  sends the parts to the API (paid) and puts the result into the pull request as one comment
 # The job that calls the API cannot write to the repository; the job that writes the comment cannot call the API.
 # Sign-in by Workload Identity Federation: no API key. The four identifiers are repository secrets.
 name: api-review
-run-name: "review of #${{ inputs.pr }}, round ${{ inputs.round }}, ${{ inputs.mode }}"
+run-name: "review of #${{ inputs.pr }} ${{ inputs.block }}, round ${{ inputs.round }}, ${{ inputs.mode }}"
 on:
   workflow_dispatch:
     inputs:
@@ -16,13 +17,12 @@ on:
         type: string
         required: true
       commit:
-        description: Head commit to review (full SHA)
+        description: 'Commit to review (full SHA): the head; for a block any commit of the pull request'
         type: string
         required: true
       round:
-        description: Round
-        type: choice
-        options: ['1', '2', '3']
+        description: 'Round: 1 to 3; a block has no limit'
+        type: string
         required: true
       mode:
         description: count is free, review is paid
@@ -31,19 +31,25 @@ on:
         default: count
         required: true
       since:
-        description: 'Round 2 and 3: the last reviewed commit (full SHA)'
+        description: 'Later rounds: the last reviewed commit (full SHA)'
         type: string
       findings:
-        description: 'Round 2 and 3: the blocking findings that were corrected, one on each line'
+        description: 'Later rounds: the findings that were corrected, one on each line'
         type: string
       brief:
         description: 'File of the reviewed commit with the scope and the acceptance criteria, for example docs/reviews/x.md'
+        type: string
+      block:
+        description: 'Block: its short name, for example b3-invoices'
+        type: string
+      files:
+        description: 'Block: file of the reviewed commit that lists its files, one path, pattern or path#L10-L200 on each line'
         type: string
 
 permissions: {}
 
 concurrency:
-  group: api-review
+  group: api-review-${{ inputs.pr }}-${{ inputs.block }}
   cancel-in-progress: false
 
 jobs:
@@ -57,6 +63,9 @@ jobs:
       id-token: write       # the identity token that the Claude API takes instead of a key
     outputs:
       comment: ${{ steps.review.outputs.comment }}
+      comment2: ${{ steps.review.outputs.comment2 }}
+      comment3: ${{ steps.review.outputs.comment3 }}
+      comment4: ${{ steps.review.outputs.comment4 }}
       complete: ${{ steps.review.outputs.complete }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -79,6 +88,8 @@ jobs:
           SINCE: ${{ inputs.since }}
           FINDINGS: ${{ inputs.findings }}
           BRIEF: ${{ inputs.brief }}
+          BLOCK: ${{ inputs.block }}
+          FILES: ${{ inputs.files }}
           ANTHROPIC_FEDERATION_RULE_ID: ${{ secrets.ANTHROPIC_FEDERATION_RULE_ID }}
           ANTHROPIC_ORGANIZATION_ID: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
           ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ secrets.ANTHROPIC_SERVICE_ACCOUNT_ID }}
@@ -105,11 +116,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ inputs.pr }}
-          BODY: ${{ needs.review.outputs.comment }}
+          BODY1: ${{ needs.review.outputs.comment }}
+          BODY2: ${{ needs.review.outputs.comment2 }}
+          BODY3: ${{ needs.review.outputs.comment3 }}
+          BODY4: ${{ needs.review.outputs.comment4 }}
         run: |
           set -euo pipefail
           [[ "$PR" =~ ^[0-9]+$ ]]
-          jq -n '{body: env.BODY}' | gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --input - --jq .html_url
+          for n in 1 2 3 4; do
+            body="BODY$n"
+            [ -n "${!body}" ] || continue
+            jq -n --arg n "$body" '{body: env[$n]}' | gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --input - --jq .html_url
+          done
       - name: An incomplete round does not pass
         env:
           COMPLETE: ${{ needs.review.outputs.complete }}

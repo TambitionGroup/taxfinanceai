@@ -85,7 +85,7 @@ Requirement counts per release are generated from the register; see the [Release
 
 **Note 1a (place of the tests).** All tests run on GitHub, none in the environment of an AI: Owner decision [TFAI-DEC-DEVOPS-006](governance/decisions/TFAI-DEC-DEVOPS-006.md) (2026-12-25). It changes the first sentence of "Testing and cost" in `governance/DEVOPS.md` and the testing paragraph of `CLAUDE.md`, and lists what GitHub cannot run.
 
-**Note 1b (review by the Claude API).** One review round of a pull request can be done by the Claude API, started by hand from main: Owner decision [TFAI-DEC-DEVOPS-008](governance/decisions/TFAI-DEC-DEVOPS-008.md) (2027-01-02), section "Review by the Claude API" of `governance/DEVOPS.md`.
+**Note 1b (review by the Claude API).** One review round of a pull request can be done by the Claude API, started by hand from main: Owner decision [TFAI-DEC-DEVOPS-008](governance/decisions/TFAI-DEC-DEVOPS-008.md) (2027-01-02), section "Review by the Claude API" of `governance/DEVOPS.md`. The review of a block in the full pass: [TFAI-DEC-DEVOPS-009](governance/decisions/TFAI-DEC-DEVOPS-009.md) (2027-01-02).
 
 ## 2. Superseded and historical
 
