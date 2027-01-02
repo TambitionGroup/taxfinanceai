@@ -32,7 +32,7 @@ SECURITY = {"SECURITY_SHORT", "HOLDING_DIFFERS", "SECURITY_LEFT"}
 @pytest.fixture(scope="module")
 def inv(tmp_path_factory, bootstrapped):
     """The installation of these tests; every test has a company of its own whose books of 2026 are kept here and whose books of 2025 are kept in Wave."""
-    w = made(tmp_path_factory, "inv", ledger=False, accept=False)
+    w = made(tmp_path_factory, "sec", ledger=False, accept=False)
     w["inst"].as_delivered()
     at(w["inst"], NOW)
     own_year(w)

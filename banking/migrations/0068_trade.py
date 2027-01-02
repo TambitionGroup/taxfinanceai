@@ -64,7 +64,7 @@ REVERSE = (Path(__file__).resolve().parent.parent / "sql" / "trade_reverse.sql")
 
 # package.json followed by SKILL.md. A changed package is a new directory with a new version and a later migration.
 PACKAGE = Path(__file__).resolve().parent.parent.parent / "skills" / "packages" / "MAIL_INTAKE_V1"
-PACKAGE_SHA256 = "72ad099e937ad45c6cc402dee8f15febab0eabd967a4508fd016758eb74b41cb"
+PACKAGE_SHA256 = "632d9244f0ebc42b4f7302bce40ac9f0ab1cd4218e32d8ae9e0fe3264a0d8783"
 
 
 def add_package(apps, schema_editor):

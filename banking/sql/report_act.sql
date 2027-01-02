@@ -328,9 +328,10 @@ END $fn$;
 
 -- ---- what the page and the AI ask
 CREATE FUNCTION public.tfai_book_report_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-DECLARE x record; b jsonb; s jsonb; r jsonb; f public.tfai_output; per public.tfai_fiscal_period; v_from int := CASE WHEN p ? 'offset' THEN public.tfai_int_field(p, 'offset', 0, 10000000) ELSE 0 END; v_books text;
+DECLARE x record; b jsonb; s jsonb; r jsonb; f public.tfai_output; per public.tfai_fiscal_period; v_from int := 0; v_books text;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
+  IF p ? 'offset' THEN v_from := public.tfai_int_field(p, 'offset', 0, 10000000); END IF;
   r := jsonb_build_object('today', public.tfai_today());
   IF public.tfai_held(p_company, p_user) THEN r := r || '{"held": true}'; END IF;  -- a user of a CPA reads what the CPA released
   IF coalesce(p ->> 'report', '') = '' OR r ? 'held' THEN

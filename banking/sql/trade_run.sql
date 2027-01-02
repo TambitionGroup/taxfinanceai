@@ -333,7 +333,7 @@ END $fn$;
 
 CREATE FUNCTION public.tfai_trade_set_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
-  v_kind text := public.tfai_trade_kind(p, '{CUSTOMER,SUPPLIER,PRODUCT,TAX,LOOK}');
+  v_kind text;
   v_action text := coalesce(p ->> 'action', 'SAVE');
   v_origin text := CASE WHEN session_user = 'tfai_app' AND public.tfai_call_kind() IS DISTINCT FROM 'APP' THEN 'AI' ELSE 'PERSON' END;
   v_given jsonb := coalesce(p -> 'values', '{}'::jsonb);
@@ -341,6 +341,7 @@ DECLARE
   v_reason text; v_t4a text; v_old text; k text; o record; n record; c record;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
+  v_kind := public.tfai_trade_kind(p, '{CUSTOMER,SUPPLIER,PRODUCT,TAX,LOOK}');
   PERFORM public.tfai_trade_may(p_company, p_user, v_kind);
   v_reason := public.tfai_note_text(p, 'reason', 400, true);
   IF length(v_reason) < 3 THEN PERFORM public.tfai_refuse('E-INPUT-TEXT', '{"field": "reason", "min": 3}'); END IF;
@@ -403,9 +404,10 @@ CREATE FUNCTION public.tfai_trade_found(p_company uuid, p_kind text) RETURNS TAB
    GROUP BY i.key
 $fn$;
 CREATE FUNCTION public.tfai_trade_take_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-DECLARE v_kind text := public.tfai_trade_kind(p, '{CUSTOMER,SUPPLIER}'); x record; n int := 0;
+DECLARE v_kind text; x record; n int := 0;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
+  v_kind := public.tfai_trade_kind(p, '{CUSTOMER,SUPPLIER}');
   PERFORM public.tfai_trade_may(p_company, p_user, v_kind);
   PERFORM public.tfai_web_only();
   IF coalesce(jsonb_typeof(p -> 'keys'), '') <> 'array' OR jsonb_array_length(p -> 'keys') NOT BETWEEN 1 AND 200 THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "keys"}'); END IF;
@@ -510,9 +512,11 @@ BEGIN
 END $fn$;
 
 CREATE FUNCTION public.tfai_trade_file_add_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-DECLARE v_kind text := public.tfai_trade_kind(p, '{CUSTOMER,SUPPLIER,PRODUCT}'); v_name text := public.tfai_note_text(p, 'name', 200); v_text text := p ->> 'text'; f public.tfai_trade_file; v_lines int; v_bad int; v_first int;
+DECLARE v_kind text; v_name text; v_text text := p ->> 'text'; f public.tfai_trade_file; v_lines int; v_bad int; v_first int;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
+  v_kind := public.tfai_trade_kind(p, '{CUSTOMER,SUPPLIER,PRODUCT}');
+  v_name := public.tfai_note_text(p, 'name', 200);
   PERFORM public.tfai_trade_may(p_company, p_user, v_kind);
   PERFORM public.tfai_web_only();
   IF jsonb_typeof(p -> 'text') IS DISTINCT FROM 'string' OR btrim(v_text, E' \r\n\t' || U&'\FEFF') = '' THEN PERFORM public.tfai_refuse('E-CSV-EMPTY', '{"field": "file"}'); END IF;
@@ -636,12 +640,13 @@ $fn$;
 -- ---- the pages: a list with search, one record with its versions and papers, the choices of a form, the names found, a file
 CREATE FUNCTION public.tfai_trade_list_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
-  v_kind text := public.tfai_trade_kind(p, '{CUSTOMER,SUPPLIER,PRODUCT,TAX,LOOK}');
+  v_kind text;
   v_view text := coalesce(p ->> 'view', 'LIST'); v_state text := coalesce(p ->> 'state', 'ACTIVE');
   v_day date := public.tfai_today(); v_offset int := 0; v_q text := lower(public.tfai_clean_line(p ->> 'q'));
   v_out jsonb; r record; f public.tfai_trade_file; o public.tfai_trade_logo; v_map jsonb;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
+  v_kind := public.tfai_trade_kind(p, '{CUSTOMER,SUPPLIER,PRODUCT,TAX,LOOK}');
   IF v_view NOT IN ('LIST', 'FORM', 'FOUND', 'FILE', 'LEFT') OR (v_view IN ('FILE', 'LEFT') AND v_kind NOT IN ('CUSTOMER', 'SUPPLIER', 'PRODUCT')) OR (v_view = 'FOUND' AND v_kind NOT IN ('CUSTOMER', 'SUPPLIER')) THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "view"}'); END IF;
   IF v_state NOT IN ('ACTIVE', 'ARCHIVED') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "state", "allowed": ["ACTIVE", "ARCHIVED"]}'); END IF;
   IF p ? 'offset' THEN v_offset := public.tfai_int_field(p, 'offset', 0, 1000000); END IF;

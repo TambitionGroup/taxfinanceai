@@ -109,7 +109,7 @@ test('what is for the CPA is refused to the client by the server as well', async
 
 test('the CPA looks at the Inbox by year and folder, accepts one file and rejects another one with a note', async () => {
   let t = await cpa.page('inbox?year=all');
-  for (const x of ['25-Tax-Form', '29-CRA-Report']) assert.ok(new RegExp(`<b translate="no">[^<]*${x}</b><span[^>]*>0 files`).test(t), `the empty folder ${x}`);
+  for (const x of ['25-Tax-Form', '29-CRA-Report']) assert.ok(new RegExp(`<b(?: class="nb")? translate="no">[^<]*${x}</b><span[^>]*>0 files`).test(t), `the empty folder ${x}`);
   assert.ok(t.includes('5 files wait for your review.'));
   for (const x of ['30-Expense-Invoice', '10-Bank-Statement', '60-CRA', 'Synthetic lease.pdf', 'https://drive.google.com/open?id=']) assert.ok(t.includes(x), x);
   const older = (await cpa.page('inbox?year=2025')).split('Runs and folders')[0];

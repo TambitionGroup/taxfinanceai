@@ -306,9 +306,11 @@ END $fn$;
 
 -- The form while it is filled in: the figures, the days and the paper as they would be, and what is still wrong. It stores nothing.
 CREATE FUNCTION public.tfai_sale_count_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
-DECLARE v_kind text := public.tfai_sale_kind(p, '{QUOTE,INVOICE,PLAN}'); v_given jsonb := public.tfai_sale_given(p, v_kind); r record; c record; v_ready jsonb;
+DECLARE v_kind text; v_given jsonb; r record; c record; v_ready jsonb;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
+  v_kind := public.tfai_sale_kind(p, '{QUOTE,INVOICE,PLAN}');
+  v_given := public.tfai_sale_given(p, v_kind);
   IF p ? 'id' THEN
     SELECT * INTO r FROM public.tfai_sale_rows(p_company, ARRAY[v_kind], public.tfai_uuid(p ->> 'id')) x WHERE x.id = public.tfai_uuid(p ->> 'id');
     IF NOT FOUND THEN PERFORM public.tfai_refuse('E-NOT-FOUND', '{"field": "id"}'); END IF;
@@ -322,10 +324,12 @@ END $fn$;
 -- A draft, a plan, or a new version of a quote that is open. An issued invoice is never changed: it is corrected by a credit note.
 CREATE FUNCTION public.tfai_sale_set_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
-  v_kind text := public.tfai_sale_kind(p, '{QUOTE,INVOICE,PLAN}'); v_given jsonb := public.tfai_sale_given(p, v_kind); v_origin text := CASE WHEN session_user = 'tfai_app' AND public.tfai_call_kind() IS DISTINCT FROM 'APP' THEN 'AI' ELSE 'PERSON' END;
+  v_kind text; v_given jsonb; v_origin text := CASE WHEN session_user = 'tfai_app' AND public.tfai_call_kind() IS DISTINCT FROM 'APP' THEN 'AI' ELSE 'PERSON' END;
   v_id uuid := public.tfai_uuid(coalesce(p ->> 'id', p ->> 'new_id')); r record; c record; v_old jsonb; v_number text; v_was jsonb;
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
+  v_kind := public.tfai_sale_kind(p, '{QUOTE,INVOICE,PLAN}');
+  v_given := public.tfai_sale_given(p, v_kind);
   IF p ? 'new_id' AND v_id IS NULL THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "new_id"}'); END IF;
   PERFORM public.tfai_sale_lock(p_company);
   SELECT * INTO r FROM public.tfai_sale_rows(p_company, ARRAY[v_kind], v_id) x WHERE x.id = v_id;
@@ -475,10 +479,12 @@ END $fn$;
 -- The lists, one paper with everything that belongs to it, and the choices of the form.
 CREATE FUNCTION public.tfai_sale_list_do(p_company uuid, p_user bigint, p jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
-  v_kind text := public.tfai_sale_kind(p, '{QUOTE,INVOICE,CREDIT_NOTE,PLAN}'); v_view text := coalesce(p ->> 'view', 'LIST'); v_state text := coalesce(p ->> 'state', 'ALL'); v_offset int := 0; v_version int; v_q text := lower(public.tfai_clean_line(p ->> 'q')); v_id uuid := public.tfai_uuid(p ->> 'id');
-  v_out jsonb; r record; c record; o public.tfai_output; v_day date := public.tfai_today(); v_right boolean; v_ready jsonb; v_kinds text[] := CASE v_kind WHEN 'INVOICE' THEN '{INVOICE,CREDIT_NOTE}'::text[] ELSE ARRAY[v_kind] END; v_today date := public.tfai_today();
+  v_kind text; v_view text := coalesce(p ->> 'view', 'LIST'); v_state text := coalesce(p ->> 'state', 'ALL'); v_offset int := 0; v_version int; v_q text := lower(public.tfai_clean_line(p ->> 'q')); v_id uuid := public.tfai_uuid(p ->> 'id');
+  v_out jsonb; r record; c record; o public.tfai_output; v_day date := public.tfai_today(); v_right boolean; v_ready jsonb; v_kinds text[]; v_today date := public.tfai_today();
 BEGIN
   PERFORM public.tfai_call_guard(p_company, p_user);
+  v_kind := public.tfai_sale_kind(p, '{QUOTE,INVOICE,CREDIT_NOTE,PLAN}');
+  v_kinds := CASE v_kind WHEN 'INVOICE' THEN '{INVOICE,CREDIT_NOTE}'::text[] ELSE ARRAY[v_kind] END;
   IF v_view NOT IN ('LIST', 'FORM') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "view", "allowed": ["LIST", "FORM"]}'); END IF;
   IF v_state NOT IN ('ALL', 'UNPAID', 'REMIND', 'CREDIT_NOTE', 'DRAFT', 'ISSUED', 'OVERDUE', 'PARTLY_PAID', 'PAID', 'CREDITED', 'WRITTEN_OFF', 'OPEN', 'ACCEPTED', 'DECLINED', 'EXPIRED', 'CONVERTED', 'ACTIVE', 'PAUSED', 'ENDED') THEN PERFORM public.tfai_refuse('E-INPUT', '{"field": "state"}'); END IF;
   IF p ? 'offset' THEN v_offset := public.tfai_int_field(p, 'offset', 0, 1000000); END IF;
