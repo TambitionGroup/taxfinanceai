@@ -740,6 +740,10 @@ ChatGPT reviewed commit `59ec066` on 2027-01-02 ([record](../reviews/independent
 | Two eligible dividends could be accepted one after the other, each within the general rate income pool. The second signed resolution was entered without a word, although the first one had used the pool | `dividend_act.sql`: the pool is counted again at the signed resolution; the page names what is left, and a person confirms or talks to the CPA (F-526) |
 | Money received with "0 %" as its tax counted as a sale in line 101 of the GST/HST draft, but was missing in the report "Sales tax" | `report_book.sql`: the report takes the same parts as the draft. With it a second fault is corrected: a part that is marked as no sale counted as "Sales without tax" when a taxed part with the same account stood beside it |
 
+The second round read only these corrections, at commit `6debc05` ([record](../reviews/independent/TFAI-NEXT7-REV-API-002.md)): both are corrected, nothing new that blocks. It named two points that it could not see and took as given. The builder looked them up, and both are so: `tfai_dividend_grip` takes off the eligible dividends that were declared since the day of the confirmed pool, and `tfai_booking_sales` joins the parts of a booking with its figures by their order, with the amount before tax, as the report does.
+
+The review of step 7 ends with this round. What it does not show: the first round named no list of the parts that it had read, so a part of step 7 without a finding is not shown to be free of faults.
+
 ### 18.9 Files
 
 | Part | File |
