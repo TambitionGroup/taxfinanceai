@@ -11,7 +11,7 @@ export const ACCOUNT = { OFFICE: id(51), RENT: id(52), COMPUTERS: id(53), SALES:
 const ROWS = {
   CHEQUING: { name: CHEQUING, group: 'ASSET', code: '1002', currency: 'CAD', special: 'BANK', balance_minor: 130000, entries: 12 },
   DOLLARS: { name: DOLLARS, group: 'ASSET', currency: 'USD', special: 'BANK', entries: 2 },
-  CLARIFY: { name: 'To be clarified', names: zh('待查明'), group: 'ASSET', special: 'CLARIFY', balance_minor: -11300, entries: 1 },
+  CLARIFY: { name: 'To be clarified', names: zh('待澄清'), group: 'ASSET', special: 'CLARIFY', balance_minor: -11300, entries: 1 },
   CARD: { name: CARD, group: 'LIABILITY', code: '2707', currency: 'CAD', special: 'CARD', balance_minor: 45000, entries: 4 },
   EQUITY: { name: 'Synthetic common shares', group: 'EQUITY', code: '3500', balance_minor: 100, entries: 0 },
   SALES: { name: SALES, group: 'INCOME', code: '8000', balance_minor: 1250000, entries: 9 },

@@ -180,8 +180,8 @@ function renameHtml(r, csrf, cid, at) {
   const names = r.files.map((f) => `<tr><td>${driveFile(f.copy_file_id, f.name)}</td><td translate="no">${e(f.new_name)}</td></tr>`).join('');
   const form = `<form method="post" action="/app/processed/rename">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('sources', r.files.map((f) => f.source_id).join(','))}<div class="save"><button>${icon('edit')}Rename these files</button></div></form>`;
   return `<p class="row"><a class="button quiet" href="${at({})}">${icon('back')}Back to the list</a></p><h2>Rename earlier files</h2><p>An invoice gets its number and its amount as file name. The content of the file and its record stay as they are.</p>`
-    + (names ? `<table class="wide"><tr><th>Name now</th><th>New name</th></tr>${names}</table>${r.can_rename ? form : greyFields(form)}` : '<p>Every invoice has its number and its amount in its name.</p>')
-    + (r.kept.length ? `<h3>These files keep their names</h3><p>Each holds several invoices.</p><table class="wide"><tr><th>File</th><th>Numbers</th></tr>${r.kept.map((f) => `<tr><td>${driveFile(f.copy_file_id, f.name)}</td><td translate="no">${e(f.numbers.join(', '))}</td></tr>`).join('')}</table>` : '');
+    + (names ? `<table><tr><th>Name now</th><th>New name</th></tr>${names}</table>${r.can_rename ? form : greyFields(form)}` : '<p>Every invoice has its number and its amount in its name.</p>')
+    + (r.kept.length ? `<h3>These files keep their names</h3><p>Each holds several invoices.</p><table><tr><th>File</th><th>Numbers</th></tr>${r.kept.map((f) => `<tr><td>${driveFile(f.copy_file_id, f.name)}</td><td translate="no">${e(f.numbers.join(', '))}</td></tr>`).join('')}</table>` : '');
 }
 // the press: the names go to K3 in calls of at most 200 files
 export async function renamePost(form, cid, { call }) {

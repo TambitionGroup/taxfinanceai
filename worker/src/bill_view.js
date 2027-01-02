@@ -244,6 +244,7 @@ function listHtml(ctx, r) {
     + `${r.rows.length ? `<div class="papers${q.id ? '' : ' wide'}"><p class="heads" aria-hidden="true">${head.map((h) => `<span>${h}</span>`).join('')}</p><ul class="records">${r.rows.map((x) => rowOf(ctx, x)).join('')}</ul></div>` : none}${pagesOf(ctx, r)}</section>`;
 }
 const weekOf = (w) => (w.late ? '<span>Overdue</span>' : `<span>Week from ${e(w.from)} to ${e(w.to)}</span>`);
+const daysIn = (w) => `<span>${w.late ? 'Overdue' : `${e(w.from)} to ${e(w.to)}`}</span>`;  // below a heading that says by week
 // what is due next: every open bill by its due day, week by week, and beside it what the company has. It shows; it pays nothing
 function payHtml(ctx, r) {
   const at = (x) => (r.weeks ?? []).find((w) => (w.late ? !x.week : w.from === x.week)) ?? {};
@@ -251,7 +252,7 @@ function payHtml(ctx, r) {
   const row = (x) => `<li class="wait-line"><div class="line-top"><b translate="no">${e(x.customer ?? '')}</b><span class="sum" translate="no">${e(money(x.currency, x.open))}</span></div><p class="hint"><a href="${e(ctx.at({ id: x.id }))}" translate="no">${e(x.number ?? x.ref)}</a> <span>Due ${e(x.by_day)}</span> ${billChip(x)}</p>`
     + `<div class="row">${r.may ? link(settleLink(ctx.base, { side: 'EXPENSE', fresh: 'payment', invoice: x.id }), 'It is paid', 'yes') : `<button class="quiet" disabled>${icon('yes')}It is paid</button>`}</div></li>`;
   const list = [...groups.values()].map((rows) => { const w = at(rows[0]); return `<section class="week"><h3>${weekOf(w)} <small translate="no">CAD ${e(w.sum ?? '')}</small></h3><ul class="wait-lines">${rows.map(row).join('')}</ul></section>`; }).join('');
-  const weeks = (r.weeks ?? []).length ? `<section class="panel"><h3>By week</h3><dl class="sums">${r.weeks.map((w) => `<dt>${weekOf(w)}</dt><dd translate="no">${e(w.sum)}</dd>`).join('')}<dt class="total">Total</dt><dd class="total" translate="no">CAD ${e(r.sum)}</dd></dl></section>` : '';
+  const weeks = (r.weeks ?? []).length ? `<section class="panel"><h3>By week</h3><dl class="sums">${r.weeks.map((w) => `<dt>${daysIn(w)}</dt><dd translate="no">${e(w.sum)}</dd>`).join('')}<dt class="total">Total</dt><dd class="total" translate="no">CAD ${e(r.sum)}</dd></dl></section>` : '';
   const has = (r.balances ?? []).length ? `<section class="panel"><h3>What the company has today</h3><dl class="sums">${sumsHtml(r.balances.map((b) => [accountName(b, ctx.lang), money('CAD', b.balance), '', true]))}</dl><p class="hint">These are the balances in the books. A card shows what is owed on it with a minus sign.</p>${Number(r.recorded?.count) ? `<p class="hint"><span>Payments that no bank statement has shown yet:</span> <b translate="no">CAD ${e(r.recorded.sum)}</b></p>` : ''}</section>` : '';
   return `<section class="list" id="list">${r.own_books ? '' : booksHtml(ctx)}<p>This page shows what is due. The company pays in its own bank; then press "It is paid" to record the payment.</p>${r.rows.length ? `<div class="settle"><div>${list}${pagesOf(ctx, r)}</div><aside class="beside">${weeks}${has}</aside></div>` : `<p class="lead">No bill is open.</p>${has ? `<div class="settle"><div></div><aside class="beside">${has}</aside></div>` : ''}`}</section>`;
 }

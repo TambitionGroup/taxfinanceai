@@ -18,7 +18,7 @@ const FREE = [year(2024, 'CLOSED'), year(2025, 'WAVE'), year(2026), year(2027)];
 // the accounts here
 const here = (n, name, group, gifi_code, names) => ({ account_id: id(n), name, names, group, gifi_code });
 export const AT = { CHEQUING: id(341), CARD: id(342), DOLLARS: id(343), OWED_US: id(344), WE_OWE: id(345), COMPUTERS: id(346), CLARIFY: id(347), HST: id(348), SHARES: id(349), KEPT: id(350), SALES: id(351), OFFICE: id(352) };
-const ACCOUNTS = [here(341, CHEQUING, 'ASSET', '1002'), here(343, DOLLARS, 'ASSET', '1002'), here(344, 'Customers owe us', 'ASSET', '1060', zh('应收账款', '應收帳款')), here(346, COMPUTERS, 'ASSET', '1774'), here(347, 'To be clarified', 'ASSET', undefined, zh('待查明')),
+const ACCOUNTS = [here(341, CHEQUING, 'ASSET', '1002'), here(343, DOLLARS, 'ASSET', '1002'), here(344, 'Customers owe us', 'ASSET', '1060', zh('应收账款', '應收帳款')), here(346, COMPUTERS, 'ASSET', '1774'), here(347, 'To be clarified', 'ASSET', undefined, zh('待澄清')),
   here(342, CARD, 'LIABILITY', '2707'), here(345, 'We owe suppliers', 'LIABILITY', '2620', zh('应付账款', '應付帳款')), here(348, 'HST', 'LIABILITY', '2680'), here(349, 'Common shares', 'EQUITY', '3500', zh('普通股')), here(350, 'Retained earnings', 'EQUITY', '3600', zh('留存收益')),
   here(351, SALES, 'INCOME', '8000'), here(352, OFFICE, 'EXPENSE', '8810', zh('办公费', '辦公費'))];
 

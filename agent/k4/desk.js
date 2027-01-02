@@ -874,7 +874,8 @@ function dkWide_(sh) {
 
 function dkHigh_(sh, r, wide, chars) {
   return Math.max.apply(null, sh.columns.map(function (c, k) {
-    return Math.max(1, Math.ceil(dkShow_(c.type, r[k]).length / Math.max(4, Math.floor(chars * wide[k] * 0.85) - 2)));
+    var t = dkShow_(c.type, r[k]);
+    return /^\S{0,24}$/.test(t) ? 1 : Math.ceil(t.length / Math.max(4, Math.floor(chars * wide[k] * 0.85) - 2));  // a day, an amount and a number never break (dkWhole_)
   }));
 }
 

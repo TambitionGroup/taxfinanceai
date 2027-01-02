@@ -223,6 +223,7 @@ def test_the_question_of_a_report_names_a_missing_day_and_two_days_in_the_wrong_
 # criteria 17.27 to 17.29: the charts of the internal reports stand on a screen of every width, draw every line of their table, and no mark below the axis lies over the next one
 def test_the_charts_draw_every_line_and_their_marks_stand_beside_one_another(seen):
     drawn = {}
+    assert [(where(w), w["cut"]) for w in seen["windows"] if w["name"].startswith("inside ") and w["width"] >= 1100 and w["cut"]] == []  # no table of these reports is wider than its place on a wide screen
     for w in seen["windows"]:
         for c in w["charts"]:
             assert (c["near"], c["out"]) == ([], []), (where(w), c)

@@ -330,7 +330,7 @@ test('To pay: every open bill by its due day, the sum of each week, and what the
   const html = pay();
   assert.deepEqual([...html.matchAll(/<section class="week"><h3>([^]*?)<\/h3>/g)].map((m) => plain(m[1]).trim()), ['Overdue CAD 100.00', 'Week from 2026-07-13 to 2026-07-19 CAD 250.50', 'Week from 2026-07-20 to 2026-07-26 CAD 300.00', 'Week from 2026-07-27 to 2026-08-02 CAD 75.25', 'Week from 2026-08-03 to 2026-08-09 CAD 1,370.00']);
   assert.deepEqual(html.match(/<section class="week">[^]*?<\/section>/g).map((w) => (w.match(/<li class="wait-line">/g) ?? []).length), [1, 2, 1, 1, 1]);
-  has(plain(html), 'By week Overdue 100.00', 'Total CAD 2,095.75', 'Chequing CAD 4,250.00 Cash CAD 20.00 Synthetic card CAD -310.40', 'Payments that no bank statement has shown yet: CAD 113.00', 'SM-2112 Due 2026-07-14 Open', 'USD 1000.00');
+  has(plain(html), 'By week Overdue 100.00 2026-07-13 to 2026-07-19 250.50', 'Total CAD 2,095.75', 'Chequing CAD 4,250.00 Cash CAD 20.00 Synthetic card CAD -310.40', 'Payments that no bank statement has shown yet: CAD 113.00', 'SM-2112 Due 2026-07-14 Open', 'USD 1000.00');
   assert.deepEqual(pays(html), [111, 112, 113, 114, 115, 116].map((n) => ({ side: 'EXPENSE', fresh: 'payment', invoice: id(n) })));
   assert.ok(!html.includes('<form method="post"'), 'the page shows and records nothing itself');
   has(plain(html), 'The company pays in its own bank; then press "It is paid" to record the payment.');

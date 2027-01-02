@@ -113,6 +113,7 @@ function measure(f) {
   const over = sideways > 0 ? [...doc.body.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > root.clientWidth + 1).slice(0, 8).map((x) => `${x.tagName}.${x.className?.baseVal ?? x.className} ${Math.round(x.getBoundingClientRect().right)}`) : [];
   const size = (x) => parseFloat(f.contentWindow.getComputedStyle(x).fontSize);
   const small = [...doc.querySelectorAll('.record :is(.field,.share) :is(input,select,textarea)')].filter((x) => shown(x) && size(x) < 16).map((x) => x.name);
+  const cut = [...doc.querySelectorAll('.tw')].filter((x) => shown(x) && x.scrollWidth > x.clientWidth + 1).map((x) => `${x.querySelector('th')?.textContent} ${x.scrollWidth}/${x.clientWidth}`);  // a table wider than its place
   const list = doc.querySelector('.split>.list');
   const record = doc.querySelector('.split>.record');
   const save = [...doc.querySelectorAll('.record .save button')].find(shown);
@@ -133,7 +134,7 @@ function measure(f) {
     const out = [...x.querySelectorAll('text,.bars svg,.who,.sum')].filter(shown).map((t) => [t.textContent, t.getBoundingClientRect()]).filter(([, r]) => r.left < box.left || r.right > box.right + 1).map(([t]) => t);
     return { title: x.querySelector('figcaption b').textContent, marks: marks.length, near, out, drawn: draw ? x.querySelectorAll('.hit').length : x.querySelectorAll('.bars li').length, wide: Math.round((draw ?? x.querySelector('.bars li svg')).getBoundingClientRect().width) };
   });
-  return { name: f.dataset.name, lang: f.dataset.lang, width: Number(f.width), sideways, over, small, twice, charts, beside: list && record ? { list: shown(list), left: list.getBoundingClientRect().right <= record.getBoundingClientRect().left } : null,
+  return { name: f.dataset.name, lang: f.dataset.lang, width: Number(f.width), sideways, over, cut, small, twice, charts, beside: list && record ? { list: shown(list), left: list.getBoundingClientRect().right <= record.getBoundingClientRect().left } : null,
     paper: write && aside ? { beside: write.right <= aside.left, below: write.bottom <= aside.top } : null, save: at ? { top: at.top, bottom: at.bottom, wide: at.width, bar: bar?.top ?? null } : null };
 }
 // the steps of a person in the forms with their script

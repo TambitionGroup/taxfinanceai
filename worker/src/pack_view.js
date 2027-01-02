@@ -174,7 +174,7 @@ export function packHtml(r, q, area) {
   if (r.stop) return { status: 200, body: `${top}<p class="notice"><span>${e(r.stop)}</span> <a href="${base}/change">Change to own books</a></p>` };
   if (r.faults?.length) return { status: 409, body: `${top}${askHtml(ctx, r)}<p class="notice warn"><span>${e(r.faults[0].says)}</span></p>${end}` };
   ctx.year = r.form.fiscal_year;
-  return { status: 200, body: `${top}${askHtml(ctx, r)}${fileHtml(ctx, r)}<div class="split">${listHtml(ctx, r)}<div>${partHtml(ctx, r)}</div></div>${end}<script type="module" src="/app/assets/home.js"></script>` };
+  return { status: 200, body: `${top}${askHtml(ctx, r)}${fileHtml(ctx, r)}<div class="split parted">${listHtml(ctx, r)}<div>${partHtml(ctx, r)}</div></div>${end}<script type="module" src="/app/assets/home.js"></script>` };
 }
 
 // ------------------------------------------------------------------------------------------------------ actions
