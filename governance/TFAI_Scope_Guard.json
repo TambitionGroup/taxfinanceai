@@ -1546,10 +1546,6 @@
    "effect": "DECISION",
    "note": "extraction_confirm (REL-R1-USE-005): the user's confirmation (box ticked, from page two the page box too) of all the values one document page showed, each bound to its value hash; K3 takes all or none"
   },
-  "/app/intake/bind": {
-   "effect": "CONFIGURE",
-   "note": "agent_bind without an agent id: binds the installation's only active automation agent to the company (FU-1 step 3)"
-  },
   "/app/intake/setup": {
    "effect": "CONFIGURE",
    "note": "company_setup_request (OD-080): the same one step from the Inbox page, with the user's choice of a folder or of new folders; then the signed wake-up of the automation agent"
@@ -2551,7 +2547,7 @@
     "./files_view.js: driveFile",
     "./invoice_view.js: data, get, hidden, invoiceRefusal, minor",
     "./look.js: icon, unknown, when",
-    "./reason_view.js: filedYears, reasonAsk, reasonOf, reasonRefusal",
+    "./reason_view.js: filedYears, reasonAsk, reasonFields, reasonOf, reasonRefusal",
     "./review_view.js: WAITS, driveLink",
     "./settle_view.js: OWES, offerText, paysIt, settleLink",
     "./trade_view.js: bookParts",
@@ -2874,6 +2870,20 @@
    "outbound": [],
    "path_reads": []
   },
+  "field_script.js": {
+   "imports": [],
+   "literals": [
+    "'(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?'",
+    "'This is not a web address. Example: www.company.ca, with https:// in front'"
+   ],
+   "names": {
+    "addEventListener": 5,
+    "email": 2,
+    "export": 3
+   },
+   "outbound": [],
+   "path_reads": []
+  },
   "files_view.js": {
    "imports": [
     "./bill_codes.js: billSays",
@@ -2881,7 +2891,7 @@
     "./invoice_view.js: data, get, hidden",
     "./look.js: icon, poll, when, words",
     "./outlook_view.js: outlookPanel",
-    "./reason_view.js: changedLines, filedHtml, filedYears, reasonAsk, reasonOf, reasonRefusal, reasonSelect, refusedHtml",
+    "./reason_view.js: changedLines, filedHtml, filedYears, reasonAsk, reasonFields, reasonOf, reasonRefusal, reasonSelect, refusedHtml",
     "./role_view.js: greyFields",
     "./upload_view.js: UPLOAD_CSP, lostHtml, storeNotice, uploadHtml",
     "./util.js: UUID_RE, escapeHtml, e, fileUrl"
@@ -2925,6 +2935,22 @@
    "literals": [],
    "names": {
     "export": 1
+   },
+   "outbound": [],
+   "path_reads": []
+  },
+  "form_state.js": {
+   "imports": [
+    "./util.js: escapeHtml, e"
+   ],
+   "literals": [
+    "'/>'",
+    "/<(\\/?)([a-z][a-z0-9]*)((?:\\s+[a-zA-Z][a-zA-Z0-9:_-]*(?:=\"[^\"]*\")?)*)\\s*\\/?>/",
+    "/^<([a-z][a-z0-9]*)([^]*?)\\s*(\\/?)>$/"
+   ],
+   "names": {
+    "export": 3,
+    "import": 1
    },
    "outbound": [],
    "path_reads": []
@@ -3072,7 +3098,7 @@
    "literals": [
     "'/app/intake/cancel'",
     "'/app/intake/setup'",
-    "'<input type=\"text\" id=\"inbox-link\" name=\"link\" maxlength=\"300\" required autocomplete=\"off\" placeholder=\"https://drive.google.com/drive/folders/...\"><span class=\"hint\">In Google Drive: Share, Copy link. The client gives the account of the CPA the right to edit.</span></div></div>'",
+    "'<input type=\"text\" id=\"inbox-link\" name=\"link\" maxlength=\"300\" pattern=\"(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?\" required autocomplete=\"off\" placeholder=\"https://drive.google.com/drive/folders/...\"><span class=\"hint\">In Google Drive: Share, Copy link. The client gives the account of the CPA the right to edit.</span></div></div>'",
     "`/`",
     "`<a class=\"button quiet\" href=\"https://drive.google.com/drive/folders/`"
    ],
@@ -3244,6 +3270,7 @@
   },
   "look.js": {
    "imports": [
+    "./field_script.js: FIELD_SAYS, PATTERN_SAYS, bindFields",
     "./fonts.js: FONTS",
     "./kai_fonts.js: KAI, KAIT_CHARS, KAI_CHARS, KAI_RANGE",
     "./lang.js: LANGS",
@@ -3283,7 +3310,7 @@
     "addEventListener": 6,
     "export": 22,
     "fetch": 1,
-    "import": 8,
+    "import": 9,
     "pathname": 2
    },
    "outbound": [],
@@ -3508,7 +3535,7 @@
    ],
    "literals": [],
    "names": {
-    "export": 10,
+    "export": 11,
     "import": 4
    },
    "outbound": [],
@@ -3637,7 +3664,6 @@
     "'/app/inbox/folder'",
     "'/app/inbox/recheck'",
     "'/app/inside/make'",
-    "'/app/intake/bind'",
     "'/app/intake/setup'",
     "'/app/language'",
     "'/app/language'",
@@ -3916,6 +3942,7 @@
     "./field_check.js: valid, fieldValid, message, fieldMessage",
     "./files_view.js: backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage, renamePost",
     "./form_script.js: formScript",
+    "./form_state.js: formState, reasonIn",
     "./google.js: googleIdentity, googleRedirect",
     "./gst_view.js: gstHtml, gstPost",
     "./home_view.js: AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi",
@@ -4009,8 +4036,8 @@
     "email": 4,
     "export": 7,
     "fetchImpl": 3,
-    "import": 69,
-    "pathname": 2,
+    "import": 70,
+    "pathname": 3,
     "searchParams": 10,
     "trace": 2
    },
@@ -4039,6 +4066,7 @@
     "html ) : show ( path ) ; }",
     "r ) return show ( path ) ; return",
     "r ) return show ( path ) ; return",
+    "request . url ) . pathname , form :",
     "store ) return show ( path ) ; const",
     "withCookies ( await show ( path , { }",
     "{ text , next : path . match (",

@@ -10,6 +10,7 @@ import { LOOKS, frame, icon, lookAsset, lookOf, onward, pageScript, money, notic
 import { AI, GROUPS, groupHtml, heroHtml, homeHtml, homeScript, matters, onlyAi } from './home_view.js';
 import { areasHtml } from './areas_view.js';
 import { CHIPS, answer } from './ask.js';
+import { formState, reasonIn } from './form_state.js';
 import { LANGS, formsScript, langOf, localize, textIn } from './lang.js';
 import { fillPost, numberPost } from './settings_papers_view.js';
 import { recordsLocation, refusalText, settingsPage, settingsScript, submitSettings } from './settings_view.js';
@@ -308,7 +309,8 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
   const lang = pageLang(request);
   const ai = Object.hasOwn(AI, cookieOf(request, AI_COOKIE)) ? cookieOf(request, AI_COOKIE) : '';
   let here = '/app/';  // the page a change of the look comes back to
-  const html = (title, body, status = 200, extra = {}) => page(title, body, status, extra, { ...ctx, look, lang, here, ai });
+  let refusedForm = null;  // full pass (R-289): what the person had sent when the last step was refused; the form of the page gets it back
+  const html = (title, body, status = 200, extra = {}) => page(title, refusedForm ? formState(body, refusedForm) : body, status, extra, { ...ctx, look, lang, here, ai });
   const lead = (next, set = []) => onward(next, { lang, look: lookOf(look), link: textIn('Continue', lang), cookies: set });
   const url = new URL(request.url);
   const path = url.pathname;
@@ -461,8 +463,11 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
   const tokenSha = await sha256Hex(token);
   const cookies = [];
   let denied = false;  // the last step was refused because it is the CPA's
+  let sent = null;  // the form that arrived with this request
+  let refusal = null;  // the last answer of the database, when it was a refusal
   const call = async (tool, input) => {  // identity from the session, re-checked per call
     const r = await db.webCall(tokenSha, tool, input);
+    refusal = r?.ok === false ? r : null;
     denied = r?.code === 'E-AUTH-ROLE';
     if (r?.code === 'E-CLIENT-LIMIT') throw USED_UP;  // the hours of the month ended in the middle of the work; K3 has closed the session
     return r;
@@ -483,6 +488,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const status = note.status ?? 200;
     here = path + url.search;
     if (denied && note.kind === 'bad') note = { ...note, text: 'Only the CPA can do this.' };
+    refusedForm = sent && note.kind === 'bad' && !denied ? { action: new URL(request.url).pathname, form: sent, refusal: note.why ?? refusal, says: reasonIn(textIn(note.text, lang)) } : null;
     const top = notice(note.text, note.kind ?? 'ok') + (note.next ? `<p><a class="button quiet" href="/app/?company=${note.next}">${icon('home')}What waits next</a></p>` : '') + (note.more ?? '');
     const shown = (co) => ({ id: co.company_id, name: co.legal_name, code: co.code, archived: !!co.archived, marked: co.test_company === true });
     const cpaOnly = (view) => html(outlineTitle(view), outlineHtml(view), 403);  // R-219: readable, grey and without any record
@@ -810,6 +816,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     }
     if (YEAR_NAME.test(String(form.get('page_year') ?? ''))) formYear = String(form.get('page_year'));
     form.delete('page_year');
+    sent = form;
     if (path === '/app/signout') {
       await db.webSessionClose(await sha256Hex(token));
       return to('/app/', { 'set-cookie': `${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0` });
@@ -872,7 +879,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const cid = String(form.get('company_id') ?? '');
     if (!UUID_RE.test(cid)) return html('Refused', '<p>Malformed request.</p>', 400);
     const at = (view) => `/app/c/${cid}/${view}`;
-    const land = (view, r) => show(at(view), { text: r.text, more: r.more, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, new URL(at(view), origin)));
+    const land = (view, r) => show(at(view), { text: r.text, more: r.more, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409, why: r.why }) }, new URL(r.view, new URL(at(view), origin)));
     if (path === '/app/outlook/connect') {  // step 7: the owner goes to the sign-in at Microsoft with their own mailbox
       const r = await outlookBegin(cid, { call, db, way: outlook });
       if (!r) return show(path);
@@ -1026,11 +1033,6 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       wakeAfter('company_setup_request', r);
       return done(at('inbox'), r.state === 'READY' ? 'This company is already set up.'
         : 'The automation agent looks for the folders of this company; this page shows the result in about a minute.');
-    }
-    if (path === '/app/intake/bind') {
-      const r = await call('agent_bind', { company_id: cid });
-      return r.ok ? done(at('inbox'), 'The automation agent is connected to this company.')
-        : refused(at('inbox'), `Not connected: ${intakeRefusal(r)}.`);
     }
     // Owner order of 2026-12-25: the forms of the pages Inbox, Worklist, Ledger and comparison and Working papers, and the four checks
     const file = path.match(/^\/app\/inbox\/([a-z]+)$/);

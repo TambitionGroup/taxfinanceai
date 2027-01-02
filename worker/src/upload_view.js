@@ -33,7 +33,7 @@ export function uploadRefusal(r) {
 }
 
 const SAY = { wait: 'Waiting', check: 'Being checked', send: 'Being sent', store: 'Being stored', done: 'Stored', bad: 'Not stored', lost: 'The connection was lost. The file is sent again', net: 'the connection was lost. Please choose the file again',
-  type: CODES['E-UPLOAD-TYPE'], empty: CODES['E-UPLOAD-EMPTY'], size: `at most ${UPLOAD_MB} MB are accepted for one file`, none: 'Choose at least one file.', year: 'Choose the fiscal year and the kind of the files.', leave: 'Files are still being sent.' };
+  type: CODES['E-UPLOAD-TYPE'], empty: CODES['E-UPLOAD-EMPTY'], size: `at most ${UPLOAD_MB} MB are accepted for one file` };
 const STORE = {
   WAITING: 'The storage of the platform is not connected yet, so files cannot be uploaded at present. The administrator connects it.',
   ENDED: 'The storage of the platform is not available at present: files cannot be uploaded or opened. The administrator has been notified. Nothing is lost.' };
@@ -48,8 +48,8 @@ export function uploadHtml(csrf, cid, { years = [], y, kind = '' } = {}) {
   return `<section class="panel upload" id="upload"><h2>Upload files</h2><form method="post" action="/app/upload/begin" data-upload data-max="${UPLOAD_MB}" data-types="${UPLOAD_TYPES.join(' ')}"><input type="hidden" name="csrf" value="${e(csrf)}"><input type="hidden" name="company_id" value="${e(cid)}">`
     + `<div class="fields"><div class="field"><label for="up-year">Fiscal year</label>${year}<span class="hint">The year in which the fiscal year starts</span></div>`
     + `<div class="field"><label for="up-kind">Kind</label><select id="up-kind" name="kind" required><option value="">Choose</option>${Object.entries(UPLOAD_KINDS).map(([k, t]) => `<option value="${k}"${k === kind ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`
-    + `<div class="field"><label for="up-files">Files to upload</label><input type="file" id="up-files" multiple accept="${UPLOAD_TYPES.map((t) => `.${t}`).join(',')},image/jpeg,image/png,application/pdf"><span class="hint">PDF, JPG, PNG, Excel, Word, CSV, OFX, QBO, QFX or text, at most ${UPLOAD_MB} MB each. A phone can take a picture here.</span></div></div>`
-    + `<p class="row"><button data-start disabled>${icon('send')}Upload</button> <a class="button quiet" href="/app/c/${e(cid)}/inbox" data-again hidden>${icon('refresh')}Show the files</a></p><p class="msg" role="alert" data-note></p><ul class="uploads" aria-live="polite"></ul>`
+    + `<div class="field"><label for="up-files">Files to upload</label><input type="file" id="up-files" required multiple accept="${UPLOAD_TYPES.map((t) => `.${t}`).join(',')},image/jpeg,image/png,application/pdf"><span class="hint">PDF, JPG, PNG, Excel, Word, CSV, OFX, QBO, QFX or text, at most ${UPLOAD_MB} MB each. A phone can take a picture here.</span></div></div>`
+    + `<p class="row"><button data-start disabled>${icon('send')}Upload</button> <a class="button quiet" href="/app/c/${e(cid)}/inbox" data-again hidden>${icon('refresh')}Show the files</a></p><ul class="uploads" aria-live="polite"></ul>`
     + `${Object.entries(SAY).map(([k, t]) => `<span data-say="${k}" hidden>${t}</span>`).join('')}</form><noscript><p class="notice warn">Files can be uploaded only when the browser allows scripts for this site.</p></noscript>`
     + '<script type="module" src="/app/assets/upload.js"></script></section>';
 }
@@ -67,7 +67,7 @@ function uploadPage(document, window) {
   if (!form) return;
   const $ = (q) => form.querySelector(q);
   const say = (k) => ($(`[data-say="${k}"]`) || {}).textContent || '';
-  const [start, list, note, files, again] = [$('[data-start]'), $('.uploads'), $('[data-note]'), $('#up-files'), $('[data-again]')];
+  const [start, list, files, again] = [$('[data-start]'), $('.uploads'), $('#up-files'), $('[data-again]')];
   const max = Number(form.dataset.max) * 1048576;
   const types = form.dataset.types.split(' ');
   let busy = false;
@@ -132,14 +132,14 @@ function uploadPage(document, window) {
       }
     }
   };
+  // the year, the kind and the files are asked for by the browser; page.js says beside the field what is missing (field_script.js)
   form.addEventListener('submit', async (ev) => {
+    if (ev.defaultPrevented) return;  // there is no connection
     ev.preventDefault();
     if (busy) return;
     const year = form.elements.year.value.trim();
     const kind = form.elements.kind.value;
     const chosen = [...files.files];
-    note.textContent = !year || !kind ? say('year') : !chosen.length ? say('none') : '';
-    if (note.textContent) return;
     busy = true;
     start.disabled = true;
     const rows = chosen.map((f) => [f, row(f)]);

@@ -1,0 +1,110 @@
+// The checks of every form in the browser (next version, full pass; R-289). A form says what is wrong beside the field and in the language of the
+// page, not in the words of the browser: when a person leaves a field, and when the button is pressed. The rule stands on the field itself
+// (required, pattern, type, maxlength); the database decides again when the form arrives. The forms of step 7 (data-form) and forms with a script of
+// their own (novalidate) are left alone. Part of page.js, so it holds on every page. No company data.
+//   data-says            the sentence for a wrong entry, when the one of the pattern does not fit
+//   data-if="name:VALUE" the field is needed only while the field `name` has this value; with data-always it is needed in every case, and with this
+//                        value a button cannot do without it
+//   data-free="a b"      on a button: these fields are not needed for this button
+export const FIELD_SAYS = {
+  need: 'Fill in this field.', pick: 'Choose an entry.', file: 'Choose a file.', tick: 'Tick this box to go on.', day: 'Enter a day, for example 2027-01-31.', wrong: 'This entry does not have the right form.',
+  email: 'This is not an e-mail address. It has the form name@domain.', url: 'This is not a web address. Example: www.company.ca, with https:// in front', long: 'This entry is too long.', number: 'Enter a number.',
+  offline: 'There is no connection at present. What you typed stays here; press the button again when the connection is back.' };
+// the sentence that belongs to each pattern of the program; a test compares this list with the pages
+export const PATTERN_SAYS = {
+  '[0-9]+': 'Enter a whole number.', '[0-9]{1,2}': 'Enter a whole number with at most 2 digits.', '[0-9]{1,3}': 'Enter a whole number with at most 3 digits.', '[0-9]{4}': 'Enter four digits.', '(19|20)[0-9]{2}': 'Enter the year with four digits, for example 2027.',
+  '[0-9]{1,6}(\\.[0-9]{1,2})?': 'Enter an amount with at most 2 decimals, for example 120.00.', '[0-9]{1,5}(\\.[0-9]{1,6})?': 'Enter an amount with at most 6 decimals, for example 12.50.', '[0-9]{1,12}([.][0-9]{1,2})?': 'Enter an amount with at most 2 decimals, for example 120.00.',
+  '[0-9]{1,12}([.][0-9]{1,4})?': 'Enter an amount with at most 4 decimals, for example 120.00.', '[0-9]{1,2}(\\.[0-9]{1,2})?': 'Enter a percentage below 100 with at most 2 decimals.', '[0-9]{1,6}(\\.[0-9]{1,10})?': 'Enter a rate with at most 10 decimals, for example 1.3652.',
+  '[0-9]{1,2}([.][0-9])?': 'Enter the class as a number, for example 50 or 14.1.', '20[0-9]{2}-(0[1-9]|1[0-2])': 'Enter the month in this form: 2027-01.', '[0-9]{4}-[0-9]{2}-[0-9]{2}': 'Enter a day, for example 2027-01-31.', '[A-Z]{3}': 'Enter the three capital letters of the currency, for example USD.',
+  '[0-9]{1,9}(\\.[0-9]{1,2})?': 'Enter an amount with at most 2 decimals, for example 120.00.', '[0-9,]+(\\.[0-9]{1,2})?': 'Enter an amount with at most 2 decimals, for example 120.00.', '-?[0-9,]+(\\.[0-9]{1,2})?': 'Enter an amount with at most 2 decimals, for example 120.00 or -120.00.',
+  '-?[0-9]{1,12}([.][0-9]{1,4})?': 'Enter an amount with at most 4 decimals, for example 120.00 or -120.00.', '[0-9]{1,4}(\\.[0-9]{1,2})?': 'Enter a number with at most 2 decimals, for example 37.5.', '[0-9]{1,3}(\\.[0-9]{1,4})?': 'Enter a percentage with at most 4 decimals, for example 5.25.',
+  '[0-9]{1,12}(\\.[0-9]{1,6})?': 'Enter a number with at most 6 decimals, for example 100 or 12.5.', '[0-9]{1,4}': 'Enter a whole number with at most 4 digits.', '[0-9]{1,2}(\\.[0-9])?': 'Enter the class as a number, for example 50 or 14.1.', '[0-9]{3,4}': 'Enter a code of 3 or 4 digits.',
+  '[A-Za-z]{3}': 'Enter the three letters of the currency, for example USD.', '[0-9]{9}RT[0-9]{4}': 'A GST/HST number has nine digits, the letters RT and four digits.', '[0-9]{9} ?[Rr][Cc] ?[0-9]{4}': 'A corporation income tax number has nine digits, the letters RC and four digits.',
+  '[0-9]{3}[ \\-]?[0-9]{3}[ \\-]?[0-9]{3}': 'A social insurance number has nine digits.', '[A-Za-z][A-Za-z0-9]{0,9}': 'Start with a letter; then at most 9 letters or digits.', '[A-Za-z][A-Za-z0-9\\-]{1,11}': 'Start with a letter; then 1 to 11 letters, digits or hyphens.',
+  '(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?': 'This is not the link of a folder in Google Drive.' };
+
+export function bindFields(doc, win, S, P) {
+  const mine = (form) => form && !form.noValidate && form.dataset.form === undefined;
+  const textOf = (el) => {
+    const v = el.validity;
+    if (!v || v.valid) return '';
+    if (v.valueMissing) return el.type === 'file' ? S.file : el.type === 'checkbox' ? S.tick : el.type === 'date' ? S.day : el.tagName === 'SELECT' || el.type === 'radio' ? S.pick : S.need;
+    if (el.dataset.says) return el.dataset.says;
+    if (v.badInput && el.type === 'date') return S.day;
+    if (v.typeMismatch) return el.type === 'email' ? S.email : S.url;
+    if (v.patternMismatch) return P[el.getAttribute('pattern')] || S.wrong;
+    return v.tooLong ? S.long : v.badInput || v.stepMismatch || v.rangeUnderflow || v.rangeOverflow ? S.number : S.wrong;
+  };
+  let n = 0;
+  const say = (el, text) => {
+    const box = el.closest('.field,.share');
+    const old = (el.getAttribute('aria-describedby') || '').split(' ').map((id) => id && doc.getElementById(id)).find((x) => x && x.classList.contains('msg'));
+    let msg = old;
+    if (!msg && !text) return;
+    if (!msg) {
+      msg = doc.createElement('span');
+      msg.className = 'msg wrong';
+      n += 1;
+      msg.id = `wrong-${n}`;
+      if (box) box.append(msg); else (el.closest('label') || el).after(msg);
+      el.setAttribute('aria-describedby', `${el.getAttribute('aria-describedby') || ''} ${msg.id}`.trim());
+    }
+    if (msg.textContent !== text) { msg.removeAttribute('translate'); msg.textContent = text; }
+    if (box) box.classList.toggle('bad', Boolean(text));
+    if (text) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+  };
+  // a field that is needed only for one entry of another field
+  const asked = (el) => {
+    const [name, value] = (el.dataset.if || '').split(':');
+    return Boolean(name) && el.form.elements[name]?.value === value;
+  };
+  const settle = (form) => { for (const el of form.querySelectorAll('[data-if]')) el.required = el.dataset.always !== undefined || asked(el); };
+  for (const form of doc.querySelectorAll('form')) if (mine(form)) settle(form);
+  doc.addEventListener('click', (ev) => {
+    const button = ev.target.closest?.('button');
+    const form = button?.form;
+    if (!mine(form) || button.type !== 'submit') return;
+    settle(form);
+    // the fields that only some buttons need: what was set aside for the last button comes back first
+    for (const el of form.querySelectorAll('[data-was-needed]')) { el.required = true; delete el.dataset.wasNeeded; }
+    if (button.dataset.free === undefined) return;
+    button.formNoValidate = false;
+    for (const name of button.dataset.free.split(' ')) {
+      const el = form.elements[name];
+      if (el && el.required && !asked(el)) { el.required = false; el.dataset.wasNeeded = ''; say(el, ''); }
+    }
+  }, true);
+  let first = null;
+  doc.addEventListener('invalid', (ev) => {
+    const el = ev.target;
+    if (!mine(el.form)) return;
+    ev.preventDefault();
+    say(el, textOf(el));
+    if (first) return;
+    first = el;
+    for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    el.focus();
+    win.setTimeout(() => { first = null; }, 0);
+  }, true);
+  doc.addEventListener('input', (ev) => {
+    const el = ev.target;
+    if (mine(el.form) && el.getAttribute('aria-invalid') === 'true' && (el.validity?.valid ?? true)) say(el, '');
+  });
+  doc.addEventListener('change', (ev) => {
+    const el = ev.target;
+    if (!mine(el.form) || !el.validity) return;
+    settle(el.form);
+    say(el, textOf(el));
+  });
+  // without a connection the page stays with everything that was typed
+  doc.addEventListener('submit', (ev) => {
+    const form = ev.target;
+    if (ev.defaultPrevented || !mine(form)) return;
+    let note = form.querySelector('.notice.msg');
+    if (win.navigator?.onLine !== false) { if (note) note.remove(); return; }
+    ev.preventDefault();
+    if (!note) { note = doc.createElement('p'); note.className = 'notice warn msg'; note.setAttribute('role', 'alert'); form.prepend(note); }
+    note.textContent = S.offline;
+    note.scrollIntoView({ block: 'nearest' });
+  }, true);
+}

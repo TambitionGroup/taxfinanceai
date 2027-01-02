@@ -9,9 +9,11 @@ import { yearName } from './years.js';
 export const REASONS = { WRONG_ACCOUNT: 'Wrong account', WRONG_AMOUNT: 'Wrong amount', WRONG_DATE: 'Wrong date or year', WRONG_TEXT: 'Wrong name or description', RECORDED_TWICE: 'Recorded twice',
   LATE_DOCUMENT: 'A document arrived later', WRONG_DOCUMENT: 'Wrong or unreadable document', CPA_ENTRY: 'Entry of the CPA', CRA_NOTICE: 'Notice of the CRA', OTHER: 'Another reason' };
 export const reasonLabels = () => Object.values(REASONS);
-export const reasonSelect = (chosen = '') => `<select name="reason_code" aria-label="Reason of the change"><option value="">Reason of the change</option>${Object.entries(REASONS).map(([k, t]) => `<option value="${k}"${k === chosen ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+// need: without a reason from the list the browser does not send the form (the return of the year is filed, or the file was read already)
+export const reasonSelect = (chosen = '', need = true) => `<div class="field"><label><span>Reason of the change</span><select name="reason_code"${need ? ' required' : ''}><option value="">Choose</option>${Object.entries(REASONS).map(([k, t]) => `<option value="${k}"${k === chosen ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>`;
 // the list with a field for own words: “Another reason” is refused without them, so no form shows the list alone
-export const reasonAsk = (chosen = '', typed = '') => `${reasonSelect(chosen)} <input type="text" name="reason" aria-label="Reason in your own words" placeholder="In your own words, needed for “Another reason”" maxlength="400" size="44" autocomplete="off" value="${e(typed)}">`;
+export const reasonFields = (chosen = '', typed = '', need = true) => `${reasonSelect(chosen, need)}<div class="field"><label><span>Reason in your own words</span><input type="text" name="reason" maxlength="400" autocomplete="off" data-if="reason_code:OTHER" value="${e(typed)}"></label><span class="hint">Needed for “Another reason”</span></div>`;
+export const reasonAsk = (...a) => `<div class="fields">${reasonFields(...a)}</div>`;
 // what a form gave: the reason of the list, when one was chosen, and the own words
 export const reasonOf = (form) => {
   const v = String(form.get('reason_code') ?? '');

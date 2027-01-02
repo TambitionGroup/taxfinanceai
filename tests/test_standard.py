@@ -1,10 +1,10 @@
 # Copyright 2026 the TaxFinanceAI authors
 # SPDX-License-Identifier: Apache-2.0
-"""Next version, step 7 (R-278, R-279; criteria 5.37, 5.38 and 22.14; OD-175): the list of the standard, docs/design/TFAI_NEXT7_Standard_List.csv, against the program.
-A real browser opens every page of step 7 (worker/test/standard_run.mjs). Every page, button, field, link and figure that it finds stands in the list with its expected
+"""Next version, step 7 and the full pass (R-278, R-279, R-289; criteria 5.37, 5.38 and 22.14; OD-175): the list of the standard, docs/design/TFAI_NEXT7_Standard_List.csv, against the program.
+A real browser opens every page of worker/test/all_pages.mjs, one group after the other (worker/test/standard_run.mjs). Every page, button, field, link and figure that it finds stands in the list with its expected
 result and its test, and the list has none that the browser does not find; every step that the Worker takes has its button; every page of the program stands in the list
 with "MEETS" or with what is missing. The keyboard reaches every button, link and field, and Enter asks for the address in the list. Every page is measured in three
-languages, three styles and three widths. Synthetic data only."""
+languages, three styles and three widths. What is wrong in a field stands beside it, in the language of the page. Synthetic data only."""
 import csv
 import json
 import os
@@ -35,10 +35,23 @@ def rows():
 @pytest.fixture(scope="module")
 def seen(tmp_path_factory):
     assert shutil.which("google-chrome") or shutil.which("google-chrome-stable") or shutil.which("chromium"), "no browser on this machine"
-    out = tmp_path_factory.mktemp("standard") / "seen.json"
-    ran = subprocess.run(["node", "--import", "./test/register.mjs", "test/standard_run.mjs", str(out)], cwd=WORKER, env=dict(os.environ), capture_output=True, text=True, timeout=1200, check=False)
-    assert ran.returncode == 0 and out.exists(), ran.stderr[-4000:]
-    got = json.loads(out.read_text(encoding="utf-8"))
+    home = tmp_path_factory.mktemp("standard")
+    text = (WORKER / "test/all_pages.mjs").read_text(encoding="utf-8")
+    groups = re.findall(r"(\w+): [A-Z]\w*", re.search(r"export const GROUPS = \{([^}]*)\}", text)[1])
+    assert {"step7", "files"} <= set(groups)
+    got = {"steps": [], "windows": 0}
+    items = {}
+    for group in groups:
+        out = home / f"{group}.json"
+        ran = subprocess.run(["node", "--import", "./test/register.mjs", "test/standard_run.mjs", str(out), group], cwd=WORKER, env=dict(os.environ), capture_output=True, text=True, timeout=1500, check=False)
+        assert ran.returncode == 0 and out.exists(), (group, ran.stderr[-4000:])
+        one = json.loads(out.read_text(encoding="utf-8"))
+        got["steps"], got["windows"] = one["steps"], got["windows"] + one["windows"]
+        for k in ("pages", "presses", "keyboard", "looks", "errors", "faults"):
+            got.setdefault(k, []).extend(one[k])
+        for x in one["items"]:
+            items.setdefault((x["kind"], x["name"], x["does"]), {**x, "pages": []})["pages"].extend(x["pages"])
+    got["items"] = list(items.values())
     if EVIDENCE.is_dir():
         (EVIDENCE / "standard_seen.json").write_text(json.dumps(got, indent=1, ensure_ascii=False), encoding="utf-8")
     return got
@@ -128,3 +141,14 @@ def test_no_page_hides_a_text_in_any_language_style_or_width(seen, what):
     bad = [f"{x['page']} | {x['lang']} | style {x['look']} | {x['width']} | {x[what]}" for x in seen["looks"] if (x[what] > 0 if what == "sideways" else x[what])]
     if bad:
         pytest.fail("\n".join([f"{len(bad)} of {seen['windows']}", *bad[:200]]), pytrace=False)
+
+
+# R-289: each field that the page script checks says what is wrong beside itself, in the language of the page and not in the words of the browser
+def test_every_field_says_beside_itself_what_is_wrong(seen):
+    assert len(seen["faults"]) > 50
+    cjk = re.compile(r"[\u4e00-\u9fff]")
+    bad = [f"{x['page']} | {x['lang']} | {x['name']} | {x['what']} | {x['says']}" for x in seen["faults"]
+           if not x["refused"] or not x["says"].strip() or not x["near"] or x["generic"] or (x["lang"] != "en") != bool(cjk.search(x["says"]))]
+    browser = [f"{x['page']} | {x['says']} | {t}" for x in seen["presses"] for t in x.get("turns", []) if ": (browser) " in t or t.endswith(": ")]
+    if bad or browser:
+        pytest.fail("\n".join([f"{len(bad)} of {len(seen['faults'])} fields, {len(browser)} presses", *sorted(set(bad)), *sorted(set(browser))]), pytrace=False)

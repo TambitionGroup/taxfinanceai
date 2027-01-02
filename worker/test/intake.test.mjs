@@ -168,7 +168,6 @@ test('the Inbox view: status from intake_status, untrusted names escaped, button
   const inputs = [...html.slice(html.indexOf('<div class="body">')).matchAll(/<input ([^>]*)>/g)].map((x) => x[1]);
   assert.ok(inputs.length > 0 && inputs.filter((i) => !/^type="hidden" /.test(i)).join() === inputs.find((i) => i.includes('id="inbox-link"')), inputs.join('\n'));
   assert.ok(html.includes('action="/app/intake/cancel"') && !html.includes('action="/app/intake/request"'));
-  assert.ok(!html.includes('/app/intake/bind'));  // already bound
   // another company's page or a page of a company the user does not own: not found, no intake call
   const before = appCalls.length;
   assert.equal((await page('/app/c/00000000-0000-4000-8000-000000000000/inbox')).status, 404);
@@ -228,18 +227,16 @@ test('Process Inbox: intake_request with entry PROCESS_INBOX, then a wake-up who
   assert.deepEqual(await settled(), []);
 });
 
-test('Cancel and Bind are the web tools intake_cancel and agent_bind (no agent id), nothing else', async () => {
+test('Cancel is the web tool intake_cancel, nothing else; a company is connected by its set-up alone', async () => {
   const seen = [];
   toolAnswer = (tool, input) => {
     if (tool === 'intake_status') return status(input.company_id, FX.a.req, { wake_due: false });
     seen.push([tool, input]);
-    return tool === 'intake_cancel' ? { ok: true, request_id: input.request_id, state: 'CANCELLED' }
-      : { ok: true, binding_id: 1, agent_id: AGENT.id, state: 'BOUND' };
+    return { ok: true, request_id: input.request_id, state: 'CANCELLED' };
   };
   assert.equal((await post('/app/intake/cancel', { company_id: FX.a.cid, request_id: FX.a.req })).status, 200);
-  assert.equal((await post('/app/intake/bind', { company_id: FX.a.cid, agent_id: 'ignored' })).status, 200);
-  assert.deepEqual(seen, [['intake_cancel', { company_id: FX.a.cid, request_id: FX.a.req }],
-    ['agent_bind', { company_id: FX.a.cid }]]);
+  assert.equal((await post('/app/intake/bind', { company_id: FX.a.cid, agent_id: 'ignored' })).status, 404);
+  assert.deepEqual(seen, [['intake_cancel', { company_id: FX.a.cid, request_id: FX.a.req }]]);
   assert.deepEqual(await settled(), ['FAILED', 'NOT_DUE']);  // no intake wake-up; one for the log lines in ten minutes (WP-12)
 });
 

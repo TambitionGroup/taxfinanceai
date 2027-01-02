@@ -48,7 +48,7 @@ function rootsHtml(s, csrf, cid) {
   const reqs = waiting.map((q) => `<li><span>${q.role === 'INBOX' ? 'Inbox' : 'Processed'}</span>: <span>${ROOT_STATE[q.state] ?? escapeHtml(words(q.state))}</span></li>`).join('');
   return `<h3>Folders in Google Drive</h3><dl>${row('INBOX', 'Inbox')}${row('PROCESSED', 'Processed')}</dl>${reqs ? `<ul>${reqs}</ul>` : ''}`
     + `<details><summary>Use the Inbox folder that the client shared</summary><form method="post" action="/app/inbox/folder">${hidden('csrf', csrf)}${hidden('company_id', cid)}<div class="fields"><div class="field"><label for="inbox-link">Link of the folder</label>`
-    + '<input type="text" id="inbox-link" name="link" maxlength="300" required autocomplete="off" placeholder="https://drive.google.com/drive/folders/..."><span class="hint">In Google Drive: Share, Copy link. The client gives the account of the CPA the right to edit.</span></div></div>'
+    + '<input type="text" id="inbox-link" name="link" maxlength="300" pattern="(https://drive[.]google[.]com/drive/(u/[0-9]+/)?folders/)?[A-Za-z0-9_\\-]{10,200}([\\/?#].*)?" required autocomplete="off" placeholder="https://drive.google.com/drive/folders/..."><span class="hint">In Google Drive: Share, Copy link. The client gives the account of the CPA the right to edit.</span></div></div>'
     + `<p><button>${icon('link')}Connect this folder</button></p></form></details>`;
 }
 

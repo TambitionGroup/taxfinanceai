@@ -5,7 +5,7 @@
 import { UUID_RE, escapeHtml as e } from './util.js';
 import { icon, unknown, when } from './look.js';
 import { data, get, hidden, invoiceRefusal, minor } from './invoice_view.js';
-import { filedYears, reasonAsk, reasonOf, reasonRefusal } from './reason_view.js';
+import { filedYears, reasonAsk, reasonFields, reasonOf, reasonRefusal } from './reason_view.js';
 import { driveFile } from './files_view.js';
 import { WAITS, driveLink } from './review_view.js';
 import { OWES, offerText, paysIt, settleLink } from './settle_view.js';
@@ -129,7 +129,7 @@ function answerHtml(ctx, docs) {
   const doc = (d) => `<option value="${e(d.source_id)}" translate="no">${e([d.party, d.number, d.issue, minor(d.total_minor, d.currency), d.currency].filter(Boolean).join(' '))}</option>`;
   return `<div class="panel answer"><h2>Marked lines</h2><p>Mark one line or many, say what they are for, and save. An amount, a day or a text is corrected beside the original only.</p><div class="fields"><div class="field"><label for="what">What for</label><select id="what" name="class"><option value="">No change</option>${Object.entries(WHAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>`
     + `<div class="field"><label for="note">Note</label><input type="text" id="note" name="note" maxlength="400"></div>${docs.length ? `<div class="field"><label for="paper">Invoice or receipt</label><select id="paper" name="source_id"><option value="">No change</option><option value="NONE">No paper</option>${docs.map(doc).join('')}</select></div>` : ''}`
-    + `${ctx.filed ? `<div class="field"><label>Reason</label>${reasonAsk()}</div>` : ''}</div><button class="quiet">${icon('yes')}Save for the marked lines</button></div>`;
+    + `${ctx.filed ? reasonFields('', '', false) : ''}</div><button class="quiet">${icon('yes')}Save for the marked lines</button></div>`;
 }
 
 // one line with everything it said, who confirmed it, what it is for and the notes

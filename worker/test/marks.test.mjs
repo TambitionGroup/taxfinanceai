@@ -12,9 +12,9 @@ import { untranslated } from './chinese.mjs';
 // the script of the pages as the browser runs it, on a document that holds only what the boxes need
 function page() {
   const on = {};
-  const doc = { body: { classList: { add() {}, remove() {}, contains: () => false } }, querySelector: () => null, querySelectorAll: () => [], addEventListener: (name, f) => { on[name] = f; } };
+  const doc = { body: { classList: { add() {}, remove() {}, contains: () => false } }, querySelector: () => null, querySelectorAll: () => [], addEventListener: (name, f) => { const before = on[name]; on[name] = before ? (ev) => { before(ev); f(ev); } : f; } };
   new Function('document', 'window', pageScript())(doc, { addEventListener() {}, clearTimeout() {}, setTimeout() {}, location: {} });
-  const form = { boxes: [], querySelectorAll: (q) => {
+  const form = { boxes: [], noValidate: true, querySelectorAll: (q) => {
     const name = /^input\[type="checkbox"\]\[name="([a-z_]+)"\]$/.exec(q)?.[1];
     assert.ok(name || q === 'input[data-marks]', q);
     return form.boxes.filter((b) => (name ? b.name === name : b.dataset.marks));

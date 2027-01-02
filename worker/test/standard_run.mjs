@@ -1,14 +1,19 @@
-// What the pages of step 7 offer, and what they do in a real browser (tests/test_standard.py; criteria 5.37, 5.38 and 22.14):
+// What the pages of the program offer, and what they do in a real browser (tests/test_standard.py; criteria 5.37, 5.38 and 22.14). One call opens one group of all_pages.mjs:
 // 1. every button, field, link and figure of every page, by its words and by where it leads, for the list of the standard;
 // 2. the keyboard reaches each of them, and Enter on each link and button asks for the address that it names, or says what is missing (a form has a first button that is
 //    hidden: Enter in a field then does what its main button does);
-// 3. every page in three languages, three styles and three widths: nothing goes sideways, no text is cut off, covered or pale.
+// 3. every page in three languages, three styles and three widths: nothing goes sideways, no text is cut off, covered or pale;
+// 4. every field that the page script checks (field_script.js) is left empty and filled with something wrong: what is wrong stands beside it, in the language of the page.
 // The functions between "in the page" and its end run in the browser and use nothing from outside. Synthetic values only.
 import { writeFileSync } from 'node:fs';
 import { ACCOUNT_STEPS, BANK_FILE_STEPS, BILL_STEPS, CHANGE_STEPS, DIVIDEND_STEPS, ENTRY_STEPS, INSIDE_STEPS, PAID_STEPS, SALE_STEPS, SETTLE_STEPS, YEAR_END_STEPS } from '../src/role_view.js';
+import { FIELD_SAYS } from '../src/field_script.js';
+import { textIn } from '../src/lang.js';
 import { CID } from './trade_world.mjs';
-import { PAGES } from './step7_all.mjs';
+import { GROUPS } from './all_pages.mjs';
 import { browser, each, serve, sleep } from './chrome.mjs';
+
+const PAGES = GROUPS[process.argv[3]];
 
 // ---- in the page
 // words: the text that the program itself says; what comes from the data is "…", a number is "#"
@@ -95,9 +100,10 @@ function after(i) {
   const el = document.querySelector(`[data-press="${i}"]`);
   const a = document.activeElement;
   const box = a?.closest('.field,.share');
+  const says = (el) => (el?.getAttribute('aria-describedby') ?? '').split(' ').map((id) => id && document.getElementById(id)).find((x) => x && x.classList.contains('msg'))?.textContent;
   let html = 0;
   for (const x of document.querySelector('main').innerHTML) html = (html * 31 + x.codePointAt(0)) | 0;
-  return { html, open: el?.matches('summary') ? el.parentElement.open : null, hash: window.location.hash, name: a?.name ?? '', wrong: Boolean(a?.matches?.(':invalid,[aria-invalid="true"]')), says: box?.querySelector('.msg')?.textContent ?? a?.validationMessage ?? '' };
+  return { html, open: el?.matches('summary') ? el.parentElement.open : null, hash: window.location.hash, name: a?.name ?? '', wrong: Boolean(a?.matches?.(':invalid,[aria-invalid="true"]')), says: says(a) || box?.querySelector('.msg')?.textContent || (a?.validationMessage ? `(browser) ${a.validationMessage}` : '') };
 }
 // what a person does when a field is asked for: the n-th try at the field that has the cursor
 function fill(n) {
@@ -110,6 +116,45 @@ function fill(n) {
   else el.value = [el.inputMode === 'decimal' || el.inputMode === 'numeric' ? '1' : 'Synthetic paper', '1.00', '2026-07-06', '8810', 'name@synthetic.invalid'][n % 5];
   el.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
+}
+// every field of the forms that page.js checks: empty where an entry is needed, then an entry of the wrong form. What is then said, and where
+function faults(generic) {
+  const out = [];
+  const beside = (el) => {
+    const msg = (el.getAttribute('aria-describedby') ?? '').split(' ').map((id) => id && document.getElementById(id)).find((x) => x && x.classList.contains('msg'));
+    if (!msg?.textContent.trim()) return { says: '', near: false };
+    const [a, b] = [el.getBoundingClientRect(), msg.getBoundingClientRect()];
+    return { says: msg.textContent, near: b.width > 0 && Math.max(b.top - a.bottom, a.top - b.bottom) < 90 && Math.max(b.left - a.right, a.left - b.right) < 40 };
+  };
+  const change = (el) => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  for (const d of document.querySelectorAll('main .body details')) d.open = true;
+  for (const form of document.querySelectorAll('main .body form')) {
+    if (form.noValidate || form.dataset.form !== undefined) continue;
+    for (const el of [...form.elements]) {
+      if (!el.matches('input:not([type="hidden"]):not([type="submit"]),select,textarea') || el.matches(':disabled') || !el.checkVisibility({ visibilityProperty: true })) continue;
+      const [name, value] = (el.dataset.if ?? '').split(':');
+      const other = name ? form.elements[name] : null;
+      const was = other?.value;
+      if (other) { other.value = value; change(other); }
+      const old = el.value;
+      const tries = [];
+      if (el.required) tries.push(['empty', () => { if (el.type === 'checkbox') el.checked = false; else if (el.type === 'radio') for (const x of form.querySelectorAll(`input[type="radio"][name="${CSS.escape(el.name)}"]`)) x.checked = false; else el.value = ''; return el.validity.valueMissing; }]);
+      const wrong = el.type === 'email' || el.type === 'url' || el.pattern ? '\u00a7 !' : '';
+      if (wrong) tries.push(['wrong', () => { el.value = wrong; return true; }]);
+      for (const [what, make] of tries) {
+        if (!make()) continue;  // a list without an empty entry always has one that is chosen
+        change(el);
+        const ok = el.checkValidity();
+        const got = ok ? { says: '', near: false } : beside(el);
+        out.push({ name: el.name || el.id, what, refused: !ok, ...got, generic: got.says === generic });
+        el.value = el.type === 'file' ? '' : old;
+      }
+      if (other) { other.value = was; change(other); }
+      // the faults stay for the picture of the whole page
+      if (tries.length) { if (el.type !== 'file' && el.type !== 'checkbox' && el.type !== 'radio') el.value = wrong || ''; if (!el.validity.valid) el.checkValidity(); }
+    }
+  }
+  return out;
 }
 const look = (n) => new Promise((go) => {
   const sheet = document.querySelector('link[rel="stylesheet"]');
@@ -212,13 +257,14 @@ function plainAddress(to) {
 }
 const fieldName = (x) => x.replace(UUID, '<id>').replace(/\d+/g, '<n>');
 
-// every step that the Worker takes from the pages of step 7: what no page shows as a button is found missing as well
+// every step that the Worker takes from these pages: what no page shows as a button is found missing as well
 const steps = (at, by) => (Array.isArray(by) ? by.map((x) => `/app/${at}/${x}`) : Object.entries(by).flatMap(([k, xs]) => xs.map((x) => `/app/${at}/${k}/${x}`)));
 const KEEP = ['save', 'archive', 'restore', 'delete'];
 const TAKEN = [...new Set([...steps('records', { customers: [...KEEP, 'take', 'file', 'filetake'], suppliers: [...KEEP, 'take', 'file', 'filetake'], products: [...KEEP, 'file', 'filetake'], taxes: KEEP, look: ['save', 'logo', 'logoremove'] }),
   ...steps('sales', SALE_STEPS), ...steps('payments', SETTLE_STEPS), ...steps('paid', PAID_STEPS), ...steps('bills', BILL_STEPS), ...steps('entries', ENTRY_STEPS), ...steps('accounts', ACCOUNT_STEPS), ...steps('bankfiles', BANK_FILE_STEPS),
   ...steps('yearend', YEAR_END_STEPS), ...steps('change', CHANGE_STEPS), ...steps('inside', INSIDE_STEPS), ...steps('dividends', DIVIDEND_STEPS), ...steps('match', ['start', 'confirm', 'join', 'undo']), ...steps('review', ['decide', 'list', 'series']),
-  ...steps('decision', ['confirm', 'decline', 'together']), ...steps('outlook', ['connect', 'disconnect']), '/app/processed/rename', '/app/reports/make', '/app/reports/release'])];
+  ...steps('decision', ['confirm', 'decline', 'together']), ...steps('outlook', ['connect', 'disconnect']), '/app/processed/rename', '/app/reports/make', '/app/reports/release',
+  ...steps('inbox', ['decide', 'change', 'recheck', 'folder', 'process']), ...steps('intake', ['request', 'cancel', 'setup']), ...steps('upload', ['begin', 'finish', 'send'])])];
 
 const [languages, styles, widths, places] = [['en', 'zh', 'zht'], ['1', '2', '3'], [1440, 1100, 390], 4];
 const items = new Map();
@@ -227,7 +273,7 @@ const put = (kind, name, does, page, more = {}) => {
   if (!items.has(k)) items.set(k, { kind, name, does, pages: [], ...more });
   if (!items.get(k).pages.includes(page)) items.get(k).pages.push(page);
 };
-const out = { pages: Object.keys(PAGES), steps: TAKEN, presses: [], keyboard: [], looks: [], errors: [], windows: 0 };
+const out = { pages: Object.keys(PAGES), steps: TAKEN, presses: [], keyboard: [], looks: [], errors: [], windows: 0, faults: [] };
 
 async function offered(t, name) {
   const got = await t.run(collect);
@@ -311,6 +357,15 @@ await each(Object.keys(PAGES).flatMap((name) => languages.map((lang) => [name, l
       out.windows += 1;
       if (got.sideways > 0 || got.cut.length || got.over.length || got.pale.length) out.looks.push({ page: name, lang, look: n, width, ...got });
     }
+  }
+  // what is wrong stands beside each field, and the messages themselves go over nothing
+  await t.run(look, '1');
+  const got = await t.run(faults, textIn(FIELD_SAYS.wrong, lang));
+  out.faults.push(...got.map((x) => ({ page: name, lang, ...x, name: fieldName(x.name) })));
+  if (got.length) for (const width of [1440, 390]) {
+    await t.size(width, width < 700 ? 844 : 900);
+    const shown = await t.run(seen);
+    if (shown.sideways > 0 || shown.cut.length || shown.over.length || shown.pale.length) out.looks.push({ page: `${name} with faults`, lang, look: '1', width, ...shown });
   }
 }));
 await b.close();

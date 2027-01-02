@@ -7,6 +7,7 @@ import { FONTS } from './fonts.js';
 import { KAI, KAIT_CHARS, KAI_CHARS, KAI_RANGE } from './kai_fonts.js';
 import { PICTURES } from './pictures.js';
 import { TOWN } from './town_pictures.js';
+import { FIELD_SAYS, PATTERN_SAYS, bindFields } from './field_script.js';
 import { LANGS } from './lang.js';
 import { SEARCH_WORDS, bindSearch, searchHtml } from './search_view.js';
 import { yearsHtml } from './years.js';
@@ -320,7 +321,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--link);vertical-al
 .field.off{display:none}
 .field .saved{color:var(--link)}
 .fixed{display:block;min-height:36px;padding:7px 0;border-bottom:1px solid var(--rule)}
-.msg{color:var(--rose)}
+.msg{color:var(--rose)}form .msg.wrong{display:block;font-size:13px;line-height:1.3;margin-top:3px;font-weight:600}form .notice.msg{color:var(--text)}
+:is(input,select,textarea)[aria-invalid=true]{border:2px solid var(--rose)}
 .lead{color:var(--soft)}
 .notice{margin:0 0 14px;padding:9px 14px;border-radius:3px;border:1px solid var(--rule);background:var(--raise);max-width:none}
 .notice.bad{background:var(--red);border-color:var(--red)}
@@ -360,7 +362,7 @@ textarea{width:100%;min-height:72px;padding:6px 10px;border:1px solid var(--edge
 .document iframe{width:100%;height:calc(100vh - 70px);border:1px solid var(--rule);background:#fff}
 .review form{margin:0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .review td form label{flex:1 1 100%}
-.review form.decide{display:block;margin:0 0 12px}.review form.decide .row{margin-top:10px}kbd{margin-left:4px;padding:0 5px;border:1px solid currentColor;border-radius:3px;font:inherit;font-size:12px;opacity:.8}.field .msg.note{color:var(--soft);font-weight:400}tr[aria-current]{background:var(--raise)}input:invalid{border-color:var(--rose)}
+.review form.decide{display:block;margin:0 0 12px}.review form.decide .row{margin-top:10px}kbd{margin-left:4px;padding:0 5px;border:1px solid currentColor;border-radius:3px;font:inherit;font-size:12px;opacity:.8}.field .msg.note{color:var(--soft);font-weight:400}tr[aria-current]{background:var(--raise)}input:user-invalid{border-color:var(--rose)}
 td select{min-width:8.5em}
 .review td button{min-height:30px;padding:3px 10px;font-size:14px}
 .statement h3{margin:18px 0 4px}details.cut{margin:0}details.cut>summary{padding:0;color:inherit;list-style:none}details.cut>summary::-webkit-details-marker{display:none}tr.bad{background:var(--raise)}.answer{position:sticky;bottom:0;z-index:2;background:var(--ground)}.answer h2{margin:0}table.correct input[type=text]{width:100%}.correct>.row{margin-top:12px}.review form.correct{display:block}
@@ -601,7 +603,7 @@ function bindPage(doc, win) {
   }
 }
 export function pageScript() {
-  return `const __name = (f) => f;\n(${bindPage.toString()})(document, window);\n(${bindSearch.toString()})(document, window, ${JSON.stringify(SEARCH_WORDS)});\n`;
+  return `const __name = (f) => f;\n(${bindPage.toString()})(document, window);\n(${bindSearch.toString()})(document, window, ${JSON.stringify(SEARCH_WORDS)});\n(${bindFields.toString()})(document, window, ${JSON.stringify(FIELD_SAYS)}, ${JSON.stringify(PATTERN_SAYS)});\n`;
 }
 
 export function frame(title, body, ctx = {}) {

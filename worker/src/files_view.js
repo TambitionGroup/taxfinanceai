@@ -6,7 +6,7 @@
 import { UUID_RE, escapeHtml as e, fileUrl } from './util.js';
 import { icon, poll, when, words } from './look.js';
 import { data, get, hidden } from './invoice_view.js';
-import { changedLines, filedHtml, filedYears, reasonAsk, reasonOf, reasonRefusal, reasonSelect, refusedHtml } from './reason_view.js';
+import { changedLines, filedHtml, filedYears, reasonAsk, reasonFields, reasonOf, reasonRefusal, reasonSelect, refusedHtml } from './reason_view.js';
 import { KIND_TEXT, OPEN, folderLink, inboxProgress, intakeRefusal, setupHtml } from './inbox_view.js';
 import { UPLOAD_CSP, lostHtml, storeNotice, uploadHtml } from './upload_view.js';
 import { outlookPanel } from './outlook_view.js';
@@ -23,15 +23,19 @@ const CODES = {
   'E-NOT-FOUND': 'the file is no longer in the Inbox', 'E-AUTH-ROLE': 'only the CPA can do this', 'E-STATE-TRANSITION': 'the file is not in a state that allows it', 'E-INPUT-FOLDER': 'this is not the link of a folder in Google Drive',
   'E-YEAR-LOCKED': 'the fiscal year of this file is closed and takes no further file', 'E-REASON-MISSING': 'the return of this year is filed; choose the reason of the change',
   'E-INBOX-DUPLICATE': 'the same content is already there under this name', 'E-INBOX-REMOVED': 'the file was taken out; take it back first', 'E-INBOX-STATE': 'the file was changed in the meantime; look at it again', 'E-INBOX-SAME': 'the file already has this year and this kind',
+  'E-INPUT-PRIVATE': 'a social insurance number does not belong here', 'E-INPUT': 'an entry is not right',
   'E-INBOX-USED': 'other entries rest on this file: a confirmed timesheet is corrected on the page Payroll, and lines that a second statement repeats count by this one', 'E-FIGURES-CHANGE': 'figures of a reviewed or filed year change; look at them and confirm', 'E-CONFIRM-PERSON': 'only the CPA or the owner can do this',
 };
+const NO_PLACE = 'choose the fiscal year or the kind';  // a correction that changes neither
 // why a file is not taken in without a look
 const FINDING = { DUPLICATE: 'The same content is already there', YEAR: 'The year does not agree', KIND: 'The kind does not agree', COMPANY: 'The document names another company', LEGIBLE: 'The document cannot be read' };
 export function filesRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
+  if (code === 'E-INPUT-MISSING' && r.field === 'kind') return NO_PLACE;
+  if (code === 'E-INPUT-TEXT' && r.empty) return CODES['E-INPUT-MISSING'];
   return reasonRefusal(r) ?? billSays(r) ?? (CODES[code] ? `${CODES[code]}${r.name ? `: ${r.name}` : ''}` : intakeRefusal(r));
 }
-export const filesLabels = () => [STATE, COPY, MAIL, SHARE, { SHARE_FAILED }, CODES, FINDING, KIND_TEXT, Object.fromEntries(FILTER)].flatMap((x) => Object.values(x));
+export const filesLabels = () => [STATE, COPY, MAIL, SHARE, { SHARE_FAILED, NO_PLACE }, CODES, FINDING, KIND_TEXT, Object.fromEntries(FILTER)].flatMap((x) => Object.values(x));
 
 export const driveFile = (id, name) => (fileUrl(id) ? `<a translate="no" href="${e(fileUrl(id))}" target="_blank" rel="noopener noreferrer">${e(name)}</a>` : data(name));
 export const openLink = (id, label) => (fileUrl(id) ? `<a href="${e(fileUrl(id))}" target="_blank" rel="noopener noreferrer">${label}</a>` : '');
@@ -49,11 +53,12 @@ const pill = (href, label, on) => (on ? `<strong class="pill">${label}</strong>`
 const count = (n) => `<span>${e(n)} ${Number(n) === 1 ? 'file' : 'files'}</span>`;
 const yearOf = (folder) => Number(folder.split('/').find((x) => /^(19|20)[0-9]{2}$/.test(x.trim())) ?? 0);
 // the one choice of the CPA on a file, an invoice or a timesheet, with a note: accept, ask for a correction, reject. The note is
-// needed for the last two. off: the choices that stand already; field: one more field above the note
-export function choiceHtml(action, keep, name, [yes, fix, no], note, off = [], field = '') {
+// needed for the last two. off: the choices that stand already; filed: the return of the year is filed, so an acceptance names its reason from the list
+export function choiceHtml(action, keep, name, [yes, fix, no], note, off = [], filed = false) {
+  const free = filed ? ` data-free="reason_code"` : '';
   const button = (v, label, ic, more) => (off.includes(v) ? '' : `<button name="${name}" value="${v}"${more}>${icon(ic)}${label}</button>`);
-  return `<form method="post" action="${action}" class="choice">${keep}${field}<textarea name="${note}" aria-label="Note" placeholder="Note" rows="1" maxlength="400" required></textarea><div class="row">`
-    + `${button(yes, 'Accept', 'yes', ' formnovalidate')}${button(fix, 'Request a correction', 'edit', ' class="quiet"')}${button(no, 'Reject', 'no', ' class="quiet"')}</div></form>`;
+  return `<form method="post" action="${action}" class="choice">${keep}${filed ? reasonSelect() : ''}<div class="field"><textarea name="${note}" aria-label="Note" placeholder="Note" rows="1" maxlength="400" required${filed ? ' data-always data-if="reason_code:OTHER"' : ''}></textarea></div><div class="row">`
+    + `${button(yes, 'Accept', 'yes', ` formnovalidate data-free="${note}"`)}${button(fix, 'Request a correction', 'edit', ` class="quiet"${free}`)}${button(no, 'Reject', 'no', ` class="quiet"${free}`)}</div></form>`;
 }
 export const noteOf = (form, name) => get(form, name).replace(/\s+/g, ' ');
 // the files of each folder under its year; `row` writes one file. empty: every folder of the Inbox, also those without a file
@@ -81,15 +86,15 @@ function changeHtml(ctx, f, keep) {
   if (f.locked) return `<button class="quiet" disabled>${icon('lock')}The fiscal year is closed</button>`;
   const found = Object.fromEntries((f.findings ?? []).map((x) => [x.code, x.proposed]));
   const option = (v, t, on) => `<option value="${e(v)}"${on ? ' selected' : ''}>${t}</option>`;
-  const why = f.processed ? reasonAsk() : '';
+  const why = f.processed ? reasonFields() : '';
   const button = (v, label, ic, quiet) => `<button name="action" value="${v}"${quiet ? ' class="quiet"' : ''}>${icon(ic)}${label}</button>`;
-  if (f.state === 'REMOVED') return `<form method="post" action="/app/inbox/change" class="choice">${keep}${why}<div class="row">${button('TAKE_BACK', 'Take back', 'refresh')}</div></form>`;
+  if (f.state === 'REMOVED') return `<form method="post" action="/app/inbox/change" class="choice">${keep}${why ? `<div class="fields">${why}</div>` : ''}<div class="row">${button('TAKE_BACK', 'Take back', 'refresh')}</div></form>`;
   const year = Number(found.YEAR ?? f.year ?? 0);
   const years = [...new Set([...ctx.years, year].filter(Boolean))].sort((a, b) => b - a);
   const kind = found.KIND ?? f.kind;
   return `<details${found.YEAR || found.KIND ? ' open' : ''}><summary>Correct or take out</summary><form method="post" action="/app/inbox/change" class="choice">${keep}`
-    + `<select name="to_year" aria-label="Fiscal year">${f.year ? '' : option('', 'Fiscal year', !year)}${years.map((x) => option(x, e(x), x === year)).join('')}</select>`
-    + `<select name="to_kind" aria-label="Kind">${f.kind ? '' : option('', 'Kind', !kind)}${Object.entries(KIND_TEXT).map(([k, t]) => option(k, t, k === kind)).join('')}</select>${why}`
+    + `<div class="fields"><div class="field"><label><span>Fiscal year</span><select name="to_year">${f.year ? '' : option('', 'Not known', !year)}${years.map((x) => option(x, e(x), x === year)).join('')}</select></label></div>`
+    + `<div class="field"><label><span>Kind</span><select name="to_kind">${f.kind ? '' : option('', 'Not known', !kind)}${Object.entries(KIND_TEXT).map(([k, t]) => option(k, t, k === kind)).join('')}</select></label></div>${why}</div>`
     + `<div class="row">${button('CHANGE', 'Save the correction', 'yes')}${button('TAKE_OUT', 'Take out', 'no', true)}</div></form></details>`;
 }
 // one file of the Inbox: its state and what can be done with it
@@ -102,9 +107,9 @@ function inboxRow(ctx, f) {
     + (f.mail ? `<br><small>From an e-mail of ${e(when(f.mail.at))}</small> ${data(f.mail.sender)}` : '')
     + (f.processed ? `<br><small>Processed as</small> ${data(f.copy_name ?? '')}` : '')
     + (f.drive_folder !== undefined && !/^pf_/.test(f.file_id) ? `<br><small>Corrected by a person; in Google Drive it lies in</small> ${data(f.drive_folder || 'Inbox')}` : '') + (f.findings?.length ? `<ul class="findings">${f.findings.map(findingHtml).join('')}</ul>` : '');
-  const choice = f.processed || f.state === 'REMOVED' ? '' : choiceHtml('/app/inbox/decide', keep, 'decision', ['ACCEPT', 'CORRECT', 'REJECT'], 'reason', { ACCEPTED: ['ACCEPT'], REJECTED: ['REJECT'], CORRECTION: ['CORRECT'] }[f.state], ctx.filed?.has(Number(f.year)) ? reasonSelect() : '');
+  const choice = f.processed || f.state === 'REMOVED' ? '' : choiceHtml('/app/inbox/decide', keep, 'decision', ['ACCEPT', 'CORRECT', 'REJECT'], 'reason', { ACCEPTED: ['ACCEPT'], REJECTED: ['REJECT'], CORRECTION: ['CORRECT'] }[f.state], ctx.filed?.has(Number(f.year)));
   const acts = (choice && f.state !== 'WAITING' ? `<details><summary>Change the decision</summary>${choice}</details>` : choice)
-    + (f.state === 'REJECTED' || f.state === 'CORRECTION' ? `<details><summary>Request a new review</summary><form method="post" action="/app/inbox/recheck">${keep}<input type="text" name="note" aria-label="What was corrected" placeholder="What was corrected" maxlength="400" autocomplete="off"><button class="quiet">${icon('refresh')}Request the review</button></form></details>` : '')
+    + (f.state === 'REJECTED' || f.state === 'CORRECTION' ? `<details><summary>Request a new review</summary><form method="post" action="/app/inbox/recheck">${keep}<div class="field"><label><span>What was corrected</span><input type="text" name="note" maxlength="400" autocomplete="off"></label></div><div class="row"><button class="quiet">${icon('refresh')}Request the review</button></div></form></details>` : '')
     + changeHtml(ctx, f, keep);
   return `<tr><td>${driveFile(f.file_id, f.name)}</td><td>${state}</td><td class="acts">${acts}</td></tr>`;
 }
@@ -230,7 +235,7 @@ export async function inboxPost(action, form, cid, { call }) {
   const q = Object.fromEntries(['year', 'folder', 'state'].map((k) => [k, get(form, `q_${k}`)]).filter(([, v]) => v));
   const page = BACK.includes(get(form, 'back')) ? get(form, 'back') : 'inbox';  // the page the form stands on
   const view = page === 'inbox' ? query(filesQuery({ searchParams: new URLSearchParams(q) })) : backView(form);
-  const no = (r) => ({ view, page, ok: false, text: `Not done: ${filesRefusal(r)}.`, more: refusedHtml(r) });
+  const no = (r) => ({ view, page, ok: false, text: `Not done: ${filesRefusal({ ...r, empty: r.field && !get(form, r.field) })}.`, more: refusedHtml(r), why: r });
   if (action === 'recheck') {
     const r = await call('inbox_recheck', { company_id: cid, file_id: get(form, 'file_id'), ...(get(form, 'note') ? { note: get(form, 'note') } : {}) });
     return r.ok ? { view, page, ok: true, text: 'The review is requested. The CPA sees the file as waiting for review.', woke: { tool: 'inbox_recheck', r } } : no(r);
