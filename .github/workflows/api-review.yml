@@ -1,0 +1,116 @@
+# Copyright 2026 the TaxFinanceAI authors
+# SPDX-License-Identifier: Apache-2.0
+# One review round of a pull request by the Claude API (TFAI-DEC-DEVOPS-008). Started by hand only, from main only;
+# never by a pull request. The reviewed commit is read with git and none of its code runs. It reviews and runs no test.
+#   count   counts the input tokens of the round, free of charge, and writes nothing to the pull request
+#   review  sends the parts to the API (paid) and puts the result into the pull request as one comment
+# The job that calls the API cannot write to the repository; the job that writes the comment cannot call the API.
+# Sign-in by Workload Identity Federation: no API key. The four identifiers are repository secrets.
+name: api-review
+run-name: "review of #${{ inputs.pr }}, round ${{ inputs.round }}, ${{ inputs.mode }}"
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of the pull request
+        type: string
+        required: true
+      commit:
+        description: Head commit to review (full SHA)
+        type: string
+        required: true
+      round:
+        description: Round
+        type: choice
+        options: ['1', '2', '3']
+        required: true
+      mode:
+        description: count is free, review is paid
+        type: choice
+        options: [count, review]
+        default: count
+        required: true
+      since:
+        description: 'Round 2 and 3: the last reviewed commit (full SHA)'
+        type: string
+      findings:
+        description: 'Round 2 and 3: the blocking findings that were corrected, one on each line'
+        type: string
+      brief:
+        description: 'File of the reviewed commit with the scope and the acceptance criteria, for example docs/reviews/x.md'
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: api-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write       # the identity token that the Claude API takes instead of a key
+    outputs:
+      comment: ${{ steps.review.outputs.comment }}
+      complete: ${{ steps.review.outputs.complete }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install the locked client of the Claude API
+        run: pip install -q --require-hashes -r requirements-review.lock
+      - name: Review
+        id: review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          COMMIT: ${{ inputs.commit }}
+          ROUND: ${{ inputs.round }}
+          MODE: ${{ inputs.mode }}
+          SINCE: ${{ inputs.since }}
+          FINDINGS: ${{ inputs.findings }}
+          BRIEF: ${{ inputs.brief }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ secrets.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ secrets.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+        run: python tools/review_api.py
+      - name: Keep the whole result
+        if: always() && inputs.mode == 'review'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: api-review-${{ inputs.pr }}-round-${{ inputs.round }}-${{ github.run_id }}
+          path: review-result.json
+          if-no-files-found: warn
+          retention-days: 90
+
+  comment:
+    needs: review
+    if: needs.review.outputs.comment != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Put the result into the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          BODY: ${{ needs.review.outputs.comment }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[0-9]+$ ]]
+          jq -n '{body: env.BODY}' | gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --input - --jq .html_url
+      - name: An incomplete round does not pass
+        env:
+          COMPLETE: ${{ needs.review.outputs.complete }}
+        run: '[ "$COMPLETE" = yes ]'
