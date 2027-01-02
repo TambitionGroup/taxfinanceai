@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:statement_import",
  "title": "statement_import",
- "description": "Import a statement CSV source for an account with opening/closing balances; checks the balance. A confirmed reading of a PDF bank or card statement is imported with record_id. An import without a closing balance is held (INCOMPLETE_STATEMENT) and records nothing.",
+ "description": "Import a statement CSV source for an account with opening/closing balances; checks the balance. A confirmed reading of a PDF bank, card or investment statement is imported with record_id. An import without a closing balance is held (INCOMPLETE_STATEMENT) and records nothing.",
  "x-read-only": false,
  "type": "object",
  "properties": {

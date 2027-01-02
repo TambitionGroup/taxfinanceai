@@ -106,6 +106,55 @@ Only the installation that is the platform needs these; the other two editions l
 5. **AI.** On the page Administration enter the model, its price per million tokens with the first day and the source, the amount per month for the whole platform, and an allowance for each account (0 at first). The switch stays off until the Owner decides otherwise. Compare the amounts of a closed month with the bill of the service there.
 6. **Self-registration** stays off until the Owner opens the platform. It cannot be switched on before terms of use are published on the same page.
 
+### 3.3 The owner's own Outlook mailbox (TFAI-DEC-NEXT-007; OD-206, OD-207)
+
+Only for an installation whose owner wants the invoices of an Outlook mailbox to come in by themselves. Without the three secrets nothing else changes, and the button **Connect Outlook** stays grey.
+
+1. **Registration at Microsoft** (free, [Microsoft Entra admin center](https://entra.microsoft.com) → App registrations). Accounts: any Microsoft Entra tenant and personal Microsoft accounts. Platform *Web* with the redirect URI `<PUBLIC_ORIGIN>/app/outlook/callback`; Microsoft compares it character by character. Delegated permissions of Microsoft Graph: `Mail.Read` and `offline_access`. `User.Read`, which Microsoft adds by itself, does no harm; the program does not ask for it. Never add `Mail.ReadWrite`, `Mail.Send` or an application permission.
+2. **Three secrets of the Worker.** Microsoft shows the value of a client secret only once. None of the three is in the repository, a message or the database.
+
+   ```sh
+   npx wrangler secret put MS_CLIENT_ID          # Application (client) ID
+   npx wrangler secret put MS_CLIENT_SECRET      # the value of the client secret, not its ID
+   npx wrangler secret put MS_SECRET_ENDS        # its last day, YYYY-MM-DD
+   ```
+
+   `STORE_KEY` (§3.2) must be set: it encrypts the permission that Microsoft gives. The settings page warns 30 days before the last day of the secret.
+3. **Agent in Google.** Paste the current `agent/k4/desk.js` and `agent/k4/intake.js` into the Apps Script project.
+4. **Folder and sign-in.** In Outlook create the mail folder that the settings page names (`Invoice <company code>`), at the top level or directly in the Inbox. Then press **Connect Outlook** and accept. The page of Microsoft shows the name of the registration.
+5. **Trial of the real connection** with invented invoices, before the function counts as working. Until every row has passed, report it as NOT_EXECUTED. The state is always reported in four parts: implementation, automated tests, trial of the real connection, readiness for production.
+   The program reads only: it checks the permissions of every access that Microsoft gives, knows six reading calls of Microsoft Graph (`outlook.js`), and the outgoing guard of the Worker refuses every method but GET at that host (`egress.js`).
+
+   | # | Step | Expect |
+   |---|---|---|
+   | 1 | Connect Outlook | "Connected", the mailbox shown only in part |
+   | 2 | One message with a PDF and one whose text is the invoice lie in the folder; read the Inbox | two files in the Inbox folder of the company, each with its message named as the source |
+   | 3 | Read the Inbox again; then let Claude look at the same folder | nothing is saved twice |
+   | 4 | The day after, read again | the access was renewed without a sign-in ("Permission renewed") |
+   | 5 | Look at the two messages in Outlook | unchanged: not moved, not marked as read, not answered |
+   | 6 | Disconnect | nothing more is read; the files saved before stay |
+
+6. **New secret.** Create the second secret at Microsoft, enter it (step 2) together with its last day, read the Inbox once, then delete the old one at Microsoft. The connection stays.
+7. **New web address** (§3.1). Add the redirect URI of the new address to the registration first. The connection that exists goes on.
+
+**Limit of a registration that other programs use as well.** Each program can have its own redirect URI, database and encryption key, so permissions and documents of this program are not visible to the others. The identity itself is not separate:
+
+- The page of Microsoft shows one name for all of them. Whoever takes the consent back at Microsoft ends the access of all of them.
+- All use the same client secret. Whoever knows it can act towards Microsoft as any of them. A change of the secret must reach all of them before the old one is deleted; such a registration holds [at most two secrets](https://learn.microsoft.com/en-us/entra/identity-platform/supported-accounts-validation).
+- Microsoft can give a program [every permission that a person has granted to its registration](https://learn.microsoft.com/en-us/entra/msal/javascript/browser/resources-and-scopes#consent-lifetime), whatever it asked for. The program therefore checks each access and refuses one that could change or send mail (`E-MAIL-WIDE`); nothing is read until that permission is gone or the program has a registration of its own.
+- Microsoft itself advises [a registration for each program](https://learn.microsoft.com/en-us/security/zero-trust/develop/app-registration#app-registration-best-practices).
+
+**Way to a registration of its own (prepared, not carried out; needs the Owner's approval).** No change of the program or the database is needed.
+
+1. Make a new registration as in step 1, with the name of this program and the same redirect URI, and a client secret of its own.
+2. In the settings press **Disconnect**. The permission of the shared registration is erased here.
+3. Enter the three secrets with the new values (step 2 above).
+4. Press **Connect Outlook** and accept once. Messages taken before are known by sender, time and subject, not by the registration, so none comes in twice.
+5. Repeat rows 1 to 5 of the trial.
+6. In the shared registration remove the redirect URI of this program. If its secret was known to more people than necessary, create a new one there for the other programs.
+
+To go back before step 6: Disconnect, enter the former three values, connect again.
+
 ## 4. Google OAuth client (Owner)
 
 Create an OAuth client of type *Web application* with these settings:

@@ -23,7 +23,7 @@ export const OPEN = { INBOX_WAITING: ['Files wait in the Inbox', 'inbox'], READI
   BANK_ACCOUNT_NOT_LINKED: ['A bank account has no account in the ledger', '#accounts'], RATE_MISSING: ['An exchange rate is missing', 'rates'] };
 const GAP = { LEDGER_DAYS: 'The ledger has no entries for these days', YEAR_RUNNING: 'The year is still running: compared up to this day', NO_TRIAL_BALANCE: 'No trial balance of the last day of the year', TB_OTHER_DAY: 'The trial balance is of another day', RATE_MISSING: 'An exchange rate is missing',
   BANK_ACCOUNT_NOT_LINKED: 'The bank account has no account in the ledger', STATEMENT_DAYS: 'No statement for these days', BALANCE_NOT_COMPARED: 'The balance at the end of the year is not compared', PAYROLL_DRAFT: 'Pay that is not final yet', PAYROLL_NOT_KEPT: 'The ledger has wages, but no payroll is kept here',
-  MAILBOX_NOT_READ: 'The mailbox has not been looked at since the end of the year' };
+  MAILBOX_NOT_READ: 'The mailbox has not been looked at since the end of the year', INVESTMENT_NOT_CONFIRMED: 'The investment statement was read once only and is not confirmed' };
 const WHY = { RATE_MISSING: 'an exchange rate is missing', OPENING_OPEN: 'the opening balance is not confirmed' };
 const PART = { WAGES: 'Gross pay', EMPLOYER: 'Contributions of the employer', INCOME_TAX: 'Corporate income tax', PAYROLL: 'Payroll remittance' };
 const WHAT = { PAID: 'GST/HST paid', REFUND: 'GST/HST refund', INSTALMENT: 'Instalment', PAYMENT: 'Payment' };

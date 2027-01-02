@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:sale_set",
+ "title": "sale_set",
+ "description": "Prepare or change a draft of a quote, an invoice or a recurring invoice. values: customer (id from catalog_list), date, currency, language EN, ZH or ZHT, title, reference, terms or due, until (quote), discount_kind and discount, notes, footer, lines [{product, description, quantity, unit, price, taxes [codes], account, tag}]; for a recurring invoice every, unit, first, end_kind, end_day, end_count. To change one: id and version_no. E-FIELDS names every field with a fault. Only a person in the web app opens a quote or issues an invoice.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "id": {
+   "type": "string"
+  },
+  "kind": {
+   "type": "string"
+  },
+  "new_id": {
+   "type": "string"
+  },
+  "values": {
+   "type": "object"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

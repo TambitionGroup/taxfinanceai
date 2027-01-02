@@ -22,7 +22,7 @@ from .test_wp03_exceptions import STATEMENT, ok, pdf, reading, val
 from .test_wp09a_backup import binding_of
 from .test_worker import _uri, run_node
 
-NODE_TESTS = 11
+NODE_TESTS = 12
 REGION = {"x": 0.55, "y": 0.62, "w": 0.3, "h": 0.04}
 
 
@@ -211,7 +211,7 @@ def test_the_migration_is_reversible(vw):
                         "md5(pg_get_functiondef('public.tfai_extraction_get_do(uuid,jsonb)'::regprocedure))")[0]
 
     fwd = state()
-    assert fwd[:3] == (81, "{record_id,source_id,review}", True)
+    assert fwd[:3] == (82, "{record_id,source_id,review}", True)
     res = inst.manage("migrate", "--database", "operator", "sources", "0013_wp03_formats", check=False)
     assert res.returncode == 0, res.stdout + res.stderr
     back = state()

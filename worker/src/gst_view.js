@@ -12,7 +12,7 @@ const STATE = { RUNNING: 'Still running', TO_PREPARE: 'To be prepared', PREPARED
 const LINE = { 101: 'Sales and other revenue', 103: 'GST/HST collected or collectible', 104: 'Adjustments to be added', 105: 'Total of tax and adjustments', 106: 'Input tax credits', 107: 'Adjustments to be deducted', 108: 'Total of credits and adjustments', 109: 'Net tax',
   110: 'Instalments of the period', 114: 'Refund claimed', 115: 'Amount owing' };
 const HELD = { NO_BUYER: 'The name of the company is missing', NO_SUPPLIER_NUMBER: 'The GST/HST number of the supplier is missing', WRONG_RATE: 'Another tax rate than the place has', DUPLICATE: 'The same document twice', NO_TAX_CHARGED: 'No GST/HST was charged',
-  TAX_NOT_REGISTERED: 'Tax before the registration', BAD_ARITHMETIC: 'The amounts do not add up', RATE_MISSING: 'The exchange rate is missing', RATE_FETCHING: 'The exchange rate is being fetched', WRITTEN_OFF: 'Written off: ask the CPA about bad debt relief', OTHER_BUYER: 'Another buyer', NOT_REGISTERED: 'The reading cannot be used',
+  TAX_NOT_REGISTERED: 'Tax before the registration', BAD_ARITHMETIC: 'The amounts do not add up', SMALL_DIFFERENCE: 'The parts and the total differ by a small amount', RATE_MISSING: 'The exchange rate is missing', RATE_FETCHING: 'The exchange rate is being fetched', WRITTEN_OFF: 'Written off: ask the CPA about bad debt relief', OTHER_BUYER: 'Another buyer', NOT_REGISTERED: 'The reading cannot be used',
   ASSET_OR_EXPENSE: 'An asset or an expense?', LEDGER_MISSING: 'Not in the ledger', PAID_NO_LINE: 'No bank line' };
 const CHANGE = { SALE_ADDED: 'A sale that was not in it', SALE_GONE: 'A sale that is no longer there', SALE_CHANGED: 'A sale with other amounts', CREDIT_GONE: 'A credit that is no longer supported', CREDIT_CHANGED: 'A credit with another amount' };
 const METHOD = { REGULAR: 'Regular method', QUICK: 'Quick Method' };
@@ -61,7 +61,9 @@ function returnHtml(ctx, p) {
     + (r ? `${table(['Line', 'What it is', '#Amount'], Object.keys(LINE).filter((k) => p.lines[k] || [101, 103, 106, 109].includes(Number(k))).map((k) => `<tr><td>${k}</td><td>${e(LINE[k])}</td>${num(p.lines[k])}</tr>`))}`
       + `<p><span>${e(METHOD[other])}</span>: ${minor(r.checks.compare[other])}. <span>Tax on the sales</span>: <span>${agrees(tie.collected_documents, tie.collected_ledger)}</span>. <span>Tax credits</span>: <span>${agrees(tie.input_documents, tie.input_ledger)}</span>.${Number(r.checks.unconfirmed) ? ` <span>${e(r.checks.unconfirmed)} documents are not confirmed yet.</span>` : ''}</p>`
       + (held.length ? `<details><summary>Documents to look at (${held.length})</summary>${table(['Date', 'Document', '#Tax at stake', 'Why'], held.map((h) => `<tr><td>${e(h.issue)}</td><td>${data(`${h.party} ${h.number ?? ''}`.trim())}</td>${num(h.stake)}<td>${h.codes.filter((c) => HELD[c]).map((c) => `<span>${e(HELD[c])}</span>`).join(', ')}</td></tr>`))}`
-        + `<p><a href="/app/c/${ctx.id}/invoices?side=EXPENSE#problems">Answer them on the page Invoices</a></p></details>` : '') : '')
+        + `<p><a href="/app/c/${ctx.id}/invoices?side=EXPENSE#problems">Answer them on the page Invoices</a></p></details>` : '')
+      // step 7: the tax of a write-off on line 107, and of what was paid after all on line 104; each opens its record
+      + (r.bad_debts?.length ? `<details><summary>Bad debts in it (${r.bad_debts.length})</summary>${table(['Day', 'What', 'Invoice', '#Tax'], r.bad_debts.map((b) => `<tr><td>${e(b.day)}</td><td>${b.what === 'OFF' ? 'Written off' : 'Paid after all'}</td><td><a href="/app/c/${ctx.id}/payments?id=${e(b.id)}" translate="no">${e(b.number)}</a></td>${num(b.tax)}</tr>`))}</details>` : '') : '')
     + ((p.changes ?? []).length ? `<h4>What the documents say now</h4>${table(['What', 'Document', '#Tax in the return', '#Tax now'], p.changes.map((c) => `<tr><td>${e(CHANGE[c.code] ?? words(c.code))}</td><td>${data(`${c.party} ${c.number ?? ''}`.trim())}</td>${num(c.was)}${num(c.now)}</tr>`))}<p>The return stays as it was handed in. A change is asked for at the CRA.</p>` : '')
     + (p.filed ? ((p.changes ?? []).length ? ctx.form('amend', hidden('period_end', p.to), 'Draft the changed return', 'play', true) : '') : ctx.form('prepare', hidden('period_end', p.to), r ? 'Prepare it again' : 'Prepare it', 'play', true)) + '</section>';
 }
@@ -83,7 +85,8 @@ function accountHtml(ctx, st) {
   const rows = st.account ?? [];
   const events = [...(st.events ?? [])].reverse();
   const name = Object.fromEntries(KIND);
-  return `<h2 id="account">Account with the CRA</h2>${rows.length ? `<p>A plus is owed to the CRA, a minus to the company.</p>${table(['Day', 'What', 'Reporting period', '#Amount', '#Balance'], rows.map((a) => `<tr><td>${e(a.day)}</td><td>${e(name[a.kind])}</td><td>${e(a.period_end ?? '')}</td>${num(a.amount)}${num(a.balance)}</tr>`))}` : '<p>Nothing is recorded yet.</p>'}`
+  const entryOf = Object.fromEntries(events.map((x) => [x.event_id, x.entry_no]));
+  return `<h2 id="account">Account with the CRA</h2>${rows.length ? `<p>A plus is owed to the CRA, a minus to the company.</p>${table(['Day', 'What', 'Reporting period', '#Amount', '#Balance'], rows.map((a) => `<tr><td>${e(a.day)}</td><td>${e(name[a.kind])}${entryOf[a.event_id] ? `<br><a href="/app/c/${ctx.id}/transactions?id=${e(entryOf[a.event_id])}">Entry in the books</a>` : ''}</td><td>${e(a.period_end ?? '')}</td>${num(a.amount)}${num(a.balance)}</tr>`))}` : '<p>Nothing is recorded yet.</p>'}`
     + (events.length ? `<details><summary>Take a record back</summary>${ctx.form('void', `<div class="fields">${select('event_id', 'Record', events.map((x) => `<option translate="no" value="${e(x.event_id)}">${e(`${x.day} ${x.kind} ${x.period_end ?? ''}`)} ${minor(x.amount_minor)}</option>`).join(''))}${text('reason', 'Reason')}</div>`, 'Take it back')}</details>` : '');
 }
 

@@ -9,7 +9,7 @@ import pytest
 
 from .test_worker import run_node
 
-FILES = {"test/rates.test.mjs": 4, "test/invoice_review.test.mjs": 10, "test/year_import.test.mjs": 8, "test/k4_reader.test.mjs": 8, "test/bookkeeping.test.mjs": 9,
+FILES = {"test/rates.test.mjs": 5, "test/invoice_review.test.mjs": 12, "test/year_import.test.mjs": 8, "test/k4_reader.test.mjs": 8, "test/bookkeeping.test.mjs": 9,
          "test/inbox_change.test.mjs": 5, "test/settings_papers.test.mjs": 7, "test/marks.test.mjs": 3, "test/push.test.mjs": 7}
 
 

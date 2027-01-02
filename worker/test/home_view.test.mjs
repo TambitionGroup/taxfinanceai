@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { accountsHtml, documentsHtml, factsHtml, greeting, groupHtml, heroHtml, homeHtml, matters, nextFields, yearHtml } from '../src/home_view.js';
 import { CHIPS, answer, monthOf, ruleOf } from '../src/ask.js';
-import { acceptanceHtml, confirmListHtml, confirmRecordHtml } from '../src/review_view.js';
+import { acceptanceHtml, chooseInput, confirmListHtml, confirmRecordHtml } from '../src/review_view.js';
 import { areasHtml } from '../src/areas_view.js';
 import { untranslated } from './chinese.mjs';
 
@@ -151,6 +151,37 @@ test('a statement says why it is used without a confirmation, or why it waits, i
   assert.equal((all.match(/<li>[^<]*\.<\/li>/g) ?? []).length, codes.length, 'every reason of the database is a sentence');
   const pages = [used, waits, all, acceptanceHtml({ holds: false, accepted_at: 'x' }), confirmListHtml({ ok: true, records: [] }, 'i').body];
   assert.deepEqual([...new Set(pages.flatMap(untranslated))], []);
+});
+
+test('the user of a CPA is told that the decisions wait for the CPA (R-246, 5.35)', () => {
+  const titles = (client) => matters({ ...QUIET, n: { decisions: 1 }, proposals: [{}, {}], client }).filter((m) => ['decisions', 'proposals'].includes(m.key)).map((m) => m.title);
+  assert.deepEqual(titles(true), ['1 decision waits for your CPA', '2 proposals wait for the approval of your CPA']);
+  assert.deepEqual(titles(false), ['1 decision waits for you', '2 proposals wait for your approval']);
+  for (const x of titles(true)) assert.deepEqual(untranslated(`<p>${x}</p>`), []);
+});
+
+// R-242 (7.23 to 7.25): a paper with figures is read twice; what differs stands beside the document and a person chooses
+test('a notice, a return, statements of a CPA and an investment statement: read once, agreed, or two readings side by side', () => {
+  const v = (key, value, more = {}) => ({ value_id: key, key, value, value_sha256: 'h', present: true, state: 'VALIDATED', usable: false, locator: {}, ...more });
+  const one = '11111111-1111-4111-8111-111111111111';
+  const rec = (q, more = {}) => confirmRecordHtml({ ok: true, records: [{ record_id: one, kind: 'TAX_RETURN', state: 'ACTIVE', currency: 'CAD', values: [v('line.300', '1200.00'), v('line.360', '900.00')], second_reading: q, ...more }] }, 'c', 'i').body;
+  const once = rec(null), used = rec({ holds: true, accepted_at: 'x', reasons: [], differences: [] });
+  assert.ok(once.includes('Read once. Your AI assistant reads it a second time') && used.includes('Used without your confirmation: two readings agree.') && !used.includes('the balances add up'));
+  const differ = { holds: false, accepted_at: null, reasons: ['READINGS_DIFFER'], differences: [{ key: 'line.300', difference: 'DIFFERENT', second: '1,300.00' }, { key: 'currency', difference: 'DIFFERENT', second: 'USD' }, { key: 'line.<b>', difference: 'ONLY_IN_SECOND', second: '<i>7</i>' }] };
+  const both = rec(differ), f = both.match(/<section class="panel" id="choose">[^]*?<\/section>/)[0];
+  assert.ok(both.includes('Two readings of this document differ.') && !both.includes('The two readings differ at:'));
+  assert.deepEqual([...f.matchAll(/name="key_(\d)" value="([^"]*)"/g)].map((m) => m[2]), ['line.300', 'currency', 'line.&lt;b&gt;']);
+  assert.ok(f.includes('action="/app/extraction/choose"') && f.includes('1200.00') && f.includes('1,300.00') && f.includes('USD') && f.includes('not present') && !f.includes('<i>7') && f.includes('&lt;i&gt;7'));
+  assert.equal((f.match(/type="radio"/g) ?? []).length, 6);
+  assert.ok(!/type="radio"[^>]*checked/.test(f), 'nobody is chosen beforehand');
+  for (const t of [rec({ ...differ, accepted_at: 'x' }), rec(differ, { state: 'SUPERSEDED' }), rec({ ...differ, differences: [] }), rec(differ, { kind: 'BANK_STATEMENT' })]) assert.ok(!t.includes('id="choose"'));
+  const checks = rec({ holds: false, accepted_at: null, reasons: ['CHECK_FAILED'], differences: [] });
+  assert.ok(checks.includes('The figures or dates of the document do not agree.'));
+  assert.deepEqual([...new Set([once, used, both.replace('Line.&lt;b&gt;', ''), checks].flatMap(untranslated))].filter((x) => !/&lt;/.test(x)), []);
+  const form = (o) => new URLSearchParams({ record_id: one, key_0: 'line.300', key_1: 'currency', ...o });
+  assert.deepEqual(chooseInput(form({ take_0: 'SECOND', take_1: 'FIRST' })), { input: { record_id: one, choices: [{ key: 'line.300', take: 'SECOND' }, { key: 'currency', take: 'FIRST' }] } });
+  assert.deepEqual(chooseInput(form({ take_1: 'SECOND' })).input.choices, [{ key: 'currency', take: 'SECOND' }]);
+  assert.deepEqual([chooseInput(form({ take_0: 'BOTH' })).refused, chooseInput(form({ record_id: 'x', take_0: 'FIRST' })).refused], ['NONE', 'Malformed request.']);
 });
 
 // OD-115, small part: six areas on Home, all of one fiscal year (Owner 2026-12-24: every one-click generation works by fiscal year)

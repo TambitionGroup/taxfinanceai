@@ -26,8 +26,10 @@ export const GROUPS = { company: ['Company', 'company', 'settings'], documents: 
 export const goneOf = (y) => y.rows.map((r) => ({ name: r.name, data: r.data,
   months: r.months.filter((m) => m.state === 'MISSING').map((m) => m.month) })).filter((r) => r.months.length);
 
+const DIVIDEND_STEP = { PAYABLE: 'Pay this share from your own bank', CHECK: 'Look at this payment', OFFERED: 'Accept this plan or not' };
+
 // client: the user is a client, who sees the to-dos given to them, the deadlines and the documents that are missing
-export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [], notices = [], letters = 0, unread = 0, client = false, store = '' }) {
+export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [], notices = [], letters = 0, unread = 0, sales = {}, bills = 0, clarify = 0, files = 0, dividends = [], client = false, store = '' }) {
   const out = [];
   const add = (key, group, title) => out.push({ key, group, title });
   const cur = st.pending ?? st.accepted;
@@ -58,9 +60,20 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
   if (n.exceptions) add('problems', 'figures', `${n.exceptions} ${plural(n.exceptions, 'problem is', 'problems are')} open`);
   if (n.areas && !client) add('areas', 'decisions', 'The office areas of the client wait for you');
   if (n.answered && !client) add('answers', 'decisions', `${n.answered} ${plural(n.answered, 'answer', 'answers')} of the client ${plural(n.answered, 'waits', 'wait')} for you`);
-  if (n.decisions) add('decisions', 'decisions', `${n.decisions} ${plural(n.decisions, 'decision waits', 'decisions wait')} for you`);
-  if (proposals.length) add('proposals', 'decisions', `${proposals.length} ${plural(proposals.length, 'proposal waits', 'proposals wait')} for your approval`);
+  if (n.decisions) add('decisions', 'decisions', `${n.decisions} ${plural(n.decisions, 'decision waits', 'decisions wait')} for ${client ? 'your CPA' : 'you'}`);
+  if (proposals.length) add('proposals', 'decisions', `${proposals.length} ${plural(proposals.length, 'proposal waits', 'proposals wait')} for ${client ? 'the approval of your CPA' : 'your approval'}`);
   if (payroll.length) add('payroll', 'figures', `${payroll.length} ${plural(payroll.length, 'step of the payroll waits', 'steps of the payroll wait')} for you`);
+  // R-255, R-256: what a recurring invoice prepared waits until a person issued it, and a reminder until it is written or the invoice is paid
+  if (sales.drafts) add('saledrafts', 'figures', `${sales.drafts} ${plural(sales.drafts, 'draft of a recurring invoice waits', 'drafts of recurring invoices wait')} to be issued`);
+  if (sales.reminders) add('reminders', 'figures', `${sales.reminders} ${plural(sales.reminders, 'reminder to a customer is', 'reminders to customers are')} due`);
+  // R-262: an accepted invoice that is not in the books yet, because something is still needed
+  if (bills && !client) add('bills', 'figures', `${bills} accepted ${plural(bills, 'invoice is', 'invoices are')} not booked yet`);
+  // R-263, R-265: a confirmed bank line of the books that are kept here stands under "To be clarified" until somebody says what it was for
+  if (clarify && !client) add('clarify', 'figures', `${clarify} ${plural(clarify, 'bank line waits', 'bank lines wait')} for the purpose`);
+  // R-268: a file of the bank that did not fit as it stands; nothing of it is stored until a person answered
+  if (files && !client) add('files', 'figures', `${files} ${plural(files, 'file of the bank needs', 'files of the bank need')} an answer`);
+  // R-273: a share of a dividend whose day of payment has come, a payment that differs from the resolution, and a plan that nobody accepted yet
+  if (dividends.length && !client) add('dividends', 'decisions', `${dividends.length} ${plural(dividends.length, 'step of a dividend waits', 'steps of dividends wait')} for you`);
   const open = invoices.reduce((s, x) => s + x.problems, 0);
   if (open) add('invoices', 'figures', `${open} ${plural(open, 'question about invoices is', 'questions about invoices are')} open`);
   if (!urgent) due();
@@ -68,7 +81,7 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
   const gone = years.reduce((s, y) => s + goneOf(y).reduce((k, r) => k + r.months.length, 0), 0);
   if (gone) add('missing', 'documents', `${gone} ${plural(gone, 'document has', 'documents have')} not arrived`);
   // what the CPA has to do stays in the list, so that the four windows show it, but it is not the client's matter
-  if (client) return out.map((m) => ({ ...m, mine: ['todos', 'messages', 'due', 'missing'].includes(m.key) }));
+  if (client) return out.map((m) => ({ ...m, mine: ['todos', 'messages', 'due', 'missing', 'saledrafts'].includes(m.key) }));
   return st.accepted ? [...out.filter((m) => m.key !== 'fields'), ...out.filter((m) => m.key === 'fields')] : out;
 }
 
@@ -85,7 +98,7 @@ export function greeting(now = new Date(), look = '3') {
 
 // R-038: where the items of a matter are. A matter that is answered on the Home page itself stays there.
 const PLACE = { start: 'settings', fields: 'settings', settings: 'settings', agent: 'inbox', due: 'calendar', inbox: 'inbox?state=WAITING&amp;year=all', unread: 'inbox',
-  readings: 'confirm', lines: 'bookkeeping', problems: 'confirm', areas: 'costs#home', answers: 'decisions', decisions: 'decisions', payroll: 'payroll', invoices: 'invoices', todos: 'confirm#todos', messages: 'messages', letters: 'cra', notices: 'cra' };
+  readings: 'confirm', lines: 'bookkeeping', problems: 'confirm', areas: 'costs#home', answers: 'decisions', decisions: 'decisions', payroll: 'payroll', invoices: 'invoices', todos: 'confirm#todos', messages: 'messages', letters: 'cra', notices: 'cra', saledrafts: 'sales?kind=invoices&amp;state=draft', reminders: 'sales?kind=invoices&amp;state=remind', bills: 'bills?view=waits', clarify: 'transactions?state=clarify', files: 'bookkeeping#files', dividends: 'dividends' };
 const placeOf = (cid, key) => (PLACE[key] ? `/app/c/${e(cid)}/${PLACE[key]}` : homeAt(cid, key));
 
 // the page of one window: exactly the matters that its number counts, each with the way to its items
@@ -249,6 +262,18 @@ export function matterHtml(m, d, x, c, csrf) {
   } else if (m.key === 'invoices') {
     say.body = `<p>The last check found them. Each has one answer, on the pages Sales and payments and Purchases.</p><ul class="gone">${d.invoices.map((x) => `<li><a href="${at}/invoices?side=${e(x.side)}&amp;year=${e(x.year_name)}#problems">`
       + `${x.side === 'INCOME' ? 'Invoices to customers' : 'Invoices from suppliers'}</a>, ${yearName(x.year_name)}: <span>${e(x.problems)}</span></li>`).join('')}</ul>`;
+  } else if (m.key === 'saledrafts') {
+    say.body = `<p>Look at each one, change what is different this time and issue it. Nothing is issued by itself.</p><div class="row">${link(`${at}/sales?kind=invoices&amp;state=draft`, 'Open the drafts', 'sales')}</div>`;
+  } else if (m.key === 'reminders') {
+    say.body = `<p>These invoices are not paid. The page has the text of the mail ready; a reminder that is noted as written leaves this list until the next one is due.</p><div class="row">${link(`${at}/sales?kind=invoices&amp;state=remind`, 'Open these invoices', 'sales')}</div>`;
+  } else if (m.key === 'bills') {
+    say.body = `<p>Something is still needed before they stand in the books: an exchange rate, the first day of use, or whether it is the same purchase as a bill that was entered by hand. The reason stands beside each.</p><div class="row">${link(`${at}/bills?view=waits`, 'Open these invoices', 'purchases')}</div>`;
+  } else if (m.key === 'clarify') {
+    say.body = `<p>These lines are confirmed and stand under "To be clarified" in the books. Say what each one was for; many lines can be given their purpose at once.</p><div class="row">${link(`${at}/transactions?state=clarify`, 'Open these bank lines', 'workpapers')}</div>`;
+  } else if (m.key === 'files') {
+    say.body = `<p>None of their lines is stored. The reason stands beside each file, with the figures that do not fit and what can be done.</p><div class="row">${link(`${at}/bookkeeping#files`, 'Open these files', 'workpapers')}</div>`;
+  } else if (m.key === 'dividends') {
+    say.body = `<ul class="gone">${d.dividends.map((x) => `<li><a href="${at}/dividends?id=${e(x.id)}">${DIVIDEND_STEP[x.what]}</a> ${own([x.name, money(x.minor, 'CAD'), x.day].filter(Boolean).join(' · '))}</li>`).join('')}</ul><p>The system never pays. It only notes what the bank statement shows.</p>`;
   } else if (m.key === 'missing') {
     say.body = `${missingHtml(years)}<p>Put them into the Inbox folder of this company in Google Drive. ${free && !d.client ? 'Then press the button to read the Inbox again.' : ''}</p><div class="row">`
       + `${free && !d.client ? post('/app/intake/request', '', 'Read the Inbox again', 'refresh') : ''}${link(`${at}/inbox`, 'Open the Inbox page', 'inbox')}${d.client ? '' : link(`${at}/import`, 'Import the year', 'play')}</div>`;

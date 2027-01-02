@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:bank_files_do",
+ "title": "bank_files_do",
+ "description": "Only for a person in the web app: settle an OFX, QBO or QFX statement of a bank that waits or was stopped (line_confirm_list shows such files). ACCOUNT names the account it belongs to; OWED or CREDIT says what the balance of a card means; AGAIN checks it once more, for example after the statement before it has arrived; ASIDE with a reason leaves it out. None of its lines counts before a person has confirmed them.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "action": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "account_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

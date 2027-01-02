@@ -1,6 +1,6 @@
 // The language of the web views (OD-072, OD-077): English, Simplified or Traditional Chinese, one at a time. Every page is built in
 // English; when the user chose Chinese, the finished page is translated once, here, on its way out, from the dictionary
-// zh.js; zht.js holds the Traditional text of each Simplified one. Only whole texts of the dictionary change: a text node, or a title, aria-label or placeholder attribute. Data
+// zh.js; zht.js holds the Traditional text of each Simplified one. Only whole texts of the dictionary change: a text node, or a title, aria-label, placeholder or label attribute. Data
 // (names, documents, amounts, codes) has no entry and stays as it is; an element marked translate="no" is never read.
 // A translated text is escaped again, so a dictionary entry can never add markup. Data in the database, tool names and
 // logs stay English (OD-072).
@@ -49,9 +49,9 @@ export function makeTranslator(entries) {
     }
     return null;
   }
-  // a place for words: one text, or several with commas between them; a bare code or number stays
+  // a place for words: one text, or several with commas between them; a bare code or number stays. A sentence stands there without its full stop
   function list(t, depth) {
-    const whole = /^[A-Z0-9_.:-]+$/.test(t) && !exact.has(t) ? t : text(t, depth);
+    const whole = /^[A-Z0-9_.:-]+$/.test(t) && !exact.has(t) ? t : text(t, depth) ?? (/[.:]$/.test(t) ? null : text(`${t}.`, depth)?.replace(/。$/, '') ?? null);
     if (whole !== null || !t.includes(', ')) return whole;
     const parts = t.split(', ').map((x) => list(x, depth));
     return parts.includes(null) ? null : parts.join('、');
@@ -118,7 +118,7 @@ export function localize(html, lang, seen, stored = false) {
     if (tag[1]) return part;
     if ((RAW.has(name) || / translate="no"/.test(part)) && !VOID.has(name) && !part.endsWith('/>')) skip = { name, depth: 1 };
     if (/ translate="no"/.test(part)) return part;
-    return part.replace(/ (title|aria-label|placeholder)="([^"]*)"/g, (_, a, v) => {
+    return part.replace(/ (title|aria-label|placeholder|label)="([^"]*)"/g, (_, a, v) => {
       const out = one(v, lang, stored);
       if (seen && out === v && v) seen(v);
       return ` ${a}="${out}"`;

@@ -1,0 +1,10 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:mail_connection_end",
+ "title": "mail_connection_end",
+ "description": "Disconnect Outlook: the permission is erased here. In the web app only.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {},
+ "additionalProperties": false
+}

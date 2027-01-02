@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:book_account_list",
+ "title": "book_account_list",
+ "description": "The accounts of the ledger with their balance in one fiscal year, their CRA code and the number of entries. view LIST (state ACTIVE, ARCHIVED or ALL; group ASSET, LIABILITY, EQUITY, INCOME or EXPENSE; q for words or a code), RECORD with id for one account and its versions, FORM to check what a person would store about an account; it stores nothing.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "q": {
+   "type": "string"
+  },
+  "id": {
+   "type": "string"
+  },
+  "view": {
+   "type": "string"
+  },
+  "group": {
+   "type": "string"
+  },
+  "state": {
+   "type": "string"
+  },
+  "parent": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "values": {
+   "type": "object"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

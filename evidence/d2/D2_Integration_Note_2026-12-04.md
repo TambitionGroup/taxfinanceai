@@ -4,7 +4,7 @@
 |---|---|
 | Kind | Builder integration evidence on the Owner's synthetic deployment. Not independent; not acceptance |
 | Instance | `88228f13-3127-459f-8b53-a30674e22b62`, data class `SYNTHETIC`, deploy epoch 1, mode NORMAL, schema head 4, contract digest `7e93a321…` |
-| Deployment | record 3 (`tfai_deployment_record`), release `release/20261204T200930Z-541b24/` (tested `35e6c62`, REV-036 final), Worker version `6e7da948-a8e1-41dd-bcb2-dbab9ba6b55b` at `https://taxfinanceai.walter-luo.workers.dev`, deployed 2026-12-04 16:32 America/Toronto |
+| Deployment | record 3 (`tfai_deployment_record`), release `release/20261204T200930Z-541b24/` (tested `35e6c62`, REV-036 final), Worker version `6e7da948-a8e1-41dd-bcb2-dbab9ba6b55b` at `https://<production web address>`, deployed 2026-12-04 16:32 America/Toronto |
 | Browser | Google Chrome 158.0.8127.37 on Windows (the Owner's) |
 | Not recorded | cookies, CSRF values, OAuth codes, tokens, full callback URLs, the channel key (never displayed) |
 

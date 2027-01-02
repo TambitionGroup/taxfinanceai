@@ -25,7 +25,7 @@ from .test_worker import _uri, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 K4 = ROOT / "agent" / "k4" / "intake.js"
-NODE_TESTS = 14
+NODE_TESTS = 15
 
 
 @pytest.fixture(scope="module")
@@ -112,8 +112,11 @@ def test_k4_intake_deletes_nothing_calls_two_endpoints_and_copies_only_what_k3_a
     sql = (ROOT / "sources" / "sql" / "wp03_formats.sql").read_text(encoding="utf-8")
     body = sql[sql.index("CREATE OR REPLACE FUNCTION public.tfai_intake_media_ok"):]
     k3 = re.findall(r"'([a-z]+/[A-Za-z0-9.+-]+)'", body[:body.index("$fn$;")])
+    # the files of a bank (OFX, QBO, QFX) came with the bookkeeping (banking 0068)
+    later = (ROOT / "banking" / "sql" / "bankfile_run.sql").read_text(encoding="utf-8")
+    k3 += sorted(set(re.findall(r"'([a-z]+/[A-Za-z0-9.+-]+)'", later[later.index("['public.tfai_intake_media_ok(text)'"):].split("\n", 1)[0])) - set(k3))
     k4 = re.findall(r"'([a-z]+/[A-Za-z0-9.+-]+)'", src[src.index("MEDIA: ["):src.index("KINDS: {")])
-    assert sorted(k3) == sorted(k4) and len(k3) == 14
+    assert sorted(k3) == sorted(k4) and len(k3) == 15
     # the wake-up: HMAC compared in constant time, the nonce kept single-use, the trigger handler a literal
     wake = fns["inWake_"]
     assert "inSame_(want, b.sig)" in wake and "TFAI_IN_NONCES" in wake and "newTrigger('tfaiIntakeRun')" in wake

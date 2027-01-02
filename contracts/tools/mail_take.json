@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:mail_take",
+ "title": "mail_take",
+ "description": "Second step, before anything is saved: reserve 1 to 20 messages {sender, received_at, subject}. TAKE: save its files in the folder path below inbox_folder_id in Google Drive, each named \"<day> <sender> - <its own name>\", then call mail_saved with the id. TAKEN: it is in the Inbox already, save nothing. WAITS: the web app is reading it now.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "task_id": {
+   "type": "string"
+  },
+  "messages": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

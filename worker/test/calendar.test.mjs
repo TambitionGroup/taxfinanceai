@@ -101,7 +101,7 @@ const page = async (status = 200, lang = '') => answer(await worker.fetch(new Re
 const post = async (action, values = {}, status = 200, over = {}) => answer(await worker.fetch(new Request(`${ORIGIN}/app/calendar/${action}`, { method: 'POST',
   body: new URLSearchParams({ csrf: CSRF, company_id: FX.a, ...values }).toString(), headers: { cookie, origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded' } }), { ...env, ...over }, ctx), status);
 const said = (t) => t.match(/<p class="notice[^>]*>([^<]*)/)?.[1] ?? '';
-const card = (t, due) => t.split('<section class="card"').find((x) => x.includes(`<strong>${due}</strong>`)) ?? '';
+const card = (t, due) => t.split('<section class="card"').find((x) => x.includes(`<strong class="nb">${due}</strong>`)) ?? '';
 const idOf = (c) => c.match(/name="deadline_id" value="([0-9]+)"/)[1];
 
 test('only a task with a key or an association is handed to the database, without its text', () => {

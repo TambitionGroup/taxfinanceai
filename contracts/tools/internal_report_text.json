@@ -1,0 +1,53 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:internal_report_text",
+ "title": "internal_report_text",
+ "description": "The sentences of one part of the internal reports. action WRITE: at most five sentences of at most 300 characters about the figures of the part, as a draft, with the version_no of its text (0 when there is none). Use only numbers that stand in the part, as they stand there: amounts with cents or in whole dollars, percentages of the part, its days; never calculate and never write a number in words. A sentence with any other number is left out and counted. CHANGE, RELEASE and WITHDRAW are for the user on the website.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "part": {
+   "type": "string"
+  },
+  "span": {
+   "type": "string"
+  },
+  "action": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "sentences": {
+   "type": "array"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

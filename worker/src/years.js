@@ -40,6 +40,7 @@ export const findYear = (years, no, end) => (years ?? []).find((y) => (end ? y.e
 
 // The address of the same page with another year: what belongs to one year alone (a check, a form, a search) is left out
 const STAYS = ['company', 'side', 'state', 'folder', 'type'];
+const REPORT = ['part', 'of', 'report', 'basis', 'compare', 'rows', 'span'];  // a report keeps its question; days that were typed belong to one year
 const LIST_OF = [[/\/confirm\/[^/]+$/, '/confirm'], [/\/payroll\/[^/]+$/, '/payroll'], [/\/(?:wp|trace)\/[^/]+$/, '/cpa']];  // the page of one record leads to its list
 export function yearHref(here, name) {
   const [at, query = ''] = String(here).split('#')[0].split('?');
@@ -47,7 +48,8 @@ export function yearHref(here, name) {
   let path = at;
   for (const [re, to] of LIST_OF) path = path.replace(re, to);
   const p = /^\/app\/p\/([0-9a-f-]{36})\//.exec(path);
-  const q = new URLSearchParams(STAYS.filter((k) => given.has(k)).map((k) => [k, given.get(k)]));
+  const stays = path.endsWith('/reports') ? REPORT.filter((k) => k !== 'span' || !/^(DAYS|PAY:)/.test(given.get(k) ?? '')) : STAYS;
+  const q = new URLSearchParams(stays.filter((k) => given.get(k)).map((k) => [k, given.get(k)]));
   if (p) q.set('company', p[1]);
   q.set('year', name);
   return `${p ? '/app/' : path}?${q}`;

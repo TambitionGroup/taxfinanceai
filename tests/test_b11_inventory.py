@@ -69,6 +69,16 @@ TOOLS = {  # WP-00 (FU-35, D-04) removed the membership, client-company and prov
     "cpa_package", "tax_worksheets",  # WP-16 FU-73 to FU-79 working papers and package for the CPA
     "extraction_submit", "extraction_confirm", "extraction_get",  # WP-03 FU-3 host-path extraction (INT-015)
     "extraction_verify",  # OD-109 the second reading of a bank or card statement
+    "reading_choose",  # OD-184 which of two readings of a paper is right, web channel only
+    "invoice_press", "invoice_press_confirm", "invoice_collect", "copy_rename",  # TFAI-DEC-NEXT-007 match invoices with one press
+    "mail_connection_get", "mail_connection_set", "mail_connection_end", "mail_check", "mail_take", "mail_saved",  # TFAI-DEC-NEXT-007 invoices from the owner's mailbox
+    "catalog_list", "catalog_set", "catalog_take", "catalog_csv_add", "catalog_csv_take", "catalog_logo", "catalog_logo_set",  # TFAI-DEC-NEXT-007 customers, suppliers, products, sales taxes, look
+    "sale_list", "sale_count", "sale_set", "sale_do",  # TFAI-DEC-NEXT-007 quotes, invoices, recurring invoices, credit notes
+    "settle_list", "settle_do", "customer_statement",  # TFAI-DEC-NEXT-007 payments received, refunds, write-offs, statement of account
+    "bill_list", "bill_do",  # TFAI-DEC-NEXT-007 bills of suppliers, invoices of customers from a file, what is to be paid
+    "entry_list", "entry_do", "entry_propose",  # TFAI-DEC-NEXT-007 all transactions on one page, entries by hand, parts, two lines that belong together, one change for many
+    "book_account_list", "book_account_do", "book_check", "bank_files_do", "book_entries_do", "change_over_get", "change_over_do", "book_report", "book_report_make",  # TFAI-DEC-NEXT-007 accounts, reconciliation with each statement, statement files of a bank (OFX, QBO, QFX), year-end entries, change to own books
+    "internal_report", "internal_report_make", "internal_report_text", "dividend_get", "dividend_do",  # TFAI-DEC-NEXT-007 internal reports with the comments of the AI, dividends from the plan to the payment that the bank shows
     "dependency_status",  # WP-03 FU-15 dependency state and impact list
     "exception_threshold_set", "exception_disposition", "statement_balance_confirm",  # WP-03 FU-21 exceptions
     "figure_trace",  # WP-03 FU-32 the trace of a workpaper figure and its chain to the source

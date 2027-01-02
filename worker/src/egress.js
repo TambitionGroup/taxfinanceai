@@ -12,9 +12,12 @@
 // TFAI-DEC-NEXT-003 (R-187): https://www.bankofcanada.ca, the published exchange rates (rates.js): currencies and dates are asked, nothing else.
 // TFAI-DEC-NEXT-006 (OD-168): https://www.googleapis.com, the Google Drive of the platform (drive.js, store.js): only files that this program made.
 // TFAI-DEC-NEXT-006 (OD-171): https://api.anthropic.com, the AI that the server calls within the limits of an account (system_ai.js).
+// TFAI-DEC-NEXT-007 (OD-206): https://login.microsoftonline.com and https://graph.microsoft.com, the owner's own Outlook mailbox, reading only (outlook.js).
 export const EGRESS_ORIGINS = Object.freeze(['https://oauth2.googleapis.com', 'https://script.google.com', 'https://api.todoist.com',
   'https://fcm.googleapis.com', 'https://jmt17.google.com', 'https://updates.push.services.mozilla.com', 'https://www.bankofcanada.ca',
-  'https://www.googleapis.com', 'https://api.anthropic.com']);
+  'https://www.googleapis.com', 'https://api.anthropic.com', 'https://login.microsoftonline.com', 'https://graph.microsoft.com']);
+// Owner decision of 2026-12-30 (OD-207): at this origin the Worker reads only; a request with any other method than GET is refused as if the host were not allowed.
+export const READ_ONLY_ORIGINS = Object.freeze(['https://graph.microsoft.com']);
 // Owner order of 2026-12-25: the push services of the browsers, whose address a device names itself (push.js): Chrome, Edge on Android,
 // Samsung Internet and Firefox above; Edge on Windows and Safari give each region its own host under one of these domains. A message to
 // them has no content. banking/sql/two_role_push.sql (tfai_push_address_ok) takes no other address from a device.
@@ -77,6 +80,7 @@ export function guardedFetch(inner) {
   const guarded = (input, init) => {
     const origin = originOf(input);
     if (!egressAllowed(origin)) return Promise.reject(egressRefused(origin));
+    if (READ_ONLY_ORIGINS.includes(origin) && String(init?.method ?? input?.method ?? 'GET').toUpperCase() !== 'GET') return Promise.reject(egressRefused(origin));
     return inner(input, init);
   };
   guarded.tfaiEgress = true;

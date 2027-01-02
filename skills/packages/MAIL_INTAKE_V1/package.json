@@ -1,0 +1,212 @@
+{
+ "kind": "HOST",
+ "key": "MAIL_INTAKE_V1",
+ "version": 1,
+ "purpose": "Take the invoices of a company out of the Outlook mailbox of the owner into its Inbox. The mailbox is only searched and read, never changed.",
+ "input_schema": {
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+   "from": {
+    "type": "string",
+    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+   },
+   "to": {
+    "type": "string",
+    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+   }
+  }
+ },
+ "output_schema": {
+  "type": "object",
+  "required": [
+   "messages",
+   "not_saved",
+   "problems"
+  ],
+  "additionalProperties": false,
+  "properties": {
+   "messages": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "received_at",
+      "sender",
+      "outcome"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "received_at": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40
+      },
+      "sender": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 320
+      },
+      "subject": {
+       "type": "string",
+       "maxLength": 1000
+      },
+      "outcome": {
+       "type": "string",
+       "enum": [
+        "SAVED",
+        "ALREADY_THERE"
+       ]
+      },
+      "files": {
+       "type": "integer"
+      }
+     }
+    },
+    "maxItems": 500
+   },
+   "not_saved": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "received_at",
+      "sender",
+      "reason"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "received_at": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40
+      },
+      "sender": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 320
+      },
+      "subject": {
+       "type": "string",
+       "maxLength": 1000
+      },
+      "reason": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      }
+     }
+    },
+    "maxItems": 500
+   },
+   "problems": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "what",
+      "evidence"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "what": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      },
+      "evidence": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1000
+      }
+     }
+    },
+    "maxItems": 500
+   }
+  }
+ },
+ "validators": [
+  "tfai_mail_key"
+ ],
+ "tools": [
+  "mail_check",
+  "mail_take",
+  "mail_saved",
+  "inbox_list",
+  "intake_request",
+  "intake_status",
+  "log_add"
+ ],
+ "dependencies": [
+  "The Inbox folder of the company is connected.",
+  "The user has connected Microsoft 365 and Google Drive to this AI assistant."
+ ],
+ "evidence": [
+  "The files in the Inbox folder with their Google Drive ids.",
+  "Sender, day and subject of each message."
+ ],
+ "exceptions": [
+  "The mail folder of the company does not exist.",
+  "A message has no invoice.",
+  "An attachment is of a type that is not accepted.",
+  "The invoice stands behind a link."
+ ],
+ "budget": {
+  "calls": 400,
+  "retries": 5,
+  "minutes": 60
+ },
+ "data_categories": [
+  "SOURCE_TEXT"
+ ],
+ "tests": [
+  {
+   "name": "one message saved with its file",
+   "valid": true,
+   "output": {
+    "messages": [
+     {
+      "received_at": "2026-05-04T14:20:00Z",
+      "sender": "Example Supplies Ltd.",
+      "subject": "Invoice 1001",
+      "outcome": "SAVED",
+      "files": 1
+     }
+    ],
+    "not_saved": [],
+    "problems": []
+   }
+  },
+  {
+   "name": "a message that is not saved needs its reason",
+   "valid": false,
+   "output": {
+    "messages": [],
+    "not_saved": [
+     {
+      "received_at": "2026-05-04T14:20:00Z",
+      "sender": "Example Supplies Ltd.",
+      "subject": "Invoice 1001"
+     }
+    ],
+    "problems": []
+   }
+  },
+  {
+   "name": "a message that was sent on is no outcome",
+   "valid": false,
+   "output": {
+    "messages": [
+     {
+      "received_at": "2026-05-04T14:20:00Z",
+      "sender": "Example Supplies Ltd.",
+      "subject": "Invoice 1001",
+      "outcome": "FORWARDED"
+     }
+    ],
+    "not_saved": [],
+    "problems": []
+   }
+  }
+ ]
+}

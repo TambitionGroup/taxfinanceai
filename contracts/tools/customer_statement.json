@@ -1,0 +1,32 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:customer_statement",
+ "title": "customer_statement",
+ "description": "The statement of account of one customer. view OPEN: all open invoices with their age and the credit; view PERIOD: every movement from one day to another with the opening and the closing balance.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "to": {
+   "type": "string"
+  },
+  "from": {
+   "type": "string"
+  },
+  "view": {
+   "type": "string"
+  },
+  "currency": {
+   "type": "string"
+  },
+  "customer": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

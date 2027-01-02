@@ -418,7 +418,7 @@ def test_the_migration_goes_back_and_forward_and_refuses_while_an_answer_exists(
     bk = iw["bk"]
     assert inst.ok(bk.owner, "output_list", company_id=bk.cid)["ok"]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 81 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
+    assert _head(inst) == 82 and (_functions(inst), inst.sql("SELECT md5(string_agg(t::text, '|' ORDER BY name)) FROM tfai_tool t")) == here
     inst.accept_all()
     inst.bank_rates(("USD", "2026-04-10", "1.3600"))
 
@@ -435,8 +435,9 @@ def test_the_check_buttons_list_only_what_does_not_agree_in_the_invoices_and_in_
     lines = [(x["account"], x["code"], x["party"], x.get("statement"), x.get("ledger")) for x in r["items"] if "account" in x]
     assert lines == [("Chequing", "BANK_ONLY", "ACME INDUSTRIAL INV 2001", 113000, None), ("Chequing", "BANK_ONLY", "BLUEWATER LLC", 80000, None)]
     assert {x["code"] for x in r["items"] if "side" in x} <= {"LEDGER_MISSING", "LEDGER_DIFFERENCE", "LEDGER_ONLY"} and ("LEDGER_DIFFERENCE", "INV-77") in [(x["code"], x.get("number")) for x in r["items"]]
-    # the export of the ledger does not reach December: that is said, not left out
-    assert [(x["code"], x["account"], x["month"]) for x in r["gaps"] if x["code"] == "E-SNAPSHOT-NONE"] == [("E-SNAPSHOT-NONE", "Chequing", "2026-12"), ("E-SNAPSHOT-NONE", "Corporate card", "2026-12")]
+    # an export covers no day after the one on which it was made: before the last day of the year December is named as a gap, not left out
+    whole = w["inst"].sql("SELECT tfai_today() >= '2026-12-31'")[0][0]
+    assert [(x["code"], x["account"], x["month"]) for x in r["gaps"] if x["code"] == "E-SNAPSHOT-NONE"] == ([] if whole else [("E-SNAPSHOT-NONE", "Chequing", "2026-12"), ("E-SNAPSHOT-NONE", "Corporate card", "2026-12")])
     seen = web(w, "check_list", what="LEDGER", fiscal_year=Y)
     assert seen["check"]["items"] == r["items"] and [c["what"] for c in seen["checks"]] == ["LEDGER"]
     assert len(web(w, "check_list")["checks"]) == 2

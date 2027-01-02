@@ -196,7 +196,7 @@ function inBinary_(bytes) {
 }
   // agent/k4/desk.js
 var TFAI_DK = {
-  VERSION: 'k4-desk-7',
+  VERSION: 'k4-desk-11',
   TOP: 'TaxFinanceAI',        // the main folder; no other folder is written to
   ROUNDS: 60,
   MIN_MS: 120000,             // a round is not started with less time left: a ZIP of 100 files or 40 MB is one round
@@ -212,6 +212,7 @@ var TFAI_DK = {
   MAIL_PAGES: 10,             // pages of 500 messages read of a label
   INITIALS: ['Prepared by: ____________  Date: ____________', 'Reviewed by: ____________  Date: ____________'],
   NARROW: 5,                  // a paper with at most so many columns is printed upright
+  MAIL_CLOSED: ['E-MAIL-SIGNIN', 'E-MAIL-KEY', 'E-MAIL-SECRET', 'E-MAIL-WIDE'],  // Outlook gives nothing until the Owner has done something
   MAIL_SMALL: 30000,          // a picture inside the text below this size is a logo or a signature
   // cell styles of the workbook (dkStyles_)
   S: { TEXT: 0, HEAD: 1, MONEY: 2, DATE: 3, INT: 4, SUM_MONEY: 5, SUM_INT: 6, TITLE: 7, DECIMAL: 8, SUM_DATE: 9, WRAP: 10, WRAP_HEAD: 11 },
@@ -365,12 +366,16 @@ function dkXlsx_(spec, totals, name) {
 function dkShow_(type, v) {
   return v === null || v === undefined ? '' : type === 'MONEY' ? dkMoney_(v, true) : dkXml_(v);
 }
+function dkWhole_(t) {
+  return /^[^\s<&]{1,24}$/.test(t) && t.indexOf('-') > 0 ? '<span style="white-space:nowrap">' + t + '</span>'
+    : t.replace(/\b\d{4}-\d{2}(-\d{2})?\b[.,;:)]?/g, '<span style="white-space:nowrap">$&</span>');
+}
 function dkPdf_(spec, totals, name) {
   var show = dkShow_;
   var cell = function (tag, c, v) {
     return '<' + tag + (c.type === 'MONEY' || c.type === 'INT' || c.type === 'DECIMAL' ? ' align="right"' : ' align="left"') + '>' + v + '</' + tag + '>';
   };
-  var html = spec.draft ? dkPaper_(spec, totals, name) : '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (spec.layout === 'SLIP' ? 'portrait' : 'landscape') + ';margin:1.5cm}'
+  var html = spec.layout === 'SALE' ? dkSale_(spec, spec.logo_data) : spec.layout === 'REPORT' ? dkReport_(spec, totals, name) : spec.draft ? dkPaper_(spec, totals, name) : '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (spec.layout === 'SLIP' ? 'portrait' : 'landscape') + ';margin:1.5cm}'
     + 'body{font-family:Arial,sans-serif;font-size:8pt}h1{font-size:14pt;margin:0 0 4pt}h2{font-size:10pt;margin:12pt 0 3pt}'
     + 'p{margin:1pt 0}table{border-collapse:collapse;width:100%}th,td{border:0.5pt solid #999;padding:2pt 4pt;vertical-align:top}'
     + 'th{background:#eee}</style></head><body><h1>' + dkXml_(spec.title) + '</h1>'
@@ -403,16 +408,48 @@ function dkPaper_(spec, totals, name) {
   var used = cover ? 0 : notes.reduce(function (n, t) { return n + Math.ceil(t.length / size.chars); }, 0);
   var pages = dkPages_(sheets, size, used);
   return '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (tall ? 'portrait' : 'landscape') + ';margin:1.5cm}'
-    + 'body{font-family:Arial,sans-serif;font-size:' + (letter ? '9.5' : '8') + 'pt}h1{font-size:13pt;margin:0 0 3pt}h2{font-size:10pt;margin:9pt 0 3pt}p{margin:0 0 5pt}'
+    + 'body,table{font-family:Arial,sans-serif;font-size:' + (letter ? '9.5' : '8.5') + 'pt}h1{font-size:13pt;margin:0 0 3pt}h2{font-size:10pt;margin:9pt 0 3pt}p{margin:0 0 5pt}'
     + 'table{border-collapse:collapse;width:100%}table.r td,table.r th{border:0.5pt solid #999;padding:2pt 4pt;vertical-align:top}table.r th{background:#eee}'
     + 'table.h td{vertical-align:top;padding:0 4pt 6pt 0}tr.H td{font-weight:bold;background:#f5f5f5}tr.S td{font-weight:bold}tr.T td{font-weight:bold;border-top:1pt solid #000}'
-    + '.d{font-weight:bold;margin:0 0 6pt}.f{font-size:7pt;color:#444}</style></head><body>'
+    + '.d{font-weight:bold;margin:0 0 6pt}.f{font-size:7pt;color:#444;margin-top:4pt}</style></head><body>'
     + pages.map(function (page, i) {
       return '<div class="pg"' + (i < pages.length - 1 ? ' style="page-break-after:always"' : '') + '>'
         + (letter ? dkLetterHead_(spec, i === 0 || (page[0].first && page[0].sh.page)) : dkLeadHead_(spec))
         + '<p class="d">' + dkXml_(spec.draft) + '</p>'
         + (i === 0 && !cover ? notes.map(function (t) { return '<p>' + dkXml_(t) + '</p>'; }).join('') : '')
         + page.map(function (b) { return dkBlock_(b, letter); }).join('')
+        + '<p class="f">' + dkXml_(name) + ', page ' + (i + 1) + ' of ' + pages.length + '</p></div>';
+    }).join('') + '</body></html>';
+}
+function dkReport_(spec, totals, name) {
+  var checks = spec.checks || [];
+  var wrong = checks.filter(function (c) { return !c.ok; });
+  var both = function (c) { return c.names ? c.names : c.one + ' ' + dkMoney_(c.a, true) + ', ' + c.other + ' ' + dkMoney_(c.b, true); };
+  var sheets = dkSheets_(spec, totals);
+  var trace = Object.assign({}, sheets[sheets.length - 1], { name: 'How it was calculated', page: false });
+  var tall = spec.sheets.every(function (sh) { return sh.columns.length <= TFAI_DK.NARROW; });
+  var text = function (t) { return { title: t, type: 'TEXT' }; };
+  var money = function (t) { return { title: t, type: 'MONEY' }; };
+  sheets = sheets.slice(0, -1).concat(checks.length ? [{ name: 'Checks', columns: [text('Check'), text('First figure'), money('Amount'), text('Second figure'), money('Amount'), text('Result')],
+    rows: checks.map(function (c) { return c.names ? [c.says, c.names, null, '', null, 'Open'] : [c.says, c.one, c.a, c.other, c.b, c.ok ? 'Agrees' : 'Differs']; }), marks: [], totals: [] }] : [], [trace]);
+  var size = tall ? { lines: 40, chars: 118 } : { lines: 27, chars: 160 };
+  var long = function (n, t) { return n + Math.ceil(t.length / (size.chars * 0.85)); };
+  var used = Math.max(0, spec.head.length - 3) + spec.notes.reduce(long, 0) + wrong.reduce(function (n, c) { return long(n + 1, c.says + ' ' + both(c)); }, 0);
+  var pages = dkPages_(sheets, size, used);
+  var days = spec.head.filter(function (h) { return h[0] === 'Period' || h[0] === 'Day'; }).map(function (h) { return h[1]; })[0] || '';
+  return '<html><head><meta charset="utf-8"><style>@page{size:letter ' + (tall ? 'portrait' : 'landscape') + ';margin:1.5cm}'
+    + 'body,table{font-family:Arial,sans-serif;font-size:9pt;color:#1a1a1a}h1{font-size:15pt;margin:0 0 2pt;color:#1F4E79}h2{font-size:10.5pt;margin:9pt 0 3pt;color:#1F4E79}p{margin:0 0 5pt}'
+    + 'table{border-collapse:collapse;width:100%}table.r td,table.r th{border:0;border-bottom:0.5pt solid #d5dbe1;padding:2pt 4pt;vertical-align:top}table.r th{border-bottom:1pt solid #1F4E79;color:#1F4E79}'
+    + 'table.h td{vertical-align:top;padding:0 8pt 2pt 0}table.h{margin-bottom:6pt}tr.H td{font-weight:bold;background:#eef2f6}tr.S td{font-weight:bold;border-top:0.5pt solid #1a1a1a}tr.T td{font-weight:bold;border-top:1pt solid #1a1a1a;border-bottom:1.5pt solid #1a1a1a}'
+    + '.bad{border:1pt solid #a61b1b;color:#a61b1b;padding:4pt 6pt;margin:0 0 6pt}.f{font-size:7pt;color:#444;margin-top:4pt}</style></head><body>'
+    + pages.map(function (page, i) {
+      return '<div class="pg"' + (i < pages.length - 1 ? ' style="page-break-after:always"' : '') + '>'
+        + (i === 0 ? '<table class="h"><tr><td width="60%"><h1>' + dkXml_(spec.title) + '</h1></td><td align="right"><b>Tambition</b></td></tr></table><table class="h">'
+          + spec.head.map(function (h) { return '<tr><td width="18%">' + dkXml_(h[0]) + '</td><td><b>' + dkXml_(h[1]) + '</b></td></tr>'; }).join('') + '</table>'
+          + wrong.map(function (c) { return '<div class="bad"><b>' + (c.names ? 'This point is open: ' : 'This check does not agree: ') + dkXml_(c.says) + '</b><br>' + dkXml_(both(c)) + '</div>'; }).join('')
+          + spec.notes.map(function (t) { return '<p>' + dkWhole_(dkXml_(t)) + '</p>'; }).join('')
+          : '<table class="h"><tr><td><b>' + dkXml_(spec.title) + '</b>, ' + dkXml_(spec.head[0][1]) + ', ' + dkXml_(days) + '</td><td align="right"><b>Tambition</b></td></tr></table>')
+        + page.map(function (b) { return dkBlock_(b, false); }).join('')
         + '<p class="f">' + dkXml_(name) + ', page ' + (i + 1) + ' of ' + pages.length + '</p></div>';
     }).join('') + '</body></html>';
 }
@@ -425,7 +462,8 @@ function dkWide_(sh) {
 }
 function dkHigh_(sh, r, wide, chars) {
   return Math.max.apply(null, sh.columns.map(function (c, k) {
-    return Math.max(1, Math.ceil(dkShow_(c.type, r[k]).length / Math.max(4, Math.floor(chars * wide[k] * 0.85) - 2)));
+    var t = dkShow_(c.type, r[k]);
+    return /^\S{0,24}$/.test(t) ? 1 : Math.ceil(t.length / Math.max(4, Math.floor(chars * wide[k] * 0.85) - 2));  // a day, an amount and a number never break (dkWhole_)
   }));
 }
 function dkPages_(sheets, size, used) {
@@ -435,17 +473,18 @@ function dkPages_(sheets, size, used) {
     var wide = sh.text ? [1] : dkWide_(sh);
     var need = sh.rows.map(function (r) { return dkHigh_(sh, r, wide, size.chars); });
     if (sh.totals.length && need.length) need[need.length - 1] += 1;
+    var titles = sh.text ? 1 : 2 + dkHigh_({ columns: sh.columns.map(function () { return { type: 'TEXT' }; }) }, sh.columns.map(function (c) { return c.title; }), wide, size.chars);
     var i = 0;
     var first = true;
     do {
-      var head = sh.text ? 1 : 3;
-      if (!pages.length || (first && sh.page) || left < head + (need[i] || 1)) {
+      if (!pages.length || (first && sh.page) || left < titles + (need[i] || 1)) {
         left = size.lines - (pages.length ? 0 : used);
         pages.push([]);
       }
-      left -= head;
+      left -= titles;
       var from = i;
       while (i < need.length && (i === from || need[i] <= left)) left -= need[i++];
+      if (i < need.length && i - 1 > from && need.slice(i).every(function (n, k) { return sh.marks[i + k] === 'T'; })) i -= 1;
       while (i < need.length && i - 1 > from && sh.marks[i - 1] === 'H') i -= 1;
       pages[pages.length - 1].push({ sh: sh, wide: wide, from: from, to: i, first: first, last: i === need.length });
       if (i < need.length) left = 0;
@@ -484,13 +523,140 @@ function dkBlock_(b, letter) {
   };
   return title + '<table class="r"><thead><tr>' + sh.columns.map(function (c, k) { return cell('th', c, k, dkXml_(c.title)); }).join('') + '</tr></thead><tbody>'
     + rows.map(function (r, i) {
-      return '<tr class="' + (sh.marks[b.from + i] || '') + '">' + sh.columns.map(function (c, k) { return cell('td', c, k, dkShow_(c.type, r[k])); }).join('') + '</tr>';
+      return '<tr class="' + (sh.marks[b.from + i] || '') + '">' + sh.columns.map(function (c, k) { return cell('td', c, k, c.type === 'MONEY' ? dkShow_(c.type, r[k]) : dkWhole_(dkShow_(c.type, r[k]))); }).join('') + '</tr>';
     }).join('')
     + (rows.length ? '' : '<tr><td colspan="' + sh.columns.length + '">None</td></tr>')
     + (b.last && sh.totals.length ? '<tr class="T">' + sh.columns.map(function (c, k) {
       var t = sh.totals.filter(function (x) { return x.column === k; })[0];
       return cell('td', c, k, t ? dkShow_(c.type, t.total) : k === 0 ? 'Total' : '');
     }).join('') + '</tr>' : '') + '</tbody></table>';
+}
+var TFAI_SALE = {
+  EN: { QUOTE: 'Quote', INVOICE: 'Invoice', CREDIT_NOTE: 'Credit note', number: 'Number', draft: 'Draft', date: 'Date', until: 'Valid until', due: 'Due date', terms: 'Terms', now: 'Due on receipt', days: '{n} days',
+        reference: 'Your reference', of: 'For invoice', reason: 'Reason', bill: 'Bill to', ship: 'Ship to', item: 'Item', quantity: 'Quantity', price: 'Price', tax: 'Tax', amount: 'Amount',
+        SUBTOTAL: 'Subtotal', DISCOUNT: 'Discount', TOTAL: 'Total', DEPOSIT: 'Deposit requested', GST_ZERO: 'GST/HST, zero-rated', GST_EXEMPT: 'GST/HST, exempt', exempt: 'Exempt', gst: 'GST/HST number', phone: 'Phone',
+        notes: 'Notes and terms', cad: 'In Canadian dollars', rate: 'rate of {day}, {source}', BANK: 'Bank of Canada', OWN: 'own rate',
+        RECEIPT: 'Receipt', STATEMENT: 'Statement of account', customer: 'Customer', period: 'From - to', method: 'Received by', ETRANSFER: 'E-transfer', TRANSFER: 'Bank transfer', CHEQUE: 'Cheque', CASH: 'Cash', CARD: 'Card', OTHER: 'Other',
+        invoice: 'Invoice', paid: 'Paid', left: 'Still open', what: 'Transaction', balance: 'Balance', RECEIVED: 'Payment received', FEE: 'Fee of the bank, taken over', REST: 'Kept as your credit',
+        OPENING: 'Opening balance', CLOSING: 'Closing balance', BALANCE: 'Balance', REFUND: 'Refund', WRITTEN_OFF: 'Written off', BACK: 'Write-off taken back', CREDIT: 'Your credit',
+        NOT_DUE: 'Not yet due', D30: '1 to 30 days late', D60: '31 to 60 days late', D90: '61 to 90 days late', OLDER: 'More than 90 days late' },
+  ZH: { QUOTE: '报价单', INVOICE: '发票', CREDIT_NOTE: '贷项通知单', number: '号码', draft: '草稿', date: '日期', until: '有效期至', due: '到期日', terms: '付款条件', now: '收到即付', days: '{n} 天',
+        reference: '贵方参考号', of: '对应发票', reason: '原因', bill: '客户', ship: '送货地址', item: '项目', quantity: '数量', price: '单价', tax: '税', amount: '金额',
+        SUBTOTAL: '小计', DISCOUNT: '折扣', TOTAL: '合计', DEPOSIT: '应付订金', GST_ZERO: 'GST/HST 零税率', GST_EXEMPT: 'GST/HST 免税', exempt: '免税', gst: 'GST/HST 号码', phone: '电话',
+        notes: '备注和条款', cad: '折合加元', rate: '{day}汇率，{source}', BANK: '加拿大银行', OWN: '自定汇率',
+        RECEIPT: '收款收据', STATEMENT: '对账单', customer: '客户', period: '起止日期', method: '收款方式', ETRANSFER: '电子转账', TRANSFER: '银行转账', CHEQUE: '支票', CASH: '现金', CARD: '银行卡', OTHER: '其他',
+        invoice: '发票', paid: '已付', left: '未付', what: '事项', balance: '余额', RECEIVED: '收到付款', FEE: '银行手续费（由我方承担）', REST: '留作贵方余额',
+        OPENING: '期初余额', CLOSING: '期末余额', BALANCE: '余额', REFUND: '退款', WRITTEN_OFF: '已核销', BACK: '核销已撤回', CREDIT: '贵方余额',
+        NOT_DUE: '未到期', D30: '逾期 1 至 30 天', D60: '逾期 31 至 60 天', D90: '逾期 61 至 90 天', OLDER: '逾期超过 90 天' },
+  ZHT: { QUOTE: '報價單', INVOICE: '發票', CREDIT_NOTE: '貸項通知單', number: '號碼', draft: '草稿', date: '日期', until: '有效期至', due: '到期日', terms: '付款條件', now: '收到即付', days: '{n} 天',
+         reference: '貴方參考號', of: '對應發票', reason: '原因', bill: '客戶', ship: '送貨地址', item: '項目', quantity: '數量', price: '單價', tax: '稅', amount: '金額',
+         SUBTOTAL: '小計', DISCOUNT: '折扣', TOTAL: '合計', DEPOSIT: '應付訂金', GST_ZERO: 'GST/HST 零稅率', GST_EXEMPT: 'GST/HST 免稅', exempt: '免稅', gst: 'GST/HST 號碼', phone: '電話',
+         notes: '備註和條款', cad: '折合加元', rate: '{day}匯率，{source}', BANK: '加拿大銀行', OWN: '自訂匯率',
+         RECEIPT: '收款收據', STATEMENT: '對帳單', customer: '客戶', period: '起止日期', method: '收款方式', ETRANSFER: '電子轉帳', TRANSFER: '銀行轉帳', CHEQUE: '支票', CASH: '現金', CARD: '銀行卡', OTHER: '其他',
+         invoice: '發票', paid: '已付', left: '未付', what: '事項', balance: '餘額', RECEIVED: '收到付款', FEE: '銀行手續費（由我方承擔）', REST: '留作貴方餘額',
+         OPENING: '期初餘額', CLOSING: '期末餘額', BALANCE: '餘額', REFUND: '退款', WRITTEN_OFF: '已核銷', BACK: '核銷已撤回', CREDIT: '貴方餘額',
+         NOT_DUE: '未到期', D30: '逾期 1 至 30 天', D60: '逾期 31 至 60 天', D90: '逾期 61 至 90 天', OLDER: '逾期超過 90 天' },
+  LOGO: [190, 62],            // the largest logo on the paper, in points
+};
+function dkSale_(spec, logo) {
+  var s = spec.sale;
+  var W = TFAI_SALE[s.language] || TFAI_SALE.EN;
+  // two languages: the one of the customer with English beside it; for a customer who reads English, Simplified Chinese stands beside it
+  var B = s.layout !== 'TWO_LANGUAGES' ? null : W === TFAI_SALE.EN ? TFAI_SALE.ZH : TFAI_SALE.EN;
+  var framed = s.layout === 'FRAMED';
+  var hide = s.hide || [];
+  var own = s.columns || {};
+  var ink = '#' + (/^[0-9A-Fa-f]{6}$/.test(s.colour) ? s.colour : '1F4E79');
+  var x = dkXml_;
+  var words = function (k, fill) {
+    return [W, B].filter(function (l) { return l; }).map(function (l) {
+      return Object.keys(fill || {}).reduce(function (t, f) { return t.replace('{' + f + '}', typeof fill[f] === 'object' ? fill[f][l === TFAI_SALE.EN ? 'EN' : l === TFAI_SALE.ZH ? 'ZH' : 'ZHT'] : fill[f]); }, l[k]);
+    }).filter(function (t, i, all) { return all.indexOf(t) === i; });
+  };
+  var word = function (k, fill) { return words(k, fill).join(' / '); };
+  // a day, a number and the word of each language stay whole: a line ends between them
+  var whole = function (list, between) { return list.filter(function (t) { return t; }).map(function (t) { return '<span style="white-space:nowrap;">' + x(t) + '</span>'; }).join(between); };
+  var said = function (k) { return B ? whole(words(k), ' / ') : x(word(k)); };
+  var text = function (t) { return x(t).replace(/\r?\n/g, '<br>'); };
+  var lines = function (list) { return list.filter(function (t) { return t; }).map(text).join('<br>'); };
+  var cell = function (html, style, attrs) { return '<td' + (attrs || '') + ' style="vertical-align:top;' + style + '">' + html + '</td>'; };
+  var table = function (rows, style) { return '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;font-size:9.5pt;line-height:1.35;' + (style || '') + '">' + rows + '</table>'; };  // a table does not take the size of the page over
+  var small = 'font-size:8pt;color:#555555;';
+  var name = s.title ? x(s.title) : said(s.kind === 'PLAN' ? 'INVOICE' : s.kind);
+
+  // the head: who sells on the left, what the paper is on the right
+  var k = s.logo && logo ? Math.min(TFAI_SALE.LOGO[0] / s.logo.width, TFAI_SALE.LOGO[1] / s.logo.height, 1) : 0;
+  var c = s.company;
+  var seller = (k ? '<img src="' + x(logo) + '" width="' + Math.round(s.logo.width * k / 0.75) + '" height="' + Math.round(s.logo.height * k / 0.75) + '" alt=""><br>' : '')
+    + '<span style="font-size:13pt;font-weight:bold;">' + x(c.name) + '</span><br>'
+    + lines([c.legal].concat(c.lines || [], [c.phone ? word('phone') + ' ' + c.phone : '', c.email, c.gst ? word('gst') + ' ' + c.gst : '']));
+  var facts = [['number', s.number || (s.table ? '' : word('draft'))], ['date', s.date], ['period', whole(String(s.period || '').split(' - '), ' - '), true], ['method', s.method ? word(s.method) : ''], ['until', s.until], ['due', s.due],
+    ['terms', s.terms === undefined || s.terms === null ? '' : Number(s.terms) === 0 ? word('now') : word('days', { n: s.terms })],
+    ['reference', s.reference], ['of', s.of ? whole([s.of.number, s.of.date], ', ') : '', true], ['reason', s.reason]]
+    .filter(function (f) { return f[1]; });
+  var head = '<span style="font-size:20pt;font-weight:bold;color:' + (framed ? '#FFFFFF' : ink) + ';">' + name + '</span>'
+    + (s.subheading ? '<br><span style="font-size:10pt;' + (framed ? 'color:#FFFFFF;' : '') + '">' + text(s.subheading) + '</span>' : '');
+  var list = table(facts.map(function (f) {
+    return '<tr>' + cell(x(word(f[0])), 'padding:1pt 8pt 1pt 0;text-align:right;' + small, ' align="right" width="50%"') + cell('<b>' + (f[2] ? f[1] : text(f[1])) + '</b>', 'padding:1pt 0;text-align:right;', ' align="right"') + '</tr>';
+  }).join(''));
+  var top = framed
+    ? table('<tr>' + cell(head, 'padding:10pt 12pt;background-color:' + ink + ';color:#FFFFFF;', ' bgcolor="' + ink + '"') + '</tr>')
+      + table('<tr>' + cell(seller, 'padding:12pt 12pt 0 0;', ' width="55%"') + cell(list, 'padding:12pt 0 0 0;', ' width="45%"') + '</tr>')
+    : table('<tr>' + cell(seller, 'padding:0 12pt 0 0;', ' width="55%"') + cell(head + '<br>' + list, 'text-align:right;', ' width="45%" align="right"') + '</tr>')
+      + '<p style="margin:10pt 0 0;border-top:2pt solid ' + ink + ';font-size:2pt;">&nbsp;</p>';
+
+  // who buys, and where the goods go
+  var u = s.customer || { name: '' };
+  var party = function (key, html) { return '<span style="' + small + 'font-weight:bold;">' + x(word(key)) + '</span><br>' + html; };
+  var box = framed ? 'padding:8pt;border:0.75pt solid ' + ink + ';' : 'padding:0 12pt 0 0;';
+  var buyers = [party(s.table ? 'customer' : 'bill', '<b>' + x(u.name) + '</b><br>' + lines([u.contact].concat(u.lines || [])))];
+  if (s.ship) buyers.push(party('ship', lines([s.ship.name].concat(s.ship.lines || [], [s.ship.phone, s.ship.note]))));
+  var parties = table('<tr>' + buyers.map(function (b) { return cell(b, box, ' width="50%"'); }).join('') + (buyers.length < 2 ? cell('&nbsp;', 'padding:0;', ' width="50%"') : '') + '</tr>', 'margin:12pt 0;');
+
+  // the lines
+  var shown = function (key) { return hide.indexOf(key) < 0; };
+  var title = function (key) { return own[key] ? x(own[key]) : said(key); };
+  var right = 'text-align:right;white-space:nowrap;';
+  var cols = [{ t: title('item'), w: 0, v: function (l) {
+    return (l.name ? '<b>' + x(l.name) + '</b>' : '') + (l.name && l.description ? '<br>' : '') + (l.description ? text(l.description) : '');
+  } }];
+  if (shown('QUANTITY')) cols.push({ t: title('quantity'), w: 13, r: true, v: function (l) { return x(l.quantity || '') + (l.unit && shown('UNIT') ? ' ' + x(l.unit) : ''); } });
+  if (shown('PRICE')) cols.push({ t: title('price'), w: 14, r: true, v: function (l) { return x(l.price || ''); } });
+  if (shown('TAX')) cols.push({ t: said('tax'), w: 12, r: true, v: function (l) { return x((l.taxes || '').replace('Exempt', W.exempt)); } });
+  cols.push({ t: title('amount'), w: 16, r: true, v: function (l) { return x(l.amount); } });
+  // a receipt and a statement of account bring a table of their own; what stands in a cell is a text, or a word of the table above with its number
+  if (s.table) cols = s.table.columns.map(function (col, i) {
+    return { t: said(col.key), w: 18, r: col.right, v: function (l) { return x(typeof l[i] === 'object' && l[i] ? word(l[i].key) + (l[i].text ? ' ' + l[i].text : '') : l[i] || ''); } };
+  });
+  var wide = s.table ? cols.filter(function (col, i) { return /^(invoice|what)$/.test(s.table.columns[i].key); })[0] : cols[0];
+  if (wide) wide.w = cols.reduce(function (n, col) { return n - (col === wide ? 0 : col.w); }, 100);
+  var line = framed ? 'border:0.75pt solid ' + ink + ';' : 'border-bottom:0.5pt solid #BBBBBB;';
+  var body = !cols.length ? '' : table('<thead><tr>' + cols.map(function (col) {
+    return '<th width="' + col.w + '%"' + (framed ? ' bgcolor="' + ink + '"' : '') + ' align="' + (col.r ? 'right' : 'left') + '" style="padding:5pt 6pt;font-size:8.5pt;text-align:' + (col.r ? 'right' : 'left') + ';'
+      + (framed ? 'background-color:' + ink + ';color:#FFFFFF;' + line : 'color:' + ink + ';border-bottom:1.25pt solid ' + ink + ';') + '">' + col.t + '</th>';
+  }).join('') + '</tr></thead><tbody>' + (s.table ? s.table.rows : s.lines).map(function (l) {
+    return '<tr style="page-break-inside:avoid;">' + cols.map(function (col) { return cell(col.v(l) || '&nbsp;', 'padding:5pt 6pt;' + line + (col.r ? right : ''), col.r ? ' align="right"' : ''); }).join('') + '</tr>';
+  }).join('') + '</tbody>');
+
+  // the sums
+  var strong = function (r) { return /^(TOTAL|RECEIVED|BALANCE|CLOSING)$/.test(r.key); };
+  var sums = s.sums.map(function (r) {
+    var label = r.key === 'TAX' ? (r.code ? word(r.code) : r.name + ' ' + r.rate + ' %' + (r.number ? ' (' + r.number + ')' : ''))
+      : word(r.key) + (r.key === 'DISCOUNT' && r.percent ? ' ' + r.percent + ' %' : strong(r) ? ' ' + s.currency : '');
+    var big = strong(r) ? 'font-weight:bold;font-size:11.5pt;border-top:1.25pt solid ' + ink + ';' : '';
+    return '<tr>' + cell(x(label), 'padding:3pt 6pt;text-align:right;' + big, ' align="right"') + cell(x(r.value), 'padding:3pt 6pt;' + right + big, ' align="right" width="30%"') + '</tr>';
+  }).join('');
+  var cad = !s.cad ? '' : '<p style="margin:6pt 0 0;' + small + '">' + x(word('cad') + ': ' + s.cad.total + ' CAD'
+    + (/[1-9]/.test(s.cad.tax) ? ' (' + word('tax') + ' ' + s.cad.tax + ' CAD)' : '') + '; ' + word('rate', { day: s.cad.day, source: /Bank/.test(s.cad.source) ? { EN: TFAI_SALE.EN.BANK, ZH: TFAI_SALE.ZH.BANK, ZHT: TFAI_SALE.ZHT.BANK }
+      : { EN: TFAI_SALE.EN.OWN, ZH: TFAI_SALE.ZH.OWN, ZHT: TFAI_SALE.ZHT.OWN } }) + ': ' + s.cad.rate) + '</p>';
+  var foot = table('<tr>' + cell(cad || '&nbsp;', 'padding:0 12pt 0 0;', ' width="40%"') + cell(table(sums), 'padding:0;', ' width="60%"') + '</tr>', 'margin:10pt 0 0;page-break-inside:avoid;');
+
+  return '<html><head><meta charset="utf-8"><title>' + x(spec.title) + '</title><style>@page{size:letter portrait;margin:1.6cm}</style></head>'
+    + '<body style="font-family:Arial,sans-serif;font-size:9.5pt;line-height:1.35;color:#111111;margin:0;">'
+    + top + parties + body + foot
+    + (s.notes ? '<p style="margin:16pt 0 2pt;' + small + 'font-weight:bold;">' + x(word('notes')) + '</p><p style="margin:0;">' + text(s.notes) + '</p>' : '')
+    + (s.footer ? '<p align="center" style="margin:18pt 0 0;text-align:center;' + small + '">' + text(s.footer) + '</p>' : '')
+    + '</body></html>';
 }
 function dkCsv_(spec) {
   var columns = spec.sheets[0].columns;
@@ -1211,5 +1377,5 @@ function rdJoin_(rows, cols) {
   });
   return rows.filter(function (r, i) { return !gone[i]; });
 }
-  return { TFAI_DK, TFAI_RD, err_, hex_, sha256_, inCrc32_, dkSecrets_, dkTotalKey_, dkTotals_, dkXlsx_, dkPdf_, dkCsv_, dkZip_, rdRead_ };
+  return { TFAI_DK, TFAI_RD, err_, hex_, sha256_, inCrc32_, dkSecrets_, dkTotalKey_, dkTotals_, dkXlsx_, dkPdf_, dkSale_, dkCsv_, dkZip_, rdRead_ };
 }

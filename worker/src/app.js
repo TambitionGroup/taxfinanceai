@@ -15,6 +15,7 @@ import { fetchRates } from './rates.js';
 import { platformStore, sealPermission } from './store.js';
 import { AI_SECRET, systemAi } from './system_ai.js';
 import { sealText } from './seal.js';
+import { outlookConsent, outlookEnds, outlookGrant, outlookMail, outlookReady } from './outlook.js';
 import { handleWeb, pageLang } from './web.js';
 import { escapeHtml } from './util.js';
 
@@ -279,7 +280,8 @@ export function createWorker(deps = {}) {
       // WP-09a (BDR §2): the backup module alone receives the backup login's connection string
       const origin = workerEnv.PUBLIC_ORIGIN || here;
       if (path.startsWith('/agent/v1/')) {
-        const res = await handleAgent(request, workerEnv, { query: makeBackupQuery(workerEnv), origin });
+        const query = makeBackupQuery(workerEnv);
+        const res = await handleAgent(request, workerEnv, { query, origin, outlook: query && outlookMail({ query, binding: bindingOf(workerEnv), env: workerEnv, fetchImpl, wait: deps.wait }) });
         if (res.status === 200 && NEWS_OF_AGENT.has(path.slice('/agent/v1/'.length))) {
           notify(workerEnv, ctx, origin);
           rates(workerEnv, ctx);
@@ -311,8 +313,10 @@ export function createWorker(deps = {}) {
             sync: () => calendar(workerEnv).sync('USER'),  // WP-11: "Sync now"
             sealKey: (user, key) => sealText(workerEnv, `ai-key:${user}`, key), aiReady: Boolean(String(workerEnv[AI_SECRET] ?? '').trim()),
             store: storeOf(workerEnv, ctx), permit: (purpose, account, refresh) => sealPermission(workerEnv, purpose, account, refresh),
+            // step 7 (OD-206): the pages get the sign-in at Microsoft and the encrypted permission, not the secret of the registration
+            outlook: { ready: outlookReady(workerEnv), ends: outlookEnds(workerEnv), consent: (state) => outlookConsent(workerEnv, origin, state), grant: (code, login) => outlookGrant(workerEnv, origin, code, login, fetchImpl, now()) },
             notifyKey: pushKey(workerEnv[PUSH_SECRET])?.publicKey ?? null });
-          if (request.method === 'POST' && res.status < 400) {
+          if (request.method === 'POST' && res.status < 400 && path !== '/app/sales/paper' && !/^\/app\/payments\/[a-z]+\/check$/.test(path)) {  // the paper and the figures beside a form are readings
             wakers.get(env).desk();
             aiDue(workerEnv, ctx, company);
           }

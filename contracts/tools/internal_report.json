@@ -1,0 +1,29 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:internal_report",
+ "title": "internal_report",
+ "description": "The internal reports of a fiscal year (span YEAR), a quarter (Q1 to Q4) or a month (M01 to M12), counted from the books. part: YEAR the year on one page, MONTHS, COSTS, CUSTOMERS, CASH with the next 90 days, OPEN open amounts, TAX tax and HST to set aside, OWNER the account of the owners, ODD unusual entries; ALL for the nine parts at once. Each part has tables, checks, notes and its sentences. Amounts are in cents.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "part": {
+   "type": "string"
+  },
+  "span": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

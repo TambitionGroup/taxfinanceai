@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:dividend_get",
+ "title": "dividend_get",
+ "description": "Dividends of a company that keeps its books here. Without id: the amount that is possible today, which is the lowest of three limits (earnings, assets less debts and share capital, free cash of the next months), each with its parts; the form of a plan; all dividends with their stage. months, 1 to 12, is how far ahead the free cash looks; value is a lower value of the assets. With id: one dividend with its shares, its draft and its history.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "id": {
+   "type": "string"
+  },
+  "value": {
+   "type": "string"
+  },
+  "months": {
+   "type": "integer"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

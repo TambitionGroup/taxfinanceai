@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:book_entries_do",
+ "title": "book_entries_do",
+ "description": "Only for a person in the web app, for a fiscal year whose ledger is kept here: book the year-end entries that book_check showed (YEAR_END with seen; pressed again after a change, the new set replaces the old one), take the set out (UNDO with a reason), or book what was confirmed or approved and has no entry yet (REST).",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "seen": {
+   "type": "string"
+  },
+  "action": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

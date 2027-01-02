@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:taxfinanceai:tool:tax_compare",
  "title": "tax_compare",
- "description": "The T2 draft of a fiscal year beside the filed return, line by line: EQUAL, ROUNDING (one dollar at most), DIFFERENT with the recorded reason and its paper, NOT_CALCULATED, NOT_FILED; ready is true when no line is without a reason and none is an error of the system. Also the notice of assessment beside the filed return, and what the reconciliation found on that year. Amounts are in cents; filed amounts are never changed.",
+ "description": "The T2 draft of a fiscal year beside the filed return, line by line: EQUAL, ROUNDING (one dollar at most), DIFFERENT with the recorded reason and its paper, NOT_CALCULATED, NOT_FILED; ready is true when no line is without a reason, none is an error of the system and no return or notice waits for its second reading (waits). tax.state QUESTIONS_OPEN: calculated, but the questions with open true can still change the lines they name, and those lines carry open. Also the notice of assessment beside the filed return, and what the reconciliation found on that year. Amounts are in cents; filed amounts are never changed.",
  "x-read-only": true,
  "type": "object",
  "properties": {

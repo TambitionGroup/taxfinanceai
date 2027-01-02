@@ -1,0 +1,10 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:mail_connection_get",
+ "title": "mail_connection_get",
+ "description": "The connection of the owner to their own Outlook mailbox, which can only be read, with the folder of each company and the last look. In the web app only.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {},
+ "additionalProperties": false
+}

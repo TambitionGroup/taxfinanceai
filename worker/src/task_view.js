@@ -11,7 +11,7 @@ const EVENT = { CREATED: 'Created', STARTED: 'Started', SWITCHED: 'Taken over by
 const PART = { done: 'Done', pending: 'Still to do', assumptions: 'Assumptions', unconfirmed: 'Not confirmed', open_issues: 'Open questions', evidence: 'Evidence' };
 const KIND = { PROPOSAL: 'Draft entry', EXTRACTION_RECORD: 'Reading of a document', SUPPLIER_DOCUMENT: 'Bill', WORKPAPER: 'Workpaper', WORKPAPER_LINE: 'Line of a workpaper', RECONCILIATION: 'Reconciliation' };
 const STEP = { PENDING: 'Announced, not reported yet', DONE: 'Done', FAILED: 'Failed', UNKNOWN: 'Not known whether it happened' };
-const SKILL = { STATEMENT_INTAKE_V1: 'Take in bank and card statements', DOCUMENT_INTAKE_V1: 'Take in bills and receipts', RECONCILE_MONTH_V1: 'Reconcile a month', PAYROLL_RUN_V1: 'Work out a payroll', YEAR_END_CPA_V1: 'Prepare the year for the CPA' };
+const SKILL = { STATEMENT_INTAKE_V1: 'Take in bank and card statements', DOCUMENT_INTAKE_V1: 'Take in bills and receipts', RECONCILE_MONTH_V1: 'Reconcile a month', PAYROLL_RUN_V1: 'Work out a payroll', YEAR_END_CPA_V1: 'Prepare the year for the CPA', MAIL_INTAKE_V1: 'Take in invoices from Outlook' };
 const VERSION = { DRAFT: 'Draft', ACTIVE: 'In use', RETIRED: 'Replaced' };
 const REASON = { TIMED_OUT: 'its time ran out', VERSION: 'it has changed meanwhile; look at it again', CANCELLED: 'it is stopped', DONE: 'it is finished', OPEN: 'it has not started', RUNNING: 'it is in work', RETRIES: 'every further attempt is used up', CALLS: 'its number of calls is used up' };
 const CODES = { 'E-TASK-STALE': 'this is not possible with the task as it is now', 'E-TASK-WAITING': 'the task waits for your answer', 'E-BUDGET': 'the limit of the task is reached', 'E-SKILL-TEST': 'the check of this package failed',
@@ -47,9 +47,10 @@ function needsHtml(ctx, list) {
 // stand ready for the assistant. The work happens in the application of the assistant.
 const ORDER = { INBOX: ['Check the files of the Inbox', 'Year, kind and company of each file, and whether it can be read.'], STATEMENTS: ['Read the bank and card statements', 'Each statement is read, read a second time and entered.'],
   INVOICES: ['Read and review the invoices', 'Each invoice is read and then looked at a second time. A person decides afterwards.'], TIMESHEETS: ['Read the timesheets', 'The hours of each sheet are read. A person confirms them.'],
-  LEDGER: ['Read the reports of the ledger', 'The reports are read and compared with each other.'], PAPERS: ['Read the letters of the CRA and the other papers', 'What a letter says waits for a confirmation.'], DIFFERENCES: ['Explain the differences', 'Each open problem of the year is looked at with its papers.'],
-  PAPER_LIST: ['Decide which CPA papers the year needs', 'The accounts and the facts of the year decide it. The CPA can change the list.'], PAPER_MAKE: ['Make the CPA papers', 'Each paper that waits for nothing is written as PDF and Excel.'] };
-const WORK = { CHECK: 'to check', READ: 'to read', COMPARE: 'to read a second time', ENTER: 'to enter', REVIEW: 'to review', EXPLAIN: 'to explain', RECONCILE: 'to reconcile', EXPLAIN_DIFFERENCE: 'differences to explain', PAPER_LIST: 'to decide', PAPER_MAKE: 'to make' };
+  LEDGER: ['Read the reports of the ledger', 'The reports are read and compared with each other.'], PAPERS: ['Read the letters of the CRA and the other papers', 'Notices, returns, statements of a CPA and investment statements are read a second time. What a letter says waits for a confirmation.'], DIFFERENCES: ['Explain the differences', 'Each open problem of the year is looked at with its papers.'],
+  PAPER_LIST: ['Decide which CPA papers the year needs', 'The accounts and the facts of the year decide it. The CPA can change the list.'], PAPER_MAKE: ['Make the CPA papers', 'Each paper that waits for nothing is written as PDF and Excel.'],
+  REPORT_TEXT: ['Write the comments of the internal reports', 'At most five sentences for each part, from its figures. A person releases them.'] };
+const WORK = { CHECK: 'to check', READ: 'to read', COMPARE: 'to read a second time', STOPPED: 'stopped by a check, a person brings a corrected file', ENTER: 'to enter', REVIEW: 'to review', EXPLAIN: 'to explain', RECONCILE: 'to reconcile', EXPLAIN_DIFFERENCE: 'differences to explain', PAPER_LIST: 'to decide', PAPER_MAKE: 'to make', COMMENT: 'to write' };
 const ORDER_STATE = { OPEN: 'Can be done now', WAITS: 'Waits', DONE: 'Done' };
 const SAY = {
   INBOX: (c, y) => `Check the waiting files of ${c} in the TaxFinanceAI Inbox for the fiscal year ${y}: year, kind, company and whether each can be read.`,
@@ -57,10 +58,11 @@ const SAY = {
   INVOICES: (c, y) => `Read the invoices of ${c} for the fiscal year ${y} in TaxFinanceAI and then review each one that is read.`,
   TIMESHEETS: (c, y) => `Read the timesheets of ${c} for the fiscal year ${y} in TaxFinanceAI and submit the hours of each person.`,
   LEDGER: (c, y) => `Read the ledger reports of ${c} for the fiscal year ${y} in TaxFinanceAI.`,
-  PAPERS: (c, y) => `Read the letters of the CRA and the other papers of ${c} for the fiscal year ${y} in TaxFinanceAI and submit what they say.`,
+  PAPERS: (c, y) => `Read the letters of the CRA and the other papers of ${c} for the fiscal year ${y} in TaxFinanceAI, submit what they say, and read each notice of assessment, tax return, statement of a CPA and investment statement a second time.`,
   DIFFERENCES: (c, y) => `Reconcile the fiscal year ${y} of ${c} in TaxFinanceAI, then go through its differences and open problems and explain each with its papers.`,
   PAPER_LIST: (c, y) => `Read the list of the CPA papers of ${c} for the fiscal year ${y} in TaxFinanceAI and propose which papers and schedules this year needs, each with its reason.`,
   PAPER_MAKE: (c, y) => `Make the CPA papers of ${c} for the fiscal year ${y} in TaxFinanceAI that are needed and wait for nothing.`,
+  REPORT_TEXT: (c, y) => `Write the comments of the internal reports of ${c} for the fiscal year ${y} in TaxFinanceAI, one part after the other, and the part YEAR last.`,
 };
 function stepsHtml(st, company, cid) {
   if (!st?.ok) return '';

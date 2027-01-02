@@ -1,0 +1,65 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:book_report",
+ "title": "book_report",
+ "description": "The 15 reports of the company. Without report: the list of them in four groups. With report: one report for a part of the fiscal year (span YEAR, Q1 to Q4, M01 to M12, or DAYS with from and to; the two reports of wages also CALENDAR), with its checks; a check that fails stands first with both amounts. basis INVOICE, or the cash basis; compare NONE, BEFORE (the period before) or YEAR (a year earlier); view ALL or SHORT; tag; accounts for the account transactions. With line and col (when NOW, THEN or CHANGE): the entries that add up to one figure, 500 at a time. A year that is kept in Wave answers with the report of Wave as it was read.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "to": {
+   "type": "string"
+  },
+  "col": {
+   "type": "string"
+  },
+  "tag": {
+   "type": "string"
+  },
+  "from": {
+   "type": "string"
+  },
+  "line": {
+   "type": "string"
+  },
+  "span": {
+   "type": "string"
+  },
+  "view": {
+   "type": "string"
+  },
+  "wave": {
+   "type": "string"
+  },
+  "when": {
+   "type": "string"
+  },
+  "basis": {
+   "type": "string"
+  },
+  "offset": {
+   "type": "integer"
+  },
+  "report": {
+   "type": "string"
+  },
+  "compare": {
+   "type": "string"
+  },
+  "accounts": {
+   "type": "array"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

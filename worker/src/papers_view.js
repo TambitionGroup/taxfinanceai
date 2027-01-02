@@ -34,7 +34,7 @@ function filesHtml(out, part) {
   const links = (v) => (v.files ?? []).map((f) => openLink(f.file_id, `<span translate="no">${e(FILE[f.format] ?? f.format ?? 'File')}</span>`)).join(' ');
   const rows = kinds.flatMap((k) => { const [now, ...old] = by.get(k.report) ?? []; return now ? [{ k, now, old }] : []; }).map(({ k, now, old }) => `<tr><td>${e(k.title)}</td><td class="num">${e(now.version)}</td><td>${e(when(now.closed_at ?? now.requested_at))}</td><td>${STATE[now.state] ?? e(words(now.state))}</td><td>${links(now)}</td>`
     + `<td>${old.length ? `<details><summary>${old.length}</summary><ul>${old.map((v) => `<li><span>Version ${e(v.version)}, ${e(when(v.closed_at ?? v.requested_at))}</span> ${links(v)}</li>`).join('')}</ul></details>` : ''}</td></tr>`).join('');
-  return rows ? `<table class="wide"><tr><th>Report</th><th class="num">Version</th><th>Written</th><th>State</th><th>Files</th><th>Earlier versions</th></tr>${rows}</table>` : '<p>Not generated yet for this year.</p>';
+  return rows ? `<table class="wide"><tr><th>Report</th><th class="num">Version</th><th>Written</th><th>State</th><th>File</th><th>Earlier versions</th></tr>${rows}</table>` : '<p>Not generated yet for this year.</p>';
 }
 
 // The lock of the year (Owner, 2026-12-25): only after the return is filed and the notice of the CRA is back and reviewed; an unlock

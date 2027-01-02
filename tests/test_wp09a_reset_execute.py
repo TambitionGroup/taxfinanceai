@@ -381,6 +381,17 @@ SHAPES = {
     # TFAI-DEC-NEXT-003: the review of the invoices
     "tfai_invoice_review": {"actor": "AI", "result": "OK", "points": Jsonb([]), "findings": Jsonb([]), "change": Jsonb({}), "number": None},
     "tfai_invoice_series": {"prefix": "Syn"},
+    # TFAI-DEC-NEXT-007: matching with one press, quotes and invoices, payments, bills
+    "tfai_invoice_press": {"rows": Jsonb([{}]), "counts": Jsonb({})}, "tfai_line_no_invoice": {"state": "MARKED", "source_id": None},
+    "tfai_sale_document": {"kind": "INVOICE", "origin": "PERSON", "from_id": None, "plan_day": None}, "tfai_sale_event": {"event": "SENT", "number": None, "data": Jsonb({})},
+    "tfai_payment": {"side": "INCOME", "kind": "WRITE_OFF", "state": "POSTED", "account_id": None}, "tfai_bill": {"side": "EXPENSE", "kind": "BILL", "state": "POSTED", "origin": "PERSON"},
+    "tfai_change_over": {"state": "DRAFT", "content": Jsonb({}), "entry_no": None, "reason": None},
+    "tfai_dividend_plan": {"no": 1, "version_no": 1, "state": "OFFERED", "content": Jsonb({}), "figures": Jsonb({}), "amount_minor": 1, "declared_on": None, "source_id": None, "entry_no": None, "reason": None},
+    "tfai_pack_text": {"span": "YEAR", "part": "YEAR", "version_no": 1, "origin": "AI", "state": "DRAFT", "sentences": Jsonb([]), "refused": 0, "figures_sha256": "0" * 64},
+    "tfai_booking": {"kind": "JOURNAL", "state": "POSTED", "account_id": None, "party_id": None, "version_no": 1, "reason": None, "origin": "PERSON"},
+    # TFAI-DEC-NEXT-007: the files of the bank, the securities of investment accounts
+    "tfai_statement_file": {"version_no": 1, "state": "REPEATED", "reason": None, "note": None, "statement_id": None, "content": Jsonb({}), "figures": Jsonb({})},
+    "tfai_security_trade": {"n": 1, "action": "IN", "line_id": None, "units": 1}, "tfai_security_holding": {"n": 1, "security": "Synthetic Fund", "security_key": "SYNTHETIC FUND"},
     # TFAI-DEC-NEXT-004: the reconciliation of a year
     "tfai_rec_run": {"fiscal_year": 2026, "result": Jsonb({})},
     "tfai_rec_answer": {"item_key": "BALANCE:synthetic", "item_sha": "0" * 24, "kind": "EXPLAIN", "reason_code": "NO_DOCUMENT", "reason": "synthetic", "adjustment_id": None},
@@ -623,7 +634,7 @@ SHAPES = {
     "tfai_pay_line": {"version_no": 1, "state": "DRAFT", "pack": "T4127-124", "inputs": "{}", "result": "{}", "steps": "[]", "returned": None, "final_at": None},
     "tfai_payroll_payment": {"period_from": "2031-01-01", "period_to": "2031-01-31", "amount_minor": 1, "withdrawn_at": None},
     # WP-13 (FU-47 to FU-50)
-    "tfai_customer_invoice": {"customer": "Synthetic Customer", "customer_key": "SYNTHETICCUSTOMER", "document_number": "S-1", "number_key": "S1", "issue_date": "2031-01-02",
+    "tfai_customer_invoice": {"record_id": "00000000-0000-4000-8000-000000000001", "customer": "Synthetic Customer", "customer_key": "SYNTHETICCUSTOMER", "document_number": "S-1", "number_key": "S1", "issue_date": "2031-01-02",
                               "due_date": None, "service_from": None, "service_to": None, "subtotal_minor": None, "tax_minor": None, "total_minor": 1, "lines": "[]",
                               "source_sha256": "0" * 64, "values_sha256": "0" * 64, "value_refs": "{}"},
     "tfai_invoice_setting": {"version_no": 1, "roles": "{}", "names": "[]", "reason": "Synthetic reason"},

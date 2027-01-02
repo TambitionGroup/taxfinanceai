@@ -147,18 +147,18 @@ def test_the_number_carries_the_year_in_which_the_fiscal_year_begins_and_is_neve
     b = bought(w, "Granite Legal LLP", "50.00", "2026-03-01", number="G-1", gst=None)[0]
     c = bought(w, "Harbour Hardware", "30.00", "2026-06-01", number="H-1", gst=None)[0]
     assert [press(w, x)["number"] for x in (b, c)] == ["T-Y25-0002", "T-Y26-0001"]
-    # in US dollars: the currency is in the number, and the copy in the Processed folder gets it as its name
+    # in US dollars: the currency is in the number, and the copy in the Processed folder gets number and amount as its name (TFAI-DEC-NEXT-007)
     inst.bank_rates(("USD", "2025-08-05", "1.4000"))
     d = bought(w, "Cloudline Inc", "100.00", "2025-08-05", number="CL-9", gst=None, currency="USD")[0]
     was = page(w, source_id=d)["invoice"]["name"]
     assert press(w, d)["number"] == "T-Y25-0003-USD"
-    assert inst.sql("SELECT name, named_at FROM tfai_copy_name WHERE source_id = %s", [d]) == [("T-Y25-0003-USD.pdf", None)]
-    assert page(w, source_id=d)["invoice"]["name"] == was != "T-Y25-0003-USD.pdf"  # the name it came with stays
+    assert inst.sql("SELECT name, named_at FROM tfai_copy_name WHERE source_id = %s", [d]) == [("T-Y25-0003-USD_U100.00.pdf", None)]
+    assert page(w, source_id=d)["invoice"]["name"] == was != "T-Y25-0003-USD_U100.00.pdf"  # the name it came with stays
     jobs = []
     while (j := inst.sql("SELECT tfai_client_job_next(ARRAY[%s]::uuid[])", [w["bk"].cid])[0][0]) is not None:  # as the Drive agent fetches them
         jobs.append((j["kind"], j["name"]))
         assert inst.sql("SELECT tfai_client_job_ack(NULL, %s::jsonb)", [json.dumps({"kind": "NAME", "id": j["id"]})])[0][0]["state"] == "DONE"
-    assert jobs == [("NAME", f"T-{x}.pdf") for x in ("Y25-0001", "Y25-0002", "Y26-0001", "Y25-0003-USD")]
+    assert jobs == [("NAME", f"T-{x}.pdf") for x in ("Y25-0001_$113.00", "Y25-0002_$50.00", "Y26-0001_$30.00", "Y25-0003-USD_U100.00")]
     # moved into the next year by a corrected date: a reason is asked for, the old number stays as void and is not given again
     assert pressed_no(w, b, values={"issue_date": "2026-07-01"})["code"] == "E-REASON-MISSING"
     r = press(w, b, values={"issue_date": "2026-07-01"}, reason="The date was read from the due date")
@@ -422,6 +422,8 @@ def test_the_invoices_without_a_question_are_accepted_from_one_list(rw):
         r = many(**p)
         assert (r["ok"], r["code"], r["field"]) == (False, "E-INPUT", "invoices"), (p, r)
     r = many(invoices=ids(b), mark="REJECTED")
+    assert (r["code"], r["field"]) == ("E-INPUT-TEXT", "reason")  # more than one may be rejected together, never without a reason
+    r = many(invoices=ids(b), mark="OTHER")
     assert (r["code"], r["field"]) == ("E-INPUT", "mark")
     assert many(call=inst.call, invoices=ids(b))["ok"] is False and many(source_id=b[0], in_list=True)["code"] == "E-PARAM-UNKNOWN"
     assert numbers(w) == [] and page(w, filter="CLEAR")["clear"]
@@ -441,6 +443,124 @@ def test_the_invoices_without_a_question_are_accepted_from_one_list(rw):
     # who decided stands on each invoice, as after its own press
     h = page(w, source_id=b[0])["invoice"]["reviews"]
     assert [(x["actor"], x["result"]) for x in h] == [("PERSON", "ACCEPTED"), ("AI", "OK")]
+
+
+def ids(*xs):
+    return [{"source_id": x[0], "record_id": x[1]} for x in xs]
+
+
+def many(w, who=None, call=None, **p):
+    return (call or w["inst"].web_call)(who or w["bk"].owner, "invoice_mark", company_id=w["bk"].cid, **p)
+
+
+def left(r):
+    return [(x["source_id"], x["code"], x.get("findings")) for x in r["left"]]
+
+
+# step 7, block 7.0 (R-243; 9.36, 9.37, 9.38)
+def test_invoices_with_the_same_question_are_accepted_together_with_one_reason(rw):
+    w, inst = another(rw, "QUE", "Question Test Inc."), rw["inst"]
+    kw = {"gst": None, "buyer": "Someone Else Ltd"}
+    ask = [bought(w, f"Synthetic Seller {x}", f"{n}1.00", f"2025-07-0{n}", number=f"Q-{n}", **kw) for n, x in enumerate("ABCD", 1)]
+    two = bought(w, "Synthetic Seller E", "51.00", "2025-07-05", number="Q-5", **kw)
+    put_in(w, two[0], "21-Invoice-Expense/2026")  # and it lies in the folder of another year
+    clear = bought(w, "Synthetic Seller F", "61.00", "2025-07-06", number="Q-6", gst=None, buyer="Question Test Inc.")
+    said = ai(w, two[1])
+    assert {x["code"] for x in said["findings"]} == {"OTHER_BUYER", "WRONG_YEAR"}, said
+    # the page: every question with its count, and the papers of the one that is chosen
+    r = page(w, filter="FINDING", finding="OTHER_BUYER")
+    assert (r["filter"], r["finding"], r["accept"], r["reason"], r["more"]) == ("FINDING", "OTHER_BUYER", True, True, False)
+    assert {g["code"]: (g["count"], g["weight"]) for g in r["groups"]} == {"OTHER_BUYER": (5, "REASON"), "WRONG_YEAR": (1, "REASON")}
+    rows = {x["source_id"]: x for x in r["list"]}
+    assert set(rows) == {x[0] for x in [*ask, two]} and clear[0] not in rows
+    assert all(rows[x[0]]["fits"] is True and "others" not in rows[x[0]] for x in ask)
+    assert (rows[two[0]]["fits"], rows[two[0]]["stays"], rows[two[0]]["others"]) == (False, "E-INVOICE-REASON", ["WRONG_YEAR"])
+    assert page(w, filter="FINDING")["finding"] == "OTHER_BUYER"  # the largest one first
+    # without its reason, with a reason that is none, with a question that no list may answer: nothing is decided
+    five = ids(*ask, two)
+    p = {"mark": "ACCEPTED", "finding": "OTHER_BUYER", "reason": "Bought by a director for the company"}
+    for change, code, field in (({"reason": None}, "E-INVOICE-REASON", "reason"), ({"reason": "ok"}, "E-INVOICE-REASON", "reason"), ({"finding": "BAD_ARITHMETIC"}, "E-INPUT", "finding"), ({"finding": "NO_AI_REVIEW"}, "E-INPUT", "finding"),
+                                ({"finding": "SOMETHING"}, "E-INPUT", "finding"), ({"mark": "REJECTED"}, "E-INPUT", "finding"), ({"document_kind": "BANKING"}, "E-INPUT", "document_kind")):
+        r = many(w, invoices=five, **{k: v for k, v in {**p, **change}.items() if v is not None})
+        assert (r["ok"], r["code"], r["field"]) == (False, code, field), (change, r)
+    assert many(w, call=inst.call, invoices=five, **p)["ok"] is False and numbers(w) == []
+    # all five are ticked: four are accepted, the fifth stays with its second question
+    r = many(w, invoices=five, **p)
+    assert (r["ok"], r["outcome"], r["mark"], r["decided"], r["accepted"]) == (True, "RECORDED", "ACCEPTED", 4, 4), r
+    assert left(r) == [(two[0], "E-INVOICE-REASON", ["WRONG_YEAR"])] and r["left"][0]["name"]
+    assert len(set(r["numbers"])) == 4 and [s for _, s in numbers(w)] == ["GIVEN"] * 4
+    assert state(w, two[0]) == state(w, clear[0]) == "WAITING"
+    for x in ask:
+        h = page(w, source_id=x[0])["invoice"]["reviews"][0]
+        assert (h["actor"], h["result"], h["reason"]) == ("PERSON", "ACCEPTED", "Bought by a director for the company")
+    assert set(counted(w)[0]) == {"Q-1", "Q-2", "Q-3", "Q-4"}
+
+    # one that no reason helps, sent by a direct call: it is refused by itself, the others are accepted
+    bad = bought(w, "Synthetic Seller G", "53.00", "2025-08-01", number="Q-7", subtotal="40.00", tax="5.20", **kw)
+    more = [bought(w, f"Synthetic Seller {x}", f"{n}2.00", f"2025-08-0{n}", number=f"Q-{n}", **kw) for n, x in ((8, "H"), (9, "I"))]
+    r = many(w, invoices=ids(more[0], bad, more[1]), **p)
+    assert (r["accepted"], left(r)) == (2, [(bad[0], "E-INVOICE-REASON", ["BAD_ARITHMETIC"])]), r
+    assert state(w, bad[0]) == "WAITING" and len(numbers(w)) == 6
+    assert next(x for x in page(w, filter="FINDING", finding="OTHER_BUYER")["list"] if x["source_id"] == bad[0])["fits"] is False
+
+    # one that was read again after the list was opened: it stays, and the person is told so
+    kept, changed = (bought(w, f"Synthetic Seller {x}", f"{n}3.00", f"2025-09-0{n}", number=f"Q-1{n}", **kw) for n, x in ((1, "J"), (2, "K")))
+    opened = {x["source_id"]: x["record_id"] for x in page(w, filter="FINDING", finding="OTHER_BUYER")["list"]}
+    v = [(k, x) for k, x in inst.sql("SELECT key, value FROM tfai_extracted_value WHERE record_id = %s AND present ORDER BY ord", [changed[1]])]
+    assert again(w, changed[0], changed[1], [(k, "24.00" if k == "total" else x) for k, x in v])["ok"] is True
+    r = many(w, invoices=[{"source_id": x[0], "record_id": opened[x[0]]} for x in (kept, changed)], **p)
+    assert (r["accepted"], left(r)) == (1, [(changed[0], "E-NOT-FOUND", None)]) and state(w, changed[0]) == "WAITING", r
+
+
+# step 7, block 7.0 (R-244; 9.39)
+def test_papers_are_rejected_or_called_no_invoice_together(rw):
+    w = another(rw, "REJ", "Reject Test Inc.")
+    kw = {"gst": None, "buyer": "Reject Test Inc."}
+    first = bought(w, "Synthetic Seller", "10.00", "2025-07-01", number="R-1", **kw)
+    press(w, first[0])
+    twins = [bought(w, "Synthetic Seller", "10.00", "2025-07-01", number="R-1", **kw) for _ in range(3)]
+    papers = [buy(w, f"Synthetic Bank {n}", f"{n}5.00", f"2025-07-1{n}", confirm=False, **kw) for n in (1, 2, 3)]
+    for x in papers:
+        ai(w, x[1], "NOT_INVOICE", document_kind="BANKING", points=[{"field": "total", "reason": "It is a statement of a bank"}])
+    given = numbers(w)
+    groups = {g["code"]: (g["count"], g["weight"]) for g in page(w, filter="FINDING")["groups"]}
+    assert (groups["DUPLICATE"], groups["AI_NOT_INVOICE"]) == ((3, "REASON"), (3, "AI"))
+    assert page(w, filter="FINDING", finding="AI_NOT_INVOICE")["accept"] is False
+    for p, field in (({"mark": "REJECTED"}, "reason"), ({"mark": "NOT_INVOICE"}, "document_kind"), ({"mark": "NOT_INVOICE", "document_kind": "HOLIDAY"}, "document_kind"), ({"mark": "REJECTED", "reason": "The same again", "document_kind": "BANKING"}, "document_kind")):
+        r = many(w, invoices=ids(*twins), **p)
+        assert (r["ok"], r["field"]) == (False, field), (p, r)
+    r = many(w, invoices=ids(*twins), mark="REJECTED", reason="The same receipt again")
+    assert (r["outcome"], r["mark"], r["decided"], r["accepted"], r["numbers"], r["left"]) == ("RECORDED", "REJECTED", 3, 0, [], []), r
+    r = many(w, invoices=ids(*papers), mark="NOT_INVOICE", document_kind="BANKING")
+    assert (r["decided"], r["left"]) == (3, []), r
+    assert [state(w, x[0]) for x in (*twins, *papers)] == ["REJECTED"] * 3 + ["NOT_INVOICE"] * 3 and numbers(w) == given
+    # each of the six has its own decision in its history; one is changed back later, with a reason
+    assert [page(w, source_id=x[0])["invoice"]["reviews"][0]["reason"] for x in twins] == ["The same receipt again"] * 3
+    assert w["inst"].sql("SELECT count(*), count(DISTINCT source_id) FROM tfai_invoice_review WHERE company_id = %s AND actor = 'PERSON' AND result <> 'ACCEPTED'", [w["bk"].cid]) == [(6, 6)]
+    r = press(w, papers[0][0], reason="It is an invoice of the bank")
+    assert numbers(w) == [*given, (r["number"], "GIVEN")] and state(w, papers[0][0]) == "ACCEPTED"
+    r = many(w, invoices=[{"source_id": str(uuid.uuid4()), "record_id": str(uuid.uuid4())} for _ in range(51)], mark="REJECTED", reason="All of them")
+    assert (r["ok"], r["code"], r["field"], r["max"]) == (False, "E-INPUT", "invoices", 50)
+
+
+# step 7, block 7.0 (R-247; 9.40)
+def test_a_small_difference_between_the_lines_and_the_printed_total_is_accepted_with_a_reason(rw):
+    w = another(rw, "SML", "Rounding Test Inc.")
+    kw = {"gst": None, "buyer": "Rounding Test Inc."}
+    small = bought(w, "Synthetic Grocer", "25.00", "2025-07-01", number="S-1", lines=[("Tea", "12.02"), ("Rice", "13.01")], **kw)
+    edge = bought(w, "Synthetic Market", "26.00", "2025-07-02", number="S-2", lines=[("Tea", "12.00"), ("Rice", "15.00")], **kw)
+    over = bought(w, "Synthetic Bazaar", "26.00", "2025-07-03", number="S-3", lines=[("Tea", "12.00"), ("Rice", "15.01")], **kw)
+    large = bought(w, "Synthetic Store", "25.00", "2025-07-04", number="S-4", lines=[("Tea", "15.00"), ("Rice", "15.00")], **kw)
+    assert [[x["code"] for x in s[2]["findings"]] for s in (small, edge, over, large)] == [["SMALL_DIFFERENCE"], ["SMALL_DIFFERENCE"], ["BAD_ARITHMETIC"], ["BAD_ARITHMETIC"]]
+    r = pressed_no(w, large[0], reason="Never mind")
+    assert (r["code"], [x["code"] for x in r["items"]], r["difference"]) == ("E-INVOICE-CHECK", ["BAD_ARITHMETIC"], {"total": "-5.00", "lines": "-5.00"}), r
+    assert pressed_no(w, small[0])["code"] == "E-INVOICE-REASON"
+    r = many(w, invoices=ids(small, edge, over), mark="ACCEPTED", finding="SMALL_DIFFERENCE", reason="Rounded at the till")
+    assert (r["accepted"], left(r)) == (2, [(over[0], "E-INVOICE-REASON", ["BAD_ARITHMETIC"])]), r
+    got = counted(w)[0]
+    assert set(got) == {"S-1", "S-2"}  # the printed total counts, not the sum of the lines
+    assert w["inst"].sql("SELECT document_number, total_minor FROM tfai_supplier_document WHERE company_id = %s AND source_id::text = ANY (%s) ORDER BY 1", [w["bk"].cid, [small[0], edge[0]]]) == [("S-1", 2500), ("S-2", 2600)]
+    assert w["inst"].sql("SELECT status, count(*) FROM tfai_exception WHERE company_id = %s AND code = 'DOCUMENT_TOTAL_MISMATCH' AND subject_id::text = ANY (%s) GROUP BY 1", [w["bk"].cid, [small[0], edge[0]]]) == [("RESOLVED", 2)]
 
 
 # correction 2: while invoices wait for the review, nobody can say that no T4A is needed

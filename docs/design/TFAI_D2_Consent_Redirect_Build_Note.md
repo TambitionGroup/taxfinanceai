@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Source | First Owner deployment (step 2 of runbook §8.3), 2026-12-04, release `20261204T131844Z-d8c1f9` (tested `d9ecb10`), Worker version `b7d7c091-a86e-46f5-b40f-30a31de6e86f` on `taxfinanceai.walter-luo.workers.dev`, synthetic instance `88228f13-3127-459f-8b53-a30674e22b62`. Builder-observed with `wrangler tail` (read-only); no request body, header or token recorded |
+| Source | First Owner deployment (step 2 of runbook §8.3), 2026-12-04, release `20261204T131844Z-d8c1f9` (tested `d9ecb10`), Worker version `b7d7c091-a86e-46f5-b40f-30a31de6e86f` on `<production web address>`, synthetic instance `88228f13-3127-459f-8b53-a30674e22b62`. Builder-observed with `wrangler tail` (read-only); no request body, header or token recorded |
 | Finding owner | Builder (found in deployment, not by an independent review). ID `D2-01`; it is not a reviewer finding and the builder does not close it |
 | Status | IMPLEMENTED and builder-TESTED on `dev/sprint-04`. Not independently reviewed; not deployed; synthetic data only |
 | Code | `worker/src/app.js` (`consentFormAction`, `page(..., formAction)`, `defaultHandler` error handling) |

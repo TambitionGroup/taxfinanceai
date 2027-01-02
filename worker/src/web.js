@@ -16,7 +16,10 @@ import { recordsLocation, refusalText, settingsPage, settingsScript, submitSetti
 import { backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain }
   from './reset_view.js';
 import { OPEN as RUNNING, intakeRefusal } from './inbox_view.js';
-import { bankingHtml, craHtml, documentPost, documentsPanel, earlierHtml, reportsHtml, reportsPost, slipsHtml } from './area_view.js';
+import { bankingHtml, craHtml, documentPost, documentsPanel, earlierHtml, reportsPost, slipsHtml } from './area_view.js';
+import { reportHtml, reportPost, reportQuery } from './report_view.js';
+import { packHtml, packPost } from './pack_view.js';
+import { DIVIDEND_TITLE, dividendHtml, dividendPost, dividendQuery } from './dividend_view.js';
 import { aiUseHtml, aiUsePost } from './ai_view.js';
 import { leaveHtml, leavePost } from './leave_view.js';
 import { messagePost, messagesHtml } from './message_view.js';
@@ -24,10 +27,11 @@ import { offerPost, offersHtml, peopleHtml, peoplePost } from './people_view.js'
 import { overviewHtml } from './overview_view.js';
 import { outlineHtml, outlineTitle } from './outline_view.js';
 import { SIGNUP_CODES, signupHtml, signupInput, signupRefusal, termsHtml } from './signup_view.js';
-import { backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage } from './files_view.js';
+import { backView, filesQuery, inboxPage, inboxPost, kindFilesHtml, processedPage, renamePost } from './files_view.js';
 import { answeredHtml, titleHtml, todoPost, todosHtml } from './todo_view.js';
 import { checkHtml, checkPost } from './check_view.js';
 import { ledgerHtml, ledgerPost } from './ledger_view.js';
+import { outlookBegin, outlookCard, outlookCompany, outlookCsp, outlookEnd, outlookFinish } from './outlook_view.js';
 import { recQuery } from './rec_view.js';
 import { clientsHtml, clientsPost } from './client_view.js';
 import { adminHtml, adminPost, driveBegin, driveFinish, driveReturn } from './admin_view.js';
@@ -37,15 +41,27 @@ import { lockPost, papersHtml, papersPost } from './papers_view.js';
 import { logHtml } from './log_view.js';
 import { deviceAsset, deviceHtml } from './device_view.js';
 import { UPLOAD_CSP, storeNotice, uploadPost, uploadScript } from './upload_view.js';
-import { CONFIRM_FRAME_SRC, attestInput, attestScript, confirmInput, confirmListHtml, confirmPageInput,
-  confirmRecordHtml, confirmScript, exceptionsHtml, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
+import { CONFIRM_FRAME_SRC, attestInput, attestScript, chooseInput, confirmInput, confirmListHtml, confirmPageInput,
+  confirmRecordHtml, confirmScript, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { costsHtml, costsPost } from './costs_view.js';
 import { gstHtml, gstPost } from './gst_view.js';
 import { ratesHtml, ratesPost } from './rates_view.js';
 import { reviewHtml, reviewPost, reviewQuery } from './invoice_review_view.js';
+import { matchHtml, matchPanel, matchPost, matchQuery } from './match_view.js';
+import { formScript } from './form_script.js';
+import { saleFile, saleHtml, salePost, salePreview, saleQuery, saleTitle } from './sale_view.js';
+import { partsHtml, tradeFile, tradeHtml, tradePart, tradePost, tradeQuery, tradeTitle } from './trade_view.js';
+import { accountHtml, settleHtml, settleLive, settlePost, settleQuery, settleTitle } from './settle_view.js';
+import { billHtml, billLive, billPost, billQuery, billStrip, billTitle } from './bill_view.js';
 import { importHtml, importPost } from './import_view.js';
 import { noticePost, noticesHtml } from './notice_view.js';
+import { entryHtml, entryLive, entryPost, entryQuery, entryTitle } from './entry_view.js';
+import { accountsHtml, accountsLive, accountsPost, accountsQuery, accountsTitle } from './accounts_view.js';
+import { compareHtml } from './compare_view.js';
+import { CHANGE_TITLE, changeHtml, changePost, changeQuery } from './change_view.js';
+import { yearEndPost } from './yearend_view.js';
+import { bankFilePost } from './bankfile_view.js';
 import { bookkeepingHtml, bookkeepingQuery, linesPost } from './bookkeeping_view.js';
 import { registerPost, registerQuery, registersHtml } from './register_view.js';
 import { setPost } from './cpa_papers_view.js';
@@ -123,6 +139,8 @@ function viewOf(path) {
     gst: path.match(/^\/app\/c\/([^/]+)\/gst$/),
     rates: path.match(/^\/app\/c\/([^/]+)\/rates$/),
     review: path.match(/^\/app\/c\/([^/]+)\/review$/),
+    match: path.match(/^\/app\/c\/([^/]+)\/match$/),
+    records: path.match(/^\/app\/c\/([^/]+)\/records$/), sales: path.match(/^\/app\/c\/([^/]+)\/sales$/), payments: path.match(/^\/app\/c\/([^/]+)\/payments$/), bills: path.match(/^\/app\/c\/([^/]+)\/bills$/), entries: path.match(/^\/app\/c\/([^/]+)\/transactions$/), accounts: path.match(/^\/app\/c\/([^/]+)\/accounts$/), compare: path.match(/^\/app\/c\/([^/]+)\/reconcile$/), change: path.match(/^\/app\/c\/([^/]+)\/change$/),
     wave: path.match(/^\/app\/c\/([^/]+)\/import$/),
     book: path.match(/^\/app\/c\/([^/]+)\/bookkeeping$/),
     calendar: path.match(/^\/app\/c\/([^/]+)\/calendar$/),
@@ -133,6 +151,7 @@ function viewOf(path) {
     cra: path.match(/^\/app\/c\/([^/]+)\/cra$/),
     slips: path.match(/^\/app\/c\/([^/]+)\/slips$/),
     reports: path.match(/^\/app\/c\/([^/]+)\/reports$/),
+    dividends: path.match(/^\/app\/c\/([^/]+)\/dividends$/),
     messages: path.match(/^\/app\/c\/([^/]+)\/messages$/),
     people: path.match(/^\/app\/c\/([^/]+)\/people$/),
     leave: path.match(/^\/app\/c\/([^/]+)\/leave$/),
@@ -143,9 +162,9 @@ function viewOf(path) {
   return name && UUID_RE.test(cid) && (id === undefined || UUID_RE.test(id)) ? { name, cid, id } : null;
 }
 // the entry of the menu that a page belongs to, and the pages whose list holds all years or can show only one
-const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', book: 'bookkeeping', leave: 'people' };
-const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar', 'banking', 'cra', 'slips', 'reports']);
-const ONE_YEAR = new Set(['ledger', 'book', 'wave', 'payroll', 'invoices', 'review', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers']);
+const MENU_OF = { proposal: 'home', record: 'confirm', exceptions: 'confirm', workpapers: 'cpa', wp: 'cpa', trace: 'cpa', period: 'payroll', rates: 'invoices', review: 'invoices', match: 'invoices', records: 'invoices', sales: 'invoices', payments: 'invoices', bills: 'invoices', book: 'bookkeeping', entries: 'bookkeeping', accounts: 'bookkeeping', compare: 'bookkeeping', change: 'bookkeeping', leave: 'people' };
+const EVERY_YEAR = new Set(['confirm', 'exceptions', 'decisions', 'tasks', 'calendar', 'banking', 'cra', 'slips', 'reports', 'entries']);
+const ONE_YEAR = new Set(['ledger', 'book', 'wave', 'payroll', 'invoices', 'review', 'match', 'costs', 'gst', 'rates', 'registers', 'cpa', 'workpapers', 'accounts', 'compare']);
 
 // The forms of a page carry the year it shows, so that the page that follows a step shows the same one
 const withYear = (body, y) => (y ? body.replace(/<input type="hidden" name="csrf" value="[^\x22]*">/g, (x) => `${x}<input type="hidden" name="page_year" value="${escapeHtml(y)}">`) : body);
@@ -168,6 +187,9 @@ function fileAnswer(f) {
     'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'", 'x-frame-options': 'SAMEORIGIN',
     'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin' } });
 }
+// Step 7 (R-255): the finished paper for a customer, for a frame of this application. It loads nothing: its logo stands in it
+const paperAnswer = (html, status = 200) => new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store', 'x-frame-options': 'SAMEORIGIN',
+  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin' } });
 const FILE_AWAY = { 'E-FILE-MISSING': 'The original is not available at present. The administrator has been notified. The record and its figures are unchanged.',
   'E-STORE-ENDED': 'The storage of the platform is not available at present: files cannot be uploaded or opened. The administrator has been notified. Nothing is lost.',
   'E-STORE-BUSY': 'The storage does not answer at present. Please try again in a few minutes.' };
@@ -233,7 +255,7 @@ async function companyHome(a, c, n, csrf, { on, ask, foot, client, ai, look }) {
     months: r.slots.map((s) => ({ month: s.end.slice(0, 7), state: s.state })) })) }));
   const d = { client, store: c.store ?? '', unread: c.unread ?? 0, st, n, docs: o.documents, years, year: a.year, all: a.all, accounts: o.accounts, intake, night_backup: o.night_backup, proposals: ps.proposals ?? [],
     // the remittances to the CRA are among the deadlines already
-    deadlines: o.deadlines ?? [], notices: o.notices ?? [], letters: o.letters ?? 0, invoices: (o.invoices ?? []).filter((x) => a.all || x.period_end === a.year?.end), payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
+    deadlines: o.deadlines ?? [], notices: o.notices ?? [], letters: o.letters ?? 0, sales: { drafts: o.sale_drafts ?? 0, reminders: o.sale_reminders ?? 0 }, bills: o.bills_wait ?? 0, clarify: o.lines_clarify ?? 0, files: o.bank_files ?? 0, dividends: o.dividends ?? [], invoices: (o.invoices ?? []).filter((x) => a.all || x.period_end === a.year?.end), payroll: (pay.open ?? []).filter((x) => !x.code.startsWith('REMITTANCE')) };
   const list = matters(d);
   const mine = list.filter((m) => m.mine !== false);
   const current = mine.find((m) => m.key === on) ?? mine[0];
@@ -257,6 +279,7 @@ async function companyHome(a, c, n, csrf, { on, ask, foot, client, ai, look }) {
 
 // One proposal: the approval binds the content hash shown under the technical details
 function proposalHtml(p, csrf, cid, pid) {
+  if (p.held) return heldPaper(cid);
   const lines = (p.content?.lines ?? []).map((l) => `<tr><td translate="no">${escapeHtml(l.account)}</td><td>${escapeHtml(words(l.side))}</td>`
     + `<td class="num">${escapeHtml(money(l.amount_minor, l.currency))}</td><td>${escapeHtml(l.tax_code)}</td></tr>`).join('');
   const hidden = (k, v) => `<input type="hidden" name="${k}" value="${escapeHtml(v)}">`;
@@ -279,7 +302,7 @@ export async function handleWeb(request, deps) {
     return page('Monthly limit reached', `<p>${signinRefusal('E-CLIENT-LIMIT')}</p>${SUPPORT}`, 403, {}, { look: cookieOf(request, LOOK_COOKIE), lang: pageLang(request), here: '/app/' });
   }
 }
-async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync, notifyKey, store, permit, sealKey, aiReady }) {
+async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync, notifyKey, store, permit, sealKey, aiReady, outlook }) {
   let ctx = {};  // the signed-in user's page frame: the menu, the company shown and what waits in it
   const look = cookieOf(request, LOOK_COOKIE);
   const lang = pageLang(request);
@@ -374,6 +397,12 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
   if (request.method === 'GET' && path === '/app/assets/attest.js') {
     // FU-32, R1A2-REV-007: the field rule check of the Trace view's attestation reason, F-157 (no company data)
     return new Response(attestScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  }
+
+  if (request.method === 'GET' && path === '/app/assets/form.js') {
+    // step 7 (R-250; F-468 to F-478): the checks of the forms for customers, suppliers, products and taxes, while they are typed (no company data)
+    return new Response(formScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
       'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
 
@@ -478,8 +507,9 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const n = waitingOf(got);
     ctx = { csrf, view: MENU_OF[name] ?? name, client: a.client ?? (mine.length > 0 && mine.every((x) => x.role === 'CLIENT')), companies: mine.map(shown),
       mayOpen: !a.account || !!a.account.may_open, rights: { holder: co?.holder !== false, cpaDoes: co?.cpa_does === true, suspended: a.account?.suspended === true, reader: co?.role === 'ADMIN' }, admin: a.account?.administrator === true && a.account.edition === 'PLATFORM' };
+    const oneReport = name === 'reports' && !reportQuery(url).made;  // a report is of one fiscal year; the files that were made are listed for all
     if (co) {
-      ctx = { ...ctx, store: co.store ?? '', company: shown(co), counts: badges(n, ctx.client, name === 'messages' ? 0 : co.unread ?? 0), years: { years: a.years, year: y, all: a.all, every: EVERY_YEAR.has(name), one: a.all && ONE_YEAR.has(name) } };
+      ctx = { ...ctx, store: co.store ?? '', company: shown(co), counts: badges(n, ctx.client, name === 'messages' ? 0 : co.unread ?? 0), years: { years: a.years, year: y, all: a.all, every: EVERY_YEAR.has(name) && !oneReport, one: a.all && (ONE_YEAR.has(name) || oneReport) } };
       // a year that the user named in the address stays for this company
       if (request.method === 'GET' && yearOfUrl(url) && (a.all || y?.name === chosen)) cookies.push(choiceCookie(YEAR_COOKIE, keepYear(kept, co.company_id, chosen))['set-cookie']);
     }
@@ -536,13 +566,19 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (!owner && (name === 'reset' || name === 'tasks')) return cpaOnly(name);
     if (name === 'settings') {
       const r = await settingsPage(a.call, cid, csrf, note.entry, co.code, { client: ctx.client, url });
-      return viewed('Settings', { ...r, body: r.body + documentsPanel(got('documents'), area()) });
+      const card = ctx.rights.holder ? outlookCard(got('mail'), outlook, { csrf, cid }) : '';  // step 7 (OD-206): the owner's own mailbox
+      const body = r.body + card + documentsPanel(got('documents'), area());
+      return viewed('Settings', { ...r, body, ...(card ? { headers: { 'content-security-policy': outlookCsp(body.includes(' data-upload ') ? UPLOAD_CSP : HEADERS['content-security-policy']) } } : {}) });
     }
     // step 6: the areas that the Owner asked for on 2026-12-28 (R-226 to R-230), the people of a company, messages and leaving
     if (name === 'banking') return viewed('Banking', bankingHtml(got('banking'), area()));
     if (name === 'cra') return viewed('CRA', craHtml(got('notices'), got('files'), area()));
     if (name === 'slips') return viewed('Tax slips received', slipsHtml(got('files'), area()));
-    if (name === 'reports') return viewed('Company reports', reportsHtml(got('outputs'), area()));
+    if (name === 'reports') {
+      const q = reportQuery(url);
+      if (!q.inside) return viewed('Company reports', reportHtml({ report: got('report'), outputs: got('outputs') }, q, { ...area(), lang }));
+      return viewed('Company reports', packHtml(got('inside'), q, { ...area(), lang, company: co.legal_name, typed: note.typed }));
+    }
     if (name === 'messages') {
       const r = got('messages');
       if (r?.ok && r.unread) await call('message_seen', { company_id: cid });
@@ -597,7 +633,52 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       const news = kindFilesHtml(got('intake'), got('files'), csrf, cid, { back: 'invoices', title: 'New invoices in the Inbox', none: 'No new invoice.', keep: { side }, years: a.years,
         says: 'Only an accepted invoice is copied to the folder Processed under its standard name and counts in the reports.' });
       ctx.part = side;
-      return viewed(side === 'EXPENSE' ? 'Purchases' : 'Sales and payments', { ...r, body: marksHtml(got('documents'), marksQuery(url), cid, side, ctx.client) + news + checkHtml('invoices', got('check'), csrf, cid, { y, owner }) + r.body });
+      return viewed(side === 'EXPENSE' ? 'Purchases' : 'Sales and payments', { ...r, body: partsHtml(cid, side, 'invoices') + billStrip(got('bills'), cid, side) + matchPanel(csrf, cid, side, y, a.years) + marksHtml(got('documents'), marksQuery(url), cid, side, ctx.client) + news + checkHtml('invoices', got('check'), csrf, cid, { y, owner }) + r.body });
+    }
+    if (name === 'records') {  // next version, step 7 (R-250, R-251): customers, suppliers, products, sales taxes, look and texts
+      const q = tradeQuery(url);
+      ctx.part = tradePart(q.kind);
+      return viewed(tradeTitle(q.kind), tradeHtml({ trade: got('trade'), record: got('record'), account: accountHtml(got('account'), cid) }, csrf, cid, q, { lang, typed: note.typed }));
+    }
+    if (name === 'sales') {  // next version, step 7 (R-253 to R-257): invoices, quotes and recurring invoices that are made here
+      const q = saleQuery(url);
+      ctx.part = 'INCOME';
+      return viewed(saleTitle(q.kind), saleHtml({ sale: got('sale'), record: got('record') }, csrf, cid, q, { lang, typed: note.typed }));
+    }
+    if (name === 'payments') {  // next version, step 7 (R-258 to R-262): payments of both sides, credits, refunds, write-offs, bank lines, statements of account
+      const q = settleQuery(url);
+      ctx.part = q.side ?? 'INCOME';
+      return viewed(settleTitle(q), settleHtml({ settle: got('settle'), record: got('record'), statement: got('statement') }, csrf, cid, q, { lang, typed: note.typed }));
+    }
+    if (name === 'bills') {  // next version, step 7 (R-262, R-266): the bills in the books, what is to be paid, and the papers that wait
+      const q = billQuery(url);
+      ctx.part = got('record')?.side ?? q.side ?? 'EXPENSE';
+      return viewed(billTitle(q), billHtml({ bills: got('bills'), record: got('record') }, csrf, cid, q, { lang, typed: note.typed }));
+    }
+    if (name === 'entries') {  // next version, step 7 (R-263 to R-265): all transactions, entered by a person or booked from invoices, bills and bank lines
+      const q = entryQuery(url);
+      ctx.part = 'bookkeeping';
+      return viewed(entryTitle(q), entryHtml({ entries: got('entries'), record: got('record'), choices: got('choices') }, csrf, cid, q, { lang, typed: note.typed, years: a.years }));
+    }
+    if (name === 'accounts') {  // next version, step 7 (R-267): the accounts of the books with balance, CRA code and number of entries
+      const q = accountsQuery(url);
+      ctx.part = 'bookkeeping';
+      return viewed(accountsTitle(q), accountsHtml({ accounts: got('accounts'), record: got('record') }, csrf, cid, q, { lang, typed: note.typed }));
+    }
+    if (name === 'compare') {  // next version, step 7 (R-267, R-274): the books against the last statement of each account
+      ctx.part = 'bookkeeping';
+      return viewed('Reconcile', compareHtml(got('compare'), cid, { lang, csrf, typed: note.typed }));
+    }
+    if (name === 'change') {  // next version, step 7 (R-269): the change from the earlier books to own books on the first day of a fiscal year
+      ctx.part = 'bookkeeping';
+      return viewed(CHANGE_TITLE, changeHtml(got('change'), cid, changeQuery(url), { lang, csrf, typed: note.typed, years: a.years }));
+    }
+    // next version, step 7 (R-273): what the company can give to its shareholders, the plan of a dividend, and what was declared
+    if (name === 'dividends') return viewed(DIVIDEND_TITLE, dividendHtml(got('dividends'), cid, dividendQuery(url), { csrf, typed: note.typed }));
+    if (name === 'match') {  // next version, step 7 (OD-200 to OD-206): the press for the invoices of the Inbox and their list
+      const q = matchQuery(url);
+      ctx.part = q.side ?? 'EXPENSE';
+      return viewed('Match invoices', matchHtml(got('match'), csrf, cid, q, { y, years: a.years, client: ctx.client, store: !!co.store, company: co.legal_name, intake: got('intake'), typed: note.typed, left: note.refusal?.left }));
     }
     if (name === 'costs') {  // WP-17 (FU-51 to FU-54)
       const r = costsHtml(got('costs'), csrf, cid, { areas: got('areas')?.areas ?? [], client: ctx.client, y, years: a.years, original: url.searchParams.get('original') ?? '' });
@@ -606,6 +687,9 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (name === 'gst') return viewed('GST/HST', gstHtml(got('gst'), csrf, cid));  // WP-18 (FU-55 to FU-59)
     if (name === 'review') {  // next version, step 4: the review of the invoices, one after the other
       if (ctx.client) return cpaOnly(name);
+      const { source_id: asked } = reviewQuery(url);
+      // an invoice that was made here (R-254) is not a file to review: its own page opens
+      if (asked && got('review')?.ok && got('review').review?.invoice?.source_id !== asked && (await a.call('sale_list', { company_id: cid, kind: 'INVOICE', id: asked })).ok) return to(`/app/c/${cid}/sales?kind=invoices&id=${asked}`);
       const r = reviewHtml(got('review'), csrf, cid, reviewQuery(url), y, note);
       return viewed('Review of the invoices', { ...r, headers: r.status === 200 ? { 'content-security-policy': CONFIRM_CSP } : {} });
     }
@@ -615,7 +699,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return viewed('Import the year', { ...r, headers: r.frame ? { 'content-security-policy': CONFIRM_CSP } : {} });
     }
     if (name === 'book') {  // next version, step 4: the lines of the statements and their one confirmation (OD-161)
-      const r = bookkeepingHtml(got('book'), csrf, cid, bookkeepingQuery(url), { y, years: a.years, docs: got('docs')?.documents ?? [], bad: note.bad ?? [] });
+      const r = bookkeepingHtml(got('book'), csrf, cid, bookkeepingQuery(url), { y, years: a.years, docs: got('docs')?.documents ?? [], bad: note.bad ?? [], typed: note.typed });
       return viewed('Bookkeeping', { ...r, headers: r.frame ? { 'content-security-policy': CONFIRM_CSP } : {} });
     }
     if (name === 'rates') return viewed('Exchange rates', ratesHtml(got('rates'), csrf, cid));  // next version, step 4 (OD-160)
@@ -648,6 +732,23 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     }
     return f ? fileAnswer(f) : none('E-FILE-MISSING');
   }
+  // Step 7 (R-250, F-494): the logo of the company, and the lines of a CSV file that were left, with their reasons
+  const logo = path.match(/^\/app\/c\/([^/]+)\/logo$/);
+  const left = path.match(/^\/app\/c\/([^/]+)\/records\/([^/]+)$/);
+  if (request.method === 'GET' && (logo || left)) {
+    const [, company_id, name] = logo ?? left;
+    const id = name?.replace(/\.csv$/, '');
+    if (!UUID_RE.test(company_id) || (left && !UUID_RE.test(id))) return show(path);
+    const f = await tradeFile(url, company_id, id, call);
+    return ['E-WEB-SESSION', 'E-BINDING-MISMATCH'].includes(f.code) ? signIn() : f.bytes ? fileAnswer(f) : show(path);
+  }
+  // Step 7 (R-255): the paper of a quote or an invoice as it is stored, in the frame beside its record
+  const drawn = path.match(/^\/app\/c\/([^/]+)\/paper\/([^/]+)$/);
+  if (request.method === 'GET' && drawn) {
+    if (!UUID_RE.test(drawn[1]) || !UUID_RE.test(drawn[2])) return show(path);
+    const f = await saleFile(url, drawn[1], drawn[2], call);
+    return ['E-WEB-SESSION', 'E-BINDING-MISMATCH'].includes(f.code) ? signIn() : f.ok ? paperAnswer(f.html) : show(path);
+  }
   // Step 6 (R-231): one part of everything a company has here. The download is one that this account began itself; the archive is made while it is read
   const taken = path.match(/^\/app\/c\/([^/]+)\/leave\/([^/]+)\/([0-9]{1,4})$/);
   if (request.method === 'GET' && taken) {
@@ -672,6 +773,16 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (r?.ok) store?.soon();
     cookies.push(clearLogin);
     const res = r ? await show('/app/admin', { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }) : await show('/app/drive/callback');
+    for (const x of cookies) res.headers.append('set-cookie', x);
+    return res;
+  }
+  // Step 7 (OD-206): Microsoft comes back with the permission to read the owner's own Outlook mailbox
+  if (request.method === 'GET' && path === '/app/outlook/callback') {
+    const again = driveReturn(url);
+    if (again) return lead(again);
+    const r = await outlookFinish(url, cookieOf(request, LOGIN_COOKIE), { call, db, way: outlook });
+    cookies.push(clearLogin);
+    const res = r ? await show(`/app/c/${outlookCompany(url)}/settings`, { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }) : await show(path);
     for (const x of cookies) res.headers.append('set-cookie', x);
     return res;
   }
@@ -762,6 +873,15 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (!UUID_RE.test(cid)) return html('Refused', '<p>Malformed request.</p>', 400);
     const at = (view) => `/app/c/${cid}/${view}`;
     const land = (view, r) => show(at(view), { text: r.text, more: r.more, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, new URL(at(view), origin)));
+    if (path === '/app/outlook/connect') {  // step 7: the owner goes to the sign-in at Microsoft with their own mailbox
+      const r = await outlookBegin(cid, { call, db, way: outlook });
+      if (!r) return show(path);
+      return r.url ? to(r.url, { 'set-cookie': `${LOGIN_COOKIE}=${r.browser}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600` }) : refused(at('settings'), r.text);
+    }
+    if (path === '/app/outlook/disconnect') {
+      const r = await outlookEnd({ call });
+      return r ? show(at('settings'), { text: r.text }) : show(path);
+    }
     // step 6 (R-212, R-222): the three steps of the box that takes files; the page's script reads the answer
     const up = path.match(/^\/app\/upload\/([a-z]+)$/);
     if (up && store) {
@@ -794,7 +914,7 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     }
     const made = path.match(/^\/app\/reports\/([a-z]+)$/);
     if (made) {
-      const r = await reportsPost(made[1], form, cid, { call });
+      const r = await reportPost(made[1], form, cid, { call }) ?? await reportsPost(made[1], form, cid, { call });
       if (r) return land('reports', r);
     }
     const paper = path.match(/^\/app\/documents\/([a-z]+)$/);
@@ -942,7 +1062,36 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     const lines = path.match(/^\/app\/lines\/([a-z]+)$/);
     if (lines) {
       const r = await linesPost(lines[1], form, cid, { call });
-      if (r) return show(at('bookkeeping'), { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409, bad: r.bad }) }, new URL(`${at('bookkeeping')}${r.view}`, origin));
+      if (r) return show(at('bookkeeping'), { text: r.text, more: r.more, ...(r.ok ? {} : { kind: 'bad', status: 409, bad: r.bad }) }, new URL(`${at('bookkeeping')}${r.view}`, origin));
+    }
+    // next version, step 7 (R-268): a file of the bank that could not be taken over as it stands, and the answer of a person
+    const bankFile = path.match(/^\/app\/bankfiles\/([a-z]+)$/);
+    if (bankFile) {
+      const r = await bankFilePost(bankFile[1], form, cid, { call });
+      if (r) return show(at('bookkeeping'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(at('bookkeeping'), origin));
+    }
+    // … the year-end entries and what was confirmed and has no entry yet (R-266, R-275)
+    const closing = path.match(/^\/app\/yearend\/([a-z]+)$/);
+    if (closing) {
+      const r = await yearEndPost(closing[1], form, cid, { call });
+      if (r) return show(at('reconcile'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(`${at('reconcile')}${r.view}`, origin));
+    }
+    // … the change to own books in five steps (R-269)
+    const over = path.match(/^\/app\/change\/([a-z]+)$/);
+    if (over) {
+      const r = await changePost(over[1], form, cid, { call });
+      if (r) return show(at('change'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(`${at('change')}${r.view}`, origin));
+    }
+    // … the comments and the PDF of the internal reports (R-272), and the dividend plan with what was declared (R-273)
+    const inside = path.match(/^\/app\/inside\/([a-z]+)$/);
+    if (inside) {
+      const r = await packPost(inside[1], form, cid, { call });
+      if (r) return show(at('reports'), { text: r.text, more: r.more, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(`${at('reports')}${r.view}`, origin));
+    }
+    const dividend = path.match(/^\/app\/dividends\/([a-z]+)$/);
+    if (dividend) {
+      const r = await dividendPost(dividend[1], form, cid, { call });
+      if (r) return show(at('dividends'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(`${at('dividends')}${r.view}`, origin));
     }
     if (path === '/app/papers/generate') return land('cpa', await papersPost(form, cid, { call }));
     if (path === '/app/papers/lock') return land('cpa', await lockPost(form, cid, { call }));
@@ -965,6 +1114,16 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       return done(here, whole ? `${c.input.decisions.length} values are confirmed and may be used.`
         : c.input.decisions[0].decision === 'CONFIRM' ? 'The value is confirmed and may be used.'
           : 'The value is rejected. The document must be read again.');
+    }
+    // R-242: the choice between two readings of a document that differ
+    if (path === '/app/extraction/choose') {
+      const rec = String(form.get('record_id') ?? '');
+      const here = UUID_RE.test(rec) ? at(`confirm/${rec}`) : at('confirm');
+      const c = chooseInput(form);
+      if (c.refused) return refused(here, c.refused === 'NONE' ? 'Choose the right reading of at least one value.' : unknown(c.refused), 400);
+      const r = await call('reading_choose', { company_id: cid, ...c.input });
+      if (!r.ok) return refused(here, `The choice was not recorded: ${reviewRefusal(r)}.`);
+      return done(at(`confirm/${r.record_id}`), 'The choice is recorded. Both readings stay in the history.');
     }
     // R1B-REV-012: the Decisions view's buttons; each is the K3 tool of the web channel, which decides
     // R-046: the marked decisions, each confirmed on its own with the hash that was shown; invoices are never among them
@@ -1005,6 +1164,69 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
     if (bill) {
       const r = await invoicePost(bill[1], form, cid, { call });
       if (r) return show(at('invoices'), { text: r.text, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // next version, step 7 (OD-202): the earlier invoices get their number and amount as file name
+    if (path === '/app/processed/rename') {
+      const r = await renamePost(form, cid, { call });
+      return show(at('processed'), { text: r.text, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // next version, step 7: one form of the page Match invoices
+    const press = path.match(/^\/app\/match\/([a-z]+)$/);
+    if (press) {
+      const r = await matchPost(press[1], form, cid, { call });
+      if (r?.woke) wakeAfter(r.woke.tool, r.woke.r);
+      if (r) return show(at('match'), { text: r.text, more: r.more, typed: r.typed, refusal: { left: r.left }, ...(r.ok ? { next: cid } : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // next version, step 7 (R-253 to R-257): the paper of what is typed in the form, which stores nothing, and the steps of a quote or an invoice
+    if (path === '/app/sales/paper') {
+      const r = await salePreview(form, cid, { call, lang });
+      if (r) return paperAnswer(r.html, r.ok ? 200 : 409);
+    }
+    const sale = path.match(/^\/app\/sales\/([a-z]+)\/([a-z]+)$/);
+    if (sale) {
+      const r = await salePost(sale[1], sale[2], form, cid, { call });
+      if (r) return show(at('sales'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    }
+    // next version, step 7 (R-258 to R-261): a payment, a credit, a refund, a write-off. While a person types, the script asks for the same form with its figures (live)
+    const settle = path.match(/^\/app\/payments\/([a-z]+)\/([a-z]+)$/);
+    const paid = path.match(/^\/app\/paid\/([a-z]+)\/([a-z]+)$/);  // the same for what goes to a supplier (R-262)
+    const booked = path.match(/^\/app\/bills\/([a-z]+)\/([a-z]+)$/);
+    const typing = form.get('live') === '1';
+    const alive = (r) => new Response(localize(withYear(r.html, formYear), lang), { status: r.ok ? 200 : 409, headers: HEADERS });
+    const after = (r, page) => show(at(page), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
+    if (settle || paid) {
+      const [, kind, action] = settle ?? paid;
+      const side = settle ? 'INCOME' : 'EXPENSE';
+      const live = action === 'check' && typing ? await settleLive(kind, form, cid, String(form.get('csrf')), { call, lang, side }) : null;
+      if (live) return alive(live);
+      const r = await settlePost(kind, action, form, cid, { call, side });
+      if (r) return after(r, 'payments');
+    }
+    if (booked) {
+      const live = booked[2] === 'check' && typing ? await billLive(booked[1], form, cid, String(form.get('csrf')), { call, lang }) : null;
+      if (live) return alive(live);
+      const r = await billPost(booked[1], booked[2], form, cid, { call });
+      if (r) return after(r, 'bills');
+    }
+    const entered = path.match(/^\/app\/entries\/([a-z]+)\/([a-z]+)$/);
+    if (entered) {
+      const live = entered[2] === 'check' && typing ? await entryLive(entered[1], form, cid, String(form.get('csrf')), { call, lang }) : null;
+      if (live) return alive(live);
+      const r = await entryPost(entered[1], entered[2], form, cid, { call });
+      if (r) return after(r, 'transactions');
+    }
+    const account = path.match(/^\/app\/accounts\/([a-z]+)$/);
+    if (account) {
+      const live = account[1] === 'check' && typing ? await accountsLive(form, cid, String(form.get('csrf')), { call, lang }) : null;
+      if (live) return alive(live);
+      const r = await accountsPost(account[1], form, cid, { call });
+      if (r) return after(r, 'accounts');
+    }
+    // next version, step 7 (R-250, R-251): one form of the records of Sales and payments and of Purchases
+    const record = path.match(/^\/app\/records\/([a-z]+)\/([a-z]+)$/);
+    if (record) {
+      const r = await tradePost(record[1], record[2], form, cid, { call });
+      if (r) return show(at('records'), { text: r.text, typed: r.typed, ...(r.ok ? {} : { kind: 'bad', status: 409 }) }, new URL(r.view, origin));
     }
     // WP-17: one form of the page Office and vehicle; each is one K3 tool of the web channel, which decides
     const cost = path.match(/^\/app\/costs\/([a-z]+)$/);

@@ -5,6 +5,7 @@
 import { UUID_RE, escapeHtml as e, fileUrl } from './util.js';
 import { icon, unknown, when, words } from './look.js';
 import { yearFields, yearOf } from './years.js';
+import { billSays } from './bill_codes.js';
 
 export const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
 export const data = (v) => `<span translate="no">${e(v)}</span>`;  // never put into the language of the page
@@ -26,7 +27,7 @@ export const PROBLEM = {
   PAYMENT_PROPOSED: 'Is this its bank line?', PAID_NO_LINE: 'Marked paid, but no bank or card line fits', OVERDUE: 'Overdue', PARTLY_PAID: 'Paid in part, and overdue',
   DUPLICATE: 'The same document twice', ASSET_OR_EXPENSE: 'Asset or expense?', NO_SUPPLIER_NUMBER: 'No GST/HST number of the supplier', NO_BUYER: 'The buyer is not named',
   NO_TAX_STATEMENT: 'Neither the GST/HST nor that it is included is shown', NO_DESCRIPTION: 'What was bought is not described', NO_TERMS: 'No terms of payment', OTHER_BUYER: 'Made out to another name',
-  BAD_ARITHMETIC: 'The parts do not add up to the total', WRONG_RATE: 'GST/HST at a rate that was not in force', SUPPLIER_NOT_REGISTERED: 'The supplier is not registered for GST/HST',
+  BAD_ARITHMETIC: 'The parts do not add up to the total', SMALL_DIFFERENCE: 'The parts and the total differ by a small amount', WRONG_RATE: 'GST/HST at a rate that was not in force', SUPPLIER_NOT_REGISTERED: 'The supplier is not registered for GST/HST',
   RATE_MISSING: 'The exchange rate is missing', RATE_FETCHING: 'The exchange rate is being fetched', WRONG_FOLDER: 'It lies in the folder of the other side', NO_OWN_NUMBER: 'The GST/HST number of the company is missing',
   WRONG_OWN_NUMBER: 'Another GST/HST number than the one of the company', NO_TAX_CHARGED: 'No GST/HST charged', TAX_NOT_REGISTERED: 'GST/HST charged without a registration',
   NUMBER_GAP: 'A number is missing in the series', AGEING_PAID: 'Open in the ageing report, but settled', AGEING_MISSING: 'Open, but not in the ageing report', AGEING_NO_INVOICE: 'In the ageing report, but no such invoice',
@@ -65,7 +66,7 @@ const CODES = {
 const FIELD = { account: 'cost or income account', other_account: 'account on the other side', tax_account: 'GST/HST account', shareholder_account: 'shareholder account', reason: 'reason', percent: 'percent', names: 'names', kinds: 'kinds of the accounts' };
 export function invoiceRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
-  return `${CODES[code] ?? unknown(code)}${FIELD[r?.field] ? `: ${FIELD[r.field]}` : ''}`;
+  return billSays(r) ?? `${CODES[code] ?? unknown(code)}${FIELD[r?.field] ? `: ${FIELD[r.field]}` : ''}`;
 }
 // every label a page can show by a code; a Node test checks that each one has its Chinese entry
 export const invoiceLabels = () => [PROBLEM, MILEAGE, DIFF, LEDGER, PAYMENT, CLASS, SIDE, CODES, FIELD, ...[KINDS, COST, STATUS, USE].map(Object.fromEntries)].flatMap((x) => Object.values(x));
@@ -177,9 +178,8 @@ export function invoicesHtml(st, csrf, cid, side, y) {
   const ctx = { id, side, cur, originals: st.originals ?? {}, docs: new Map((r.documents ?? []).map((d) => [d.id, d])), accounts: st.accounts ?? [],
     form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/invoices/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('side', side)}${yearFields(y)}`
       + `${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
-  const nav = `<p class="row">${Object.entries(SIDE).map(([k, t]) => `<a class="button${k === side ? '' : ' quiet'}" href="/app/c/${id}/invoices?side=${k}"${k === side ? ' aria-current="true"' : ''}>${e(t)}</a>`).join('')}</p>`;
   const state = { NOTHING_YET: 'No confirmed invoice of this year yet.', NOT_RUN: 'There are confirmed invoices that were not checked yet. Check the invoices above.', STALE: 'Something changed since the last check. Check the invoices again above.', CURRENT: 'The result below is up to date.' }[r.state];
-  const top = `${nav}<section class="panel"><h2>Details of the check</h2><p>${e(state ?? '')}${r.run_at ? ` <span>Last check: ${e(when(r.run_at))}.</span>` : ''}</p>`
+  const top = `<section class="panel"><h2>Details of the check</h2><p>${e(state ?? '')}${r.run_at ? ` <span>Last check: ${e(when(r.run_at))}.</span>` : ''}</p>`
     + `${r.counts?.unconfirmed ? `<p><a href="/app/c/${id}/confirm">${e(r.counts.unconfirmed)} readings wait for your confirmation first</a></p>` : ''}</section>`;
   if (!r.run_id) return { status: 200, body: top };
   const income = side === 'INCOME';
@@ -188,7 +188,7 @@ export function invoicesHtml(st, csrf, cid, side, y) {
   const rows = docs.map((d) => `<tr><td>${e(d.issue)}</td><td>${d.record_id ? `<a href="/app/c/${id}/confirm/${e(d.record_id)}" translate="no">${e(d.party)}</a>` : d.kind === 'ALLOWANCE' ? '<span>Vehicle allowance</span>' : data(d.party)} ${original(ctx.originals, d.source_id)}</td><td translate="no">${e(d.number ?? '')}</td><td class="num">${sum(d.total, d.cur, cur)}</td>`
     + `<td class="num">${minor(income ? d.tax_value : d.itc, cur)}</td><td>${e(LEDGER[d.ledger] ?? words(d.ledger))}</td><td>${e(PAYMENT[d.payment] ?? words(d.payment))}</td></tr>`).join('');
   return { status: 200, body: `${top}<h2 id="problems">Open problems</h2>${problemsHtml(ctx, r)}${correctionsHtml(ctx, r)}`
-    + `<h2 id="control">Control total</h2><p>${income ? 'The income of the ledger export' : 'The costs and assets of the ledger export'}: <strong>${minor(r.tie.ledger, cur)}</strong>. Each ledger entry is in one line.</p>${classes ? `<table><tr><th>Ledger entries</th><th class="num">Amount</th></tr>${classes}</table>` : ''}`
+    + `<h2 id="control">Control total</h2><p>${income ? 'The income in the ledger' : 'The costs and assets in the ledger'}: <strong>${minor(r.tie.ledger, cur)}</strong>. Each ledger entry is in one line.</p>${classes ? `<table><tr><th>Ledger entries</th><th class="num">Amount</th></tr>${classes}</table>` : ''}`
     + `<h2 id="invoices">All invoices of the year</h2>${rows ? `<table><tr><th>Date</th><th>${income ? 'Customer' : 'Supplier'}</th><th>Number</th><th class="num">Total</th><th class="num">${income ? 'GST/HST charged' : 'GST/HST the document supports'}</th><th>Ledger</th><th>Payment</th></tr>${rows}</table>` : '<p>None.</p>'}`
     + `${rows ? `<details><summary>Say something about one invoice</summary>${ctx.form('one', `<div class="fields">${select('document_id', 'Invoice', docs.slice(0, 500).map((d) => option([d.id, `${d.issue} ${d.party} ${d.number ?? ''} ${minor(d.total, d.cur)} ${d.cur}`]).replace('<option ', '<option translate="no" ')).join(''))}`
       + `${select('answer', 'It is', [...(income ? [] : [...COST, ...USE]), ...STATUS].map(option).join(''))}${income ? '' : text('percent', 'Percent for the business', { optional: true, max: 5, pattern: '[0-9]{1,2}(\\.[0-9]{1,2})?', hint: 'Only for a cost that is partly business' })}${text('reason', 'Reason')}</div>`, 'Save this answer')}</details>` : ''}`

@@ -1,0 +1,2 @@
+# The Claude API in .github/workflows/api-review.yml only (TFAI-DEC-DEVOPS-008); the product does not install it.
+anthropic>=2.25,<3

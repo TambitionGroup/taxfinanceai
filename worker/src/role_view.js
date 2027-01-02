@@ -1,16 +1,42 @@
 // What a person may do in the web application (Owner order of 2026-12-25; TFAI-NVR-002: OD-120, OD-164, OD-167). Every page is the
 // same for all; what the person cannot do is grey. This only draws the page: the database refuses every such step as well.
+// the steps of a quote, an invoice (and its credit note) and a recurring invoice, as the page Sales and payments gives them (R-253, R-254, R-256, R-257)
+export const SALE_STEPS = { invoices: ['save', 'issue', 'sent', 'remind', 'credit', 'correct', 'copy', 'delete', 'paper'], quotes: ['save', 'open', 'sent', 'accept', 'decline', 'convert', 'copy', 'delete', 'paper'], plans: ['save', 'start', 'pause', 'resume', 'end', 'copy', 'delete'] };
+// the steps of a payment, a use of credit, a refund, a write-off, a bank line and a statement of account (R-258 to R-261). A user of a CPA records payments and
+// uses a credit; paying back and writing off are for the owner and the CPA
+export const SETTLE_STEPS = { payment: ['record', 'check', 'change', 'void', 'back', 'prove', 'paper'], credit: ['record', 'check', 'change', 'void'], refund: ['record', 'check', 'change', 'void', 'back', 'prove'], writeoff: ['record', 'check', 'void'], line: ['aside'], statement: ['paper'] };
+// the same for payments to suppliers and for bills (R-262). None of it stands in ALLOWED: who may not confirm bank lines reads these pages and sees their buttons grey
+export const PAID_STEPS = { payment: ['record', 'check', 'change', 'void', 'back', 'prove'], credit: ['record', 'check', 'change', 'void'], refund: ['record', 'check', 'change', 'void', 'back', 'prove'], line: ['aside'] };
+export const BILL_STEPS = { hand: ['record', 'check', 'change', 'void', 'join'], paper: ['book', 'check', 'change', 'join', 'apart'], all: ['book'] };
+// the same for a transaction that a person enters, for a bank line that waits and for many at once (R-263, R-264)
+const ENTERED = ['record', 'check', 'change', 'void', 'prove', 'back'];
+export const ENTRY_STEPS = { in: ENTERED, out: ENTERED, move: ENTERED, private: ENTERED, journal: ENTERED, line: ['transfer', 'double', 'back', 'prove', 'owed'], many: ['change'] };
+// the same for the accounts of the books and for a file of the bank that could not be taken over by itself (R-267, R-268)
+export const ACCOUNT_STEPS = ['add', 'check', 'change', 'archive', 'restore'];
+export const BANK_FILE_STEPS = ['again', 'account', 'owed', 'credit', 'aside'];
+// the same for the year-end entries and for what was confirmed and has no entry yet (R-266, R-275)
+export const YEAR_END_STEPS = ['book', 'undo', 'rest'];
+// the same for the change from the earlier books to own books (R-269)
+export const CHANGE_STEPS = ['start', 'accounts', 'papers', 'again', 'cpa', 'new', 'take', 'undo'];
+// the same for the internal reports (R-272) and for a dividend (R-273), whose plan only the person who holds the company accepts
+export const INSIDE_STEPS = ['make', 'change', 'release', 'withdraw'];
+export const DIVIDEND_STEPS = ['propose', 'accept', 'declare', 'check', 'withdraw', 'paper'];
 const ALLOWED = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area', '/app/lines/answer', '/app/upload/begin',
-  '/app/messages/add', '/app/leave/begin', '/app/leave/confirm', '/app/people/change', '/app/people/stay']);
+  '/app/messages/add', '/app/leave/begin', '/app/leave/confirm', '/app/people/change', '/app/people/stay',
+  // step 7 (section 16 of the design): a user of a CPA keeps customers, products and the look of the papers, not suppliers and taxes
+  ...['customers', 'products'].flatMap((k) => ['save', 'archive', 'restore', 'delete', 'take', 'file', 'filetake'].map((x) => `/app/records/${k}/${x}`)), ...['save', 'logo', 'logoremove'].map((x) => `/app/records/look/${x}`),
+  ...Object.entries(SALE_STEPS).flatMap(([k, xs]) => xs.map((x) => `/app/sales/${k}/${x}`)),
+  ...Object.entries(SETTLE_STEPS).filter(([k]) => !['refund', 'writeoff'].includes(k)).flatMap(([k, xs]) => xs.map((x) => `/app/payments/${k}/${x}`))]);
 export const clientMay = (path) => ALLOWED.has(path);
 // what only the person who holds the company does
 const HOLDER = new Set(['/app/reset/request', '/app/reset/preview', '/app/reset/confirm', '/app/reset/cancel', '/app/intake/bind', '/app/intake/setup', '/app/inbox/folder',
-  ...['add', 'user', 'offer', 'withdraw', 'allow', 'close', 'mark'].map((x) => `/app/people/${x}`), '/app/reports/release']);
+  ...['add', 'user', 'offer', 'withdraw', 'allow', 'close', 'mark'].map((x) => `/app/people/${x}`), '/app/reports/release', '/app/dividends/accept']);
 // what the CPA of an own company does, once the company has one: the owner sees it
 const CPA = new Set(['/app/inbox/decide', '/app/extraction/confirm', '/app/extraction/confirm-page', '/app/trace/attest', '/app/ledger/mark', '/app/ledger/reconcile', '/app/ledger/explain', '/app/ledger/account', '/app/cpa/package', '/app/cpa/archive',
-  ...['make', 'choose', 'free', 'firm', 'letter', 'codes', 'entry', 'place', 'withdraw', 'review', 'reason'].map((x) => `/app/cpa/${x}`), '/app/costs/decide']);
+  ...['make', 'choose', 'free', 'firm', 'letter', 'codes', 'entry', 'place', 'withdraw', 'review', 'reason'].map((x) => `/app/cpa/${x}`), '/app/costs/decide',
+  ...['start', 'confirm', 'join', 'undo'].map((x) => `/app/match/${x}`), '/app/processed/rename']);
 // a suspended account reads and exports
-const SUSPENDED = new Set(['/app/language', '/app/look', '/app/ai', '/app/signout', '/app/ask', '/app/registers/report', '/app/leave/begin']);
+const SUSPENDED = new Set(['/app/language', '/app/look', '/app/ai', '/app/signout', '/app/ask', '/app/registers/report', '/app/reports/make', '/app/inside/make', '/app/leave/begin']);
 
 // the administrator in a company that its CPA opened for a time (R-019, R-200): reading, nothing else
 const READER = new Set(['/app/language', '/app/look', '/app/signout']);

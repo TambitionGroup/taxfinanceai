@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:sale_count",
+ "title": "sale_count",
+ "description": "Count a quote, an invoice or a recurring invoice without recording it: values as in sale_set. The answer holds the amounts of the lines, discount, each tax, total, the value in CAD, the finished paper, every field with a fault and what is missing before it can be issued. Never calculate these amounts yourself.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "id": {
+   "type": "string"
+  },
+  "kind": {
+   "type": "string"
+  },
+  "values": {
+   "type": "object"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

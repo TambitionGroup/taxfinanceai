@@ -17,7 +17,7 @@ from .test_wp05_chain import csv_import
 from .test_wp05_match import world
 from .test_wp05_supplier import doc, val
 
-SKILLS = ("DOCUMENT_INTAKE_V1", "PAYROLL_RUN_V1", "RECONCILE_MONTH_V1", "STATEMENT_INTAKE_V1", "YEAR_END_CPA_V1")
+SKILLS = ("DOCUMENT_INTAKE_V1", "MAIL_INTAKE_V1", "PAYROLL_RUN_V1", "RECONCILE_MONTH_V1", "STATEMENT_INTAKE_V1", "YEAR_END_CPA_V1")
 NOTES = {"done": ["Read the first bill"], "pending": ["Second bill"], "assumptions": [], "unconfirmed": ["The date of bill 2"], "open_issues": [], "evidence": ["Page 1 line 10"]}
 
 
@@ -135,7 +135,7 @@ def test_the_packages_of_the_release_are_tested_and_active_once(hw):
                           "WHERE v.company_id = %s ORDER BY 1", [hw["A"].cid])
     assert [r[:4] for r in rows] == [(k, "ACTIVE", True, True) for k in SKILLS] and all(r[4] >= 8 for r in rows)
     again = web(hw, "skill_release_activate")
-    assert {s["result"] for s in again["skills"]} == {"KEPT"} and len(again["skills"]) == 5
+    assert {s["result"] for s in again["skills"]} == {"KEPT"} and len(again["skills"]) == len(SKILLS)
     listed = hw["claude"]("skill_template_list")["templates"]
     pack = {t["key"]: t for t in listed if t["key"] in SKILLS}
     assert set(pack) == set(SKILLS)
@@ -528,7 +528,7 @@ def test_a_value_is_checked_against_a_schema(hw, schema, value, bad):
 
 
 def test_the_migration_is_reversible_and_history_stops_it(hw, tmp_path_factory, bootstrapped):
-    with pytest.raises(AssertionError, match="E-HANDOFF-HISTORY"):
+    with pytest.raises(AssertionError, match="E-(HANDOFF|TRADE)-HISTORY"):
         hw["inst"].manage("migrate", "--database", "operator", "banking", "0043_cpa_package")
     inst = world(tmp_path_factory, "handrev")
     text = "SELECT md5(string_agg(name || description, '|' ORDER BY name)) FROM tfai_tool"
@@ -536,4 +536,4 @@ def test_the_migration_is_reversible_and_history_stops_it(hw, tmp_path_factory, 
     inst.manage("migrate", "--database", "operator", "banking", "0043_cpa_package")
     assert _head(inst) == 57
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == now == 81 and _functions(inst) == functions and inst.sql(text) == said
+    assert _head(inst) == now == 82 and _functions(inst) == functions and inst.sql(text) == said

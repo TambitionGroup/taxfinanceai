@@ -1,0 +1,44 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:bill_list",
+ "title": "bill_list",
+ "description": "The bills in the ledger of the company: side EXPENSE those of suppliers (default), side INCOME invoices to customers that came as files. view LIST (state ALL, OPEN, OVERDUE, PAID, CREDIT, MISSING for bills whose paper is still to come, VOID; q; customer), TOPAY (what is open by week, beside the balances of the bank accounts), WAITS (accepted papers that are not in the ledger yet, and why), FORM (counts what a person would record and stores nothing; id, source or a new bill). With id: one bill with its lines, payments, credit notes, assets, entry and history.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "q": {
+   "type": "string"
+  },
+  "id": {
+   "type": "string"
+  },
+  "side": {
+   "type": "string"
+  },
+  "view": {
+   "type": "string"
+  },
+  "state": {
+   "type": "string"
+  },
+  "offset": {
+   "type": "integer"
+  },
+  "source": {
+   "type": "string"
+  },
+  "values": {
+   "type": "object"
+  },
+  "customer": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

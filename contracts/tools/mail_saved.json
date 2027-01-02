@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:mail_saved",
+ "title": "mail_saved",
+ "description": "Third step: id from mail_take with file_ids, the Google Drive files that were saved for this message, and skipped, how many attachments were not saved; or left true when nothing was saved.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "id": {
+   "type": "string"
+  },
+  "left": {
+   "type": "boolean"
+  },
+  "skipped": {
+   "type": "integer"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "file_ids": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

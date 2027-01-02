@@ -22,7 +22,7 @@ const env = { OAUTH_KV: new FakeKV(), PUBLIC_ORIGIN: ORIGIN, GOOGLE_CLIENT_ID: '
   INSTANCE_UID: B.instance_uid, CONTRACT_DIGEST: B.contract_digest, SCHEMA_HEAD_MIN: String(B.schema_head), SCHEMA_HEAD_MAX: String(B.schema_head),
   DEPLOY_EPOCH: String(B.deploy_epoch), DATA_CLASS: B.data_class };
 const ctx = { waitUntil() {}, passThroughOnException() {} };
-const PAGES = ['settings', 'inbox', 'processed', 'confirm', 'exceptions', 'decisions', 'invoices', 'ledger', 'costs', 'gst', 'calendar', 'registers', 'payroll', 'workpapers', 'cpa', 'banking', 'cra', 'slips', 'reports', 'messages', 'people', 'leave'];
+const PAGES = ['settings', 'inbox', 'processed', 'confirm', 'exceptions', 'decisions', 'invoices', 'ledger', 'costs', 'gst', 'calendar', 'registers', 'payroll', 'workpapers', 'cpa', 'banking', 'cra', 'slips', 'reports', 'dividends', 'messages', 'people', 'leave'];
 const CLIENT_FORMS = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area', '/app/messages/add', '/app/leave/begin', '/app/leave/confirm', '/app/people/change', '/app/people/stay']);
 
 const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -64,7 +64,7 @@ test('every page opens for both users and in both languages; the menu is the sam
     keep(`${who}-home`, home);
     keep(`zh-${who}-home`, await u.get(`/app/?company=${FX.a}`, 200, 'zh'));
     const menu = (t) => [...t.slice(t.indexOf('<nav aria-label="Menu">'), t.indexOf('</header>')).matchAll(/<\/svg>([^<]*)(?:<span class="n">[^<]*<\/span>)?<\/(?:a|span)>/g)].map((m) => m[1]);
-    assert.deepEqual(menu(home), ['Home', 'Decisions', 'Confirmation', 'Inbox', 'Import the year', 'Processed', 'Banking', 'Sales and payments', 'Purchases', 'Bookkeeping', 'Payroll', 'Office and vehicle', 'CRA', 'GST/HST', 'Tax slips received', 'CPA area', 'Company reports', 'Ledger and comparison', 'Settings', 'Registers', 'Calendar', 'People', 'Messages', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Overview', 'AI use', 'Status', 'App and notifications']);
+    assert.deepEqual(menu(home), ['Home', 'Decisions', 'Confirmation', 'Inbox', 'Import the year', 'Processed', 'Banking', 'Sales and payments', 'Purchases', 'Bookkeeping', 'Payroll', 'Office and vehicle', 'CRA', 'GST/HST', 'Tax slips received', 'CPA area', 'Company reports', 'Ledger and comparison', 'Dividends', 'Settings', 'Registers', 'Calendar', 'People', 'Messages', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Overview', 'AI use', 'Status', 'App and notifications']);
     assert.ok(home.includes('Tambition Technologies') && home.includes('Markham, Ontario, Canada') && home.includes('support@tambition.com'));
     for (const p of [...PAGES.map((x) => `/app/c/${FX.a}/${x}`), `/app/status?company=${FX.a}`, '/app/device']) {
       const t = await u.get(p);
@@ -109,7 +109,7 @@ test('what is for the CPA is refused to the client by the server as well', async
 
 test('the CPA looks at the Inbox by year and folder, accepts one file and rejects another one with a note', async () => {
   let t = await cpa.page('inbox?year=all');
-  for (const x of ['25-Tax-Form', '29-CRA-Report']) assert.ok(new RegExp(`<b translate="no">[^<]*${x}</b><span[^>]*>0 files`).test(t), `the empty folder ${x}`);
+  for (const x of ['25-Tax-Form', '29-CRA-Report']) assert.ok(new RegExp(`<b(?: class="nb")? translate="no">[^<]*${x}</b><span[^>]*>0 files`).test(t), `the empty folder ${x}`);
   assert.ok(t.includes('5 files wait for your review.'));
   for (const x of ['30-Expense-Invoice', '10-Bank-Statement', '60-CRA', 'Synthetic lease.pdf', 'https://drive.google.com/open?id=']) assert.ok(t.includes(x), x);
   const older = (await cpa.page('inbox?year=2025')).split('Runs and folders')[0];

@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:sale_list",
+ "title": "sale_list",
+ "description": "Quotes, invoices, credit notes and recurring invoices made here (kind QUOTE, INVOICE, CREDIT_NOTE or PLAN): a list of 50 with search (q), state and offset, for invoices with what is unpaid, overdue and due within 30 days; with id one of them with its values, figures, versions, events, paper and what is still missing, with version_no the paper of an earlier version of a quote; view FORM adds the customers, products, taxes, accounts and tags to choose from on that day.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "q": {
+   "type": "string"
+  },
+  "id": {
+   "type": "string"
+  },
+  "day": {
+   "type": "string"
+  },
+  "kind": {
+   "type": "string"
+  },
+  "view": {
+   "type": "string"
+  },
+  "state": {
+   "type": "string"
+  },
+  "offset": {
+   "type": "integer"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

@@ -109,5 +109,11 @@ test('the steps of the AI stand in the order of the work; one that waits offers 
   assert.deepEqual(untranslated(t), []);
   const part = t.slice(t.indexOf('id="order"'), t.indexOf('</ol>')).split('<li class="card"').slice(1);
   assert.deepEqual(part.map((x) => x.includes('data-copy=')), [true, false, false]);
+  // 12.29: a report that a check stopped keeps the step of the ledger open and is named; only a person can end it, so the AI of the platform gets no such work
+  const stopped = { ...step(5, 'LEDGER', 'OPEN', [], { STOPPED: 1 }), items: [{ id: A, name: 'synthetic ledger.pdf', what: 'STOPPED' }] };
+  const h = tasksHtml({ list: { work_tasks: [] }, skills: { skills: [] }, templates: { templates: [] }, lines: { version: 1, lines: [] }, steps: { ...steps, steps: [stopped] } }, 't', CID, 'Synthetic Co').body;
+  const five = h.slice(h.indexOf('id="order"'), h.indexOf('</ol>'));
+  assert.ok(five.includes('stopped by a check, a person brings a corrected file') && five.includes('synthetic ledger.pdf') && !five.includes('>Done<'), five);
+  assert.deepEqual(untranslated(h), []);
   assert.ok(part[0].includes('Check the waiting files of Synthetic Co') && part[1].includes('<span>First</span>') && part[1].includes('Check the files of the Inbox') && part[2].includes('Done'));
 });

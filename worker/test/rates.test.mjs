@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fetchRates, ratesUrl } from '../src/rates.js';
 import { rateText, ratesHtml, ratesPost } from '../src/rates_view.js';
+import { untranslated } from './chinese.mjs';
 
 const binding = { instance_uid: 'synthetic' };
 const ask = (n, over = {}) => ({ ok: true, state: 'ASK', request_id: `r${n}`, currencies: ['EUR', 'USD'], from: '2026-07-03', to: '2026-07-10', ...over });
@@ -28,17 +29,30 @@ test('the question to the Bank holds currencies and days and nothing else; the a
   assert.equal(ratesUrl({ currencies: ['USD'], from: 'a', to: 'b' }).startsWith('https://www.bankofcanada.ca/'), true);
 });
 
-test('a failure is told to the database and ends the run; an unusual question is never sent', async () => {
+test('a failure is told to the database, which says whether to go on; an unusual question is never sent', async () => {
   for (const [fetchImpl, told] of [[async () => { throw new Error('down'); }, { error: 'NETWORK' }], [async () => new Response('no', { status: 503 }), { status: 503, body: '' }],
     [async () => new Response('x', { status: 200, headers: { 'content-length': '3000000' } }), { error: 'TOO_LARGE' }]]) {
-    const db = database(ask(1), { ok: true, state: 'FAILED' });
-    assert.equal(await fetchRates({ query: db.query, binding, fetchImpl }), 'FAILED');
-    assert.deepEqual(db.calls[1], ['RECORD', { request_id: 'r1', ...told }]);
+    const db = database(ask(1), { ok: true, state: 'FAILED' }, { ok: true, state: 'WAIT' });
+    assert.equal(await fetchRates({ query: db.query, binding, fetchImpl }), 'WAIT');
+    assert.deepEqual(db.calls, [['CLAIM', {}], ['RECORD', { request_id: 'r1', ...told }], ['CLAIM', {}]]);
   }
-  const db = database(ask(1, { currencies: ['USD/../x'] }), { ok: true, state: 'FAILED' });
-  assert.equal(await fetchRates({ query: db.query, binding, fetchImpl: () => assert.fail('no request') }), 'FAILED');
+  const db = database(ask(1, { currencies: ['USD/../x'] }), { ok: true, state: 'FAILED' }, { ok: true, state: 'WAIT' });
+  assert.equal(await fetchRates({ query: db.query, binding, fetchImpl: () => assert.fail('no request') }), 'WAIT');
   assert.equal(await fetchRates({ query: null, binding, fetchImpl: () => assert.fail('no request') }), 'UNAVAILABLE');
   assert.equal(await fetchRates({ query: async () => { throw new Error('closed'); }, binding, fetchImpl: () => assert.fail('no request') }), 'UNAVAILABLE');
+});
+
+test('a currency without an answer holds no other one up: the next question follows, and the page names the silent one (9.41)', async () => {
+  const asked = [];
+  const db = database(ask(1, { currencies: ['XTS'] }), { ok: true, state: 'FAILED' }, ask(2, { currencies: ['USD'] }), { ok: true, state: 'RECORDED', changed: 1 });
+  const fetchImpl = async (url) => { asked.push(url.match(/observations\/([^/]+)/)[1]); return asked.length === 1 ? new Response('{"message": "Series not found"}', { status: 404 }) : new Response('{"observations": []}', { status: 200 }); };
+  assert.equal(await fetchRates({ query: db.query, binding, fetchImpl }), 'NOTHING');
+  assert.deepEqual([asked, db.calls.map(([step]) => step)], [['FXXTSCAD', 'FXUSDCAD'], ['CLAIM', 'RECORD', 'CLAIM', 'RECORD', 'CLAIM']]);
+  const show = (silent) => ratesHtml({ ok: true, currencies: ['USD'], used: [], changes: [], typed: [], own: [], service: { silent } }, 'c', 'id').body;
+  const page = show([{ currency: 'XTS', reason: 'NO_SERIES', since: '2026-07-10T15:00:00Z' }]);
+  assert.ok(page.includes('The Bank of Canada gives no usable rates for XTS. Enter an own rate for the days you need.') && page.includes('The Bank of Canada publishes no such rate') && !page.includes('undefined'));
+  assert.deepEqual(untranslated(page), []);
+  assert.ok(!show([]).includes('no usable rates') && !show(undefined).includes('no usable rates'));
 });
 
 test('a rate is shown with its source, its day, the time of retrieval and its marks; what a person wrote stays data', () => {

@@ -250,12 +250,12 @@ export async function settingsPage(call, cid, csrf, entry = null, code = '', at 
   if (!st.pending && !entry && st.accepted?.unresolved?.length) {
     const n = st.accepted.unresolved.length;
     body += `<section class="panel"><h2>${n === 1 ? '1 field is' : `${n} fields are`} still missing</h2><ul>${st.accepted.unresolved
-      .map((x) => `<li>${at.client ? escapeHtml(pathText(x, stored)) : `<a href="?change=${groupOf(x)}#${escapeHtml(x)}">${escapeHtml(pathText(x, stored))}</a>`}</li>`).join('')}</ul></section>`;
+      .map((x) => `<li>${at.client ? escapeHtml(pathText(x, stored)) : `<a href="/app/c/${escapeHtml(cid)}/settings?change=${groupOf(x)}#${escapeHtml(x)}">${escapeHtml(pathText(x, stored))}</a>`}</li>`).join('')}</ul></section>`;
   }
   const group = (paths) => `<div class="fields">${paths.map(([p, id]) => field(p, id, form, prov)).join('')}</div>`;
   // the heading of a group with its buttons; a button of the form keeps every entry (settings_papers_view.js, fillPost)
   const head = (group, title) => `<div class="grouphead"><h2 id="group-${group}">${escapeHtml(title)}</h2>${at.client ? '<button type="button" class="quiet" disabled>Change</button>'
-    : `${FILLED.includes(group) && fill ? fillButton(group) : ''}${open.size ? '' : `<a class="button quiet" href="?change=${group}#group-${group}">${icon('edit')}Change</a>`}`}</div>${entry?.fill === group ? `<div class="panel" id="fill">${choicesOf(fill, group, source)
+    : `${FILLED.includes(group) && fill ? fillButton(group) : ''}${open.size ? '' : `<a class="button quiet" href="/app/c/${escapeHtml(cid)}/settings?change=${group}#group-${group}">${icon('edit')}Change</a>`}`}</div>${entry?.fill === group ? `<div class="panel" id="fill">${choicesOf(fill, group, source)
       || '<p>Every field that the papers name is filled as they say.</p>'}</div>` : ''}`;
   body += `<p class="lead">${open.size ? 'Each field is checked while you type. Nothing you entered is lost when a field is refused.' : 'A saved group is locked. Press Change to open it; every saving makes a new version.'}</p>`
     + `<form method="post" action="/app/settings/submit" id="settings" novalidate data-known="${escapeHtml(known.join(' '))}">`
@@ -291,7 +291,7 @@ export async function settingsPage(call, cid, csrf, entry = null, code = '', at 
   body += numbersHtml(fill, st.accepted?.content?.accounts ?? [], csrf, cid, at.client);
   body += `<h2>Settings on other pages</h2><ul>${ELSEWHERE.map(([page, t]) => `<li><a href="/app/c/${escapeHtml(cid)}/${page}">${t}</a></li>`).join('')}</ul>`;
   body += await choicesHtml(call, cid, csrf, content);
-  body += versionsHtml(st);
+  body += versionsHtml(st, cid);
   body += `<script type="module" src="/app/assets/settings.js"></script>${entry?.fill ? '<script type="module" src="/app/assets/home.js"></script>' : ''}`;
   return { status: entry && !entry.fill ? 409 : 200, body };
 }
@@ -300,9 +300,9 @@ const ELSEWHERE = [['registers', 'Owners, shareholders and directors'], ['payrol
 const STATE = { ACCEPTED: 'In force', PENDING_CONFIRMATION: 'Waits for your confirmation', SUPERSEDED: 'Replaced' };
 
 // every version, to read; the present one is the page itself
-function versionsHtml(st) {
+function versionsHtml(st, cid) {
   const list = st.history ?? [];
-  return list.length ? `<details id="versions"><summary>Versions of the settings (${list.length})</summary><table><tr><th>Version</th><th>Saved</th><th>State</th></tr>${list.map((v) => `<tr><td><a href="?version=${escapeHtml(v.version_no)}">${escapeHtml(v.version_no)}</a></td>`
+  return list.length ? `<details id="versions"><summary>Versions of the settings (${list.length})</summary><table><tr><th>Version</th><th>Saved</th><th>State</th></tr>${list.map((v) => `<tr><td><a href="/app/c/${escapeHtml(cid)}/settings?version=${escapeHtml(v.version_no)}">${escapeHtml(v.version_no)}</a></td>`
     + `<td>${escapeHtml(when(v.created_at))}</td><td><span>${escapeHtml(STATE[v.state] ?? words(v.state))}</span></td></tr>`).join('')}</table></details>` : '';
 }
 

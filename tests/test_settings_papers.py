@@ -188,7 +188,7 @@ def waiting(w, name, folder):
 
 def steps(w):
     r = web(w, "ai_steps", fiscal_year=2026)
-    assert [s["code"] for s in r["steps"]] == ["INBOX", "STATEMENTS", "INVOICES", "TIMESHEETS", "LEDGER", "PAPERS", "DIFFERENCES", "PAPER_LIST", "PAPER_MAKE"] and [s["step"] for s in r["steps"]] == list(range(1, 10))
+    assert [s["code"] for s in r["steps"]] == ["INBOX", "STATEMENTS", "INVOICES", "TIMESHEETS", "LEDGER", "PAPERS", "DIFFERENCES", "PAPER_LIST", "PAPER_MAKE", "REPORT_TEXT"] and [s["step"] for s in r["steps"]] == list(range(1, 11))
     return {s["code"]: s for s in r["steps"]}
 
 

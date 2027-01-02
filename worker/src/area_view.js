@@ -108,21 +108,21 @@ export function reportsHtml(r, ctx, bare = false) {
     + `<td>${old.length ? `<details><summary>${old.length}</summary><ul>${old.map((v) => `<li><span>Version ${e(v.version)}, ${e(when(v.closed_at ?? v.requested_at))}</span> ${v.released ? '<small>Released to the client</small> ' : ''}${links(v)}</li>`).join('')}</ul></details>` : ''}</td></tr>`; };
   const years = [...Map.groupBy(r.versions, (v) => v.year_name ?? v.fiscal_year)];
   const body = years.map(([y, list]) => `<h2><span>Fiscal year</span> <span translate="no">${e(y)}</span></h2>${Object.keys(GROUP).map((g) => [g, list.filter((v) => groupOf(v.folder) === g)]).filter(([, l]) => l.length).map(([g, l]) => `<h3>${GROUP[g]}</h3><table class="wide"><tr><th>Report</th><th class="num">Version</th><th>Written</th><th>State</th><th>Files</th><th>Earlier versions</th></tr>${
-    [...Map.groupBy(l, (v) => (title.has(v.report) ? v.report : v.name ?? v.report))].map(row).join('')}</table>`).join('')}`).join('');
+    [...Map.groupBy(l, (v) => (title.has(v.report) ? v.report : String(v.name ?? v.report).replace(/ v[0-9]+$/, '')))].map(row).join('')}</table>`).join('')}`).join('');
   const open = ctx.release && r.versions.some((v) => v.released === false && v.state === 'WRITTEN');
   const html = (body || '<section class="panel"><p>No report was written yet for this selection.</p></section>')
     + (open ? `<form method="post" action="/app/reports/release" id="release">${hidden('csrf', ctx.csrf)}${hidden('company_id', ctx.cid)}${ctx.y && !ctx.all ? yearFields(ctx.y) : ''}<p class="save"><button>${icon('yes')}Release the chosen reports to the client</button></p><p class="hint">The client can open and download a released version, marked as a draft. A later version is not shown before it is released as well.</p></form>` : '')
-    + (r.versions.some((v) => v.state === 'REQUESTED') ? poll(`/app/c/${ctx.cid}/reports`) : '');
+    + (r.versions.some((v) => v.state === 'REQUESTED') ? poll(`/app/c/${ctx.cid}/reports?part=made`) : '');
   if (bare) return { status: 200, body: html };
-  return { status: 200, body: `<p>Every report that the system wrote, by fiscal year and kind. New reports are ordered in the CPA area and on the page Ledger and comparison.</p>${html}<p class="row"><a class="button quiet" href="/app/c/${e(ctx.cid)}/cpa#reports">${icon('cpa')}Go to the CPA area</a></p>` };
+  return { status: 200, body: `<p>Every file that the system wrote, by fiscal year and kind. Papers of the year-end are ordered in the CPA area.</p>${html}<p class="row"><a class="button quiet" href="/app/c/${e(ctx.cid)}/cpa#reports">${icon('cpa')}Go to the CPA area</a></p>` };
 }
 export async function reportsPost(action, form, cid, { call }) {
   if (action !== 'release') return null;
   const ids = form.getAll('output').map(String).filter((x) => UUID_RE.test(x));
-  if (!ids.length) return { ok: false, text: `Not done: ${CODES['E-NOTHING']}.` };
+  if (!ids.length) return { ok: false, text: `Not done: ${CODES['E-NOTHING']}.`, view: '?part=made' };
   const r = await call('result_release', { company_id: cid, output_ids: ids });
-  if (!r.ok) return { ok: false, text: `Not done: ${areaRefusal(r)}.` };
-  return { ok: true, text: r.released === 1 ? '1 report is released to the client.' : `${r.released} reports are released to the client.` };
+  if (!r.ok) return { ok: false, text: `Not done: ${areaRefusal(r)}.`, view: '?part=made' };
+  return { ok: true, text: r.released === 1 ? '1 report is released to the client.' : `${r.released} reports are released to the client.`, view: '?part=made' };
 }
 
 // -------------------------------------------------------------------------------- Company documents (page Company settings)

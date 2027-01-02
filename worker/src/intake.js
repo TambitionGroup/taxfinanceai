@@ -25,11 +25,11 @@ export const WAKE_TIMEOUT_MS = 10_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The request an intake tool result names for a wake-up: intake_request's own, the intake request a parse request
-// opened or joined (parse_request, WP-03 E), the set-up of a company (company_setup_request, OD-080), or the open
+// opened or joined (parse_request, WP-03 E), the set-up of a company (company_setup_request, OD-080), the press Match invoices (invoice_collect, OD-201), or the open
 // request intake_status shows as due (wake_due). Any other tool: none.
 export function wakeRequestOf(tool, r) {
   if (!r || r.ok !== true) return null;
-  const id = ['intake_request', 'parse_request', 'company_setup_request', 'inbox_recheck'].includes(tool) ? r.request_id
+  const id = ['intake_request', 'parse_request', 'company_setup_request', 'inbox_recheck', 'invoice_collect'].includes(tool) ? r.request_id
     : tool === 'intake_status' && r.wake_due === true ? r.wake_request_id ?? r.request?.request_id : null;
   return typeof id === 'string' && UUID.test(id) ? id : null;
 }

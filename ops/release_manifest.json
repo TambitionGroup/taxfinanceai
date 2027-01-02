@@ -15,6 +15,12 @@
       "enabled": false
     },
     {
+      "key": "MAIL_INTAKE_V1",
+      "version": 1,
+      "sha256": "653e05c7b6b3729cee35d6f208abad69a91c85bd70b010159b5534696ab6bff1",
+      "enabled": true
+    },
+    {
       "key": "PAYROLL_RUN_V1",
       "version": 1,
       "sha256": "a48ae4d39a730833c86fb01af546cde77a27323969e48e9c962231490c4e0f63",

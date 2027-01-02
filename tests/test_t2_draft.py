@@ -4,18 +4,27 @@
 companies and each tax year the rates cover (2023 to 2027): profit; loss carried back; loss carried forward; short first year; associated
 corporations; assets bought and sold; instalments; dividends paid; investment income. Every expected figure was worked out by hand from the lines of
 the T2 guide (T4012) and the rates of the Income Tax Act and the Ontario rates, never taken from the program. Then the first return and the one
-after it, the comparison with the filed return and its reasons, and a notice of assessment beside the filed return."""
+after it, the comparison with the filed return and its reasons, and a notice of assessment beside the filed return.
+
+Step 7 (R-249, 12.30; schema head 82): every line that a draft prints stands in docs/design/TFAI_T2_Line_Table.csv with its form, the revision that was
+read and the name on the form, and the table has no line that the program does not print. Capital losses stand in full on Schedule 4 and amortization
+of tangible and intangible assets on two lines of Schedule 1."""
+import csv
+import re
 from datetime import datetime, timezone
+from pathlib import Path
 
 import psycopg
 import pytest
 
+from .step5_world import COA as WORLD
 from .step5_world import company, trial_balance
 from .test_papers import CODES, c, no, press
+from .test_statement_accept import read, reasons, verify
 from .test_wp02_intake import at
 from .test_wp13_invoices import refused, web
 from .test_wp15_registers import paper, put
-from .test_wp16_cpa import calc, period, status
+from .test_wp16_cpa import asks, calc, period, status
 
 COA = [("1010", "Chequing", "Cash and Bank"), ("1740", "Equipment", "Asset"), ("1741", "Accumulated amortization", "Asset"), ("3500", "Common shares", "Equity"), ("3600", "Retained earnings", "Equity"),
        ("3700", "Dividends declared", "Equity"), ("4000", "Fees", "Income"), ("4200", "Interest income", "Income"), ("4210", "Dividend income", "Income"), ("4300", "Gain on disposal", "Income"),
@@ -164,8 +173,9 @@ def test_the_return_of_a_company_that_buys_and_sells_assets_by_hand(tax):
         assert {k: got[k] for k in want} == {k: c(v) for k, v in want.items()}, y
     d = draft(w, "2026-12-31")
     lines(d["Schedule 1"], _104="1500", _401="200", _403="3020", _500="1500", _510="3220", _300="66980")
-    assert d["Schedule 8"][0][1:10] == [c("10000"), c("4000"), c("4000"), c("600"), "20", 0, 0, c("3020"), c("10380")] and d["Schedule 8"][0][0].startswith("8,") and d["Schedule 8"][1][8] == c("3020")
-    assert draft(w, "2024-12-31")["Schedule 8"][0][8:10] == [c("2680"), c("10720")]
+    # column 205, the adjustments, stays empty: the CPA enters it when it applies
+    assert d["Schedule 8"][0][1:11] == [c("10000"), c("4000"), c("4000"), None, c("600"), "20", 0, 0, c("3020"), c("10380")] and d["Schedule 8"][0][0].startswith("8,") and d["Schedule 8"][1][9] == c("3020")
+    assert draft(w, "2024-12-31")["Schedule 8"][0][9:11] == [c("2680"), c("10720")]
     lines(d["Schedule 100"], _1774="13000", _1775="-1500", _2008="13000", _2009="-1500", _2599="78700", _3500="10000", _3680="68700", _3849="68700", _3640="78700")
 
 
@@ -235,6 +245,90 @@ def test_the_schedules_of_the_draft_hold_the_figures_of_each_case(tax):
     lines(d["Return pages 4 to 9"], _440="40000", _450="12266.67", _530="2400", _545="13266.67", _604="4266.67", _712="2300")
 
 
+# ---- 12.30: the lines of the draft and the forms of the CRA (R-249)
+
+TABLE = list(csv.DictReader((Path(__file__).resolve().parent.parent / "docs/design/TFAI_T2_Line_Table.csv").open(encoding="utf-8")))
+KNOWN = {(r["Sheet"], r["Line"], r["Name_In_Draft"]) for r in TABLE}
+CODES_OF = {"Schedule 100", "Schedule 101", "Schedule 125"}  # below the totals stands one line for each CRA code of the ledger, with the name of the account
+
+
+def printed(spec):
+    """Every line with a number that a draft prints: (sheet, line, name), and the rows of the accounts apart."""
+    out, accounts = [], []
+    for s in spec["sheets"]:
+        titles = [q["title"] for q in s["columns"]]
+        if s["name"] in ("Schedule 8", "Schedule 50"):
+            out += [(s["name"], *t.split(" ", 1)) for t in titles if t != "Source"]
+        at_line = next((titles.index(t) for t in ("Line", "GIFI") if t in titles), None)
+        if at_line is None:
+            continue
+        says = next(titles.index(t) for t in ("Description", "Account") if t in titles)
+        for r in s["rows"]:
+            row = (s["name"], r[at_line], r[says])
+            if not r[at_line] or not r[at_line][0].isdigit():
+                continue  # a heading, a sum without a number, the balance B of page 9, or a schedule named on page 2
+            (accounts if s["name"] in CODES_OF and row not in KNOWN else out).append(row)
+    return out, accounts
+
+
+# 12.30: each line of each draft, of every company and every year of this file, in the return and in the worksheets
+def test_every_line_that_a_draft_prints_stands_in_the_table_of_the_forms(tax):
+    w = tax["PROFIT"]
+    specs = w["inst"].sql("SELECT x.spec FROM tfai_fiscal_period f CROSS JOIN LATERAL (SELECT tfai_paper_t2(f.company_id, f, tfai_paper_base(f.company_id, f)) UNION ALL SELECT tfai_report_t2_draft(f.company_id, extract(year FROM f.start_date)::int, f)) x (spec) "
+                          "WHERE f.status <> 'WITHDRAWN'")
+    assert len(specs) >= 2 * len(tax) * len(YEARS)
+    seen, accounts = set(), set()
+    for (spec,) in specs:
+        a, b = printed(spec)
+        seen |= set(a)
+        accounts |= set(b)
+    own = {r for r in seen if r[:2] in {("Schedule 1", "296"), ("Schedule 1", "396")}}  # an adjustment of the CPA carries the words of the CPA
+    assert seen - own - KNOWN == set(), sorted(seen - own - KNOWN)
+    # a code of the ledger stands under the name of its invented account, which the worksheets write with the number of the account
+    charts = [(GIFI[a], a, n) for a, n, _ in COA] + [(CODES[a], a, n) for a, n, _ in WORLD]
+    names = {(code, n) for code, _, n in charts} | {(code, f"{a} {n}") for code, a, n in charts}
+    assert accounts and {(x[1], x[2]) for x in accounts} <= names, sorted({(x[1], x[2]) for x in accounts} - names)
+
+
+# 12.30: the other direction, from the texts of the program: a line that no form has, and a line of the table that no draft prints, are both a fault
+def test_the_program_and_the_table_of_the_forms_name_the_same_lines(tax):
+    inst = tax["PROFIT"]["inst"]
+    text = "\n".join(r[0] for r in inst.sql("SELECT pg_get_functiondef(p.oid) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND (p.proname ~ '^tfai_form_' OR p.proname IN ('tfai_paper_t2', 'tfai_tax_calc', 'tfai_report_t2_draft'))"))
+    rows = set(re.findall(r"tfai_form_(?:row|step)\((?:x, )?'[HST]?', (?:'(?:T2|S5)', )?'(\d[^']*)', '([^']*)'", text))
+    rows |= {(code, name) for name in re.findall(r"tfai_form_step\(x, '[HST]?', 'T2', v_general, '([^']*)'\)", text) for code in ("638", "639")}
+    rows |= set(re.findall(r"\('(\d{4})', '([^']*)', (?:s\.|p_net)", text)) - {("3660", "Retained earnings at the start of the year"), ("3849", "Retained earnings at the end of the year")}  # these two print the words of the block Retained earnings
+    rows |= set(re.findall(r"\([\d.]+, '(?:Total|Equity)', '(\d{4})', '([^']*)'", text))
+    rows |= set(re.findall(r"\([\d.]+, (?:'(?:T2|S5)', )?'(\d{3})', '([^']*)'", text)) | {("639", "General tax reduction")}
+    rows |= {tuple(t.split(" ", 1)) for q in re.findall(r"'((?:\d{3} [^':|]*:[A-Z]+\|)+)Source:TEXT'", text) for t in re.findall(r"(\d{3} [^:|]*):", q)}
+    table = {(r["Line"], r["Name_In_Draft"]) for r in TABLE if r["Name_In_Draft"] != "*"}
+    assert len(rows) > 150 and (rows - table, table - rows) == (set(), set())
+    # every line says where its name was read; the only form that was not read is the Ontario specialty types
+    assert {r["Sheet"] for r in TABLE if not r["Name_On_Form"] or r["Source"] == "Not read"} == {"Schedule 524"}
+    assert all(r["Form"] and r["Source"] and (r["Revision"] or r["Sheet"] == "Schedule 524") for r in TABLE) and len(KNOWN) == len(TABLE)
+
+
+# 12.30: Schedule 4 states capital losses in full, the register and the return one half; Schedule 1 keeps the two kinds of amortization apart
+def test_capital_losses_stand_in_full_and_amortization_on_two_lines(tax):
+    inst = tax["PROFIT"]["inst"]
+    coa = [*COA, ("1900", "Customer list", "Asset"), ("5650", "Amortization of the customer list", "Operating Expense")]
+    w = company(None, "t2", (), None, None, coa=coa, codes={**GIFI, "1900": "2010", "5650": "8570"}, inst=inst, name="LOSSES", **{"F-016": "2020-01-15"})
+    # fees 50,000 and a book gain of 8,000 less supplies 10,000 and amortization of 1,500 and 700: 45,800. The cabinet was sold 8,000 above its cost, so 4,000
+    # are taxable. Class 8 still holds the shelves and keeps 10,000 less the cost of 1,000, of which 20 percent, 1,800, are deducted: 45,800 + 2,200 + 4,000 - 8,000 - 1,800 = 42,200
+    v = {"4000": "-50000.00", "4300": "-8000.00", "5200": "10000.00", "5600": "1500.00", "5650": "700.00", "1010": "45800.00"}
+    trial_balance(w, [], coa=coa, end="2026-12-31", extra=v)
+    put(w, "TAX_YEAR", year_end="2026-12-31", **{**EASY, "capital_loss_applied": "3000.00"})
+    put(w, "CCA_CLASS", **{"class": "8", "year_end": "2026-12-31", "opening": "10000.00", "basis": "FILED_RETURN"})
+    put(w, "ASSET", name="Display cabinet", category="OTHER", how="PURCHASE", acquired="2021-03-01", in_service="2021-03-01", cost="1000.00", tax_class="8", disposed="2026-06-01", disposal="SOLD", proceeds="9000.00")
+    put(w, "ASSET", name="Shelves", category="OTHER", how="PURCHASE", acquired="2021-03-01", in_service="2021-03-01", cost="9000.00", tax_class="8")
+    put(w, "TAX_BALANCE", type="NET_CAPITAL_LOSS", day="2025-12-31", amount="5000.00", status="CONFIRMED_BY_CPA")
+    d = draft(w, "2026-12-31")
+    lines(d["Schedule 1"], _104="1500", _106="700", _113="4000", _300="42200")
+    # the register holds one half, the schedule the full loss: 10,000 at the start; 3,000 used against the taxable gain are 6,000 in full; 4,000 are left
+    lines(d["Schedule 4"], _200="10000", _210="0", _225="6000", _280="4000")
+    assert "951 to 953" in d["Schedule 4"]
+    lines(d["Return pages 1 to 3"], _300="42200", _332="3000", _360="39200")
+
+
 # R-095 (12.14)
 def test_a_year_the_rates_do_not_cover_is_refused(tax):
     w = tax["PROFIT"]
@@ -284,6 +378,81 @@ def test_each_difference_from_the_filed_return_gets_a_reason_of_the_list_with_it
     r = web(w, "tax_compare", fiscal_year=y)["compared"]
     assert (r["counts"]["not_calculated"], r["ready"]) == (1, False)
     assert web(w, "tax_difference_explain", **{**say("T2 360", reason=""), "output_id": ""})["compared"]["counts"]["unexplained"] == 1
+
+
+# R-241 (12.25, 12.26): the comparison says which figures a question can still change, and with which asset
+def test_an_open_question_of_the_tax_stands_beside_the_figures_it_can_change(tax):
+    w = company(None, "t2", (), None, None, coa=COA, codes=GIFI, inst=tax["PROFIT"]["inst"], name="NODAY", **{"F-016": "2020-01-15"})
+    books(w, "2026-12-31", {**CASES["PROFIT"][0], "1740": "10000"})
+    put(w, "TAX_YEAR", year_end="2026-12-31", **EASY)
+    cabinet = dict(name="Cabinet", category="OTHER", how="PURCHASE", acquired="2026-03-01", cost="10000.00", tax_class="8")
+    item = put(w, "ASSET", **cabinet)
+    # the return as filed holds the claim of the first year: 20% of 10,000 and of half of them
+    for form, code, amount in (("S1", "403", "3000.00"), ("T2", "300", "117000.00"), ("T2", "360", "117000.00"), ("T2", "700", "10530.00"), ("GIFI", "8299", "150000.00")):
+        put(w, "TAX_LINE", year_end="2026-12-31", form=form, code=code, amount=amount, basis="FILED")
+
+    def seen():
+        r = web(w, "tax_compare", fiscal_year=2026)
+        return r, {(x["form"], x["code"]): (x["state"], x.get("open", False)) for x in r["compared"]["lines"]}
+
+    r, by = seen()
+    assert r["tax"]["state"] == "QUESTIONS_OPEN" and [(q["code"], q["name"], q["amount"]) for q in r["tax"]["questions"] if q["open"]] == [("ASSET_NO_USE_DAY", "Cabinet", c("10000"))], r["tax"]
+    ask = next(q for q in r["tax"]["questions"] if q["open"])
+    assert {"S1 403", "T2 300", "T2 360", "T2 700"} <= set(ask["lines"]) and "GIFI 8299" not in ask["lines"]
+    assert {by[k][1] for k in (("S1", "403"), ("T2", "300"), ("T2", "360"), ("T2", "700"))} == {True} and by[("GIFI", "8299")] == ("EQUAL", False)
+    assert by[("T2", "360")][0] == "DIFFERENT" and r["compared"]["ready"] is False
+    put(w, "ASSET", item=item, reason="The day of first use", **cabinet, in_service="2026-03-01")
+    r, by = seen()
+    assert r["tax"]["state"] == "CALCULATED" and not [q for q in r["tax"]["questions"] if q["open"]]
+    assert {by[k] for k in (("S1", "403"), ("T2", "300"), ("T2", "360"), ("T2", "700"), ("GIFI", "8299"))} == {("EQUAL", False)} and r["compared"]["ready"] is True
+
+
+# R-242 (7.25): a return that was read once only waits in the comparison, by name; two equal readings end the wait
+def test_the_comparison_waits_for_a_return_that_was_read_once(tax):
+    w, i = tax["FORWARD"], tax["FORWARD"]["inst"]
+    values = [("period_end", "2025-12-31"), ("line.300", "50000.00"), ("line.700", "2700.00")]
+    x = read(w["bk"], values, None, kind="TAX_RETURN")
+    r = web(w, "tax_compare", fiscal_year=2025)
+    assert [(q["source_id"], q["kind"]) for q in r["waits"]] == [(x["sid"], "TAX_RETURN")] and r["waits"][0]["name"].endswith(".pdf") and r["compared"]["ready"] is False
+    assert "waits" not in web(w, "tax_compare", fiscal_year=2024)  # only the year that the return is of
+    assert reasons(verify(w["bk"], x, values)) == []
+    assert "waits" not in web(w, "tax_compare", fiscal_year=2025)
+    assert i.sql("SELECT count(*) FROM tfai_second_reading WHERE record_id = %s", [x["rec"]["record_id"]]) == [(1,)]
+
+
+# R-245 (12.27, 12.28): a ledger that exports only its trial balances. The entries of the CPA name the accounts of the balance; a new account brings its group and its code
+def test_the_cpa_corrects_the_books_of_a_ledger_without_a_chart(tax):
+    w = company(None, "t2", (), None, None, coa=COA, link=False, charted=False, inst=tax["PROFIT"]["inst"], name="PLAIN", **{"F-016": "2020-01-15"})
+    books(w, "2026-12-31", {"4000": "-60000", "5200": "10000"})
+    put(w, "TAX_YEAR", year_end="2026-12-31", **EASY)
+    codes = [{"account_code": a, "gifi_code": GIFI[a]} for a in ("1010", "3500", "4000", "5200")]
+    web(w, "coa_gifi_set", codes=codes, reason="Synthetic codes")
+    cost = lambda: calc(w, 2026)["totals"]["expenses"]  # noqa: E731
+    assert cost() == c("10000")
+    pair = lambda a, b="500.00", **more: [{"account": a, "debit": b, **more}, {"account": "1010", "credit": b}]  # noqa: E731
+    enter = lambda lines, no="AJE 1": w["inst"].web_call(w["bk"].owner, "cpa_adjustment_record", company_id=w["bk"].cid, action="ENTER", kind="BOOK", entry_date="2026-12-31", reference=no, description="Costs of December", lines=lines)  # noqa: E731
+    r = enter(pair("5200"))
+    assert (r["ok"], r["outcome"], r["state"], enter(pair("5200"))["outcome"]) == (True, "RECORDED", "IDENTIFIED", "UNCHANGED"), r
+    assert cost() == c("10500")  # once
+    # an account is known by its name too, in any case of its letters
+    assert enter(pair("office SUPPLIES", "20.00"), "AJE 2")["outcome"] == "RECORDED" and cost() == c("10520")
+    # a new account: the group and the code belong together, and neither may be missing
+    known = lambda: [(a["account_code"], a["gifi_code"]) for a in w["inst"].ok(w["bk"].owner, "coa_map_get", company_id=w["bk"].cid)["accounts"]]  # noqa: E731
+    was = known()
+    for more, want in (({"group": "EXPENSE"}, ("E-INPUT-MISSING", "gifi_code", 1)), ({}, ("E-INPUT-MISSING", "gifi_code", 1)), ({"gifi_code": "8860"}, ("E-INPUT", "group", 1)), ({"group": "ASSET", "gifi_code": "8861"}, ("E-INPUT", "gifi_code", 1)),
+                       ({"group": "EXPENSE", "gifi_code": "88"}, ("E-INPUT", "gifi_code", 1)), ({"group": "COSTS", "gifi_code": "8860"}, ("E-INPUT", "group", 1))):
+        assert no(enter(pair("Professional fees", **more), "AJE 3")) == want, more
+    assert (known(), cost(), len(w["inst"].ok(w["bk"].owner, "cpa_adjustment_list", company_id=w["bk"].cid)["adjustments"])) == (was, c("10520"), 2)  # nothing of a refused entry stays
+    assert enter(pair("Professional fees", "300.00", group="EXPENSE", gifi_code="8860"), "AJE 3")["outcome"] == "RECORDED"
+    assert (known(), cost()) == ([*was, ("Professional fees", "8860")], c("10820"))
+    # from now on it is an account like the others: named again it needs neither, and in the draft each account stands under its code
+    assert enter(pair("professional FEES", "30.00"), "AJE 4")["outcome"] == "RECORDED"
+    x = calc(w, 2026)
+    assert (x["state"], x["totals"]["expenses"], x["totals"]["net"], asks(x, "NO_GIFI", "NO_TYPE")) == ("CALCULATED", c("10850"), c("49150"), [])
+    d = draft(w, "2026-12-31")["Schedule 125"]
+    assert (d["8810"], d["8860"], d["9368"]) == (c("10520"), c("330"), c("10850"))
+    assert w["inst"].sql("SELECT count(*) FROM tfai_ledger_report WHERE company_id = %s AND kind = 'CHART_OF_ACCOUNTS'", [w["bk"].cid]) == [(0,)]
+
 
 
 def empty_everywhere(w, unknown):

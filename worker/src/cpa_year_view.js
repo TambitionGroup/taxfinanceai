@@ -2,11 +2,12 @@
 // before the year can be marked as reviewed, the comparison with the return as it was filed, the steps after a notice of the CRA,
 // and the findings on a filed year, which never change its figures. K3 compares and decides; the page shows and forwards.
 import { UUID_RE, escapeHtml as e } from './util.js';
-import { icon, when } from './look.js';
+import { icon, when, words } from './look.js';
 import { data, get, hidden, minor, text } from './invoice_view.js';
 import { FORM } from './check_view.js';
 import { pointHtml, setRefusal } from './cpa_papers_view.js';
 import { itemHtml } from './rec_view.js';
+import { STATE, pointRow } from './cpa_view.js';
 import { yearOf } from './years.js';
 
 export const YEAR_STAGE = { OPEN: 'Open', REVIEWED: 'Reviewed', FILED: 'The return is filed', CLOSED: 'Closed' };
@@ -53,8 +54,10 @@ export function comparedHtml(ctx, c) {
   const tb = c.trial_balance;
   const pick = differ.length && papers.length && !ctx.client;
   const why = (x) => (x.reason ? `<span>${REASON[x.reason] ?? ''}</span>${x.paper ? `<br><small><span>Paper</span>: ${data(x.paper.name)}</small>` : ''}<br><small>${by(x)}</small>` : '<span class="state waiting">Different, without a reason</span>');
-  const row = (x) => `<tr>${pick ? `<td><input type="checkbox" name="line" value="${e(`${x.form} ${x.code}`)}" aria-label="Mark ${e(`${x.form} ${x.code}`)}"${off(ctx.closed)}></td>` : ''}<td>${nameOf(x)}</td><td>${label(x)}</td><td class="num">${minor(x.stated_minor)}</td><td class="num">${minor(x.calculated_minor)}</td><td class="num">${minor(x.difference_minor)}</td><td>${why(x)}</td></tr>`;
-  const plain = (list) => `<table class="wide"><tr><th>Line</th><th>What it is</th><th class="num">On the return</th><th class="num">Worked out here</th></tr>${list.map((x) => `<tr><td>${nameOf(x)}</td><td>${label(x)}</td><td class="num">${minor(x.stated_minor)}</td><td class="num">${minor(x.calculated_minor)}</td></tr>`).join('')}</table>`;
+  // R-241: a line that an open question can still change says so
+  const line = (x) => `${nameOf(x)}${x.open ? '<br><span class="state waiting">Open question</span>' : ''}`;
+  const row = (x) => `<tr>${pick ? `<td><input type="checkbox" name="line" value="${e(`${x.form} ${x.code}`)}" aria-label="Mark ${e(`${x.form} ${x.code}`)}"${off(ctx.closed)}></td>` : ''}<td>${line(x)}</td><td>${label(x)}</td><td class="num">${minor(x.stated_minor)}</td><td class="num">${minor(x.calculated_minor)}</td><td class="num">${minor(x.difference_minor)}</td><td>${why(x)}</td></tr>`;
+  const plain = (list) => `<table class="wide"><tr><th>Line</th><th>What it is</th><th class="num">On the return</th><th class="num">Worked out here</th></tr>${list.map((x) => `<tr><td>${line(x)}</td><td>${label(x)}</td><td class="num">${minor(x.stated_minor)}</td><td class="num">${minor(x.calculated_minor)}</td></tr>`).join('')}</table>`;
   const more = (says, list) => (list.length ? `<details><summary>${says} (${list.length})</summary>${plain(list)}</details>` : '');
   const table = `<table class="wide"><tr>${pick ? '<th></th>' : ''}<th>Line</th><th>What it is</th><th class="num">On the return</th><th class="num">Worked out here</th><th class="num">Differs by</th><th>Reason</th></tr>${differ.map(row).join('')}</table>`;
   const acts = `<div class="fields"><label>Reason <select name="reason"${off(ctx.closed)}><option value="">Choose the reason</option>${Object.entries(REASON).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label><label>Paper that shows it <select name="output_id"${off(ctx.closed)}><option value="">Choose the paper</option>${papers.map((p) => `<option value="${e(p.output_id)}" translate="no">${e(p.name)}</option>`).join('')}</select></label></div>`
@@ -62,7 +65,10 @@ export function comparedHtml(ctx, c) {
   const state = !counts.filed ? '<p>No line of the filed return is entered yet. Enter its lines, then every line is compared with the figures worked out here.</p>'
     : `<p class="notice ${ready ? 'ok' : 'warn'}">${ready ? 'Every line of the filed return agrees, or its difference has a reason.' : 'Not every line of the filed return is settled.'}</p><p><span>Equal: ${e(counts.equal)}, rounding: ${e(counts.rounding)}, different with a reason: ${e(counts.explained)}, different without a reason: ${e(counts.unexplained)}, not worked out here: ${e(counts.not_calculated)}.</span></p>`
       + `${counts.system ? '<p class="notice warn">A line is marked as an error in this system. It stays open until the error is corrected.</p>' : ''}`;
-  return `<section class="panel"><h2 id="compared">Compare with the filed return</h2>${tb ? `<p><span>Trial balance used</span>: ${data(tb.name ?? '')} <span class="day">${e(tb.day)}</span></p>` : ''}${state}${counts.filed && !differ.length ? '<p>No line differs.</p>' : ''}${differ.length ? (pick ? formOf(ctx, 'reason', `${table}${acts}`) : `${table}${ctx.client ? '' : '<p>A reason names the paper that shows it. Make the papers of the year first.</p>'}`) : ''}`
+  const open = (c.tax?.questions ?? []).filter((q) => q.open);
+  const asked = !open.length ? '' : `<p class="notice warn">${STATE[c.tax.state] ?? e(words(c.tax.state))}</p><table><tr><th>Question</th><th>Details</th><th></th></tr>${open.map((q) => pointRow(ctx, q)).join('')}</table>`;
+  const waits = !(c.waits ?? []).length ? '' : `<p class="notice warn">The comparison waits for the second reading of these documents:</p><ul>${c.waits.map((w) => `<li><span>${e(words(w.kind))}</span>: <a href="${ctx.at}/confirm/${e(w.record_id)}" translate="no">${e(w.name)}</a></li>`).join('')}</ul>`;
+  return `<section class="panel"><h2 id="compared">Compare with the filed return</h2>${waits}${asked}${tb ? `<p><span>Trial balance used</span>: ${data(tb.name ?? '')} <span class="day">${e(tb.day)}</span></p>` : ''}${state}${counts.filed && !differ.length ? '<p>No line differs.</p>' : ''}${differ.length ? (pick ? formOf(ctx, 'reason', `${table}${acts}`) : `${table}${ctx.client ? '' : '<p>A reason names the paper that shows it. Make the papers of the year first.</p>'}`) : ''}`
     + `${of('NOT_CALCULATED').length ? `<h3>Lines not worked out here</h3>${plain(of('NOT_CALCULATED'))}` : ''}${more('Lines that agree', of('EQUAL', 'ROUNDING'))}${more('Lines worked out here that are not entered from the return', of('NOT_FILED'))}<p>${enter(ctx, 'Enter a line of the return')}</p></section>`;
 }
 

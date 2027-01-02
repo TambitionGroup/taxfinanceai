@@ -27,6 +27,7 @@ import { INTAKE_STATEMENT, INTAKE_TOOLS } from './intake.js';
 import { SIN_SECRET, openSins } from './sin.js';
 import { PUSH_SECRET } from './push.js';
 import { STORE_SECRET } from './seal.js';
+import { OUTLOOK_SECRETS } from './outlook.js';
 import { reminder } from './reminder.js';
 import { TODOIST_SECRET } from './todoist.js';
 
@@ -80,6 +81,7 @@ export function withoutBackupSecret(env) {
   delete out[PUSH_SECRET];
   delete out[STORE_SECRET];
   delete out.AI_KEY;  // step 6: system_ai.js alone reads it
+  for (const k of OUTLOOK_SECRETS) delete out[k];  // step 7: outlook.js alone reads them
   return out;
 }
 
@@ -119,8 +121,8 @@ async function bodyText(request, max) {
   return text.includes('\u0000') ? null : text;
 }
 
-// One agent request. deps: { query: (text, params, opts) -> rows } on the tfai_backup login, or null when the Worker
-// has no backup login configured.
+// One agent request. deps: { query: (text, params, opts) -> rows on the tfai_backup login, or null when the Worker has no backup login
+// configured; origin; outlook: (o) -> Response, the owner's mailbox (outlook.js) }.
 export async function handleAgent(request, env, deps) {
   const tool = new URL(request.url).pathname.slice('/agent/v1/'.length);
   const intake = INTAKE_TOOLS.includes(tool);
@@ -143,6 +145,9 @@ export async function handleAgent(request, env, deps) {
     return reply({ ok: false, code: 'E-UNAVAILABLE' }, 503);  // K4 retries the next night; nothing is half-done
   }
   if (r && r.ok === true) {
+    // step 7 (OD-206): the agent asked for the mailbox of the owner; the encrypted permission in this answer goes to outlook.js, never to the agent
+    const mail = tool === 'agent_mail' ? r.result?.outlook : null;
+    if (mail && typeof mail === 'object') return deps.outlook ? deps.outlook(mail) : reply({ ok: false, code: 'E-MAIL-SECRET' }, 409);
     // WP-14 (FU-40): a report that needs employees' numbers comes with their ciphertexts; they are opened here, for the agent
     const o = tool === 'agent_desk_next' ? r.result?.output : null;
     if (o?.secrets) o.secrets = await openSins(env, o.company_id, o.secrets);

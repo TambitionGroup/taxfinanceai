@@ -1,0 +1,56 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:bill_do",
+ "title": "bill_do",
+ "description": "Only for a person in the web app: record a bill of a supplier whose paper will follow (RECORD), change the lines, account or person of a bill (CHANGE), take one out (VOID), join it with its paper (JOIN) or part them again (APART), and enter an accepted paper that waited in the ledger (BOOK).",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "id": {
+   "type": "string"
+  },
+  "apart": {
+   "type": "boolean"
+  },
+  "action": {
+   "type": "string"
+  },
+  "new_id": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "source": {
+   "type": "string"
+  },
+  "values": {
+   "type": "object"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

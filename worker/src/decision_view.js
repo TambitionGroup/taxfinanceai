@@ -8,6 +8,7 @@ import { facts, icon, unknown, when, wordOf, words } from './look.js';
 import { labelOf } from './register_view.js';
 import { original } from './invoice_view.js';
 import { findYear } from './years.js';
+import { billSays } from './bill_codes.js';
 
 export function decisionRefusal(r) {
   const code = String(r?.code ?? 'E-UNAVAILABLE');
@@ -19,7 +20,7 @@ export function decisionRefusal(r) {
     'E-USER-ACTION-REQUIRED': 'only you can do this, in this web application',
     'E-NOT-FOUND': 'not found in this company',
   }[code];
-  return text ?? unknown(code);
+  return text ?? billSays(r) ?? unknown(code);
 }
 
 const json = (v) => `<pre>${e(JSON.stringify(v ?? null, null, 2))}</pre>`;
@@ -66,7 +67,7 @@ const NAMES = { account: 'Ledger account', account_code: 'Ledger account', accou
   date: 'Date', date_format: 'Date format', day: 'Day', deadline_id: 'Deadline', decision: 'Decision', dental_code: 'Dental benefit code', description: 'Description', detail: 'Details', direction: 'Direction',
   distance: 'Distance', document_id: 'Document', document_kind: 'Kind of document', done: 'Done', effective_from: 'From', ei: 'EI', ei_reason: 'Reason for EI', employee_code: 'Employee', employee_id: 'Employee', employer_cpp: 'CPP of the employer',
   employer_cpp2: 'CPP2 of the employer', employer_ei: 'EI of the employer', end_date: 'Ended on', entries: 'Entries', entry_date: 'Entry date', event_id: 'Record', evidence: 'Evidence', evidence_source_id: 'Document of the evidence',
-  extra_tax: 'Extra tax each pay', file_id: 'File', files: 'Files', first_cents: 'Cents a kilometre up to 5,000 km', fiscal_year: 'Fiscal year', folder: 'Folder', frequency: 'Pay frequency', from: 'From', from_date: 'First day',
+  extra_tax: 'Extra tax each pay', file_id: 'File', files: 'Attached files', first_cents: 'Cents a kilometre up to 5,000 km', fiscal_year: 'Fiscal year', folder: 'Folder', frequency: 'Pay frequency', from: 'From', from_date: 'First day',
   functional_amount: 'Amount in the currency of the company', functional_currency: 'Currency of the company', fx_rates: 'Exchange rates', gifi_code: 'GIFI code', gmail: 'Gmail address', gross: 'Gross pay', group: 'Group', holiday: 'Holiday hours',
   holiday_rule: 'Holiday pay rule', host_label: 'Assistant', includes: 'Included in the rent', insurable: 'Insurable earnings', invoices: 'Invoices', item_id: 'Entry', items: 'Items', key: 'Key', kind: 'Kind', kinds: 'Kinds', landlord: 'Landlord',
   language: 'Language of the reminders', last3: 'Last three digits', ledger_account: 'Account of the outside ledger', ledger_accounts: 'Ledger accounts', line_id: 'Bank line', line_ids: 'Bank lines', lines: 'Lines', locator: 'Adjustment in the report', mark: 'Mark', materiality: 'Materiality threshold',
@@ -88,6 +89,7 @@ const TOOL_NAMES = {
   gst_method_set: { category: 'Goods or services' },
   adjustment_place_set: { adjustment_id: 'CPA entry', report_id: 'Ledger report' },
   inbox_decide: { reason: 'Note' },
+  invoice_mark: { finding: 'Question of the review', asset: 'This is used for years', in_service: 'First day of use', class: 'CCA class' },
   invoice_answer: { code: 'Question code', period_end: 'Year to' },
   invoice_settings_set: { kinds: 'Account kinds', names: 'Other names of the company' },
   letter_text_set: { code: 'Letter' },
@@ -112,23 +114,30 @@ const ABOUT = { file: 'File', folder: 'Folder', document: 'Document', account: '
   total_area: 'Total area', unit: 'Unit', deadline: 'Deadline', due: 'Due' };
 const PREVIEW = { distance_km: 'Kilometres in all', employer_cpp_minor: 'CPP of the employer', employer_cpp2_minor: 'CPP2 of the employer', employer_ei_minor: 'EI of the employer' };
 const previewName = (k) => PREVIEW[k] ?? wordOf(k);
-export const decisionLabels = () => [EMPTY, ...Object.values(ABOUT), ...Object.values(PREVIEW), ...Object.values(NAMES), ...Object.values(TOOL_NAMES).flatMap((x) => Object.values(x)), ...Object.values(TITLES)];
+export const decisionLabels = () => [EMPTY, ...Object.values(HELD), ...Object.values(ABOUT), ...Object.values(PREVIEW), ...Object.values(NAMES), ...Object.values(TOOL_NAMES).flatMap((x) => Object.values(x)), ...Object.values(TITLES)];
 // R-046: several decisions of one kind are confirmed together; an invoice never is
 export const together = (tool) => !String(tool).startsWith('invoice_');
 
 // what the decision acts on, named by K3 (tfai_decision_about): files, documents, bank lines, open items, people, each with its original
 const aboutHtml = (d) => ((d.about ?? []).length ? `<h3>What it acts on</h3><ul>${d.about.map((x) => `<li>${facts(x, (k) => ABOUT[k] ?? k)}${original(d.originals, x.source_id)}</li>`).join('')}</ul>` : '');
 const EMPTY = 'Left empty: a value recorded before is removed';
+// R-246: the user of a CPA reads which decisions wait and since when. What they change, with its amounts, comes with the release of the CPA.
+// where a proposal came from, in words
+const VIA = { MCP: 'your AI assistant', PWA: 'the web app' };
+const HELD = { PENDING: 'Waits for your CPA', CONFIRMED: 'Confirmed', DECLINED: 'Declined' };
+const heldHtml = (list) => (list.length ? `<section class="card"><table><tr><th>Decision</th><th>Proposed</th><th>State</th></tr>${list.map((d) => `<tr><td>${e(toolText(d.tool))}</td><td>${e(when(d.proposed_at))}</td><td>${HELD[d.state] ?? e(words(d.state))}</td></tr>`).join('')}</table></section>`
+  : '<p>No decision waits for your CPA.</p>') + '<p class="lead">Your CPA decides these. You see the figures as soon as the CPA releases them.</p>';
 
 export function decisionsHtml(r, cid, csrf, years = []) {
   if (!r.ok) return { status: 409, body: `<p>${e(decisionRefusal(r))}</p>` };
+  if (r.held) return { status: 200, body: heldHtml(r.decisions) };
   const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
   const open = (d) => together(d.tool) && d.subject_current !== 'CHANGED';
   const many = new Set(r.decisions.filter((d, i, all) => open(d) && all.some((x, j) => j !== i && open(x) && x.tool === d.tool)).map((d) => d.tool));
   // R-223: on a wide window the question and the buttons stand on the left and stay in view, what the decision rests on stands on the right; on a
   // narrow one everything stands in one column, the values before the buttons (look.js, .decision)
   const card = (d) => `<section class="card decision"><div class="say"><div class="why"><h2>${e(toolText(d.tool))}</h2>`
-    + `<p>Proposed ${e(when(d.proposed_at))} through ${e(words(d.proposed_via))}.`
+    + `<p>Proposed ${e(when(d.proposed_at))} through ${e(VIA[d.proposed_via] ?? words(d.proposed_via))}.`
     + `${d.subject_current === 'CHANGED' ? ' <strong class="rose">Its subject changed since: it can only be declined.</strong>' : ''}</p>`
     + `<p><a href="${e(pageOf(d, cid, years)[0])}">Open the page ${pageOf(d, cid, years)[1]}</a></p>`
     + (open(d) && many.has(d.tool) ? `<p><label><input type="checkbox" name="pick" value="${e(d.decision_id)}:${e(d.decision_sha256)}" form="together-${e(d.tool)}"> Mark to confirm together</label></p>` : '')

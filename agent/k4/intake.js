@@ -78,7 +78,7 @@ var TFAI_IN = {
   FOLDER: 'application/vnd.google-apps.folder',
   NATIVE_PREFIX: 'application/vnd.google-apps.',
   // the types K3 accepts (tfai_intake_media_ok), mirrored to avoid copying another type; K3 decides
-  MEDIA: ['application/pdf', 'image/jpeg', 'image/png', 'text/csv', 'text/plain', 'text/html', 'message/rfc822',
+  MEDIA: ['application/pdf', 'image/jpeg', 'image/png', 'text/csv', 'text/plain', 'application/x-ofx', 'text/html', 'message/rfc822',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword',
     'application/vnd.ms-word.document.macroEnabled.12', 'application/zip', 'application/x-zip-compressed'],
@@ -91,6 +91,7 @@ var TFAI_IN = {
   },
   // the type of a ZIP member or an e-mail attachment, by its name: only types K3 accepts (WP-03 E)
   EXT: { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', csv: 'text/csv',
+         ofx: 'application/x-ofx', qbo: 'application/x-ofx', qfx: 'application/x-ofx',
          txt: 'text/plain', htm: 'text/html', html: 'text/html', eml: 'message/rfc822',
          xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls: 'application/vnd.ms-excel',
          docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword',
@@ -740,7 +741,8 @@ function inCopyOf_(ctx, job, f, m1, year, res) {
   return made.id;
 }
 
-// M1 / M2 of a file: Drive's metadata and its complete parent chain; null when the file cannot be read
+// M1 / M2 of a file: Drive's metadata and its complete parent chain; null when the file cannot be read. Drive has no type of its
+// own for the statement files of the banks (OFX, QBO, QFX), so these are known by their name
 function inMeta_(ctx, id) {
   var x;
   try {
@@ -750,7 +752,7 @@ function inMeta_(ctx, id) {
   }
   var parents = x.parents || [];
   var m = { name: String(x.name || ''), head_revision: String(x.headRevisionId || ''), size: String(x.size || '0'),
-            mime_type: String(x.mimeType || ''), trashed: x.trashed ? 'true' : 'false',
+            mime_type: inMimeOf_(x.name) === 'application/x-ofx' ? 'application/x-ofx' : String(x.mimeType || ''), trashed: x.trashed ? 'true' : 'false',
             parent_count: String(parents.length), shared_drive: x.driveId ? 'true' : 'false',
             chain: parents.length === 1 ? inChain_(ctx, parents[0]) : parents.slice() };
   if (x.md5Checksum) m.md5 = String(x.md5Checksum).toLowerCase();
@@ -2102,7 +2104,8 @@ function inList_(folderId, props, folders) {
 
 // ------------------------------------------------------------------------------------------ signed calls (FU-1)
 // As backup.js k3_, with the company header of a company-scope tool (X-TFAI-Company = the body's company_id).
-function inCall_(ctx, method, body, company) {
+// raw: the answer may be a file (an attachment from Outlook, desk.js); then its bytes are returned
+function inCall_(ctx, method, body, company, raw) {
   var bytes = utf8_(JSON.stringify(body));
   var ts = String(Math.floor(Date.now() / 1000));
   var nonce = Utilities.getUuid().replace(/-/g, '').toLowerCase();
@@ -2120,6 +2123,11 @@ function inCall_(ctx, method, body, company) {
     throw err_('E-K4-K2-RESPONSE', method + ' not answered');  // the run fails; the next run resumes (FU-2)
   }
   var status = resp.getResponseCode();
+  if (raw && status === 200) {
+    var heads = resp.getHeaders() || {};
+    var type = Object.keys(heads).filter(function (h) { return h.toLowerCase() === 'content-type'; }).map(function (h) { return String(heads[h]); })[0] || '';
+    if (/^application\/octet-stream\b/i.test(type)) return resp.getContent();
+  }
   var res;
   try {
     res = JSON.parse(resp.getContentText());

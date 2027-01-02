@@ -1,0 +1,53 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:dividend_do",
+ "title": "dividend_do",
+ "description": "One step of a dividend. PROPOSE makes a plan (new_id, a new UUID) for the holder of the company to look at; values: amount, class, designation ELIGIBLE or NOT_ELIGIBLE, pay_day, months, value, shares with item and number; what is left out is filled in. It changes neither register nor books. Only a person on the website can ACCEPT a plan, DECLARE the dividend with the signed resolution, CHECK a bank line or WITHDRAW it. The system itself never gives money out.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "n": {
+   "type": "integer"
+  },
+  "id": {
+   "type": "string"
+  },
+  "action": {
+   "type": "string"
+  },
+  "new_id": {
+   "type": "string"
+  },
+  "reason": {
+   "type": "string"
+  },
+  "values": {
+   "type": "object"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "version_no": {
+   "type": "integer"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

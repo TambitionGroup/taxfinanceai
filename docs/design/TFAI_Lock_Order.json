@@ -30,6 +30,8 @@
     "ai_cost",
     "root_request",
     "todoist_sync",
+    "trade",
+    "sale",
     "calendar",
     "requirement",
     "intake_file",
@@ -49,6 +51,7 @@
     "cpa_adjustment",
     "cpa_firm",
     "letter_text",
+    "mail_connection",
     "clients",
     "signin",
     "signin_user",
@@ -99,11 +102,11 @@
     },
     "source_use": {
       "key": "hashtextextended('tfai-source-use:' || company || ':' || source, 0)",
-      "exclusive_by": "tfai_source_use_do (REL-R1-USE-001: statement_import, snapshot_import, ledger_report_import and trial_balance_import of one source, before the account lines lock) and tfai_reading_use_do (REL-R1-UPD-001: the same for ledger_report_import, trial_balance_import and the statement made from a reading), so one file is never both a statement and a ledger export"
+      "exclusive_by": "tfai_source_use_do (REL-R1-USE-001: statement_import, snapshot_import, ledger_report_import and trial_balance_import of one source, before the account lines lock) and tfai_reading_use_do (REL-R1-UPD-001: the same for ledger_report_import, trial_balance_import and the statement made from a reading), so one file is never both a statement and a ledger export; TFAI-DEC-NEXT-007: tfai_bank_file_take and tfai_bank_files_do (a statement file of a bank, OFX, QBO or QFX)"
     },
     "account_lines": {
       "key": "hashtextextended('tfai-account-lines:' || account, 0)",
-      "exclusive_by": "statement import of one account"
+      "exclusive_by": "statement import of one account; TFAI-DEC-NEXT-007: tfai_bank_file_try (the lines that a statement file of a bank adds to its account)"
     },
     "invoice": {
       "key": "hashtextextended('tfai-invoice:' || company || ':' || ledger identity, 0)",
@@ -140,6 +143,14 @@
     "todoist_sync": {
       "key": "hashtextextended('tfai-todoist-sync', 0)",
       "exclusive_by": "tfai_calendar_step (WP-11, FSD FU-30 (4): BEGIN, PLAN, RESULT and FAILED of a Todoist run; pg_try_advisory_xact_lock, a step that finds it taken answers BUSY and writes nothing; between the steps the lease in tfai_todo_state holds the run)"
+    },
+    "trade": {
+      "key": "hashtextextended('tfai-trade:' || company, 0)",
+      "exclusive_by": "tfai_trade_set_do, the archiving and deleting of a record, its files, the logo and the import of a CSV list, and tfai_bill_locks where an accepted invoice may make the record of its supplier or customer (TFAI-DEC-NEXT-007: customers, suppliers, products, sales taxes, look and texts of one company; one version after the other); the register entry about the T4A of a supplier follows inside it"
+    },
+    "sale": {
+      "key": "hashtextextended('tfai-sale:' || company, 0)",
+      "exclusive_by": "tfai_sale_lock (TFAI-DEC-NEXT-007: sale_set, sale_do and the daily run of the recurring invoices: quotes, invoices, recurring invoices and credit notes of one company); issuing takes invoice_check, output and book after it, in this order; the daily run takes the companies in the order of their ids"
     },
     "calendar": {
       "key": "hashtextextended('tfai-calendar:' || company, 0)",
@@ -188,7 +199,7 @@
     },
     "book": {
       "key": "hashtextextended('tfai-book:' || company, 0)",
-      "exclusive_by": "tfai_chart_open, tfai_chart_take, tfai_chart_account_set_do, tfai_entry_post_do and tfai_adjustment_place_set_do (TFAI-DEC-NEXT-002, the ledger of one company: accounts, entry numbers and the decisions about the entries of the CPA); no other advisory lock is taken after it"
+      "exclusive_by": "tfai_chart_open, tfai_chart_take, tfai_chart_account_set_do, tfai_entry_post_do and tfai_adjustment_place_set_do (TFAI-DEC-NEXT-002, the ledger of one company: accounts, entry numbers and the decisions about the entries of the CPA), TFAI-DEC-NEXT-007: tfai_entry_write, tfai_book_account_do and tfai_invest_book; no other advisory lock is taken after it"
     },
     "year_lock": {
       "key": "hashtextextended('tfai-year-lock:' || company, 0)",
@@ -205,6 +216,10 @@
     "letter_text": {
       "key": "hashtextextended('tfai-letter-text:' || company, 0)",
       "exclusive_by": "tfai_letter_text_set_do (TFAI-DEC-NEXT-004 letter_text_set: the version number of the text of a letter); no other advisory lock is taken after it"
+    },
+    "mail_connection": {
+      "key": "hashtextextended('tfai-mail-connection:' || user, 0)",
+      "exclusive_by": "tfai_mail_connection_set_do (TFAI-DEC-NEXT-007: one connected Outlook mailbox of one person at a time)"
     },
     "clients": {
       "key": "hashtextextended('tfai-clients', 0)",
@@ -488,11 +503,13 @@
     "WP-12 wake-up of the agent desk (tfai_bk.desk_wake)": [
       "backup"
     ],
-    "WP-14 payroll (tfai_api_call: the payroll tools, with payroll_approve, timesheet_submit, timesheet_decide and wage_outside_set; tfai_output_order inside)": [
+    "WP-14 payroll (tfai_api_call: the payroll tools, with payroll_approve, timesheet_submit, timesheet_decide and wage_outside_set; tfai_output_order inside; TFAI-DEC-NEXT-007: tfai_pay_book and tfai_owed_follow inside payroll_approve and payroll_remittance_match in a company that keeps its own books)": [
       "backup",
       "company_row",
       "payroll",
-      "output"
+      "output",
+      "book",
+      "year_lock"
     ],
     "WP-14 timesheet read by the agent (tfai_agent_call: agent_parse_source, agent_format_text; tfai_timesheet_read inside)": [
       "backup",
@@ -545,10 +562,11 @@
       "todoist_sync",
       "calendar"
     ],
-    "WP-15 registers (tfai_api_call: register_set)": [
+    "WP-15 registers (tfai_api_call: register_set; TFAI-DEC-NEXT-007: tfai_invest_book inside after an entry about an investment)": [
       "backup",
       "company_row",
-      "register"
+      "register",
+      "book"
     ],
     "WP-16 CPA package (tfai_api_call: cpa_package; tfai_output_order inside)": [
       "backup",
@@ -599,6 +617,13 @@
       "backup",
       "company_row",
       "output"
+    ],
+    "TFAI-DEC-NEXT-007 a new account in a company with own books (tfai_api_call: settings_confirm, account_register; tfai_chart_open inside)": [
+      "backup",
+      "company_row",
+      "validity",
+      "output",
+      "book"
     ],
     "TFAI-DEC-NEXT-002 review of a fiscal year (tfai_api_call: year_review_set)": [
       "backup",
@@ -653,7 +678,7 @@
       "wave",
       "source_use"
     ],
-    "TFAI-DEC-NEXT-003 confirmation, answer and correction of bank lines (tfai_api_call: line_confirm, line_answer, line_correct; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
+    "TFAI-DEC-NEXT-003 confirmation, answer and correction of bank lines (tfai_api_call: line_confirm, line_answer, line_correct, in a company that keeps its books in another program; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
     "TFAI-NVR-002 costs entered by hand and their review (tfai_api_call: cost_item_enter, cost_item_review; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
     "TFAI-DEC-NEXT-003 review of the invoices (tfai_api_call: invoice_review, invoice_mark, invoice_series_set)": [
       "backup",
@@ -665,7 +690,7 @@
     "TFAI-DEC-NEXT-004 reconciliation of a year (tfai_api_call: reconcile_year, difference_explain, difference_propose, ledger_account_link; the comparison of the invoices is made again inside)": ["backup", "company_row", "invoice_check"],
     "TFAI-DEC-NEXT-004 list of the papers and reasons beside the filed return (tfai_api_call: paper_propose, paper_choose, tax_difference_explain)": ["backup", "company_row", "year_lock"],
     "TFAI-DEC-NEXT-004 papers of the CPA (tfai_api_call: paper_make; tfai_output_order inside)": ["backup", "company_row", "output"],
-    "TFAI-DEC-NEXT-004 an entry of the CPA typed in (tfai_api_call: cpa_adjustment_record)": ["backup", "company_row", "cpa_adjustment"],
+    "TFAI-DEC-NEXT-004 an entry of the CPA typed in (tfai_api_call: cpa_adjustment_record; TFAI-DEC-NEXT-007: in own books tfai_cpa_books takes the locks of the books and of the year first, and tfai_act_book books the entry)": ["backup", "company_row", "book", "year_lock", "cpa_adjustment"],
     "TFAI-DEC-NEXT-004 firm of the CPA (tfai_api_call: cpa_firm_set)": ["backup", "company_row", "cpa_firm"],
     "TFAI-DEC-NEXT-004 text of a letter (tfai_api_call: letter_text_set)": ["backup", "company_row", "letter_text"],
     "TFAI-DEC-NEXT-006 connection of the platform's Drive (tfai_api_call: platform_drive_set; tfai_store_open_all inside)": [
@@ -689,6 +714,27 @@
     "TFAI-DEC-NEXT-006 sign-in of an account that a person opened alone (tfai_web_session_open)": ["backup", "signin"],
     "TFAI-DEC-NEXT-006 leaving (tfai_api_call: leave_begin)": ["backup", "company_row", "leave"],
     "TFAI-DEC-NEXT-006 end of the access of a client, another CPA (tfai_api_call: leave_confirm, cpa_change, cpa_change_end)": ["backup", "company_row", "clients"],
+    "TFAI-DEC-NEXT-007 customers, suppliers, products, sales taxes, look and texts (tfai_api_call: catalog_set, catalog_take, catalog_csv_add, catalog_csv_take, catalog_logo_set; tfai_register_set_do inside for a supplier)": ["backup", "company_row", "trade", "register"],
+    "TFAI-DEC-NEXT-007 quotes, invoices, recurring invoices and credit notes (tfai_api_call: sale_set, sale_do; tfai_invoice_number_give, tfai_output_order and tfai_entry_write inside when an invoice or a credit note is issued)": ["backup", "company_row", "sale", "invoice_check", "output", "book"],
+    "TFAI-DEC-NEXT-007 daily run of the recurring invoices and the own books (tfai_bk.calendar_step TICK: the lock of the bills first, tfai_sale_due, then the calendars, then tfai_bill_due for the accepted papers that wait and tfai_bank_due for the confirmed bank lines without an entry and the year-end entries that changed)": ["backup", "trade", "sale", "calendar", "register", "book", "year_lock"],
+    "TFAI-DEC-NEXT-007 payments received, credits, refunds, write-offs (tfai_api_call: settle_do RECORD, CHANGE, VOID, BACK, PROVE, ASIDE; tfai_entry_write inside, tfai_year_review_set_do before a change in a reviewed year)": ["backup", "company_row", "book", "year_lock"],
+    "TFAI-DEC-NEXT-007 receipt and statement of account as PDF (tfai_api_call: settle_do PAPER, STATEMENT; tfai_output_order inside)": ["backup", "company_row", "output"],
+    "TFAI-DEC-NEXT-007 bank lines enter the company's own books (tfai_api_call: line_answer, line_classify, line_correct, invoice_press_confirm; the comparison of the invoices is made first, then tfai_bank_book or tfai_bank_unbook)": ["backup", "company_row", "invoice_check", "book"],
+    "TFAI-DEC-NEXT-007 a person confirms bank lines in the company's own books and takes what the list offers for them (tfai_api_call: line_confirm; tfai_bill_locks first, then the comparison of the invoices, then tfai_bank_book; a share of a dividend changes its register entry inside, tfai_year_review_set_do before a change in a reviewed year)": ["backup", "company_row", "trade", "register", "invoice_check", "book", "year_lock"],
+    "TFAI-DEC-NEXT-007 accepted invoices enter the company's own books (tfai_api_call: invoice_mark, invoice_answer, invoice_press_confirm, inbox_change, supplier_document_classify; tfai_bill_locks first, then the lock of the comparison, then tfai_bill_book, with tfai_register_set_do inside for an asset or a cost paid ahead)": ["backup", "company_row", "trade", "register", "invoice_check", "book"],
+    "TFAI-DEC-NEXT-007 bills by hand, their lines and their papers (tfai_api_call: bill_do RECORD, CHANGE, VOID, JOIN, APART, BOOK; tfai_register_set_do and tfai_entry_write inside, tfai_year_review_set_do before a change in a reviewed year)": ["backup", "company_row", "trade", "register", "book", "year_lock"],
+    "TFAI-DEC-NEXT-007 transactions by hand and from bank lines (tfai_api_call: entry_do RECORD, CHANGE, VOID, PROVE, TRANSFER, DOUBLE, BACK, MANY; tfai_register_set_do and tfai_entry_write inside, tfai_year_review_set_do before a change in a reviewed year)": ["backup", "company_row", "trade", "register", "invoice_check", "book", "year_lock"],
+    "TFAI-DEC-NEXT-007 purposes that an AI proposes for bank lines (tfai_api_call: entry_propose)": ["backup", "company_row", "book"],
+    "TFAI-DEC-NEXT-007 accounts of the company's own books (tfai_api_call: book_account_do)": ["backup", "company_row", "book"],
+    "TFAI-DEC-NEXT-007 a GST/HST return, its assessment and its payments in the company's own books (tfai_api_call: gst_record; tfai_gst_book, tfai_gst_unbook and tfai_owed_follow inside)": ["backup", "company_row", "invoice_check", "book", "year_lock"],
+    "TFAI-DEC-NEXT-007 year-end entries, and the entries of what was confirmed before (tfai_api_call: book_entries_do YEAR_END, UNDO, REST; tfai_bank_book, tfai_pay_book and tfai_gst_book inside REST)": ["backup", "company_row", "payroll", "book", "year_lock"],
+    "TFAI-DEC-NEXT-007 change to own books, its steps before the take-over (tfai_api_call: change_over_do START, ACCOUNTS, PAPERS, CPA, NEW)": ["backup", "company_row", "book"],
+    "TFAI-DEC-NEXT-007 change to own books, the take-over and the way back (tfai_api_call: change_over_do TAKE, UNDO; tfai_entry_write and tfai_invoice_series_set_do inside)": ["backup", "company_row", "trade", "register", "invoice_check", "book", "year_lock"],
+    "TFAI-DEC-NEXT-007 a report of the books as PDF and CSV (tfai_api_call: book_report_make; tfai_output_order inside)": ["backup", "company_row", "output"],
+    "TFAI-DEC-NEXT-007 comments of the internal reports, and the internal reports as PDF (tfai_api_call: internal_report_text, internal_report_make; tfai_output_order inside the second)": ["backup", "company_row", "output"],
+    "TFAI-DEC-NEXT-007 dividend plan, declared dividend and its draft of the resolution (tfai_api_call: dividend_do PROPOSE, ACCEPT, DECLARE, CHECK, WITHDRAW, PAPER; tfai_bill_locks first, then the output and the book; tfai_register_set_do, tfai_act_book and tfai_output_order inside, and the calendar of a declared dividend inside the register as in WP-15)": ["backup", "company_row", "trade", "register", "output", "book", "year_lock"],
+    "TFAI-DEC-NEXT-007 statement file of a bank read by the agent (tfai_agent_call: agent_parse_source, agent_format_text; tfai_bank_file_take inside)": ["backup", "bk_agent", "compliance", "company_row", "source_use", "account_lines"],
+    "TFAI-DEC-NEXT-007 answer about a statement file of a bank (tfai_api_call: bank_files_do)": ["backup", "company_row", "source_use", "account_lines"],
     "TFAI-DEC-NEXT-006 company documents (tfai_api_call: company_document_set)": ["backup", "company_row", "company_document"],
     "TFAI-DEC-NEXT-006 next work of the AI (tfai_bk.ai_step NEXT, the Worker on the backup login)": ["backup", "ai_next"],
     "TFAI-DEC-NEXT-006 cost of the AI (tfai_bk.ai_step RESERVE and SPENT; tfai_api_call: ai_allowance_set, ai_price_set, ai_key_set, ai_call_settle)": ["backup", "ai_cost"]
