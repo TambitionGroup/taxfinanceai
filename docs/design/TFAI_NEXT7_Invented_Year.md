@@ -162,10 +162,10 @@ The rates are those of the CRA's page "Corporation tax rates" and the guide T401
 - **Trial balance:** 46,281.24 on each side.
 - **Cash flow:** beginning 21,370.00; operating 7,140.24; dividend −5,000.00; change of the US dollar 135.00; end 23,645.24. The card is no cash: what was paid to it is 300.00 + 2,599.00 = 2,899.00. Of the HST, 520.00 + 100.00 + 104.00 + 15.24 + 1,300.00 = 2,039.24 came in with the customers' payments (of the last 320.00 of invoice 5, and of the 304.76 before tax, in proportion) and 1,300.00 + 334.00 + 124.00 − 52.00 + 130.00 went out: 203.24.
 - **Sales tax:** sales without tax 4,140.00; 13 % on 15,400.00 is 2,002.00; 5 % on 2,400.00 is 120.00; credits 416.00 on 3,200.00; bad debt 78.00; net tax of the year 1,628.00. Owed 1,300.00 at the beginning, paid 1,706.00 on balance, 1,222.00 at the end.
-- **Income by customer:** Cedar Design 15,400.00 of which 600.00 was never received, Lakeside Media 4,140.00, Prairie Foods 2,400.00.
+- **Income by customer:** Cedar Design 15,400.00 of which 600.00 was never received, Lakeside Media 4,140.00 less the loss of 60.00 when the US dollars came in, 4,080.00, Prairie Foods 2,400.00, without a customer 135.00 (the US dollar at the end of the year); together 22,015.00, the income of the profit and loss.
 - **Purchases by supplier:** bills 5,385.00 (Delta 200.00, Maple 1,500.00, Quay 1,000.00, Reno 685.00, Summit 2,000.00), without a bill 1,478.20 (Harbour Insurance 1,200.00, stationery 113.00, parking 45.20, fees 120.00).
-- **Payroll:** gross 8,424.00, CPP 397.11, EI 137.31, net 7,889.58; the employer's part 397.11 + 192.24; owed to the CRA 1,123.77, of which 749.18 was remitted.
-- Aged receivables, aged payables and credits of customers are 0.00.
+- **Payroll:** gross 8,424.00 (regular pay 3 × 2,700.00 = 8,100.00, vacation pay 4 % 324.00), CPP 397.11, EI 137.31, net 7,889.58; the employer's part 397.11 + 192.24; owed to the CRA 1,123.77, of which 749.18 was remitted.
+- Aged receivables, aged payables and credits of customers are 0.00 at the end; of credits, the 100.00 that Prairie Foods paid too much came and was used.
 
 ## 9. The draft of the T2 return
 
@@ -184,8 +184,16 @@ The year is marked as reviewed with the page's own button, which refuses while a
 | T2 return of 2026 | 2027-06-30 |
 | Card, 45.20 | with its next statement |
 
-Before the review the program asks for papers on three groups of accounts: prepaid expenses, the computer, payroll. The CPA chooses the three papers.
+Before the review the program asks for papers on three groups of accounts: prepaid expenses, the computer, payroll. The CPA chooses the three papers. The invoice check asks once whether the rented room is a home; the answer is that it is none.
 
 ## 11. Corrections of this plan
 
-None so far.
+A figure of the plan is changed only when its working was wrong. Found when the year ran on GitHub (2027-01-02, commits 4c7a1b8 to 6442971, builder evidence):
+
+| Where | Before | Now | Why |
+|---|---|---|---|
+| 8, income by customer | Lakeside 4,140.00, together 21,940.00 | Lakeside 4,080.00, without a customer 135.00, together 22,015.00 | The design says that the report's total equals the income of the profit and loss; the exchange differences belong to that income |
+| 8, payroll | gross pay in one figure | regular pay and vacation pay apart | The report has a line for each kind of pay; the sum is the same |
+| 10, invoice check | nothing open | one question about the rented room | The program asks it once when a bill is for rent and nothing is said about a home (WP-17) |
+
+What the year found in the program, and what was corrected there, not here: an entry by hand with its paper attached or with the name of a supplier stood in the invoice check as an entry without an invoice; a bill that was booked as a computer was asked again whether it is an asset; a number in US dollars made a gap in the series of the invoices; the payroll deductions owed did not ask for the payroll paper.

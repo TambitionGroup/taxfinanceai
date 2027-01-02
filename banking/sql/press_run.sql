@@ -45,23 +45,29 @@ CREATE FUNCTION public.tfai_invoice_match_all(p_side text, p_docs jsonb, p_lines
     FROM (SELECT d.x, d.n, coalesce((d.x ->> 'cash')::boolean, false) AND NOT coalesce((d.x ->> 'owner_paid')::boolean, false) AS cash FROM jsonb_array_elements(p_docs) WITH ORDINALITY d (x, n)) q
 $fn$;
 
--- The postings that a person said have no invoice. In the own books: the entries that carry the mark. In an outside ledger: the same amount as a marked purchase within a week, without a tax. Each is used once.
+-- The postings that ask for no invoice. In the own books: what was entered by hand with the mark "no paper" or with its paper attached. In an outside ledger: the same amount as a marked purchase within a week, without a tax. Each is used once.
 CREATE FUNCTION public.tfai_invoice_said(p_company uuid, p_side text, p_units jsonb, p_match jsonb, p_lines jsonb) RETURNS text[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $fn$
 DECLARE
   r record;
   v_keys text[] := '{}';
   v_used uuid[] := '{}';
+  v_booked text[] := '{}';
 BEGIN
-  FOR r IN SELECT q.u ->> 'key' AS key, b.id FROM public.tfai_booking_now(p_company) b CROSS JOIN LATERAL (SELECT e.entry_date, e.description FROM public.tfai_entry e WHERE e.company_id = p_company AND e.entry_no = b.entry_no ORDER BY e.version_no DESC LIMIT 1) e
-             CROSS JOIN LATERAL (SELECT sum((f.value ->> 'cad')::numeric) AS cad FROM jsonb_array_elements(coalesce(b.figures -> 'lines', '[]'::jsonb)) f) s
-             JOIN jsonb_array_elements(p_units) q (u) ON (q.u ->> 'date')::date = e.entry_date AND q.u ->> 'descr' = e.description
-            WHERE b.state = 'POSTED' AND b.figures ->> 'paper' = 'NONE' AND b.kind = ANY (CASE p_side WHEN 'EXPENSE' THEN '{OUT,PRIVATE,JOURNAL}' ELSE '{IN,JOURNAL}' END::text[]) AND NOT EXISTS (SELECT 1 FROM jsonb_each(p_match) m WHERE m.value ->> 'key' = q.u ->> 'key')
-              AND (abs((q.u ->> 'net')::numeric) = s.cad  -- the unit holds this entry alone, by its amount or because no other entry has the same day and words
-                OR NOT EXISTS (SELECT 1 FROM public.tfai_entry o WHERE o.company_id = p_company AND o.entry_date = e.entry_date AND o.description = e.description AND o.entry_no <> b.entry_no AND o.state = 'POSTED' AND NOT EXISTS (SELECT 1 FROM public.tfai_entry w WHERE w.company_id = p_company AND w.entry_no = o.entry_no AND w.version_no > o.version_no)))
-            ORDER BY abs((q.u ->> 'net')::numeric) IS DISTINCT FROM s.cad, b.no, q.u ->> 'key' LOOP
-    CONTINUE WHEN r.key = ANY (v_keys) OR r.id = ANY (v_used);
+  FOR r IN
+    WITH q AS MATERIALIZED (SELECT x.u ->> 'key' AS key, (x.u ->> 'date')::date AS day, x.u ->> 'descr' AS descr, abs((x.u ->> 'net')::numeric) AS net FROM jsonb_array_elements(p_units) x (u)
+                             WHERE NOT EXISTS (SELECT 1 FROM jsonb_each(p_match) m WHERE m.value ->> 'key' = x.u ->> 'key')),
+    k AS MATERIALIZED (SELECT b.entry_no, b.no, (SELECT sum((f.value ->> 'cad')::numeric) FROM jsonb_array_elements(coalesce(b.figures -> 'lines', '[]'::jsonb)) f) AS cad FROM public.tfai_booking_now(p_company) b
+                        WHERE b.state = 'POSTED' AND b.figures ->> 'paper' IN ('NONE', 'ADDED') AND b.kind = ANY (CASE p_side WHEN 'EXPENSE' THEN '{OUT,PRIVATE,JOURNAL}' ELSE '{IN,JOURNAL}' END::text[])),
+    -- the words as the check shows them: the note of the line or the words of the entry, with the name of the other party before them (tfai_invoice_gl)
+    g AS MATERIALIZED (SELECT DISTINCT o.entry_no, o.entry_date AS day, CASE WHEN o.party IS NULL OR position(lower(o.party) IN lower(o.description)) > 0 THEN o.description ELSE o.party || ' - ' || o.description END AS descr
+                         FROM public.tfai_book_own(p_company, (SELECT min(q.day) FROM q), (SELECT max(q.day) FROM q)) o),
+    c AS (SELECT g.day, g.descr, bool_and(k.entry_no IS NOT NULL) AS whole FROM g LEFT JOIN k ON k.entry_no = g.entry_no GROUP BY 1, 2)
+    SELECT q.key, q.descr || '|' || k.entry_no AS booked, c.whole FROM q JOIN c ON c.day = q.day AND c.descr = q.descr JOIN g ON g.day = q.day AND g.descr = q.descr JOIN k ON k.entry_no = g.entry_no
+     WHERE c.whole OR q.net = k.cad  -- every entry with this day and these words is marked, or the amount tells which one it is
+     ORDER BY q.net IS DISTINCT FROM k.cad, k.no, q.key LOOP
+    CONTINUE WHEN r.key = ANY (v_keys) OR (NOT r.whole AND r.booked = ANY (v_booked));
     v_keys := v_keys || r.key;
-    v_used := v_used || r.id;
+    v_booked := v_booked || r.booked;
   END LOOP;
   IF p_side <> 'EXPENSE' THEN RETURN v_keys; END IF;
   FOR r IN SELECT q.u ->> 'key' AS key, l.id FROM public.tfai_lines_no_invoice(p_company) z JOIN jsonb_to_recordset(p_lines) l (id uuid, date date, val numeric) ON l.id = z.line_id AND z.version_no > 0
@@ -751,6 +757,9 @@ $a$, $a$  lm := j -> 'match';
 $a$],
     ['public.tfai_invoice_compute(uuid, text, tfai_fiscal_period, jsonb)', $a$AND q ->> 'question' = 'NO_INVOICE' AND q ->> 'answer' = 'YES') AS said$a$, $a$AND q ->> 'question' = 'NO_INVOICE' AND q ->> 'answer' = 'YES') OR y.x ->> 'key' = ANY (v_said) AS said$a$],
     ['public.tfai_invoice_compute(uuid, text, tfai_fiscal_period, jsonb)', $a$'members', 'entry', 'owner_pays']$a$, $a$'members', 'entry', 'owner_pays', 'cash']$a$],
+    -- the numbers made here end with the currency when it is not the Canadian dollar: they stand in the same series
+    ['public.tfai_invoice_compute(uuid, text, tfai_fiscal_period, jsonb)', $a$FROM jsonb_array_elements(docs) x, regexp_match(x ->> 'number', '^(.*?)([0-9]{1,9})$') m),$a$, $a$FROM jsonb_array_elements(docs) x, regexp_match(regexp_replace(x ->> 'number', '-' || (x ->> 'cur') || '$', ''), '^(.*?)([0-9]{1,9})$') m),$a$],
+    ['public.tfai_invoice_compute(uuid, text, tfai_fiscal_period, jsonb)', $a$FROM jsonb_array_elements(v_out) x, regexp_match(x ->> 'number', '^(.*?)([0-9]{1,9})$') m GROUP BY 1),$a$, $a$FROM jsonb_array_elements(v_out) x, regexp_match(regexp_replace(x ->> 'number', '-' || (x ->> 'cur') || '$', ''), '^(.*?)([0-9]{1,9})$') m GROUP BY 1),$a$],
     ['public.tfai_invoice_correct_do(uuid, bigint, jsonb)', $a$  r := public.tfai_invoice_store(p_company, p_user, v_side, per);  -- the figures of now, not those of an older run$a$, $a$  r := CASE WHEN p ? 'in_list' THEN public.tfai_invoice_latest(p_company, v_side, per.id) ELSE public.tfai_invoice_store(p_company, p_user, v_side, per) END;  -- the figures of now, not those of an older run; a list makes them once$a$],
     ['public.tfai_invoice_correct_do(uuid, bigint, jsonb)', $a$  PERFORM public.tfai_invoice_store(p_company, p_user, v_side, per);
 $a$, $a$  IF NOT p ? 'in_list' THEN PERFORM public.tfai_invoice_store(p_company, p_user, v_side, per); END IF;

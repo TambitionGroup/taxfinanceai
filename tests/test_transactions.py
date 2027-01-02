@@ -548,6 +548,22 @@ def test_a_line_marked_without_an_invoice_and_its_entry_say_the_same(txn):
     assert (n["booking"].get("no_paper"), n["paper"], n["reason"], missing(w), press_list(w, 2026, view="NO_INVOICE")["rows"]) == (None, "MISSING", "The receipt is expected", {f"BOOKING:{a['id']}"}, [])
 
 
+
+def test_the_invoice_check_asks_for_no_invoice_where_the_entry_has_its_paper_or_needs_none(txn):
+    """The check compares by day and words; the name of the supplier and the note of a part stand in them. Two entries with the same words are told apart by the amount."""
+    w = firm(txn, "TXR")
+    s = add(w, "SUPPLIER", "Harbour Parking")["id"]
+    policy = w["inst"].register(w["bk"].usr, w["bk"].cid, b"Synthetic policy", "policy.txt")
+    paid = lambda day, amount, *parts, **more: enter(w, "OUT", out(w, day, amount, *parts, **more))["paper"]
+    assert paid("2026-06-02", "40.00", part(w, "Insurance"), party=s, what="Cover of the van", files=[policy]) == "ADDED"
+    assert paid("2026-06-03", "9.00", part(w, "Travel"), party=s, what="Parking at the fair", no_paper="YES") == "NONE"
+    assert paid("2026-06-04", "30.00", part(w, "Office", "10.00", note="Stamps"), part(w, "Repairs", "20.00", note="New key"), what="Shop at the corner", no_paper="YES") == "NONE"
+    assert (paid("2026-06-05", "7.00", part(w, "Travel"), what="Toll", no_paper="YES"), paid("2026-06-05", "8.00", part(w, "Travel"), what="Toll")) == ("NONE", "MISSING")
+    assert paid("2026-06-06", "11.00", part(w, "Travel"), party=s, what="Bus to the fair") == "MISSING"
+    r = web(w, "invoice_reconcile", fiscal_year=2026, side="EXPENSE")["sides"][0]
+    assert [(x["code"], x["party"], x["amount"]) for x in r["problems"]] == [("LEDGER_ONLY", "Toll", 800), ("LEDGER_ONLY", "Harbour Parking - Bus to the fair", 1100)]
+
+
 # 15.24
 def test_many_lines_get_their_purpose_at_once_and_the_closed_ones_are_named(txn):
     w = firm(txn, "TXG")

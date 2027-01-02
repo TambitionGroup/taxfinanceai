@@ -397,6 +397,8 @@ $a$],
   ['public.tfai_rec_rows(uuid,date,date)', $a$FROM l WHERE (l.chart_id IS NOT NULL AND l.chart_id = n.account_id) OR l.ledger_key = a.key ORDER BY$a$,
     $a$FROM l WHERE ((l.chart_id IS NOT NULL AND l.chart_id = n.account_id) OR l.ledger_key = a.key) AND (n.origin = 'OWN' OR EXISTS (SELECT 1 FROM public.tfai_account z WHERE z.company_id = p_company AND z.id = l.account_id AND z.kind IN ('BANK', 'CARD'))) ORDER BY$a$],
   ['public.tfai_rec_compute(uuid,public.tfai_fiscal_period,boolean,jsonb,jsonb)', $a$JOIN public.tfai_account a ON a.company_id = p_company AND a.id = x.account_id ORDER BY x.kind, x.name, x.account_id LOOP$a$, $a$JOIN public.tfai_account a ON a.company_id = p_company AND a.id = x.account_id AND (v_own OR a.kind IN ('BANK', 'CARD')) ORDER BY x.kind, x.name, x.account_id LOOP$a$],
+  -- the standard chart keeps the payroll deductions under the CRA code of taxes: they still ask for the payroll paper, not for the return
+  ['public.tfai_paper_cover(text,text,text,text,text,boolean)', $a$WHEN p_letter IN ('L', 'M', 'P') AND p_words ~ '\m(payroll$a$, $a$WHEN p_letter IN ('L', 'M', 'N', 'P') AND p_words ~ '\m(payroll$a$],
   -- a year whose books are kept here is not reviewed while an account differs from its statement
   ['public.tfai_year_open(uuid,public.tfai_fiscal_period)', $a$UNION ALL SELECT 12, x FROM public.tfai_paper_points(p_company, per) x)$a$, $a$UNION ALL SELECT 12, x FROM public.tfai_paper_points(p_company, per) x
     UNION ALL SELECT 13, z.x FROM own CROSS JOIN LATERAL (SELECT y.x FROM public.tfai_book_check_points(p_company, per) y (x) WHERE own.yes) z)$a$],

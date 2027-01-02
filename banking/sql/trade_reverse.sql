@@ -429,6 +429,8 @@ $a$],
     END IF;$a$, $a$'pay_how', p -> 'how', 'settled', p -> 'settled');$a$],
     ['public.tfai_invoice_compute(uuid,text,public.tfai_fiscal_period,jsonb)', $a$  pm jsonb;
   v_made jsonb;$a$, $a$  pm jsonb;$a$],
+    ['public.tfai_invoice_compute(uuid,text,public.tfai_fiscal_period,jsonb)', $a$FROM jsonb_array_elements(v_out) x, regexp_match(regexp_replace(x ->> 'number', '-' || (x ->> 'cur') || '$', ''), '^(.*?)([0-9]{1,9})$') m GROUP BY 1),$a$, $a$FROM jsonb_array_elements(v_out) x, regexp_match(x ->> 'number', '^(.*?)([0-9]{1,9})$') m GROUP BY 1),$a$],
+    ['public.tfai_invoice_compute(uuid,text,public.tfai_fiscal_period,jsonb)', $a$FROM jsonb_array_elements(docs) x, regexp_match(regexp_replace(x ->> 'number', '-' || (x ->> 'cur') || '$', ''), '^(.*?)([0-9]{1,9})$') m),$a$, $a$FROM jsonb_array_elements(docs) x, regexp_match(x ->> 'number', '^(.*?)([0-9]{1,9})$') m),$a$],
     ['public.tfai_invoice_compute(uuid,text,public.tfai_fiscal_period,jsonb)', $a$'members', 'entry', 'owner_pays', 'cash']$a$, $a$'members', 'entry', 'owner_pays']$a$],
     ['public.tfai_invoice_compute(uuid,text,public.tfai_fiscal_period,jsonb)', $a$AND q ->> 'question' = 'NO_INVOICE' AND q ->> 'answer' = 'YES') OR y.x ->> 'key' = ANY (v_said) AS said$a$, $a$AND q ->> 'question' = 'NO_INVOICE' AND q ->> 'answer' = 'YES') AS said$a$],
     ['public.tfai_invoice_compute(uuid,text,public.tfai_fiscal_period,jsonb)', $a$  lm := j -> 'match';
@@ -467,10 +469,13 @@ $a$],
 $a$, $a$    IF v_ask IS NOT NULL THEN
 $a$],
     ['public.tfai_invoice_documents(uuid,text,date,date)', $a$CASE WHEN d.made THEN '{"made": true}'::jsonb ELSE '{}'::jsonb END || CASE WHEN d.source_id = ANY (v_booked) THEN '{"booked": true}'::jsonb ELSE '{}'::jsonb END;$a$, $a$CASE WHEN d.made THEN '{"made": true}'::jsonb ELSE '{}'::jsonb END;$a$],
+    ['public.tfai_invoice_documents(uuid,text,date,date)', $a$CASE WHEN d.class = 'ASSET_ACQUISITION' OR d.source_id = ANY (v_things) THEN 'ASSET'$a$, $a$CASE WHEN d.class = 'ASSET_ACQUISITION' THEN 'ASSET'$a$],
     ['public.tfai_invoice_documents(uuid,text,date,date)', $a$  g := public.tfai_gst_registration(p_company);
-  IF public.tfai_sale_own_books(p_company) THEN v_booked := ARRAY(SELECT x.source_id FROM public.tfai_bill_now(p_company) x WHERE x.side = p_side AND x.state = 'POSTED' AND x.source_id IS NOT NULL); END IF;$a$, $a$  g := public.tfai_gst_registration(p_company);$a$],
+  IF public.tfai_sale_own_books(p_company) THEN v_booked := ARRAY(SELECT x.source_id FROM public.tfai_bill_now(p_company) x WHERE x.side = p_side AND x.state = 'POSTED' AND x.source_id IS NOT NULL);
+    v_things := ARRAY(SELECT x.source_id FROM public.tfai_bill_now(p_company) x WHERE x.source_id = ANY (v_booked) AND x.figures -> 'items' @> '[{"kind": "ASSET"}]'); END IF;$a$, $a$  g := public.tfai_gst_registration(p_company);$a$],
     ['public.tfai_invoice_documents(uuid,text,date,date)', $a$  u record;  -- what the bill is for, WP-17
-  v_booked uuid[] := '{}';$a$, $a$  u record;  -- what the bill is for, WP-17$a$],
+  v_booked uuid[] := '{}';
+  v_things uuid[] := '{}';  -- of these, the bills that were entered as something the company uses for years$a$, $a$  u record;  -- what the bill is for, WP-17$a$],
     ['public.tfai_invoice_documents(uuid,text,date,date)', $a$THEN jsonb_build_object('person', v_ans #> '{PAYMENT:,value}') ELSE '{}'::jsonb END || CASE WHEN d.made THEN '{"made": true}'::jsonb ELSE '{}'::jsonb END;$a$, $a$THEN jsonb_build_object('person', v_ans #> '{PAYMENT:,value}') ELSE '{}'::jsonb END;$a$],
     ['public.tfai_invoice_documents(uuid,text,date,date)', $a$    IF d.made THEN f := '[]'::jsonb; v_dup := NULL; END IF;  -- checked before it was issued
     IF v_dup IS NOT NULL THEN f := f || jsonb_build_object('code', 'DUPLICATE'$a$, $a$    IF v_dup IS NOT NULL THEN f := f || jsonb_build_object('code', 'DUPLICATE'$a$],
@@ -680,6 +685,7 @@ $a$],
     ['public.tfai_output_outdated(public.tfai_output)', $a$  SELECT o.report !~ '^SALE_' AND (o.period_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.tfai_fiscal_period f$a$, $a$  SELECT o.period_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.tfai_fiscal_period f$a$],
     ['public.tfai_output_totals(jsonb)', $a$('FORM', 'SLIP', 'PAPER', 'LETTER', 'SALE', 'REPORT')$a$, $a$('FORM', 'SLIP', 'PAPER', 'LETTER', 'SALE')$a$],
     ['public.tfai_output_totals(jsonb)', $a$('FORM', 'SLIP', 'PAPER', 'LETTER', 'SALE')$a$, $a$('FORM', 'SLIP', 'PAPER', 'LETTER')$a$],
+    ['public.tfai_paper_cover(text,text,text,text,text,boolean)', $a$WHEN p_letter IN ('L', 'M', 'N', 'P') AND p_words ~ '\m(payroll$a$, $a$WHEN p_letter IN ('L', 'M', 'P') AND p_words ~ '\m(payroll$a$],
     ['public.tfai_paper_gate(uuid,public.tfai_fiscal_period,jsonb)', $a$WHERE r ->> 'gifi' IS NULL AND NOT r ? 'left_out' AND ($a$, $a$WHERE r ->> 'gifi' IS NULL AND ($a$],
     ['public.tfai_paper_lead(uuid,public.tfai_fiscal_period,jsonb,text,jsonb)', $a$CASE WHEN b.origin <> 'CPA' THEN 'Ledger' WHEN b.entry_no IS NOT NULL THEN 'Entry of the CPA, in the books' ELSE 'Entry of the CPA, not in the ledger' END$a$, $a$CASE b.origin WHEN 'CPA' THEN 'Entry of the CPA, not in the ledger' ELSE 'Ledger' END$a$],
     ['public.tfai_paper_list_do(uuid,bigint,jsonb)', $a$FROM (SELECT g.account_code, g.account_name, g.account_type, g.gifi_code, g.gifi_basis, g.line_no::bigint AS line_no, NULL::uuid AS account_id FROM public.tfai_gifi_map(p_company) g WHERE g.active AND NOT EXISTS (SELECT 1 FROM public.tfai_book_years(p_company) y WHERE y.period_id = per.id)

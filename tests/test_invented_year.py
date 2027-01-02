@@ -250,7 +250,8 @@ def test_the_first_quarter(w, see):
     st = statement(w, w["card"], "2026-01-01", "2026-03-31", [("2026-01-20", "PAYMENT RECEIVED", "300.00"), ("2026-02-20", "STATIONERY CORNER 12", "-113.00"), ("2026-03-14", "SUMMIT COMPUTERS SC-10", "-2260.00"), ("2026-03-20", "DELTA SOFTWARE DS-7", "-226.00")], "300.00", "2599.00")
     r = press_list(w, 2026)
     see("what one press finds", ("Delta Software" in groups(r, "MATCHED"), "STATIONERY CORNER 12" in groups(r, "LINE")), (True, True))
-    a = pressed(w, pick(groups(r, "MATCHED")["Delta Software"]), pick(groups(r, "LINE")["STATIONERY CORNER 12"], account="Office", note="Cash register without a receipt"), year=2026)
+    office = next(a["account"] for a in r["accounts"]["EXPENSE"] if (a.get("name") or a["account"]) == "Office")  # the list offers an account of before by its former name
+    a = pressed(w, pick(groups(r, "MATCHED")["Delta Software"]), pick(groups(r, "LINE")["STATIONERY CORNER 12"], account=office, note="Cash register without a receipt"), year=2026)
     see("one press books both", (a["outcome"], a["confirmed"], a["left"]), ("RECORDED", 2, []))
     taken(w, see, st, **{"SUMMIT COMPUTERS SC-10": "B"})
     st = chequing(w, "2026-01-01", "2026-03-31", "20000.00", "25585.00", ("01-12", "CEDAR DESIGN LTD S-90", "2260.00"), ("01-15", "GRANITE PAPER B-88", "-565.00"), ("01-20", "CARD PAYMENT JAN", "-300.00"), ("01-30", "RECEIVER GENERAL GST34 JAN", "-1300.00"),
@@ -485,6 +486,7 @@ H |      | Operating activities                            |
   | 9110 | Subcontractors                                  | -1,500.00
   | 9150 | Computer costs                                  |   -685.00
 S |      | Operating activities                            |  7,140.24
+S |      | Investing activities                            |      0.00
 H |      | Financing activities                            |
   | 2962 | Dividends declared, not yet paid                | -5,000.00
 S |      | Financing activities                            | -5,000.00
@@ -523,9 +525,10 @@ T |      | Total                           | 46,281.24 | 46,281.24
 """
 CUSTOMERS = """
   | Cedar Design Ltd    | 15,400.00 | 14,800.00 | 600.00
-  | Lakeside Media Inc. |  4,140.00 |  4,140.00 |   0.00
+  | Lakeside Media Inc. |  4,080.00 |  4,080.00 |   0.00
   | Prairie Foods Ltd   |  2,400.00 |  2,400.00 |   0.00
-T | Total               | 21,940.00 | 21,340.00 | 600.00
+  | Without a customer  |    135.00 |    135.00 |   0.00
+T | Total               | 22,015.00 | 21,415.00 | 600.00
 """
 SUPPLIERS = """
   | Delta Software     |   200.00 |          |   200.00 |   200.00 | 0.00
@@ -538,7 +541,7 @@ SUPPLIERS = """
 T | Total              | 5,385.00 | 1,478.20 | 6,863.20 | 6,863.20 | 0.00
 """
 SALES_TAX = """
-H | GST/HST                | |
+H | GST/HST                          | |
   | Zero-rated sales       |  4,140.00 |
   | Sales with HST Ontario | 15,400.00 | 2,002.00
   | Sales with GST         |  2,400.00 |   120.00
@@ -547,10 +550,12 @@ S | Sales                  | 21,940.00 | 2,122.00
   | Bad debts written off  |           |   -78.00
 S | Net tax                |           | 1,628.00
 S | Owed at the beginning  |           | 1,300.00
+  | Paid to or received from the CRA |  | -1,706.00
 T | Owed at the end        |           | 1,222.00
 """
 PAYROLL = """
-  | Regular pay | | 8,424.00
+  | Regular pay | | 8,100.00
+  | Vacation pay | | 324.00
 S | Gross pay | 14 | 8,424.00
 S | Income tax | 22 | 0.00
   | CPP contributions | 16 | 397.11
@@ -568,8 +573,8 @@ def test_the_reports_of_the_year(w, see):
     go(w, "2027-01-12")
     for report, want in (("PROFIT_LOSS", PROFIT), ("BALANCE_SHEET", SHEET), ("CASH_FLOW", CASH), ("TRIAL_BALANCE", TRIAL), ("INCOME_BY_CUSTOMER", CUSTOMERS), ("PURCHASES_BY_VENDOR", SUPPLIERS), ("SALES_TAX", SALES_TAX), ("PAYROLL", PAYROLL)):
         see.table(report, rows(table(w, report, fiscal_year=2026)), page(want))
-    for report in ("AR_AGING", "AP_AGING", "CUSTOMER_CREDITS"):  # everybody has paid
-        see(report, {x for r in rows(table(w, report, fiscal_year=2026)) if r[0] == "T" for x in r[1:] if x}, {"Total", "0.00"})
+    for report, moved in (("AR_AGING", set()), ("AP_AGING", set()), ("CUSTOMER_CREDITS", {"100.00", "-100.00"})):  # everybody has paid; what Prairie Foods paid too much was used
+        see(report, {x for r in rows(table(w, report, fiscal_year=2026)) if r[0] == "T" for x in r[1:] if x}, {"Total", "0.00"} | moved)
     for report in ALL:
         r = ask(w, report, fiscal_year=2026)
         see(f"the checks of {report}", [x for x in holds(r["table"]) if not x[1]], [])
@@ -583,7 +588,7 @@ def test_the_draft_of_the_return(w, see):
         "Return pages 1 to 3": {"300": "5638.45", "360": "5638.45"},
         "Return pages 4 to 9": {"400": "5638.45", "430": "1071.31", "550": "2142.61", "700": "507.45", "712": "0", "760": "152.00", "770": "659.45"},
         "Schedule 1": {"101": "659.45", "104": "500.00", "403": "2000.00", "300": "5638.45"},
-        "Schedule 5": {"270": "648.42", "402": "-496.42"},
+        "Schedule 5": {"270": "648.42", "402": "496.42"},
         "Schedule 125": {"8000": "21940.00", "8089": "21940.00", "8231": "75.00", "8299": "22015.00", "8590": "600.00", "8620": "589.35", "8670": "500.00", "8690": "1100.00", "8710": "120.00", "8810": "113.00", "8910": "1000.00", "9060": "8424.00", "9110": "1500.00",
                          "9150": "885.00", "9200": "45.20", "9367": "14876.55", "9368": "14876.55", "9369": "7138.45", "9970": "7138.45", "9990": "659.45", "9999": "6479.00"},
         "Schedule 100": {"1002": "18745.24", "1003": "4900.00", "1484": "100.00", "1774": "2000.00", "1775": "-500.00", "2599": "25245.24", "2707": "45.20", "3499": "2301.24", "3500": "100.00", "3620": "22944.00", "3640": "25245.24", "3660": "21365.00", "3680": "6479.00", "3700": "5000.00",
@@ -597,9 +602,11 @@ def test_the_draft_of_the_return(w, see):
 # ---------------------------------------------------------------- 9. nothing is open except what the plan names (section 10 of the plan)
 @chapter
 def test_the_year_is_reviewed_and_only_what_the_plan_names_is_open(w, see):
-    for side in ("EXPENSE", "INCOME"):
+    for side, want in (("EXPENSE", [("OFFICE_NOT_SET", None, None)]), ("INCOME", [])):  # the company rented a room: the program asks once whether it is a home
         r = web(w, "invoice_reconcile", fiscal_year=2026, side=side)["sides"][0]
-        see(f"problems of the invoice check, {side}", [(p["code"], p.get("party"), p.get("number")) for p in r["problems"]], [])
+        see(f"problems of the invoice check, {side}", [(p["code"], p.get("party"), p.get("number")) for p in r["problems"]], want)
+    r = web(w, "invoice_answer", fiscal_year=2026, side="EXPENSE", answers=[{"subject": "COST:OFFICE", "question": "FINDING", "target": "OFFICE_NOT_SET", "answer": "ACCEPT", "reason": "It is no home: all of it is a cost of the company"}])
+    see("the question about the room is answered", r["counts"]["by_code"], {})
     r = web(w, "reconcile_year", fiscal_year=2026)
     see("differences of the reconciliation", (r["open_differences"], r["counts"]), (0, r["counts"]))
     see("the accounts against their statements", {a["name"]: a["state"] for a in check(w)["accounts"]}, {"Chequing": "OK", "Corporate card": "OK", "US account": "OK"})

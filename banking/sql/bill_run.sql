@@ -977,9 +977,12 @@ BEGIN$a$],
       PERFORM public.tfai_bill_press(p_company, p_user, k.rows, t_docs, t_lines);$a$],
   -- the invoice check knows which papers the ledger here holds
   ['public.tfai_invoice_documents(uuid,text,date,date)', $a$  u record;  -- what the bill is for, WP-17$a$, $a$  u record;  -- what the bill is for, WP-17
-  v_booked uuid[] := '{}';$a$],
+  v_booked uuid[] := '{}';
+  v_things uuid[] := '{}';  -- of these, the bills that were entered as something the company uses for years$a$],
   ['public.tfai_invoice_documents(uuid,text,date,date)', $a$  g := public.tfai_gst_registration(p_company);$a$, $a$  g := public.tfai_gst_registration(p_company);
-  IF public.tfai_sale_own_books(p_company) THEN v_booked := ARRAY(SELECT x.source_id FROM public.tfai_bill_now(p_company) x WHERE x.side = p_side AND x.state = 'POSTED' AND x.source_id IS NOT NULL); END IF;$a$],
+  IF public.tfai_sale_own_books(p_company) THEN v_booked := ARRAY(SELECT x.source_id FROM public.tfai_bill_now(p_company) x WHERE x.side = p_side AND x.state = 'POSTED' AND x.source_id IS NOT NULL);
+    v_things := ARRAY(SELECT x.source_id FROM public.tfai_bill_now(p_company) x WHERE x.source_id = ANY (v_booked) AND x.figures -> 'items' @> '[{"kind": "ASSET"}]'); END IF;$a$],
+  ['public.tfai_invoice_documents(uuid,text,date,date)', $a$CASE WHEN d.class = 'ASSET_ACQUISITION' THEN 'ASSET'$a$, $a$CASE WHEN d.class = 'ASSET_ACQUISITION' OR d.source_id = ANY (v_things) THEN 'ASSET'$a$],
   ['public.tfai_invoice_documents(uuid,text,date,date)', $a$CASE WHEN d.made THEN '{"made": true}'::jsonb ELSE '{}'::jsonb END;$a$, $a$CASE WHEN d.made THEN '{"made": true}'::jsonb ELSE '{}'::jsonb END || CASE WHEN d.source_id = ANY (v_booked) THEN '{"booked": true}'::jsonb ELSE '{}'::jsonb END;$a$],
   -- a file that is taken out or gets another kind takes its bill along
   ['public.tfai_inbox_change_do(uuid,bigint,jsonb)', $a$  PERFORM pg_advisory_xact_lock(hashtextextended('tfai-invoice-check:' || p_company, 0));$a$, $a$  PERFORM public.tfai_bill_locks(p_company);
