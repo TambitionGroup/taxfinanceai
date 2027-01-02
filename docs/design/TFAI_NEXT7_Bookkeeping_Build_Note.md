@@ -22,7 +22,7 @@
 | 7.5 | Entries of payroll, GST/HST and the year-end, entries of the CPA in own books; change to own books | In the code: the entries (section 14); the change to own books (section 15) |
 | 7.6 | The 15 reports | In the code (section 16) |
 | 7.7 | Internal reports, dividend plan | In the code (section 17) |
-| 7.8 | List of the new standard, look, one invented year | Not begun |
+| 7.8 | List of the new standard, look, one invented year, lines of the T2 draft, every field rule | In the code (section 18) |
 
 All blocks share one migration. `trade_out.sql` closes it, and `trade_reverse.sql` takes everything back. Sections 2 and 3 describe the blocks 7.0 and 7.0a, the sections from 8 on the blocks after them.
 
@@ -231,6 +231,14 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 | 17.30 | 78,000; 79,900; 23,000: at most 23,000.00, with all three amounts and their parts | 78,000 is proposed | `test_dividends`: the lowest of three limits |
 | 17.32 | Declared 20,000.00; on the day of payment 5,000.00 are free: a warning with the new figures, a person decides | The figures of the plan count for the day of payment | `test_dividends`: counted again on the day of payment; on the day of the resolution |
 | 17.33 | 60 and 40 shares of 10,000.00: 6,000.00 and 4,000.00; "eligible" is refused without a balance of the GRIP | A rest of a cent without a rule | `test_dividends`: the amount follows the shares; the parts add up to the cent |
+| 5.36 | Every PDF of the step in three languages, drawn and looked at one by one; the look list names each with "in order" or its fault | A paper that nobody looked at; a fault without a line | `test_step7_pictures`, `test_invented_year` (the last test) draw them; [look list](TFAI_NEXT7_Look_List.md) |
+| 5.37 | Every page of the step at 390, 1,100 and 1,440 pixels, in three languages and three styles: no text is cut off or covered, nothing goes sideways except wide reports in their own frame, contrast at least 4.5 to 1 | A page that only one width shows whole | `test_step7_browser`: no page goes sideways; `test_standard`: no page hides a text |
+| 5.38 | Each link and button is pressed, also with the keyboard, and does what its line in the list says | A link that leads to another page from another list | `test_standard`: every link and button does what its line says; the keyboard reaches each |
+| 12.30 | Each line that a draft of the T2 return prints stands in the table with its form, its revision and this name | A line that no form has; a line of the table that no draft prints | `test_t2_draft`, the three tests of 12.30, with `TFAI_T2_Line_Table.csv` |
+| 22.14 | The list of the standard and the program name the same pages, buttons, fields and figures; each has its test, and what does not meet the standard is named | A list that is longer or shorter than the program | `test_standard` |
+| 22.15 | Each field rule of the step (F-468 to F-527) gets a right and a wrong value, by page and by call; the sentence stands beside the field in three languages | Something is stored by a wrong value | `test_field_rules` |
+| 22.16 | The invented year goes from the change to own books to the draft of the return and the review, with every figure of the test plan | A step that was set in the database; something open that the plan does not name | `test_invented_year`, nine chapters |
+| 22.17 | The scope guard runs over the tools and the addresses the program may call | A tool that pays, files or posts outside; an address of Wave or of a bank | `test_wp00_scope_guard`; `tools/scope_guard.py` |
 
 ## 5. Rollback
 
@@ -281,6 +289,13 @@ Builder tests, written from the criteria. Names beginning with `test_` are in `t
 33. The dividend plan (block 7.7): a capital dividend, the effect on the personal tax of the owner and a dividend in kind are not covered; the page says so. At most 99 persons can receive one dividend.
 34. The limits are figures of the books. Whether the assets could really be sold for that value, and whether the company can pay its debts as they fall due, is confirmed by a person. Debts that the books do not know are not in the limits.
 35. The wording of the two statutes behind the limits is open. Section 38(3) of the Business Corporations Act of Ontario was read as an Ontario law firm quotes it (section 17); section 42 of the Canada Business Corporations Act was not read at all, and neither official text could be opened from the place where the program was built. The Owner or the CPA reads both in the official version before the dividend plan is used for a real company. The same holds for the notice that shareholders get for an eligible dividend.
+36. Block 7.8: the pages "Bookkeeping" (the bank lines), "Review" and "Invoices" are older than the new standard. Their buttons and links are tested, but a wrong value is named at the head of the page with its field, not beside the field. The list of the standard names these 36 fields; they are corrected in the full pass.
+37. The details of the check against bank and books on the page "Invoices" have no page in the browser test.
+38. Four figures have no way to an original: the two figures "Year before in this system" of the change to own books, and the tax to set aside of the year before with its change in the internal report.
+39. The list of accounts in "Match invoices" shows the code and the name of an account that came over from Wave under its own name, so such a name can stand there twice. The report "Sales tax" names what was paid after what was owed at the beginning, and the report "Tax lines" shows a code without a name of its own as "Code 1002".
+40. In own books the reconciliation finds the entries of the CRA by the purpose of their account or by the words of its name.
+41. The forms and slips of steps 4 and 5 that the same script prints do not state the size of their table text. A program that makes the PDF may print those tables larger than the text around them. The papers and reports of step 7 and the CPA papers state it since this block.
+42. Lines of the T2 draft were compared with copies of the forms that a publisher offers, and in part with the guide of the CRA; section 18.4 names the revisions. Form T183, Schedules 3 and 524 and the newest revision of the other forms were not compared.
 
 ## 8. Customers, suppliers, products, sales tax, look and texts (block 7.1)
 
@@ -669,3 +684,56 @@ Each is inside its rules.
 | Payment of a share, matter of the overview | `owed_run.sql`, `settle_run.sql`, `dividend_act.sql` | `settle_view.js`, `home_view.js` |
 | The step "comments" of the AI | `pack_run.sql` | `task_view.js`, `system_ai.js`, `ai_view.js` |
 | Files | – | the layouts LETTER and REPORT of `agent/k4/desk.js`, unchanged |
+
+## 18. The new standard, the look, one invented year (block 7.8)
+
+From step 7 on a page counts as finished when every button has a test with its expected result, every field says what is wrong and where, and every figure leads to its original (OD-175). This block proves it for the step and corrects what the proof found.
+
+### 18.1 The list of the standard
+
+[`TFAI_NEXT7_Standard_List.csv`](TFAI_NEXT7_Standard_List.csv) has one line for each page, step, button, link, field and report figure of the step, with what it does, the rule of a field, the expected result and the test. One more line stands for each page of the whole program, with what it does not meet yet. On GitHub a browser opens the 106 pages of the step in nine combinations of width, language and style, reads what really stands on them and compares it with the list in both directions. It presses each button and link with the keyboard.
+
+What does not meet the standard yet is named there with "NOT YET" (section 7, numbers 36 to 38). The full pass works through these lines.
+
+### 18.2 Every field rule
+
+Each of the 60 rules F-468 to F-527 gets one right and one wrong value, on the page and as a call of an AI. The wrong value comes back with its sentence beside the field, in English, Simplified and Traditional Chinese, and nothing is stored. The test found one fault: a note of the dividend plan left one English word in the Chinese text.
+
+### 18.3 One invented year
+
+[The test plan](TFAI_NEXT7_Invented_Year.md) was worked out by hand before the test ran. The test does every step with the tools of the pages. The year found seven faults of the program. All are corrected:
+
+| Fault | Correction |
+|---|---|
+| An entry by hand with its paper, or with the name of a supplier, stood in the invoice check as an entry without an invoice | `press_run.sql`: the check reads the link of the entry to its paper |
+| A bill that was booked as a computer was asked again whether it is an asset | `bill_run.sql`: the answer of the booking counts |
+| A number in US dollars made a gap in the series of the invoices | The suffix of the currency belongs to the series |
+| The payroll deductions owed did not ask for the payroll paper | `books_run.sql`: the paper is asked for by the purpose of the account |
+| The year-end value of an account in US dollars asked for a bank line | `books_run.sql`: an entry of value only has no line |
+| The reconciliation missed the employer's share of each pay run | It finds the wages by the kind of the entry |
+| When payroll began in October, the calendar opened the slips of the year before, with a day that had passed | `owed_run.sql`: slips whose day has passed are asked for only when pay or a dividend of that year is recorded |
+
+### 18.4 The lines of the T2 draft
+
+[`TFAI_T2_Line_Table.csv`](TFAI_T2_Line_Table.csv) names every line that a draft prints, with its form, the revision that was read and the source. The test compares it with every draft in both directions.
+
+Two lines were wrong and are corrected: Schedule 1 put the amortization of intangible assets on line 104 together with that of tangible assets (it is line 106), and the return named "312 to 355" although line 312 is not on the form (now "313 to 355"). Schedule 141 has new numbers since the revision of 2023; the draft follows them. Read on 2026-12-28 to 2027-01-01: T2 E (22), Schedules 1 E (19), 4 E (21), 5 E (21), 7 E (21), 8 E (20), 24 (04), 50 E (19), 141 E (20) and 500 E (20) as copies of a publisher of tax software, the guide T4012 and the page of RC4088 (Rev. 23) of the CRA, and the release notes of two programs for the new Schedule 141. Section 7, number 42 names what was not compared.
+
+### 18.5 Speed
+
+With 20,000 entry lines each of the 15 reports, the internal report and the dividend plan open within one second, and a page of 50 transactions within 300 milliseconds. Two pages were slower at first: PostgreSQL compiled the large statements of the cash flow and of the dividend plan on every call, which took longer than running them. `tfai_api_call` now switches this compilation off for the time of a call.
+
+### 18.6 The look
+
+The pages and the papers were drawn on GitHub and looked at one by one: every page on a wide screen in English and on a phone in Chinese, the charts in all three styles, every paper for a customer in its three layouts and three languages, the 15 reports, the payroll reports, the internal report and the resolution. [The look list](TFAI_NEXT7_Look_List.md) names each with its result, what was corrected, and what a picture from GitHub cannot show.
+
+### 18.7 Files
+
+| Part | File |
+|---|---|
+| List of the standard and its test | `docs/design/TFAI_NEXT7_Standard_List.csv`, `tests/test_standard.py`, `worker/test/standard_run.mjs`, `worker/test/step7_all.mjs` |
+| Field rules | `tests/test_field_rules.py`, `worker/test/field_rules.mjs` |
+| Invented year | `docs/design/TFAI_NEXT7_Invented_Year.md`, `tests/test_invented_year.py` |
+| Lines of the T2 draft | `docs/design/TFAI_T2_Line_Table.csv`, `t2_run.sql`, `tests/test_t2_draft.py` |
+| Pictures | `tests/test_step7_pictures.py`, `tests/pictures.py`, `worker/test/pictures.mjs`, `worker/test/chrome.mjs` |
+| Look of pages and papers | `worker/src/look.js`, `agent/k4/desk.js` |
