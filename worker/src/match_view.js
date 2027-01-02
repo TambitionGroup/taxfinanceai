@@ -149,7 +149,7 @@ function listHtml(ctx, r) {
   const groups = r.groups ?? [];
   const pills = [['', 'Both'], ...Object.entries(SIDES)].map(([k, t]) => `<a class="button${k === (q.side ?? '') ? '' : ' quiet'}" href="${ctx.at({ side: k })}"${k === (q.side ?? '') ? ' aria-current="true"' : ''}>${t}</a>`).join('');
   const tally = [['files', 'Invoices'], ['payment', 'Payment found'], ['open', 'No payment found'], ['question', 'Question'], ['read', 'Waiting to be read'], ['booked', 'Accepted earlier, payment found'], ['lines', 'On the statement, no invoice']].filter(([k]) => k !== 'lines' || q.side !== 'INCOME')
-    .map(([k, t]) => `<dt>${t}</dt><dd><b>${e(n[k] ?? 0)}</b></dd>`).join('');
+    .map(([k, t]) => `<div><dt>${t}</dt><dd><b>${e(n[k] ?? 0)}</b></dd></div>`).join('');
   const top = `<p class="row" role="group" aria-label="Kind">${pills}</p><section class="panel" id="press"><h2>What was found</h2><dl class="tally">${tally}</dl>${r.books === 'WAVE' ? '<p>The books of this year are kept in another program. This press books nothing there; an invoice that its report does not hold is added to the list of entries to make there.</p>' : ''}`
     + `${ctx.running ? '<p class="notice">The Inbox is being read. This page opens again when it is done.</p>' : ''}<div class="row">${r.locked ? '' : pressForm(ctx)}${link(ctx.at(q), 'Refresh', 'refresh')}${n.lines || r.no_invoice?.count ? link(ctx.at({ view: 'NO_INVOICE' }), 'Purchases without an invoice', 'purchases') : ''}</div>`
     + `${r.no_invoice?.count ? `<p><span>Recorded without an invoice</span>: <b>${e(r.no_invoice.count)}</b>, ${sumsHtml(r.no_invoice.sums)}</p>` : ''}${ctx.running ? poll(`${ctx.base}/match${address(q)}`) : ''}</section>`;

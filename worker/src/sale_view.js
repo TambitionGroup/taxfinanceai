@@ -33,8 +33,8 @@ const TABS = {
 // the first step out of the draft: heading, what follows from it, button, action
 const START = {
   invoices: ['Issue the invoice', 'It gets its number and its PDF and is booked, in one step. After that it is not changed any more; a mistake is corrected with a credit note.', 'Issue', 'issue'],
-  quotes: ['Open the quote', 'It gets its number and its PDF. You can still change it later: the paper then carries the same number and a new version is kept.', 'Open', 'open'],
-  plans: ['Start the recurring invoice', 'On each of its days a draft is prepared. You look at it and issue it; nothing is issued by itself.', 'Start', 'start'],
+  quotes: ['Open the quote', 'It gets its number and its PDF. You can still change it later: the paper then carries the same number and a new version is kept.', 'Open the quote', 'open'],
+  plans: ['Start the recurring invoice', 'On each of its days a draft is prepared. You look at it and issue it; nothing is issued by itself.', 'Start now', 'start'],
 };
 const EVENT = { OPENED: 'Opened', REVISED: 'Changed', ISSUED: 'Issued', SENT: 'Marked as sent', ACCEPTED: 'Accepted by the customer', DECLINED: 'Declined by the customer', STARTED: 'Started', PAUSED: 'Paused', RESUMED: 'Resumed', ENDED: 'Ended', REMINDED: 'Reminder written' };
 const ORIGIN = { AI: 'Prepared by the AI assistant. Look at every line before you go on.', PLAN: 'Prepared by a recurring invoice.' };
@@ -87,7 +87,7 @@ function needsOf(base, list, customer) {
   const to = { company: `${base}/settings`, rate: `${base}/rates`, customer: customer ? `${base}/records?kind=customers&id=${customer}` : '' };
   return [...new Map((list ?? []).map((f) => [f.says, to[f.field] ?? ''])).entries()];
 }
-const needsHtml = (needs) => needs.map(([says, to]) => `<li><span>${e(says)}</span>${to ? ` <a href="${e(to)}">Open</a>` : ''}</li>`).join('');
+const needsHtml = (needs) => needs.map(([says, to]) => `<li><span>${e(says)}</span>${to ? ` <a href="${e(to)}">Open it</a>` : ''}</li>`).join('');
 // the faults of the database under the names of the form: line 3 is the third line of the form, whatever its key
 const faultsOf = (faults, keys) => (faults ?? []).map((f) => { const m = String(f.field).match(/^lines_([0-9]+)_([a-z]+)$/); return m && keys[m[1] - 1] ? { ...f, field: `${keys[m[1] - 1]}.${m[2]}` } : f; });
 const amountsOf = (r, keys) => Object.fromEntries((r?.at ?? []).map((n, i) => [keys[n - 1], r.figures?.lines?.[i] ?? '']));
@@ -169,7 +169,7 @@ function filesHtml(t, r) {
   const known = new Map([...(r.files ?? []), ...r.choices.files].map((f) => [f.id, f.name]));
   const now = t.all('files').filter((x) => known.has(x));
   const ticks = now.map((id) => `<label class="tick"><input type="checkbox" name="files" value="${e(id)}" checked><span translate="no">${e(known.get(id))}</span></label>`).join('');
-  return section('Files', `<p class="wide">Files that belong to it, for example an order of the customer. They stay with the company and are not sent. Put a new file into the Inbox first.</p>${hidden('files', '')}${ticks ? `<div class="wide">${ticks}</div>` : ''}`
+  return section('Attached files', `<p class="wide">Files that belong to it, for example an order of the customer. They stay with the company and are not sent. Put a new file into the Inbox first.</p>${hidden('files', '')}${ticks ? `<div class="wide">${ticks}</div>` : ''}`
     + t.wrap('files', 'Add a file', `<select id="t-files" name="files"><option value="">Choose a file</option>${r.choices.files.filter((f) => !now.includes(f.id)).map((f) => `<option value="${e(f.id)}" translate="no">${e(f.name)}</option>`).join('')}</select>`, { wide: true }), { shut: true, open: now.length > 0 || t.fault.has('files') });
 }
 const formOf = (ctx, action, body, more = '') => `<form method="post" action="/app/sales/${ctx.q.kind}/${action}"${more}>${hidden('csrf', ctx.csrf)}${hidden('company_id', ctx.cid)}${body}</form>`;
@@ -252,7 +252,7 @@ function shownHtml(ctx, r) {
   const facts = [['Customer', `<a href="${ctx.base}/records?kind=customers&amp;id=${e(x.customer_id)}" translate="no">${e(x.customer)}</a>`], ['Total', data(`${x.currency} ${x.total}`)], ['Tax', f.tax ? data(f.tax) : ''], ['Not paid yet', x.open ? data(`${x.currency} ${x.open}`) : ''], ['Credited', x.credited ? data(x.credited) : ''],
     [q.kind === 'plans' ? 'First invoice' : 'Date', x.kind === 'PLAN' ? e(v.first ?? '') : e(x.date ?? '')], [x.kind === 'QUOTE' ? 'Valid until' : x.kind === 'PLAN' ? '' : 'Due date', e(x.end ?? '')], ['Rhythm', x.kind === 'PLAN' ? every(v.every, v.unit) : ''], ['Next draft', e(x.next_day ?? '')], ['End', x.kind === 'PLAN' ? (v.end_kind === 'DAY' ? e(v.end_day) : v.end_kind === 'COUNT' ? `<span>${e(v.end_count)} invoices</span>` : 'No end') : ''],
     ['Reference', v.reference ? data(v.reference) : ''], ['Reason', v.reason ? data(v.reason) : ''], ['Value in CAD', f.cad?.total ? data(`${f.cad.total} (${f.cad.rate}, ${f.cad.rate_date}, ${f.cad.source})`) : ''], ['Sent on', x.kind === 'PLAN' ? '' : x.sent_on ? e(x.sent_on) : 'Not marked yet'], ['Entry in the books', r.entry_no ? data(r.entry_no) : ''],
-    ['Files', (r.files ?? []).map((y) => data(y.name)).join(', ')]].filter(([k, s]) => k && s);
+    ['Attached files', (r.files ?? []).map((y) => data(y.name)).join(', ')]].filter(([k, s]) => k && s);
   const may = r.may ? '' : noMail;
   const sent = x.kind === 'PLAN' ? '' : actHtml(ctx, r, 'sent', 'Mark as sent', '', day, press('Mark as sent', 'yes'));
   const open = Number(String(x.open ?? '0').replaceAll(',', '')) > 0;
@@ -353,7 +353,7 @@ export async function salePreview(form, cid, { call, lang = 'en' }) {
   const base = `/app/c/${cid}`;
   const count = {
     lines: amountsOf(r, keys), sums: sumRows(r.figures).map(([label, value, cls, own]) => [own ? label : say(label), value, cls]), faults: Object.fromEntries(faultsOf(r.faults, keys).map((f) => [f.field, say(f.says)])),
-    needs: needsOf(base, [...(r.faults ?? []), ...(r.missing ?? [])], r.values?.customer).map(([says, to]) => [say(says), to]), open: say('Open'), fill: { due: r.values?.due ?? '', until: r.values?.until ?? '' }, days: r.days ?? [], total: `${r.figures.currency} ${r.figures.total}`, tax: r.figures.tax,
+    needs: needsOf(base, [...(r.faults ?? []), ...(r.missing ?? [])], r.values?.customer).map(([says, to]) => [say(says), to]), open: say('Open it'), fill: { due: r.values?.due ?? '', until: r.values?.until ?? '' }, days: r.days ?? [], total: `${r.figures.currency} ${r.figures.total}`, tax: r.figures.tax,
   };
   return { ok: true, html: onScreen(await drawn(r.paper, cid, call), count) };
 }

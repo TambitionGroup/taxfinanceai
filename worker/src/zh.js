@@ -1390,7 +1390,7 @@ export const ZH = {
   'Rate, percent': '比率（百分比）', 'Value at the end': '残值', 'Depreciation already taken': '已提折旧', 'Taken up to': '提到哪一天', 'Given away on': '处置日期', 'What became of it': '处置方式', 'Proceeds': '所得款项', 'Type': '类型',
   'Other side': '对方', 'Booked on': '入账日期', 'Account or certificate, last digits only': '账户或存单号，只填末几位', 'Bought on': '买入日期', 'Quantity': '数量', 'Cost in Canadian dollars': '加元成本', 'Tax cost': '税务成本',
   'Interest is paid': '付息方式', 'Matures on': '到期日', 'Value on the statement': '对账单上的价值', 'Day of that value': '该价值的日期', 'Sold or matured on': '卖出或到期日期', 'Proceeds in Canadian dollars': '加元所得款项',
-  'Amount of the loan or the limit': '贷款金额或额度', 'Start': '开始日期', 'Regular payment': '定期付款', 'How often': '多久一次', 'First payment': '首次付款日', 'Number of payments': '付款次数', 'Balance on the statement': '对账单余额',
+  'Amount of the loan or the limit': '贷款金额或额度', 'Start': '开始', 'Start date': '开始日期', 'Regular payment': '定期付款', 'How often': '多久一次', 'First payment': '首次付款日', 'Number of payments': '付款次数', 'Balance on the statement': '对账单余额',
   'Day of that balance': '该余额的日期', 'Relation': '关系', 'Share of the company, percent': '持股百分比', 'Balance at the start': '期初余额', 'Days of the warning': '提前提醒天数', 'Days that make a series': '算作连续的天数',
   'Posting': '分录', 'Declared on': '宣派日期', 'Paid to': '收款人', 'Paid on': '付款日期', 'Kind of dividend': '股息种类', 'Needs a T4A': '需要 T4A', 'Year or period to': '年度或期间截止日', 'Issuer': '发出机构', 'Boxes': '各栏金额',
   'entries': '记录', 'kind': '种类', 'values': '内容', 'In Canadian dollars, without the GST/HST that is claimed back': '加元，不含可退回的 GST/HST', 'For the CPA, for example 50 for computers': '供 CPA 使用，例如电脑是 50',
@@ -5566,4 +5566,8 @@ export const ZH = {
   'Enter an amount with at most 2 decimals.': '请输入金额，最多两位小数。',
   'Open the dividend plan': '打开股息方案',
   'No statement is confirmed yet: {v1}': '尚无已确认的对账单：{v1}',
+  'Start now': '立即开始',
+  'Attached files': '附件',
+  'Files to upload': '要上传的文件',
+  'Choose the account of the money': '请选择资金所在的账户',
 };

@@ -47,7 +47,7 @@ const OUT = '<span class="state">Left out of the return</span>';  // on purpose,
 function rowOf(ctx, x) {
   const how = [x.state === 'ARCHIVED' ? '<span class="state">Archived</span>' : '', noCode(x) ? '<span class="state waiting">No CRA code</span>' : x.left_out ? OUT : '', x.whole_minor === undefined ? '' : `<small><span>With the accounts below</span> <span translate="no">${cad(x.whole_minor)}</span></small>`].filter(Boolean).join(' ');
   return `<li class="d${Math.min(Number(x.depth) || 0, 4)}"><a href="${e(ctx.at({ ...ctx.q, id: x.id }))}"${ctx.q.id === x.id ? ' aria-current="true"' : ''}><b translate="no">${e(accountName(x, ctx.lang))}</b>${sumOf(x.balance_minor)}`
-    + `<small class="what"><span class="day"><span class="lab">CRA code</span> ${e(x.code ?? '')}</span><span class="end"><span class="lab">Entries</span> ${e(x.entries ?? 0)}</span></small><span class="how">${how}</span></a></li>`;
+    + `<small class="what"><span class="day">${x.code ? `<span class="lab">CRA code</span> ${e(x.code)}` : ''}</span><span class="end"><span class="lab">Entries</span> ${e(x.entries ?? 0)}</span></small><span class="how">${how}</span></a></li>`;
 }
 // the books of the year are kept in another program: its accounts are shown, and nothing is written here
 const outsideHtml = (ctx) => `<p class="notice"><span>The books of this fiscal year are kept in another program. Its accounts are changed there.</span> <a href="${ctx.base}/ledger">Ledger and comparison</a></p>`;

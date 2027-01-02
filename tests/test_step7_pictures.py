@@ -11,7 +11,17 @@ import zlib
 import pytest
 
 from . import pictures
-from .test_sale_papers import NOW, act, customer, income, invoice, leave, look, row, sale
+from .test_sale_papers import (
+    NOW,
+    act,
+    customer,
+    income,
+    invoice,
+    leave,
+    look,
+    row,
+    sale,
+)
 from .test_settle_papers import company, did, do, given, money, settle
 from .test_trade_records import add, call
 from .test_wp02_intake import at

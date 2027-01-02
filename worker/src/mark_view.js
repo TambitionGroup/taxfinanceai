@@ -18,7 +18,7 @@ export function marksHtml(r, q, cid, side, client = false) {
   const at = (from = 0) => `/app/c/${id}/invoices?side=${side}${from ? `&amp;from=${from}` : ''}`;
   const row = (d) => `<tr><td>${e(d.issue ?? '')}</td><td><span>${SIDE[d.side]}</span><br>${data(d.party ?? '')}</td><td translate="no">${d.given ? `<strong>${e(d.given)}</strong><br>` : ''}${e(d.number ?? '')}</td><td class="num">${minor(d.total_minor, d.currency)}${d.currency && d.currency !== 'CAD' ? ` ${e(d.currency)}` : ''}</td>`
     + `<td>${driveFile(d.copy_file_id, d.name)}</td><td><span class="state ${CLASS[d.mark] ?? ''}">${MARK[d.mark] ?? e(words(d.mark ?? ''))}</span>${d.note ? `<br>${data(d.note)}` : ''}${CARRIED[d.carried] ? `<br><small>${CARRIED[d.carried]}</small>` : ''}${d.changed ? '<br><small>Another person changed your decision</small>' : ''}</td>`
-    + `${client ? '' : `<td>${d.made ? `<a href="/app/c/${id}/sales?kind=invoices&amp;id=${e(d.source_id)}">Open</a>` : `<a href="/app/c/${id}/review?id=${e(d.source_id)}">Review</a>`}</td>`}</tr>`;  // an invoice made here has its own page (R-254)
+    + `${client ? '' : `<td>${d.made ? `<a href="/app/c/${id}/sales?kind=invoices&amp;id=${e(d.source_id)}">Open it</a>` : `<a href="/app/c/${id}/review?id=${e(d.source_id)}">Review</a>`}</td>`}</tr>`;  // an invoice made here has its own page (R-254)
   const show = r.documents.slice(q.from, q.from + LIMIT);
   const waits = r.documents.filter((d) => d.mark === 'WAITING').length;
   const more = r.documents.length > LIMIT ? `<p class="row">${q.from ? `<a class="button quiet" href="${at(Math.max(q.from - LIMIT, 0))}">Newer invoices</a>` : ''}${q.from + LIMIT < r.documents.length ? `<a class="button quiet" href="${at(q.from + LIMIT)}">Older invoices</a>` : ''}</p>` : '';

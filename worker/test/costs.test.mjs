@@ -115,7 +115,7 @@ test('one entry for each month is drafted and listed for the ledger', async () =
 test('OD-115: Home shows the same sums as this page for one fiscal year, and each of its buttons works for that year', async () => {
   const home = async (query = '') => answer(await worker.fetch(new Request(`${ORIGIN}/app/?company=${FX.a}${query}`, { headers: { cookie } }), env, ctx), 200);
   const costs = await page('?year=2026');
-  const rows = costs.slice(costs.indexOf('id="documents"')).match(/<tr><td>[^]*?<\/tr>/g).map((r) => [...r.matchAll(/<td[^>]*>([^]*?)<\/td>/g)].map((m) => m[1]));
+  const rows = costs.slice(costs.indexOf('id="documents"')).match(/<tr><td[^>]*>[^]*?<\/tr>/g).map((r) => [...r.matchAll(/<td[^>]*>([^]*?)<\/td>/g)].map((m) => m[1]));
   const cents = (x) => Number(x.replaceAll(',', '').replace('.', ''));
   const sum = (names) => rows.filter((r) => names.includes(r[1]) && r[6]).reduce((n, r) => n + cents(r[6]), 0);
   const area = (t, name) => t.match(new RegExp(`<article class="card" id="area-${name}">[^]*?</article>`))[0];

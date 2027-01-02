@@ -26,9 +26,9 @@ const cad = (n) => `<span translate="no">${minor(n, 'CAD')}</span>`;
 function basisHtml(x) {
   const b = x.basis;
   if (!b) return '';
-  if (b.item_id) return `${cad(b.amount_minor)} <span>${e(b.from)} to ${e(b.to)}</span><br><small><span>Up to the year-end:</span> ${cad(b.used_minor)}</small>`;
+  if (b.item_id) return `${cad(b.amount_minor)}<br><small><span>${e(b.from)} to ${e(b.to)}</span></small><br><small><span>Up to the year-end:</span> ${cad(b.used_minor)}</small>`;
   const n = (v) => (x.what === 'PAYABLE' ? -Number(v) : Number(v));
-  return `<span translate="no">${e(b.currency)} ${minor(n(b.foreign_minor), b.currency)}${b.rate ? ` × ${e(b.rate)}` : ''}</span>${b.rate_date ? ` <small>${e(b.rate_date)}</small>` : ''}<br><small><span>In the books:</span> ${cad(n(b.book_minor))} <span>Value at the year-end:</span> ${cad(n(b.value_minor))}</small>`;
+  return `<span translate="no">${e(b.currency)} ${minor(n(b.foreign_minor), b.currency)}${b.rate ? ` × ${e(b.rate)}` : ''}</span>${b.rate_date ? ` <small>${e(b.rate_date)}</small>` : ''}<br><small><span>In the books:</span> ${cad(n(b.book_minor))}</small><br><small><span>Value at the year-end:</span> ${cad(n(b.value_minor))}</small>`;
 }
 function rowsHtml(ctx, rows) {
   const side = (x, k) => (x.lines ?? []).filter((l) => l[k] !== undefined).map((l) => `<span translate="no">${e(accountName(l.account, ctx.lang))}</span>`).join('<br>');

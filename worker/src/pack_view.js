@@ -46,17 +46,18 @@ function goes(ctx, p, l) {
 // ------------------------------------------------------------------------------------------------------ the tables
 const isNumber = (c) => c.type === 'MONEY' || c.type === 'DECIMAL';
 const named = (title) => title === 'Account' || title === 'Cost';  // the columns that hold the name of an account
-function cellHtml(ctx, p, c, row, i) {
+function cellHtml(ctx, p, c, row, i, name) {
   const v = row.c[i];
   if (v === null || v === undefined) return isNumber(c) ? '<td class="num"></td>' : '<td></td>';
   const to = goes(ctx, p, row.l?.[i]);
-  const own = row.d || c.d || c.type !== 'TEXT' || (row.n && (named(c.title) || i === 0));
-  const shown = e(c.type === 'MONEY' ? minor(v, 'CAD') : row.n && (named(c.title) || i === 0) && c.type === 'TEXT' ? accountName({ name: v, names: row.n }, ctx.lang) : v);
+  const own = row.d || c.d || c.type !== 'TEXT' || (row.n && i === name);
+  const shown = e(c.type === 'MONEY' ? minor(v, 'CAD') : row.n && i === name && c.type === 'TEXT' ? accountName({ name: v, names: row.n }, ctx.lang) : v);
   return `<td${isNumber(c) ? ' class="num"' : ''}${own ? ' translate="no"' : ''}>${to ? `<a href="${e(to)}">${shown}</a>` : own ? shown : `<span>${shown}</span>`}</td>`;
 }
 function tableHtml(ctx, p, sheet, title) {
   if (!sheet.rows.length) return `${title ? `<h3>${e(sheet.name)}</h3>` : ''}<p class="notice">There is no entry for this table.</p>`;
-  const row = (r) => `<tr${MARK[r.m] ? ` class="${MARK[r.m]}"` : ''}${r.h ? ` id="${e(r.h)}"` : ''}>${sheet.columns.map((c, i) => cellHtml(ctx, p, c, r, i)).join('')}</tr>`;
+  const name = Math.max(sheet.columns.findIndex((c) => named(c.title)), 0);  // the name of the account stands in its own column, without one in the first
+  const row = (r) => `<tr${MARK[r.m] ? ` class="${MARK[r.m]}"` : ''}${r.h ? ` id="${e(r.h)}"` : ''}>${sheet.columns.map((c, i) => cellHtml(ctx, p, c, r, i, name)).join('')}</tr>`;
   return `${title ? `<h3>${e(sheet.name)}</h3>` : ''}<table class="report${sheet.columns.length > 4 ? ' wide' : ''}"><tr>${sheet.columns.map((c) => `<th${isNumber(c) ? ' class="num"' : ''}>${e(c.title)}</th>`).join('')}</tr>${sheet.rows.map(row).join('')}</table>`;
 }
 

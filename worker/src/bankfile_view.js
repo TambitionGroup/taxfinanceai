@@ -49,7 +49,7 @@ function openHtml(ctx, r, f) {
   if (f.accounts) {
     const t = formTools(mine?.form === 'account' ? mine : null, {}, `file-${f.source_id}-`);
     const on = t.was('account');
-    steps.push(f.accounts.length ? form('account', `<div class="fields">${t.wrap('account', 'Account', `<select ${t.attrs('account')}><option value="">Choose an account</option>${f.accounts.map((a) => `<option value="${e(a.id)}" translate="no"${a.id === on ? ' selected' : ''}>${e([a.name, a.last4 && `**** ${a.last4}`, a.currency].filter(Boolean).join(' '))}</option>`).join('')}</select>`)}</div><div class="row"><button>${icon('yes')}Take the file over</button></div>`, ' novalidate')
+    steps.push(f.accounts.length ? form('account', `<div class="fields">${t.wrap('account', 'Account', `<select ${t.attrs('account')}><option value="">Choose the account of the money</option>${f.accounts.map((a) => `<option value="${e(a.id)}" translate="no"${a.id === on ? ' selected' : ''}>${e([a.name, a.last4 && `**** ${a.last4}`, a.currency].filter(Boolean).join(' '))}</option>`).join('')}</select>`)}</div><div class="row"><button>${icon('yes')}Take the file over</button></div>`, ' novalidate')
       : `<p>The company has no account of this kind in this currency. Add it in the settings; then read the file again.</p><p class="row">${link(`/app/c/${e(ctx.cid)}/settings`, 'Open the settings', 'settings')}</p>`);
   }
   if (f.reason === 'CARD_BALANCE') steps.push(`<p>Is this amount owed to the bank, or does the bank owe it to the company?</p><div class="row acts">${form('owed', `<button>${icon('yes')}The company owes it</button>`)}${form('credit', `<button class="quiet">${icon('yes')}The bank owes it</button>`)}</div>`);

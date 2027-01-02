@@ -17,7 +17,6 @@ const [mode, ...given] = process.argv.slice(2);
 const out = given.at(-1);
 mkdirSync(out, { recursive: true });
 const x = (t) => String(t).replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-const FACES = ['kai', 'kait'].map((f) => `@font-face{font-family:'Paper ${f}';src:url(/app/assets/${f}-400.woff2) format('woff2')}`).join('');
 const papers = {};
 const framed = {};
 const site = await serve(PAGES, papers, framed);
@@ -52,10 +51,21 @@ async function thePapers() {
     const edge = Number(margin) / 2.54 * 96;
     const [W, H] = way === 'portrait' ? [816, 1056] : [1056, 816];
     const box = { width: Math.floor(W - 2 * edge), height: Math.floor(H - 2 * edge) };
-    papers.one = html.replace('<head>', `<head><style>${FACES}</style>`).replaceAll('font-family:Arial,sans-serif', "font-family:Arial,'Paper kai','Paper kait',sans-serif");
+    papers.one = html;
     await tab.size(box.width, box.height);
     await tab.media('print');
     await tab.go(`${site.at}/paper?name=one`);
+    // the typefaces are there before the first word is drawn with them, under a name of this paper alone: a browser keeps the words that it drew without them
+    await tab.run(async (n) => {
+      const names = [];
+      for (const f of ['kai', 'kait']) {
+        const face = await new FontFace(`Paper ${f} ${n}`, `url(/app/assets/${f}-400.woff2)`).load();
+        document.fonts.add(face);
+        names.push(`'${face.family.replace(/['"]/g, '')}'`);
+      }
+      document.body.style.fontFamily = `Arial,${names.join(',')},sans-serif`;
+      await document.fonts.ready;
+    }, said.length);
     const seen = await tab.run(() => {
       const all = document.documentElement;
       const pages = [...document.querySelectorAll('.pg')].map((p) => p.getBoundingClientRect()).map((b) => ({ top: b.top + window.scrollY, height: b.height }));
@@ -83,7 +93,9 @@ async function thePages() {
   const shoot = async (name, { lang, look, width, scale, most }) => {
     await tab.size(width, 1000);
     await tab.go(`${site.at}/page?name=${encodeURIComponent(name)}&lang=${lang}&look=${look}`);
-    const height = Math.min(most, await tab.run(() => Math.ceil(document.documentElement.scrollHeight)));
+    const tall = () => tab.run(() => Math.ceil(document.documentElement.scrollHeight));
+    await tab.size(width, Math.min(most, await tall()));  // the window is as high as the picture: what sticks to its edge stands at the edge of the picture
+    const height = Math.min(most, await tall());
     said.push({ name, lang, look, width });
     return { name: `${name}, ${lang}${look === '1' ? '' : `, style ${look}`}`, data: await tab.picture({ width, height, scale, quality: 75 }), width: Math.round(width * scale), height: Math.round(height * scale) };
   };

@@ -238,7 +238,7 @@ function chipOf(x) {
   const [t, c] = x.state === 'VOID' ? ['Taken out', 'rejected'] : x.kind === 'CREDIT_USE' ? ['Credit used', ''] : x.kind === 'WRITE_OFF' ? ['Written off', ''] : x.proved ? ['Checked', 'accepted'] : ['Not yet checked', 'waiting'];
   return `<span class="state${c ? ` ${c}` : ''}">${t}</span>`;
 }
-const paysFor = (x) => (x.kind === 'WRITE_OFF' ? data(x.number ?? '') : x.shares?.length ? data(x.shares.map((s) => s.number).join(', ')) : x.credit_note ? data(x.credit_note) : x.kind === 'PAYMENT' ? '<span>Paid in advance</span>' : '');
+const paysFor = (x) => (x.kind === 'WRITE_OFF' ? data(x.number ?? '') : x.shares?.length ? x.shares.map((s) => data(s.number)).join(', ') : x.credit_note ? data(x.credit_note) : x.kind === 'PAYMENT' ? '<span>Paid in advance</span>' : '');
 export const paidRow = (ctx, x) => `<li><a href="${e(ctx.at({ ...ctx.q, edit: false, id: x.id }))}"${ctx.q.id === x.id ? ' aria-current="true"' : ''}><b translate="no">${e(x.customer ?? '')}</b><span class="sum" translate="no">${x.kind === 'REFUND' ? '-' : ''}${e(money(x.currency, x.amount))}</span>`
   + `<small class="what"><span class="no"><span>${paidName(x.kind, x.side)}</span> <span translate="no">${e(noOf(x.no))}</span></span><span class="day">${e(x.day)}</span><span class="end">${paysFor(x)}</span></small><span class="how">${chipOf(x)}</span></a></li>`;
 const pagesOf = (ctx, r) => {

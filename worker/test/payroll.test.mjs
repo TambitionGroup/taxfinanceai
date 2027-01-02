@@ -210,8 +210,8 @@ test('a person approves the pay run: the pay slips and the payment notice follow
   assert.ok(t.includes('<dt>State</dt><dd>Final</dd>') && !t.includes('action="/app/payroll/calculate"'));
   // R-131: the net pay of each person and the amount for the CRA, each with its due date
   const notice = t.slice(t.indexOf('id="notice"'), t.indexOf('id="files"'));
-  assert.match(notice, /E001 Synthetic &lt;Worker&gt;<\/span><\/td><td class="num">[0-9,]+\.[0-9]{2}<\/td><td>2027-01-22<\/td>/);
-  assert.match(notice, /Canada Revenue Agency<\/td><td class="num">[0-9,]+\.[0-9]{2}<\/td><td>2027-02-15<\/td>/);
+  assert.match(notice, /E001 Synthetic &lt;Worker&gt;<\/span><\/td><td class="num">[0-9,]+\.[0-9]{2}<\/td><td class="nb">2027-01-22<\/td>/);
+  assert.match(notice, /Canada Revenue Agency<\/td><td class="num">[0-9,]+\.[0-9]{2}<\/td><td class="nb">2027-02-15<\/td>/);
   assert.ok(notice.includes('This notice starts no payment.') && t.slice(t.indexOf('id="files"')).includes('Being written'));
   assert.deepEqual(untranslated(t), []);
 });
@@ -237,7 +237,7 @@ test('a timesheet of another form: entered as it stands, confirmed with a reason
 
 test('remittance type, opening figures and reports', async () => {
   let t = await page('payroll');
-  assert.ok(/2027-01-01 to 2027-01-31<\/td><td>2027-02-15/.test(t), 'the remittance of January is due on February 15');
+  assert.ok(/2027-01-01 to 2027-01-31<\/td><td class="nb">2027-02-15/.test(t), 'the remittance of January is due on February 15');
   t = await send(t, 'settings', { remitter: 'QUARTERLY', effective_from: '2027-04-01' });
   assert.equal(said(t), 'The remitter type is saved.');
   t = await send(t, 'opening', { until: '2026-12-31', gross: '1.00' }, { status: 409 });

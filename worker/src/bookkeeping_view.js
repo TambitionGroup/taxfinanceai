@@ -70,7 +70,7 @@ const fileOf = (r, id) => { const f = r.originals?.[id]; return f ? driveFile(f.
 // what stays out of the list, with its reason (11.20): the others go on
 function outsideHtml(ctx, r) {
   const out = [];
-  for (const s of r.failed ?? []) out.push(`<li>${nameOf(r, s)} ${span(s.from, s.to)}: <strong>${WAIT[s.reason] ?? unknown(s.reason)}</strong>${s.difference_minor !== undefined && s.difference_minor !== null ? ` <span>Difference</span> <b>${money(s.difference_minor, s.currency)}</b>` : ''} ${fileOf(r, s.source_id)} <a href="${ctx.at}?statement=${e(s.statement_id)}">Correct beside the original</a></li>`);
+  for (const s of r.failed ?? []) out.push(`<li>${nameOf(r, s)} ${span(s.from, s.to)}: <strong>${WAIT[s.reason] ?? unknown(s.reason)}</strong>${s.difference_minor !== undefined && s.difference_minor !== null ? `, <span>Amount of the difference</span>: <b>${money(s.difference_minor, s.currency)}</b>` : ''} ${fileOf(r, s.source_id)} <a href="${ctx.at}?statement=${e(s.statement_id)}">Correct beside the original</a></li>`);
   for (const x of r.readings ?? []) out.push(`<li>${fileOf(r, x.source_id)}: ${(x.reasons ?? []).map((k) => `<strong>${WAITS[k] ?? (k === 'SECOND_READING' ? SECOND : unknown(k))}</strong>`).join(' ')} <a href="/app/c/${e(ctx.cid)}/confirm/${e(x.record_id)}">Compare with the original</a></li>`);
   for (const m of r.missing ?? []) out.push(`<li>${data(m.account)}: <strong>No statement for these days</strong> ${span(m.from, m.to)}</li>`);
   for (const d of r.repeated ?? []) out.push(`<li>${data(d.name ?? '')}: <strong>${REPEATED}</strong>, <span>counted once</span> ${fileOf(r, d.source_id)}</li>`);
@@ -159,7 +159,7 @@ function correctHtml(ctx, r) {
   const view = driveLink(r.originals?.[s.source_id]?.file_id, 'preview');
   const form = `<form method="post" action="/app/lines/correct" class="correct">${ctx.head}${hidden('statement_id', s.statement_id)}<table class="correct"><tr><th class="num">Line</th><th>Date</th><th>Text</th><th>Direction</th><th>Amount</th></tr>${r.lines.map(row).join('')}</table>${reasonAsk('WRONG_AMOUNT')}<div class="row"><button>${icon('yes')}Save the correction</button></div></form>`;
   return `<p><a class="button quiet" href="${ctx.at}">${icon('back')}Bookkeeping</a></p><h2>${nameOf(r, s)} ${span(s.from, s.to)}</h2><p>Change only what was read wrongly. The statement is then checked again, and the changed lines wait for the confirmation; the others keep theirs.</p>`
-    + `${s.reason ? `<p class="notice bad"><span>${WAIT[s.reason] ?? unknown(s.reason)}</span>${s.difference_minor ? ` <span>Difference</span> <b>${money(s.difference_minor, cur)}</b>` : ''}</p>` : ''}<dl><dt>Opening balance</dt><dd>${money(s.opening_minor, cur)}</dd><dt>Closing balance</dt><dd>${money(s.closing_minor, cur)}</dd></dl>`
+    + `${s.reason ? `<p class="notice bad"><span>${WAIT[s.reason] ?? unknown(s.reason)}</span>${s.difference_minor ? `<br><span>Amount of the difference</span>: <b>${money(s.difference_minor, cur)}</b>` : ''}</p>` : ''}<dl><dt>Opening balance</dt><dd>${money(s.opening_minor, cur)}</dd><dt>Closing balance</dt><dd>${money(s.closing_minor, cur)}</dd></dl>`
     + `${view ? `<div class="review"><div class="document"><iframe src="${e(view)}" title="The original" width="640" height="820" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer"></iframe></div><div>${form}</div></div>` : `<p>${fileOf(r, s.source_id)}</p>${form}`}`;
 }
 

@@ -68,7 +68,7 @@ function startForm(ctx, now) {
   const on = t.was('first_day');
   const wrong = free.some((y) => y.from === on) ? '' : `<option value="" selected>Choose a fiscal year</option>`;
   const years = t.wrap('first_day', 'First day of the books here', `<select ${t.attrs('first_day')}>${wrong}${free.map((y) => `<option value="${e(y.from)}" translate="no"${y.from === on ? ' selected' : ''}>${e(y.from)} (${e(y.fiscal_year)})</option>`).join('')}</select>`, { hint: 'The first day of a fiscal year that is not reviewed or closed' });
-  return `${form(ctx, 'start', `${OFFLINE}<div class="fields">${years}${t.choose('books', 'Earlier books', Object.entries(BOOKS))}</div><div class="row"><button>${icon('yes')}${now ? 'Take this fiscal year' : 'Begin the change'}</button></div>`, checked)}${others}`;
+  return `${form(ctx, 'start', `${OFFLINE}<div class="fields">${years}${t.choose('books', 'Earlier books', Object.entries(BOOKS), { wide: true })}</div><div class="row"><button>${icon('yes')}${now ? 'Take this fiscal year' : 'Begin the change'}</button></div>`, checked)}${others}`;
 }
 
 // the second step: the trial balance of the last day before, as it was read
@@ -219,7 +219,7 @@ function takenHtml(ctx, r) {
   const entry = (no) => `<a href="${e(entryLink(ctx.base, { id: String(no) }))}" translate="no">${e(no)}</a>`;
   const t = tools(ctx, 'undo', {}, 'undo-');
   const later = Number(x.later);
-  const undo = later ? `<p class="notice"><span>${later === 1 ? 'One entry was booked after the change, so it can no longer be taken back.' : `${later} entries were booked after the change, so it can no longer be taken back.`}</span> ${(x.later_nos ?? []).map(entry).join(' ')}</p>`
+  const undo = later ? `<p class="notice"><span>${later === 1 ? 'One entry was booked after the change, so it can no longer be taken back.' : `${later} entries were booked after the change, so it can no longer be taken back.`}</span> <br>${(x.later_nos ?? []).map(entry).join(' ')}</p>`
     : `<details class="part"${ctx.typed?.form === 'undo' ? ' open' : ''}><summary>Take the change back</summary><p>The opening entry and the open invoices and bills leave the books, and the books are kept in the earlier program as before. What was chosen here stays and can be taken over again.</p>${form(ctx, 'undo', `${OFFLINE}<div class="fields">${reasonField(t, t.was('reason'))}</div><div class="row"><button class="quiet">${icon('reset')}Take it back</button></div>`, checked)}</details>`;
   return `<p class="notice ok">The books are kept here since ${e(x.first_day)}.</p>${facts([['Opening entry', x.entry_no ? entry(x.entry_no) : ''], ['Each side of it', Number(x.total_minor) ? fig(x.total_minor) : ''], ['Open invoices taken over', x.kind === 'NEW' ? '' : `<a href="${ctx.base}/bills?side=INCOME">${e(x.invoices ?? 0)}</a>`], ['Open bills taken over', x.kind === 'NEW' ? '' : `<a href="${ctx.base}/bills">${e(x.bills ?? 0)}</a>`], ['Taken over on', e(when(x.at))], ['By', x.by ? data(x.by) : '']], 'facts-of')}${undo}`;
 }
@@ -230,7 +230,7 @@ export function changeHtml(r, cid, q = {}, { lang = 'en', csrf = '', typed = nul
   if (!r?.ok) return { status: 409, body: `${parts}<p class="notice warn"><span>Nothing can be shown:</span> <span>${e(changeRefusal(r))}.</span></p>` };
   const ctx = { r, q, lang, typed, years, base, at: `${base}/change`, may: Boolean(r.may), head: `${hidden('csrf', csrf)}${hidden('company_id', cid)}${r.version_no ? hidden('version_no', r.version_no) : ''}` };
   const lead = '<p class="lead">The books of the company are kept here instead of in Wave or another program, from the first day of a fiscal year. The change can be left at every step and continued later.</p>';
-  const back = r.undone ? `<p class="notice"><span>The change was taken back on ${e(when(r.undone.at))}.</span> ${r.undone.by ? data(r.undone.by) : ''} ${data(r.undone.reason ?? '')}</p>` : '';
+  const back = r.undone ? `<p class="notice"><span>The change was taken back on ${e(when(r.undone.at))}.</span>${r.undone.by ? `<br><small><span>By</span> ${data(r.undone.by)}</small>` : ''}${r.undone.reason ? `<br><small><span>Reason</span>: ${data(r.undone.reason)}</small>` : ''}</p>` : '';
   const body = r.state === 'TAKEN' ? takenHtml(ctx, r) : r.state === 'OWN' ? `<p class="notice ok">The books are kept here since ${e(r.taken?.first_day ?? '')}.</p>` : r.state === 'DRAFT' ? draftHtml(ctx, r.plan) : back + part('year', 'Fiscal year', startForm(ctx, null));
   return { status: 200, body: `${parts}${lead}<div class="record">${body}</div>${body.includes(' data-form') ? '<script type="module" src="/app/assets/form.js"></script>' : ''}` };
 }

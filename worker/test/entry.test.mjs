@@ -443,7 +443,7 @@ test('taking out, and taking the step of a bank line back: with the reason, and 
 test('a bank line that waits: its proposal, the invoice that it pays, the other half of a transfer, and the same payment twice (15.20, 15.23)', async () => {
   const html = recordOf(shown('SHOP', WAITING));
   const text = plain(html);
-  has(text, 'Bank line 0031 To be clarified', `What was it for? The account is proposed as it was the last time. ${OFFICE} · 13 % · ${MAPLE}`, 'Say what it was for', 'Moved between accounts', 'It fits', 'Recorded by hand: Synthetic paper · 2026-07-06', `Bill SM-1007 ${MAPLE}`, `One transfer with the line on ${CARD} · 2026-07-05`, `Payment made 0004 ${MAPLE}`,
+  has(text, 'Bank line 31 To be clarified', `What was it for? The account is proposed as it was the last time. ${OFFICE} · 13 % · ${MAPLE}`, 'Say what it was for', 'Moved between accounts', 'It fits', 'Recorded by hand: Synthetic paper · 2026-07-06', `Bill SM-1007 ${MAPLE}`, `One transfer with the line on ${CARD} · 2026-07-05`, `Payment made 0004 ${MAPLE}`,
     'The other half of a transfer', `2026-07-06 · ${DOLLARS} · USD 73.00 · SYNTHETIC EXCHANGE`, 'The same payment on two statements', `2026-07-08 · ${CHEQUING} · -CAD 100.00 · SYNTHETIC SHOP AGAIN`);
   assert.equal(text.split('SYNTHETIC PAYMENT THANK YOU').length, 1, 'a transfer that is offered does not stand there twice');
   assert.deepEqual(here(html).filter((x) => x.line), [{ fresh: 'out', line: LINE.SHOP }, { fresh: 'move', line: LINE.SHOP }]);

@@ -39,7 +39,7 @@ test('one row for one transaction, with the original, the use, the paper and the
 test('what stays out is named with its reason and difference; the others go on', () => {
   const { body } = page();
   const out = body.match(/<section class="notice warn" id="outside">[^]*?<\/section>/)[0];
-  assert.match(out, /The balances and the lines do not add up<\/strong> <span>Difference<\/span> <b>1\.00<\/b>/);
+  assert.match(out, /The balances and the lines do not add up<\/strong>, <span>Amount of the difference<\/span>: <b>1\.00<\/b>/);
   assert.ok(out.includes(`?statement=${u(11)}`) && out.includes('Two readings of this statement differ.') && out.includes(`/confirm/${u(30)}`) && out.includes('No statement for these days') && out.includes('july (1).pdf'));
   assert.ok(formOf(body, 'confirm'), 'the good statements can be confirmed');
   assert.ok(!page({ ...R, failed: [], missing: [], readings: [], repeated: [] }).body.includes('id="outside"'));

@@ -89,7 +89,7 @@ test('a new paper begins with today, the notes of the company and the customer i
 });
 
 test('beside the form stands what the first step does and what it still needs; the button works only when nothing is missing (16.26)', () => {
-  for (const [kind, title, button, action] of [['invoices', 'Issue the invoice', 'Issue', 'issue'], ['quotes', 'Open the quote', 'Open', 'open'], ['plans', 'Start the recurring invoice', 'Start', 'start']]) {
+  for (const [kind, title, button, action] of [['invoices', 'Issue the invoice', 'Issue', 'issue'], ['quotes', 'Open the quote', 'Open the quote', 'open'], ['plans', 'Start the recurring invoice', 'Start now', 'start']]) {
     const ready = draft(kind).body;
     const f = formOf(ready, action);
     assert.ok(ready.includes(`<h3>${title}</h3>`) && f.includes(`${button}</button>`) && /<button data-saved>/.test(f), kind);
@@ -98,7 +98,7 @@ test('beside the form stands what the first step does and what it still needs; t
   }
   const html = draft('invoices', {}, { faults: [{ field: 'rate', rule: 'F-491', says: 'There is no rate for this day. Enter one with its source.' }], missing: [{ field: 'customer', rule: 'F-479', says: 'The customer has no address. Add street and city to the customer.' },
     { field: 'company', rule: 'F-017', says: 'The company has no address. Add it to the company settings.' }, { field: 'lines', rule: 'F-484', says: 'Add at least one line.' }] }).body;
-  const needs = [...html.match(/data-needs>([^]*?)<\/ul>/)[1].matchAll(/<li><span>([^<]+)<\/span>(?: <a href="([^"]+)">Open<\/a>)?<\/li>/g)].map((m) => [m[1], back(m[2] ?? '')]);
+  const needs = [...html.match(/data-needs>([^]*?)<\/ul>/)[1].matchAll(/<li><span>([^<]+)<\/span>(?: <a href="([^"]+)">Open it<\/a>)?<\/li>/g)].map((m) => [m[1], back(m[2] ?? '')]);
   assert.deepEqual(needs, [['There is no rate for this day. Enter one with its source.', `/app/c/${CID}/rates`], ['The customer has no address. Add street and city to the customer.', `/app/c/${CID}/records?kind=customers&id=${id(1)}`],
     ['The company has no address. Add it to the company settings.', `/app/c/${CID}/settings`], ['Add at least one line.', '']]);
   assert.ok(/<button data-saved disabled>/.test(formOf(html, 'issue')));

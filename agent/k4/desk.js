@@ -983,17 +983,21 @@ function dkSale_(spec, logo) {
   var own = s.columns || {};
   var ink = '#' + (/^[0-9A-Fa-f]{6}$/.test(s.colour) ? s.colour : '1F4E79');
   var x = dkXml_;
-  var word = function (k, fill) {
+  var words = function (k, fill) {
     return [W, B].filter(function (l) { return l; }).map(function (l) {
       return Object.keys(fill || {}).reduce(function (t, f) { return t.replace('{' + f + '}', typeof fill[f] === 'object' ? fill[f][l === TFAI_SALE.EN ? 'EN' : l === TFAI_SALE.ZH ? 'ZH' : 'ZHT'] : fill[f]); }, l[k]);
-    }).filter(function (t, i, all) { return all.indexOf(t) === i; }).join(B ? ' / ' : '');
+    }).filter(function (t, i, all) { return all.indexOf(t) === i; });
   };
+  var word = function (k, fill) { return words(k, fill).join(' / '); };
+  // a day, a number and the word of each language stay whole: a line ends between them
+  var whole = function (list, between) { return list.filter(function (t) { return t; }).map(function (t) { return '<span style="white-space:nowrap;">' + x(t) + '</span>'; }).join(between); };
+  var said = function (k) { return B ? whole(words(k), ' / ') : x(word(k)); };
   var text = function (t) { return x(t).replace(/\r?\n/g, '<br>'); };
   var lines = function (list) { return list.filter(function (t) { return t; }).map(text).join('<br>'); };
   var cell = function (html, style, attrs) { return '<td' + (attrs || '') + ' style="vertical-align:top;' + style + '">' + html + '</td>'; };
   var table = function (rows, style) { return '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;' + (style || '') + '">' + rows + '</table>'; };
   var small = 'font-size:8pt;color:#555555;';
-  var name = s.title || word(s.kind === 'PLAN' ? 'INVOICE' : s.kind);
+  var name = s.title ? x(s.title) : said(s.kind === 'PLAN' ? 'INVOICE' : s.kind);
 
   // the head: who sells on the left, what the paper is on the right
   var k = s.logo && logo ? Math.min(TFAI_SALE.LOGO[0] / s.logo.width, TFAI_SALE.LOGO[1] / s.logo.height, 1) : 0;
@@ -1001,14 +1005,14 @@ function dkSale_(spec, logo) {
   var seller = (k ? '<img src="' + x(logo) + '" width="' + Math.round(s.logo.width * k / 0.75) + '" height="' + Math.round(s.logo.height * k / 0.75) + '" alt=""><br>' : '')
     + '<span style="font-size:13pt;font-weight:bold;">' + x(c.name) + '</span><br>'
     + lines([c.legal].concat(c.lines || [], [c.phone ? word('phone') + ' ' + c.phone : '', c.email, c.gst ? word('gst') + ' ' + c.gst : '']));
-  var facts = [['number', s.number || (s.table ? '' : word('draft'))], ['date', s.date], ['period', s.period], ['method', s.method ? word(s.method) : ''], ['until', s.until], ['due', s.due],
+  var facts = [['number', s.number || (s.table ? '' : word('draft'))], ['date', s.date], ['period', whole(String(s.period || '').split(' - '), ' - '), true], ['method', s.method ? word(s.method) : ''], ['until', s.until], ['due', s.due],
     ['terms', s.terms === undefined || s.terms === null ? '' : Number(s.terms) === 0 ? word('now') : word('days', { n: s.terms })],
-    ['reference', s.reference], ['of', s.of ? s.of.number + (s.of.date ? ', ' + s.of.date : '') : ''], ['reason', s.reason]]
+    ['reference', s.reference], ['of', s.of ? whole([s.of.number, s.of.date], ', ') : '', true], ['reason', s.reason]]
     .filter(function (f) { return f[1]; });
-  var head = '<span style="font-size:20pt;font-weight:bold;color:' + (framed ? '#FFFFFF' : ink) + ';">' + x(name) + '</span>'
+  var head = '<span style="font-size:20pt;font-weight:bold;color:' + (framed ? '#FFFFFF' : ink) + ';">' + name + '</span>'
     + (s.subheading ? '<br><span style="font-size:10pt;' + (framed ? 'color:#FFFFFF;' : '') + '">' + text(s.subheading) + '</span>' : '');
   var list = table(facts.map(function (f) {
-    return '<tr>' + cell(x(word(f[0])), 'padding:1pt 8pt 1pt 0;text-align:right;' + small, ' align="right" width="50%"') + cell('<b>' + text(f[1]) + '</b>', 'padding:1pt 0;text-align:right;', ' align="right"') + '</tr>';
+    return '<tr>' + cell(x(word(f[0])), 'padding:1pt 8pt 1pt 0;text-align:right;' + small, ' align="right" width="50%"') + cell('<b>' + (f[2] ? f[1] : text(f[1])) + '</b>', 'padding:1pt 0;text-align:right;', ' align="right"') + '</tr>';
   }).join(''));
   var top = framed
     ? table('<tr>' + cell(head, 'padding:10pt 12pt;background-color:' + ink + ';color:#FFFFFF;', ' bgcolor="' + ink + '"') + '</tr>')
@@ -1026,18 +1030,18 @@ function dkSale_(spec, logo) {
 
   // the lines
   var shown = function (key) { return hide.indexOf(key) < 0; };
-  var title = function (key) { return x(own[key] || word(key)); };
+  var title = function (key) { return own[key] ? x(own[key]) : said(key); };
   var right = 'text-align:right;white-space:nowrap;';
   var cols = [{ t: title('item'), w: 0, v: function (l) {
     return (l.name ? '<b>' + x(l.name) + '</b>' : '') + (l.name && l.description ? '<br>' : '') + (l.description ? text(l.description) : '');
   } }];
   if (shown('QUANTITY')) cols.push({ t: title('quantity'), w: 13, r: true, v: function (l) { return x(l.quantity || '') + (l.unit && shown('UNIT') ? ' ' + x(l.unit) : ''); } });
   if (shown('PRICE')) cols.push({ t: title('price'), w: 14, r: true, v: function (l) { return x(l.price || ''); } });
-  if (shown('TAX')) cols.push({ t: x(word('tax')), w: 12, r: true, v: function (l) { return x((l.taxes || '').replace('Exempt', W.exempt)); } });
+  if (shown('TAX')) cols.push({ t: said('tax'), w: 12, r: true, v: function (l) { return x((l.taxes || '').replace('Exempt', W.exempt)); } });
   cols.push({ t: title('amount'), w: 16, r: true, v: function (l) { return x(l.amount); } });
   // a receipt and a statement of account bring a table of their own; what stands in a cell is a text, or a word of the table above with its number
   if (s.table) cols = s.table.columns.map(function (col, i) {
-    return { t: x(word(col.key)), w: 18, r: col.right, v: function (l) { return x(typeof l[i] === 'object' && l[i] ? word(l[i].key) + (l[i].text ? ' ' + l[i].text : '') : l[i] || ''); } };
+    return { t: said(col.key), w: 18, r: col.right, v: function (l) { return x(typeof l[i] === 'object' && l[i] ? word(l[i].key) + (l[i].text ? ' ' + l[i].text : '') : l[i] || ''); } };
   });
   var wide = s.table ? cols.filter(function (col, i) { return /^(invoice|what)$/.test(s.table.columns[i].key); })[0] : cols[0];
   if (wide) wide.w = cols.reduce(function (n, col) { return n - (col === wide ? 0 : col.w); }, 100);
@@ -1055,12 +1059,12 @@ function dkSale_(spec, logo) {
     var label = r.key === 'TAX' ? (r.code ? word(r.code) : r.name + ' ' + r.rate + ' %' + (r.number ? ' (' + r.number + ')' : ''))
       : word(r.key) + (r.key === 'DISCOUNT' && r.percent ? ' ' + r.percent + ' %' : strong(r) ? ' ' + s.currency : '');
     var big = strong(r) ? 'font-weight:bold;font-size:11.5pt;border-top:1.25pt solid ' + ink + ';' : '';
-    return '<tr>' + cell(x(label), 'padding:3pt 6pt;text-align:right;' + big, ' align="right"') + cell(x(r.value), 'padding:3pt 6pt;' + right + big, ' align="right" width="38%"') + '</tr>';
+    return '<tr>' + cell(x(label), 'padding:3pt 6pt;text-align:right;' + big, ' align="right"') + cell(x(r.value), 'padding:3pt 6pt;' + right + big, ' align="right" width="30%"') + '</tr>';
   }).join('');
   var cad = !s.cad ? '' : '<p style="margin:6pt 0 0;' + small + '">' + x(word('cad') + ': ' + s.cad.total + ' CAD'
     + (/[1-9]/.test(s.cad.tax) ? ' (' + word('tax') + ' ' + s.cad.tax + ' CAD)' : '') + '; ' + word('rate', { day: s.cad.day, source: /Bank/.test(s.cad.source) ? { EN: TFAI_SALE.EN.BANK, ZH: TFAI_SALE.ZH.BANK, ZHT: TFAI_SALE.ZHT.BANK }
       : { EN: TFAI_SALE.EN.OWN, ZH: TFAI_SALE.ZH.OWN, ZHT: TFAI_SALE.ZHT.OWN } }) + ': ' + s.cad.rate) + '</p>';
-  var foot = table('<tr>' + cell(cad || '&nbsp;', 'padding:0 12pt 0 0;', ' width="45%"') + cell(table(sums), 'padding:0;', ' width="55%"') + '</tr>', 'margin:10pt 0 0;page-break-inside:avoid;');
+  var foot = table('<tr>' + cell(cad || '&nbsp;', 'padding:0 12pt 0 0;', ' width="40%"') + cell(table(sums), 'padding:0;', ' width="60%"') + '</tr>', 'margin:10pt 0 0;page-break-inside:avoid;');
 
   return '<html><head><meta charset="utf-8"><title>' + x(spec.title) + '</title><style>@page{size:letter portrait;margin:1.6cm}</style></head>'
     + '<body style="font-family:Arial,sans-serif;font-size:9.5pt;line-height:1.35;color:#111111;margin:0;">'

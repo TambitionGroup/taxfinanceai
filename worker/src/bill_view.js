@@ -156,7 +156,7 @@ function handHtml(ctx, t, r) {
 function paperHtml(ctx, t, r) {
   const persons = (r.choices.persons ?? []).map((p) => [p.key, p.name, p.key !== 'OWNER']);
   const bills = r.kind === 'CREDIT' ? t.choose('from', 'It lowers', [['', ctx.w.rest], ...(r.choices.bills ?? []).map((b) => [b.id, `${b.number} · ${b.day} · ${money(b.currency, b.open)}`, true])], { wide: true }) : '';
-  return `<section class="part"><div class="fields">${t.choose('payer', ctx.w.by, [['OPEN', ctx.w.open], ['CASH', 'The company, in cash'], ...persons], { first: 'OPEN' })}${bills}${t.line('note', 'Note', 400, { wide: true })}</div></section>`;
+  return `<section class="part"><div class="fields">${t.choose('payer', ctx.w.by, [['OPEN', ctx.w.open], ['CASH', 'The company, in cash'], ...persons], { first: 'OPEN', wide: true })}${bills}${t.line('note', 'Note', 400, { wide: true })}</div></section>`;
 }
 // the figures of the database: the paper, and what stands in the books afterwards
 function besideHtml(ctx, r) {
@@ -258,7 +258,7 @@ function payHtml(ctx, r) {
 function waitsHtml(ctx, r) {
   const ready = Number(r.ready ?? 0);
   const row = (x) => `<li class="wait-line"><div class="line-top"><b translate="no">${e(x.customer ?? '')}</b><span class="sum" translate="no">${x.kind === 'CREDIT' ? '-' : ''}${e(money(x.currency, x.total ?? ''))}</span></div><p class="hint">${x.kind === 'CREDIT' ? '<span>Credit note</span> ' : ''}<span translate="no">${e(x.number ?? '')}</span> <span>${e(x.date ?? '')}</span> ${original(r.originals, x.source_id)}</p>`
-    + `<p>${x.state === 'READY' ? WHY.READY : WHY[x.why] ?? WHY.FIELDS}</p><div class="row">${link(ctx.at({ source: x.source_id }), 'Open', 'link')}${x.why === 'RATE' ? link(`${ctx.base}/rates`, 'Exchange rates', 'link') : ''}</div></li>`;
+    + `<p>${x.state === 'READY' ? WHY.READY : WHY[x.why] ?? WHY.FIELDS}</p><div class="row">${link(ctx.at({ source: x.source_id }), 'Open it', 'link')}${x.why === 'RATE' ? link(`${ctx.base}/rates`, 'Exchange rates', 'link') : ''}</div></li>`;
   const all = ready ? formOf(ctx, 'all', 'book', `${hidden('side', ctx.side)}<button${r.may && r.own_books ? '' : ' disabled'}>${icon('yes')}Book what is ready</button>`) : '';
   return `<section class="list" id="list"><p class="back">${link(ctx.at({}), 'Back to the list', 'back')}</p><h2>${TITLE.waits}</h2><p>These invoices are accepted. Each one is booked as soon as what is missing is there.</p>${all}${r.rows.length ? `<ul class="wait-lines">${r.rows.map(row).join('')}</ul>` : '<p class="lead">No invoice waits.</p>'}${pagesOf(ctx, r)}</section>`;
 }
