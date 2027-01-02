@@ -56,7 +56,8 @@ from .test_wp01_settings import TAX, Y2025, Y2026, account, fiscal, profile
 from .test_wp02_intake import at
 from .test_wp05_chain import csv_import, new_account
 from .test_wp13_invoices import web
-from .test_wp14_payroll import approve, do, remit
+from .test_wp14_payroll import approve, do
+from .test_wp14_payroll import status as payroll
 from .test_wp15_registers import made, paper, put
 from .test_wp18_gst import lines as boxes
 from .test_year_end import plan as year_end
@@ -250,7 +251,7 @@ def test_the_first_quarter(w, see):
     r = press_list(w, 2026)
     see("what one press finds", ("Delta Software" in groups(r, "MATCHED"), "STATIONERY CORNER 12" in groups(r, "LINE")), (True, True))
     a = pressed(w, pick(groups(r, "MATCHED")["Delta Software"]), pick(groups(r, "LINE")["STATIONERY CORNER 12"], account="Office", note="Cash register without a receipt"), year=2026)
-    see("one press books both", (a["outcome"], a["confirmed"]), ("RECORDED", 2))
+    see("one press books both", (a["outcome"], a["confirmed"], a["left"]), ("RECORDED", 2, []))
     taken(w, see, st, **{"SUMMIT COMPUTERS SC-10": "B"})
     st = chequing(w, "2026-01-01", "2026-03-31", "20000.00", "25585.00", ("01-12", "CEDAR DESIGN LTD S-90", "2260.00"), ("01-15", "GRANITE PAPER B-88", "-565.00"), ("01-20", "CARD PAYMENT JAN", "-300.00"), ("01-30", "RECEIVER GENERAL GST34 JAN", "-1300.00"),
                   ("02-02", "HARBOUR INSURANCE", "-1200.00"), ("02-16", "E-TRANSFER CEDAR DESIGN", "2520.00"), ("03-05", "PRAIRIE FOODS LTD MAR", "2200.00"), ("03-10", "CEDAR DESIGN LTD MAR", "2000.00"), ("03-31", "MONTHLY FEE Q1", "-30.00"))
@@ -280,7 +281,7 @@ def test_the_second_quarter(w, see):
     see("a bill whose paper will follow", (booked(w, hand["entry_no"]), hand.get("missing")), ([("Subcontractors", 150000, 0), (DEBTS, 0, 150000)], True))
     go(w, "2026-05-20")
     n = act(w, i4, "CREDIT", reason="Two drawings were not needed", amount="226.00", day="2026-05-20")["record"]
-    see("the credit note", (n["total"], booked(w, seen(w, n)["entry_no"]), stand(w, i4)[1]), ("226.00", [("Sales and services", 20000, 0), (HST, 2600, 0), (OWES, 0, 22600)], "904.00"))
+    see("the credit note", (n["total"], booked(w, seen(w, n)["entry_no"]), stand(w, i4)[1]), ("226.00", [(OWES, 0, 22600), ("Sales and services", 20000, 0), (HST, 2600, 0)], "904.00"))
     go(w, "2026-06-12")
     i5 = leave(w, invoice(w, w["prairie"], row("Labels", "400.00"), date="2026-06-12"))
     settle(w, "CREDIT_USE", {"customer": w["prairie"]["id"], "day": "2026-06-12", "currency": "CAD", "shares": given((i5, "100.00"))})
@@ -380,7 +381,8 @@ def test_the_fourth_quarter(w, see):
     a = pressed(w, pick(groups(press_list(w, 2026), "LINE")["CITY PARKING"], account="Travel", note="Parking meter"), year=2026)
     see("a purchase without an invoice", (a["outcome"], a["confirmed"]), ("RECORDED", 1))
     statement(w, w["usd"], "2026-07-01", CUT, [], "3500.00", "3500.00")
-    see("what is owed to the CRA for the pay", [(remit(w, w["co"], f"2026-{m}-01")[k]) for m in ("10", "11", "12") for k in ("due_amount", "difference")], ["374.59", "0.00", "374.59", "0.00", "374.59", "374.59"])
+    see("what is owed to the CRA for the pay", [(x["period_from"], x["due_amount"], x["difference"]) for x in payroll(w, w["co"], year=2026)["remittances"] if x["period_from"] >= "2026-10-01"],
+        [("2026-10-01", "374.59", "0.00"), ("2026-11-01", "374.59", "0.00"), ("2026-12-01", "374.59", "374.59")])
     see("the quarter", {k: balance(w, k) for k in ("Chequing", "Corporate card", "US account", OWES, DEBTS, HST, HELD, "Wages owed", "Dividends declared, not yet paid", "To be clarified")},
         {"Chequing": 1874524, "Corporate card": -4520, "US account": 476500, OWES: 0, DEBTS: 0, HST: -122200, HELD: -37459, "Wages owed": 0, "Dividends declared, not yet paid": 0, "To be clarified": 0})
     quarter(w, see, CUT, ("10000", "1300", "0", "0", "78", "1222"))
