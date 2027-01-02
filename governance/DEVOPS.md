@@ -19,7 +19,7 @@ Default CHECKPOINT mode. MANUAL is a procedural one-stage selection. AUTO is dis
 | ID | Stage | Executor |
 |---|---|---|
 | CP-01 | Development | Claude |
-| CP-02 | Independent code/design review | First round at the end of a major step: ChatGPT ([TFAI-DEC-DEVOPS-007](decisions/TFAI-DEC-DEVOPS-007.md)); every other round: Claude Sonnet 5.6 at effort high, in a fresh session ([TFAI-DEC-DEVOPS-005](decisions/TFAI-DEC-DEVOPS-005.md)) |
+| CP-02 | Independent code/design review | First round at the end of a major step: ChatGPT ([TFAI-DEC-DEVOPS-007](decisions/TFAI-DEC-DEVOPS-007.md)); every other round: the Claude API ([TFAI-DEC-DEVOPS-008](decisions/TFAI-DEC-DEVOPS-008.md)); without credit of the API Claude Sonnet 5.6 at effort high, in a fresh session ([TFAI-DEC-DEVOPS-005](decisions/TFAI-DEC-DEVOPS-005.md)) |
 | CP-03 | Independent testing | The same reviewer with runs on GitHub ([TFAI-DEC-DEVOPS-006](decisions/TFAI-DEC-DEVOPS-006.md)), or separately authorized manual CI |
 | CP-04 | Correction | Claude |
 | CP-05 | Independent retest | The same reviewer with runs on GitHub ([TFAI-DEC-DEVOPS-006](decisions/TFAI-DEC-DEVOPS-006.md)), or separately authorized manual CI |

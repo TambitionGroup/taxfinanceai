@@ -725,7 +725,7 @@ With 20,000 entry lines each of the 15 reports, the internal report and the divi
 
 ### 18.6 The look
 
-The pages and the papers were drawn on GitHub and looked at one by one: every page on a wide screen in English and on a phone in Chinese, the charts in all three styles, every paper for a customer in its three layouts and three languages, the 15 reports, the payroll reports, the internal report and the resolution. [The look list](TFAI_NEXT7_Look_List.md) names each with its result, what was corrected, and what a picture from GitHub cannot show.
+The pages and the papers were drawn on GitHub and looked at one by one: every page on a wide screen in English and on a phone in Chinese, the pages with charts at 1,100 pixels as well, eight pages in the other two styles in Traditional Chinese, every paper for a customer in its three layouts and three languages, the 15 reports, the payroll reports, the internal report and the resolution. [The look list](TFAI_NEXT7_Look_List.md) names each with its result, what was corrected, and what a picture from GitHub cannot show.
 
 ### 18.7 Files
 
