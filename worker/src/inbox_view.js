@@ -115,10 +115,17 @@ function requestHtml(r, csrf, cid) {
     + (open ? button('/app/intake/cancel', csrf, cid, 'Cancel this request', hidden('request_id', r.request_id), 'no', true) : '');
 }
 
+// what the automation agent reports about a file, and what follows from it
+const REPORT_TEXT = {
+  UNASSIGNED: 'The file belongs to no company.',
+  COPY_DUPLICATES: 'The folder Processed holds more than one copy of this file. The oldest one is used.',
+  EXPORT_UNANCHORED: 'This file in the folder Processed looks like the export of a document, but the system did not make it. It is not used.',
+  EXPORT_ORPHAN: 'This export belongs to a document that is not there any more. It is not used.',
+};
 function reportsHtml(s) {
-  const rows = (s.reports ?? []).map((p) => `<tr><td translate="no">${escapeHtml(p.name || p.file_id)}</td><td>${escapeHtml(words(p.code))}</td>`
+  const rows = (s.reports ?? []).map((p) => `<tr><td translate="no">${escapeHtml(p.name || p.file_id)}</td><td>${escapeHtml(REPORT_TEXT[p.code] ?? words(p.code))}</td>`
     + `<td>${escapeHtml(when(p.reported_at))}</td></tr>`).join('');
-  return rows ? `<h2>Files that could not be processed</h2><table><tr><th>File</th><th>Reason</th><th>Time</th></tr>${rows}</table>` : '';
+  return rows ? `<h2>Files that the automation agent reports</h2><table><tr><th>File</th><th>Reason</th><th>Time</th></tr>${rows}</table>` : '';
 }
 
 const SETUP_TEXT = {

@@ -1450,10 +1450,6 @@
    "effect": "READ",
    "note": "Static browser script of the WP-03 Trace view: the shared field rule check of the F-157 attestation reason (FU-11 item 0)"
   },
-  "/app/assets/confirm.js": {
-   "effect": "READ",
-   "note": "Static browser script of the WP-03 Confirmation view: the shared field rule check of the F-077 box (FU-11 item 0)"
-  },
   "/app/assets/reset.js": {
    "effect": "READ",
    "note": "Static browser script of the S12 reset, archive and deletion forms: the shared field rule check (FU-11 item 0)"
@@ -3533,7 +3529,9 @@
     "./util.js: escapeHtml, e",
     "./years.js: yearName"
    ],
-   "literals": [],
+   "literals": [
+    "`/cpa?year=`"
+   ],
    "names": {
     "export": 11,
     "import": 4
@@ -3622,7 +3620,7 @@
   },
   "review_view.js": {
    "imports": [
-    "./field_check.js: makeFieldCheck",
+    "./field_check.js: makeFieldCheck, rule",
     "./field_rules.js: FIELD_RULES",
     "./look.js: SCRIPT_HEAD, icon, money, unknown, when, words",
     "./util.js: escapeHtml, e, UUID_RE, fileUrl"
@@ -3639,7 +3637,8 @@
     "`/wp/`"
    ],
    "names": {
-    "addEventListener": 5,
+    "addEventListener": 2,
+    "email": 1,
     "export": 24,
     "import": 4,
     "trace": 1
@@ -3973,7 +3972,7 @@
     "./register_view.js: registerPost, registerQuery, registersHtml",
     "./report_view.js: reportHtml, reportPost, reportQuery",
     "./reset_view.js: backupStatusHtml, confirmedHtml, previewHtml, resetPage, resetRefusal, resetScript, signinAgain",
-    "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, chooseInput, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, confirmScript, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
+    "./review_view.js: CONFIRM_FRAME_SRC, attestInput, attestScript, chooseInput, confirmInput, confirmListHtml, confirmPageInput, confirmRecordHtml, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml",
     "./role_view.js: forClient, forRights",
     "./sale_view.js: saleFile, saleHtml, salePost, salePreview, saleQuery, saleTitle",
     "./settings_papers_view.js: fillPost, numberPost",

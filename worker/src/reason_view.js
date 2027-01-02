@@ -27,13 +27,15 @@ export const reasonRefusal = (r) => (r?.code === 'E-INPUT-TEXT' && r.field === '
 export const filedYears = (years) => new Set((years ?? []).filter((y) => y.filed && !y.closed).map((y) => Number(y.year)));
 
 const amount = (v) => `<td class="num">${v === null || v === undefined ? '' : minor(v)}</td>`;
-const linesHtml = (lines, [was, now] = ['On the filed return', 'Today']) => `<table><tr><th>Line</th><th class="num">${was}</th><th class="num">${now}</th><th class="num">Difference</th></tr>${lines.map((x) => `<tr><td><span>${e(FORM[x.form] ?? x.form)}</span> <span translate="no">${e(x.line)}</span></td>${amount(x.stated)}${amount(x.calculated)}${amount(x.difference)}</tr>`).join('')}</table>`;
+// each line leads to the comparison of its year, where its figure opens its records
+const lineName = (x, cid, year) => { const t = `<span>${e(FORM[x.form] ?? x.form)}</span> <span translate="no">${e(x.line)}</span>`; const y = Number(x.year ?? year); return cid && y ? `<a href="/app/c/${e(cid)}/cpa?year=${y}#compared">${t}</a>` : t; };
+const linesHtml = (lines, cid, year, [was, now] = ['On the filed return', 'Today']) => `<table><tr><th>Line</th><th class="num">${was}</th><th class="num">${now}</th><th class="num">Difference</th></tr>${lines.map((x) => `<tr><td>${lineName(x, cid, year)}</td>${amount(x.stated)}${amount(x.calculated)}${amount(x.difference)}</tr>`).join('')}</table>`;
 // the lines of a return before and after a change
-export const changedLines = (lines) => linesHtml(lines, ['Until now', 'After the change']);
+export const changedLines = (lines, cid) => linesHtml(lines, cid, null, ['Until now', 'After the change']);
 // filed: the answer of a change in a filed year, one entry for each such year
-export function filedHtml(filed) {
+export function filedHtml(filed, cid) {
   return (filed ?? []).map((y) => `<section class="panel"><h2>The return of this year is filed</h2><p><strong>${yearName(y.year_name)}</strong></p>${!y.lines_recorded ? '<p>The lines of the filed return are not recorded yet, so nothing can be compared.</p>'
-    : y.lines.length ? `<p>These lines of the filed return differ from the figures of today:</p>${linesHtml(y.lines)}` : '<p>No line of the filed return differs from the figures of today.</p>'}</section>`).join('');
+    : y.lines.length ? `<p>These lines of the filed return differ from the figures of today:</p>${linesHtml(y.lines, cid, y.fiscal_year)}` : '<p>No line of the filed return differs from the figures of today.</p>'}</section>`).join('');
 }
 // the refusal of a change without a reason names the filed lines as well
-export const refusedHtml = (r) => (r?.code === 'E-REASON-MISSING' && r.items?.length ? `<section class="panel"><h2>The return of this year is filed</h2><p>These lines of the filed return differ from the figures of today:</p>${linesHtml(r.items)}</section>` : '');
+export const refusedHtml = (r, cid) => (r?.code === 'E-REASON-MISSING' && r.items?.length ? `<section class="panel"><h2>The return of this year is filed</h2><p>These lines of the filed return differ from the figures of today:</p>${linesHtml(r.items, cid)}</section>` : '');

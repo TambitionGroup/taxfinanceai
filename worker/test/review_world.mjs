@@ -20,6 +20,7 @@ export const waiting = (long) => ({ ok: true, accounts: ACCOUNTS, waiting: [{ ac
 export const PAPERS = [{ source_id: id(722), party: 'Synthetic Supply', number: 'S-1', issue: '2025-07-01', total_minor: 1000, currency: 'CAD' }];
 // one statement beside its original, and one line with everything it said
 export const BESIDE = { ok: true, accounts: ACCOUNTS, statements: [], failed: [{ ...STATED, reason: 'BALANCE_MISMATCH', difference_minor: 100 }], lines: [line(1), line(2, { in_minor: 40000, out_minor: null })], originals: FILES };
+export const EMPTY = { ok: true, accounts: ACCOUNTS, waiting: [], statements: [], lines: [], failed: [], originals: [] };
 export const PAST = { ok: true, statement_id: STATEMENT, source_id: id(720), line_no: 1, originals: FILES,
   versions: [{ version_no: 1, date: '2025-07-01', amount_minor: 1000, currency: 'CAD', description: 'SYNTHETIC 1', confirmation: { basis: 'PERSON', by: 'Synthetic CPA', at: '2026-01-01T00:00:00Z' }, replaced_at: '2026-01-02T00:00:00Z', reason: 'Wrong amount' }, { version_no: 2, date: '2025-07-01', amount_minor: 1100, currency: 'CAD', description: 'SYNTHETIC 1' }],
   classes: [{ class: 'OPERATING_EXPENSE', basis: 'RULE', reason: 'SYNTHETIC', at: '2026-01-01T00:00:00Z' }], notes: [{ note: 'Synthetic chairs', source_id: id(722), by: 'Synthetic Owner', at: '2026-01-01T00:00:00Z' }] };

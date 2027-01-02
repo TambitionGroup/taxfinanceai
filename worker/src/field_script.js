@@ -5,10 +5,13 @@
 //   data-says            the sentence for a wrong entry, when the one of the pattern does not fit
 //   data-if="name:VALUE" the field is needed only while the field `name` has this value; with data-always it is needed in every case, and with this
 //                        value a button cannot do without it
-//   data-free="a b"      on a button: these fields are not needed for this button
+//   data-free="a b!"     on a button: these fields are not needed for this button; with ! also when another field asks for them
+//   data-some="a b*"     on a button: at least one box or choice with one of these names is ticked (* stands for any ending)
+//   data-one="a b"       on a button: at least one of these fields is filled in
+//   data-need            the sentence for a field that is empty, when the general one does not say enough
 export const FIELD_SAYS = {
   need: 'Fill in this field.', pick: 'Choose an entry.', file: 'Choose a file.', tick: 'Tick this box to go on.', day: 'Enter a day, for example 2027-01-31.', wrong: 'This entry does not have the right form.',
-  email: 'This is not an e-mail address. It has the form name@domain.', url: 'This is not a web address. Example: www.company.ca, with https:// in front', long: 'This entry is too long.', number: 'Enter a number.',
+  email: 'This is not an e-mail address. It has the form name@domain.', url: 'This is not a web address. Example: www.company.ca, with https:// in front', long: 'This entry is too long.', number: 'Enter a number.', some: 'Mark at least one entry of the list first.', one: 'Fill in at least one of these fields.',
   offline: 'There is no connection at present. What you typed stays here; press the button again when the connection is back.' };
 // the sentence that belongs to each pattern of the program; a test compares this list with the pages
 export const PATTERN_SAYS = {
@@ -28,7 +31,8 @@ export function bindFields(doc, win, S, P) {
   const textOf = (el) => {
     const v = el.validity;
     if (!v || v.valid) return '';
-    if (v.valueMissing) return el.type === 'file' ? S.file : el.type === 'checkbox' ? S.tick : el.type === 'date' ? S.day : el.tagName === 'SELECT' || el.type === 'radio' ? S.pick : S.need;
+    if (v.customError) return el.validationMessage;
+    if (v.valueMissing) return el.dataset.need || (el.type === 'file' ? S.file : el.type === 'checkbox' ? S.tick : el.type === 'date' ? S.day : el.tagName === 'SELECT' || el.type === 'radio' ? S.pick : S.need);
     if (el.dataset.says) return el.dataset.says;
     if (v.badInput && el.type === 'date') return S.day;
     if (v.typeMismatch) return el.type === 'email' ? S.email : S.url;
@@ -38,6 +42,7 @@ export function bindFields(doc, win, S, P) {
   let n = 0;
   const say = (el, text) => {
     const box = el.closest('.field,.share');
+    const table = !box && el.type === 'checkbox' && el.closest('table');  // the boxes of a list: the message stands above the list
     const old = (el.getAttribute('aria-describedby') || '').split(' ').map((id) => id && doc.getElementById(id)).find((x) => x && x.classList.contains('msg'));
     let msg = old;
     if (!msg && !text) return;
@@ -46,7 +51,7 @@ export function bindFields(doc, win, S, P) {
       msg.className = 'msg wrong';
       n += 1;
       msg.id = `wrong-${n}`;
-      if (box) box.append(msg); else (el.closest('label') || el).after(msg);
+      if (box) box.append(msg); else if (table) table.before(msg); else (el.closest('label') || el).after(msg);
       el.setAttribute('aria-describedby', `${el.getAttribute('aria-describedby') || ''} ${msg.id}`.trim());
     }
     if (msg.textContent !== text) { msg.removeAttribute('translate'); msg.textContent = text; }
@@ -65,15 +70,22 @@ export function bindFields(doc, win, S, P) {
     const form = button?.form;
     if (!mine(form) || button.type !== 'submit') return;
     settle(form);
+    renew(form);
+    const named = (names) => [...form.elements].filter((el) => !el.disabled && el.type !== 'hidden' && names.split(' ').some((n) => (n.endsWith('*') ? el.name.startsWith(n.slice(0, -1)) : el.name === n)));
+    const ask = (list, full, text) => { if (list.length && !list.some(full)) list[0].setCustomValidity(text); };
+    if (button.dataset.some) ask(named(button.dataset.some), (el) => el.checked, button.dataset.says || S.some);
+    if (button.dataset.one) ask(named(button.dataset.one), (el) => el.value.trim(), S.one);
     // the fields that only some buttons need: what was set aside for the last button comes back first
     for (const el of form.querySelectorAll('[data-was-needed]')) { el.required = true; delete el.dataset.wasNeeded; }
     if (button.dataset.free === undefined) return;
     button.formNoValidate = false;
-    for (const name of button.dataset.free.split(' ')) {
-      const el = form.elements[name];
-      if (el && el.required && !asked(el)) { el.required = false; el.dataset.wasNeeded = ''; say(el, ''); }
+    for (const free of button.dataset.free.split(' ')) {
+      const el = form.elements[free.replace('!', '')];
+      if (el && el.required && (free.endsWith('!') || !asked(el))) { el.required = false; el.dataset.wasNeeded = ''; say(el, ''); }
     }
   }, true);
+  // what only a button asked for goes as soon as something is entered
+  const renew = (form) => { for (const el of form.elements) if (el.validity?.customError) { el.setCustomValidity(''); say(el, ''); } };
   let first = null;
   doc.addEventListener('invalid', (ev) => {
     const el = ev.target;
@@ -88,6 +100,7 @@ export function bindFields(doc, win, S, P) {
   }, true);
   doc.addEventListener('input', (ev) => {
     const el = ev.target;
+    if (mine(el.form)) renew(el.form);
     if (mine(el.form) && el.getAttribute('aria-invalid') === 'true' && (el.validity?.valid ?? true)) say(el, '');
   });
   doc.addEventListener('change', (ev) => {

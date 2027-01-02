@@ -113,12 +113,12 @@ function fill(n) {
   else if (el.type === 'file') { const d = new DataTransfer(); d.items.add(new File(['Name\nSynthetic Birch\n'], 'synthetic.csv', { type: el.accept.includes('pdf') ? 'application/pdf' : 'text/csv' })); el.files = d.files; }
   else if (el.tagName === 'SELECT') el.value = [...el.options].filter((o) => o.value && !o.disabled)[n % 3]?.value ?? '';
   else if (el.type === 'date') el.value = '2026-07-06';
-  else el.value = [el.inputMode === 'decimal' || el.inputMode === 'numeric' ? '1' : 'Synthetic paper', '1.00', '2026-07-06', '8810', 'name@synthetic.invalid'][n % 5];
+  else el.value = [el.inputMode === 'decimal' || el.inputMode === 'numeric' ? '1' : 'Synthetic paper', '1.00', '2026-07-06', '8810', 'name@synthetic.invalid', '2026'][n % 6];
   el.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
 }
 // every field of the forms that page.js checks: empty where an entry is needed, then an entry of the wrong form. What is then said, and where
-function faults(generic) {
+async function faults(generic) {
   const out = [];
   const beside = (el) => {
     const msg = (el.getAttribute('aria-describedby') ?? '').split(' ').map((id) => id && document.getElementById(id)).find((x) => x && x.classList.contains('msg'));
@@ -145,6 +145,7 @@ function faults(generic) {
         if (!make()) continue;  // a list without an empty entry always has one that is chosen
         change(el);
         const ok = el.checkValidity();
+        await new Promise((go) => { setTimeout(go, 0); });  // the page puts its messages into the language of the reader in a moment of its own
         const got = ok ? { says: '', near: false } : beside(el);
         out.push({ name: el.name || el.id, what, refused: !ok, ...got, generic: got.says === generic });
         el.value = el.type === 'file' ? '' : old;
@@ -264,7 +265,8 @@ const TAKEN = [...new Set([...steps('records', { customers: [...KEEP, 'take', 'f
   ...steps('sales', SALE_STEPS), ...steps('payments', SETTLE_STEPS), ...steps('paid', PAID_STEPS), ...steps('bills', BILL_STEPS), ...steps('entries', ENTRY_STEPS), ...steps('accounts', ACCOUNT_STEPS), ...steps('bankfiles', BANK_FILE_STEPS),
   ...steps('yearend', YEAR_END_STEPS), ...steps('change', CHANGE_STEPS), ...steps('inside', INSIDE_STEPS), ...steps('dividends', DIVIDEND_STEPS), ...steps('match', ['start', 'confirm', 'join', 'undo']), ...steps('review', ['decide', 'list', 'series']),
   ...steps('decision', ['confirm', 'decline', 'together']), ...steps('outlook', ['connect', 'disconnect']), '/app/processed/rename', '/app/reports/make', '/app/reports/release',
-  ...steps('inbox', ['decide', 'change', 'recheck', 'folder', 'process']), ...steps('intake', ['request', 'cancel', 'setup']), ...steps('upload', ['begin', 'finish', 'send'])])];
+  ...steps('inbox', ['decide', 'change', 'recheck', 'folder', 'process']), ...steps('intake', ['request', 'cancel', 'setup']), ...steps('upload', ['begin', 'finish', 'send']),
+  ...steps('lines', ['confirm', 'answer', 'correct']), ...steps('ledger', ['mark', 'reconcile', 'account', 'explain']), ...steps('import', ['start', 'confirm', 'early']), ...steps('extraction', ['confirm', 'confirm-page', 'choose']), ...steps('todo', ['answer', 'add'])])];
 
 const [languages, styles, widths, places] = [['en', 'zh', 'zht'], ['1', '2', '3'], [1440, 1100, 390], 4];
 const items = new Map();

@@ -23,7 +23,7 @@ const WAIT = { BALANCE_MISMATCH: 'The balances and the lines do not add up', BAL
   STATEMENT_CHANGED: 'The file of this statement changed', STATEMENT_OVERLAP: 'Another statement covers a part of the same period', COVERAGE_OVERLAP: 'Another statement covers a part of the same period' };
 const CODES = { 'E-CONFIRM-PERSON': 'only the CPA or the owner confirms a line, on this page', 'E-LINE-CHANGED': 'a line changed after this page was opened; it is marked in the list', 'E-STATEMENT-CHECK': 'the lines and the balances of the statement would not add up',
   'E-LINE-USED': 'the line belongs to an entry already; reverse that entry first', 'E-REASON-MISSING': 'choose the reason of the change', 'E-YEAR-LOCKED': 'the fiscal year is closed', 'E-INPUT-DATE': 'the day does not lie in the period of the statement',
-  'E-INPUT-AMOUNT': 'this amount is not right', 'E-INPUT-MISSING': 'say what the lines are for, or write a note', 'E-NOT-FOUND': 'this line or paper is not there', NOTHING: 'mark at least one line', SAME: 'no line was changed', 'E-INPUT-TEXT': 'write the note in a few words' };
+  'E-INPUT-AMOUNT': 'this amount is not right', 'E-INPUT-MISSING': 'say what the lines are for, or write a note', 'E-NOT-FOUND': 'this line or paper is not there', NOTHING: 'mark at least one line', SAME: 'no line was changed', EMPTY: 'the text of the line is missing', 'E-INPUT-TEXT': 'write the note in a few words' };
 const CHANGED = 'This line changed after the page was opened';
 const REPEATED = 'The same file again';
 const SECOND = 'The second reading is not done yet.';
@@ -129,7 +129,7 @@ function answerHtml(ctx, docs) {
   const doc = (d) => `<option value="${e(d.source_id)}" translate="no">${e([d.party, d.number, d.issue, minor(d.total_minor, d.currency), d.currency].filter(Boolean).join(' '))}</option>`;
   return `<div class="panel answer"><h2>Marked lines</h2><p>Mark one line or many, say what they are for, and save. An amount, a day or a text is corrected beside the original only.</p><div class="fields"><div class="field"><label for="what">What for</label><select id="what" name="class"><option value="">No change</option>${Object.entries(WHAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>`
     + `<div class="field"><label for="note">Note</label><input type="text" id="note" name="note" maxlength="400"></div>${docs.length ? `<div class="field"><label for="paper">Invoice or receipt</label><select id="paper" name="source_id"><option value="">No change</option><option value="NONE">No paper</option>${docs.map(doc).join('')}</select></div>` : ''}`
-    + `${ctx.filed ? reasonFields('', '', false) : ''}</div><button class="quiet">${icon('yes')}Save for the marked lines</button></div>`;
+    + `${ctx.filed ? reasonFields('', '', false) : ''}</div><button class="quiet" data-some="line" data-one="class note source_id">${icon('yes')}Save for the marked lines</button></div>`;
 }
 
 // one line with everything it said, who confirmed it, what it is for and the notes
@@ -152,7 +152,7 @@ function correctHtml(ctx, r) {
     const dir = l.in_minor ? 'IN' : 'OUT';
     const amount = plain(l.in_minor ?? l.out_minor);
     const k = e(l.line_no);
-    const field = (n, v, label, more = '') => `<input type="text" name="${n}_${k}" value="${e(v)}" aria-label="${label}"${more}>`;
+    const field = (n, v, label, more = '') => `<input type="text" name="${n}_${k}" value="${e(v)}" aria-label="${label}" autocomplete="off"${more} required>`;
     return `<tr><td class="num">${k}${hidden(`w_${l.line_no}`, JSON.stringify([Number(l.mark.split('.')[1]), l.date, amount, dir, l.description]))}</td><td>${field('d', l.date, 'Date', ' pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" size="10"')}</td><td>${field('t', l.description, 'Text', ' maxlength="500"')}</td>`
       + `<td><select name="r_${k}" aria-label="Direction"><option value="IN"${dir === 'IN' ? ' selected' : ''}>Money in</option><option value="OUT"${dir === 'OUT' ? ' selected' : ''}>Money out</option></select></td><td>${field('a', amount, 'Amount', ' pattern="[0-9]{1,12}([.][0-9]{1,4})?" size="12"')}</td></tr>`;
   };
@@ -183,7 +183,9 @@ const BACK = /^\?[a-zA-Z0-9=&-]{1,200}$/;
 // deps: { call(tool, input) } -> { view, text, ok, bad }
 export async function linesPost(action, form, cid, { call }) {
   const back = BACK.test(get(form, 'back')) ? get(form, 'back') : '';
-  const no = (r, view = back) => ({ view, ok: false, text: `Not done: ${lineRefusal(r)}.`, bad: r.code === 'E-LINE-CHANGED' ? r.items ?? [] : [] });
+  // why: the field of the form that the refusal speaks of; a line of a statement has its own fields
+  const PART = { date: 'd', amount: 'a', direction: 'r', description: 't' };
+  const no = (r, view = back) => ({ view, ok: false, text: `Not done: ${lineRefusal(r)}.`, bad: r.code === 'E-LINE-CHANGED' ? r.items ?? [] : [], why: r.row !== undefined ? { code: r.code, field: `${PART[r.field] ?? 't'}_${r.row}` } : r });
   if (action === 'confirm') {
     // a ticked offer goes with the mark of its line: <line>.<version>.<class>.<offer>
     const taken = new Map(form.getAll('take').map(String).filter((x) => /^[0-9a-f-]{36} [0-9]+\.[0-9]+\.[0-9]+\.[IPBTWRGD][0-9]{1,9}$/.test(x)).map((x) => [x.slice(0, x.lastIndexOf('.')), x.slice(37)]));
@@ -198,7 +200,7 @@ export async function linesPost(action, form, cid, { call }) {
     const ids = [...new Set(form.getAll('line').map(String).filter((x) => UUID_RE.test(x)))].slice(0, 500);
     if (!ids.length) return no({ code: 'NOTHING' });
     const [what, note, paper] = ['class', 'note', 'source_id'].map((k) => get(form, k));
-    if (!what && !note && !paper) return no({ code: 'E-INPUT-MISSING' });
+    if (!what && !note && !paper) return no({ code: 'E-INPUT-MISSING', field: 'class' });
     const r = await call('line_answer', { company_id: cid, line_ids: ids, ...(Object.hasOwn(WHAT, what) ? { class: what } : {}), ...(note ? { note } : {}), ...(paper ? { source_id: paper === 'NONE' ? '' : paper } : {}), ...reasonOf(form) });
     if (!r.ok) return no(r);
     return { view: back, ok: true, text: r.changed ? `Lines changed: ${r.changed}.${r.confirmed ? ` Confirmed with it: ${r.confirmed}.` : ''}` : 'Nothing changed.' };
@@ -215,11 +217,13 @@ export async function linesPost(action, form, cid, { call }) {
       const [version, date, amount, direction, description] = Array.isArray(was) ? was : [];
       const now = { date: get(form, `d_${no_}`), amount: get(form, `a_${no_}`), direction: get(form, `r_${no_}`), description: get(form, `t_${no_}`) };
       const change = Object.fromEntries(Object.entries({ date, amount, direction, description }).filter(([f, old]) => now[f] !== String(old).trim()).map(([f]) => [f, now[f]]));
+      for (const f of ['date', 'amount', 'description']) if (change[f] === '') return no({ code: f === 'description' ? 'EMPTY' : `E-INPUT-${f.toUpperCase()}`, field: f, row: Number(no_) }, view);
       if (Object.keys(change).length) lines.push({ line_no: Number(no_), version_no: version, ...change });
     }
     if (!lines.length) return no({ code: 'SAME' }, view);
     const r = await call('line_correct', { company_id: cid, statement_id: id, lines, ...reasonOf(form) });
     if (!r.ok) return no(r, view);
+    if (r.outcome === 'UNCHANGED') return no({ code: 'SAME' }, view);
     return r.balance_state && r.balance_state !== 'BALANCED' ? { view, ok: true, text: `Lines corrected: ${r.lines}. The statement still does not add up.` } : { view: '', ok: true, text: `Lines corrected: ${r.lines}. They wait for the confirmation.` };
   }
   return null;

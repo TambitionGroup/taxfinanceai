@@ -29,7 +29,7 @@ const ITEMS = [{ file_id: fileId(1), name: 'synthetic paper 1.pdf', folder: '202
   { file_id: fileId(3), name: '35-Payroll', folder: '2026/35-Payroll', revision: 'folder', step: 'LISTED', state: 'FAILED', error_code: 'E-INTAKE-FOLDER-PAYROLL' }];
 const RUN = { request_id: id(1), scope: 'INBOX', state: 'DONE', requested_at: AT, files_seen: 3, files_done: 2, files_failed: 1, items: ITEMS, folders: [{ folder: '2026/24-Invoice-Expense', year: 2026, kind: 'INVOICE_EXPENSE', files: 2, registered: 1, refused: 0, failed: 1 }, { folder: '2026/35-Payroll', year: 2026, kind: 'TIMESHEET_PAYROLL', files: 1, registered: 0, refused: 0, failed: 0, not_read: true }] };
 export const statusAnswer = (over = {}) => ({ ok: true, binding: { agent_id: id(2), bound_at: AT, webapp_registered: true }, roots: ROOTS, root_requests: [], setup: { state: 'DONE', result: { state: 'READY', folders: [{ role: 'INBOX', path: 'TaxFinanceAI/Synthetic/10-Inbox', how: 'FOUND' }, { role: 'PROCESSED', path: 'TaxFinanceAI/Synthetic/20-Processed', how: 'CREATED' }] } },
-  request: RUN, reports: [{ file_id: fileId(2), name: `${LONG}.pdf`, code: 'E_PDF_ENCRYPTED', reported_at: AT }], ...over });
+  request: RUN, reports: [{ file_id: fileId(2), name: `${LONG}.pdf`, code: 'COPY_DUPLICATES', reported_at: AT }, { file_id: fileId(3), code: 'EXPORT_UNANCHORED', reported_at: AT }], ...over });
 export const RUNNING = { request: { ...RUN, state: 'RUNNING', process_now: true }, root_requests: [{ role: 'INBOX', folder_id: 'Synthetic-Folder-9', state: 'PENDING' }] };
 export const setUp = (result, over = {}) => statusAnswer({ binding: null, roots: {}, request: null, reports: [], setup: result === undefined ? null : { state: 'DONE', result }, ...over });
 export const CHOICES = { state: 'CHOOSE', choices: [{ folder_id: 'Synthetic-Folder-3', name: LONG }, { folder_id: 'Synthetic-Folder-4', name: 'Synthetic Birch' }], folders: [{ role: 'INBOX', path: 'TaxFinanceAI/Synthetic/10-Inbox', how: 'SEVERAL' }] };
@@ -40,7 +40,7 @@ export const processedAnswer = (over = {}) => ({ ok: true, files: [copyOf(1), co
   made: [{ copy_file_id: 'Synthetic-Copy-9', name: 'Synthetic profit and loss v1.pdf', folder: '2026/50-Corp-Reports', year: 2026, at: AT }], to_copy: 2, to_rename: 4, folder_id: 'Synthetic-Folder-2', share: { state: 'ADDING', code: 'E-SHARE' }, ...over });
 
 // what the steps answer: the files that wait after a batch, the lines that a change moves in a filed year, the filed year without recorded lines
-const LINES = [{ form: 'T2', line: '700', label: 'Tax', year: 2025, stated: 100000, calculated: 90000, difference: -10000 }, { form: 'S125', line: '8810', label: 'Office', year: 2025, stated: 25000, calculated: 35000, difference: 10000 }];
+const LINES = [{ form: 'T2', line: '700', label: 'Tax', year: 2025, stated: 100000, calculated: 90000, difference: -10000 }, { form: 'GIFI', line: '8810', label: 'Office', year: 2025, stated: 25000, calculated: 35000, difference: 10000 }];
 const form = (o) => new URLSearchParams({ csrf: 'c', company_id: CID, file_id: fileId(6), revision: 'r6', ...o });
 export const said = async (action, fields, answer) => (await inboxPost(action, form(fields), CID, { call: async () => answer })).more;
 export const MOVED = await said('change', { action: 'CHANGE', to_year: '2025', to_kind: 'BANKING', reason_code: 'WRONG_DATE' }, { ok: false, code: 'E-FIGURES-CHANGE', field: 'confirm', items: LINES });

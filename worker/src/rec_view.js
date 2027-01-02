@@ -92,11 +92,11 @@ function groupHtml(ctx, group, items, r) {
   const picks = may ? items.filter(group === 'EXPLAINED' ? returnable : answerable) : [];
   const table = `<table class="wide"><tr>${picks.length ? '<th></th>' : ''}<th>About</th><th>In the documents</th><th>In the ledger</th><th class="num">Difference</th><th>Reason</th></tr>${items.map((x) => (picks.length && !picks.includes(x) ? itemHtml(ctx, x, false).replace('<tr>', '<tr><td></td>') : itemHtml(ctx, x, picks.length > 0))).join('')}</table>`;
   const reasons = Object.entries(REASON).filter(([k]) => (k !== 'RATE_ACCEPTED' || group === 'OTHER_RATE') && (k !== 'ADJUSTING_ENTRY' || r.entries?.length));
-  const acts = !picks.length ? '' : group === 'EXPLAINED' ? '<p class="row"><button name="do" value="withdraw" class="quiet">Take the reason back</button></p>'
-    : `<div class="fields"><label>Reason <select name="reason_code"><option value="">Choose the reason</option>${reasons.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>`
-      + `${r.entries?.length ? `<label>Adjusting entry <select name="adjustment_id"><option value="">None</option>${r.entries.map((n) => `<option value="${e(n.id)}" translate="no">${e(n.no)}: ${e(n.day)} ${e(n.text)} ${minor(n.amount, ctx.currency)}</option>`).join('')}</select></label>` : ''}`
-      + '<label>In own words <input name="reason" maxlength="400" autocomplete="off"></label></div>'
-      + `<p class="row"><button name="do" value="explain">${icon('yes')}Mark as explained</button>${picks.some((x) => x.state === 'PROPOSED') ? `<button name="do" value="accept" class="quiet">${icon('yes')}Accept the proposed reason</button><button name="do" value="withdraw" class="quiet">Do not accept the proposal</button>` : ''}</p>`;
+  const acts = !picks.length ? '' : group === 'EXPLAINED' ? '<p class="row"><button name="do" value="withdraw" class="quiet" data-some="key">Take the reason back</button></p>'
+    : `<div class="fields"><div class="field"><label><span>Reason</span><select name="reason_code" required><option value="">Choose the reason</option>${reasons.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label></div>`
+      + `${r.entries?.length ? `<div class="field"><label><span>Adjusting entry</span><select name="adjustment_id" data-if="reason_code:ADJUSTING_ENTRY"><option value="">None</option>${r.entries.map((n) => `<option value="${e(n.id)}" translate="no">${e(n.no)}: ${e(n.day)} ${e(n.text)} ${minor(n.amount, ctx.currency)}</option>`).join('')}</select></label></div>` : ''}`
+      + '<div class="field"><label><span>Reason in your own words</span><input type="text" name="reason" maxlength="400" autocomplete="off" data-if="reason_code:OTHER"></label><span class="hint">Needed for “Another reason”</span></div></div>'
+      + `<p class="row"><button name="do" value="explain" data-some="key">${icon('yes')}Mark as explained</button>${picks.some((x) => x.state === 'PROPOSED') ? `<button name="do" value="accept" class="quiet" data-some="key" data-free="reason_code! reason! adjustment_id!">${icon('yes')}Accept the proposed reason</button><button name="do" value="withdraw" class="quiet" data-some="key" data-free="reason_code! reason! adjustment_id!">Do not accept the proposal</button>` : ''}</p>`;
   const inner = acts ? `<form method="post" action="/app/ledger/explain">${ctx.head}${yearFields(ctx.y)}${table}${acts}</form>` : table;
   const all = r.groups?.[group] ?? items.length;
   return `<details class="group" open><summary><b>${GROUP[group]}</b><span>${e(all)}</span></summary>${inner}</details>`;
@@ -173,7 +173,7 @@ export function recHtml(r, csrf, cid, { y, client = false, asked = {} } = {}) {
 // deps: { call(tool, input) } -> { view, text, ok }
 export async function recPost(action, form, cid, { call }) {
   const view = '#reconcile';
-  const no = (r) => ({ view, ok: false, text: `Not done: ${recRefusal(r)}.` });
+  const no = (r) => ({ view, ok: false, text: `Not done: ${recRefusal(r)}.`, why: r.field === 'keys' ? { ...r, field: 'key' } : r });
   if (action === 'account') {
     const ledger = get(form, 'ledger_account');
     const r = await call('ledger_account_link', { company_id: cid, account_id: get(form, 'account_id'), ...(ledger ? { ledger_account: ledger } : {}) });

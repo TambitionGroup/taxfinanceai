@@ -27,7 +27,7 @@ export function formsOf(body) {
       continue;
     }
     if (end) {
-      if (open) { open.close = m.index; open.after = m.index + raw.length; open = null; continue; }
+      if (open) { open.close = m.index; open = null; continue; }
       if (name === 'form') form = null;
       const i = stack.findLastIndex((x) => x.name === name);
       if (i >= 0) for (const x of stack.splice(i)) x.close = m.index;
@@ -72,7 +72,7 @@ function findForm(forms, action, sent) {
 const ALSO = { note: ['reason', 'text'], reason: ['note', 'reason_code'], body: ['text', 'note'], text: ['note', 'body'], year: ['to_year', 'fiscal_year'], fiscal_year: ['year'], kind: ['to_kind'], folder_id: ['link'], account_id: ['account'], day: ['date'] };
 // Codes that name no field, with the field they always mean
 const OF_CODE = { 'E-REASON-MISSING': ['reason_code', 'reason', 'note'], 'E-INPUT-REASON': ['reason', 'note', 'reason_code'], 'E-INVOICE-REASON': ['reason', 'note', 'reason_code'], 'E-INPUT-FOLDER': ['link'], 'E-INPUT-DATE': ['day', 'date'], 'E-INPUT-AMOUNT': ['amount'], 'E-INPUT-TEXT': ['note', 'reason', 'text', 'body', 'name'],
-  'E-NAME-EXISTS': ['name', 'legal_name'], 'E-RESET-NAME-MISMATCH': ['typed_name'], 'E-ACCOUNT-NUMBER-USED': ['number', 'account_number'], 'E-NUMBER-TAKEN': ['number'], 'E-INBOX-SAME': ['to_kind', 'to_year'] };
+  'E-NAME-EXISTS': ['name', 'legal_name'], 'E-RESET-NAME-MISMATCH': ['typed_name'], 'E-ACCOUNT-NUMBER-USED': ['number', 'account_number'], 'E-NUMBER-TAKEN': ['number'], 'E-INBOX-SAME': ['to_kind', 'to_year'], NOTHING: ['line'] };
 // The field a refusal speaks of: the one it names, else the one its code always means, else the first one that the form itself needs and that is empty
 function faultOf(form, sent, refusal) {
   const shown = shownOf(form);
@@ -129,10 +129,12 @@ export function formState(body, { action, form: sent, refusal = null, says = '' 
     const text = `<span class="msg wrong" id="m-${e(id)}" translate="no">${e(says)}</span>`;
     const box = fault.around.findLast((x) => /(^|\s)(field|share)(\s|$)/.test(x.attrs.class ?? ''));
     const label = fault.around.findLast((x) => x.name === 'label');
+    const table = fault.type === 'checkbox' ? fault.around.findLast((x) => x.name === 'table') : null;  // the boxes of a list: the message stands above the list
     if (box) {
       put(box.at, box.at + box.raw.length, setAttr(box.raw, 'class', `${box.attrs.class} bad`));
       put(box.close, box.close, text);
-    } else {
+    } else if (table) put(table.at, table.at, text);
+    else {
       const at = label ? label.close + '</label>'.length : fault.tag === 'input' ? fault.at + fault.raw.length : fault.close + `</${fault.tag}>`.length;
       put(at, at, text);
     }

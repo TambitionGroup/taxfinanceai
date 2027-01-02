@@ -156,5 +156,5 @@ export const PAGES = {
   'same question': () => reviewHtml(ASKING, 'c', CID, { view: 'REVIEW', filter: 'FINDING' }, press.Y).body, 'decisions': () => decisionsHtml({ ok: true, decisions: [LENT(1), LENT(2), LENT(3, { subject_current: 'CHANGED' })] }, CID, 'c').body,
   'statements to confirm': stated(looked.waiting(LONG)), 'statement beside its original': stated(looked.BESIDE, { statement: looked.STATEMENT }), 'history of a bank line': stated(looked.PAST, { line: looked.LINE }),
   'invoice in review': reviewed(looked.inHand(LONG)), 'invoices in order': reviewed(looked.inOrder(LONG), { filter: 'CLEAR' }), 'invoices from files': () => marksHtml(looked.fromFiles(LONG), { from: 0 }, CID, 'EXPENSE'),
-  'bank files': banked([...kept.REASONS.map((x) => kept.fileOf(x, { name: `${LONG}.qfx` })), kept.TAKEN, kept.REPEATED, kept.ASIDE]),
+  'bank files': banked([...kept.REASONS.map((x, i) => kept.fileOf(x, { name: `${LONG}.qfx`, source_id: id(300 + i) })), kept.TAKEN, kept.REPEATED, kept.ASIDE]),
 };

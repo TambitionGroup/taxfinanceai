@@ -110,11 +110,11 @@ function oneHtml(ctx, r) {
 function earlyHtml(ctx, rows) {
   if (!rows.length) return '';
   const open = rows.filter((x) => !x.answer);
-  const button = (v, quiet) => `<button name="answer" value="${v}"${quiet ? ' class="quiet"' : ''}>${ANSWER[v]}</button>`;
+  const button = (v, quiet, box) => `<button name="answer" value="${v}"${quiet ? ' class="quiet"' : ''}${box ? ' data-some="row all"' : ''}>${ANSWER[v]}</button>`;
   const table = (list, box) => `<table class="wide"><tr>${box ? '<th>Choose</th>' : ''}<th>Date</th><th>Account</th><th>Description</th><th class="num">Debit</th><th class="num">Credit</th>${box ? '' : '<th>Answer</th>'}</tr>${list.map((x) => `<tr>${box ? `<td><input type="checkbox" name="row" value="${e(x.key)}" aria-label="Choose this row"></td>` : ''}<td>${e(x.day)}</td><td>${data(x.account)}</td><td>${data(x.text ?? '')}</td>${num(x.debit, 'CAD')}${num(x.credit, 'CAD')}${box ? '' : `<td><span>${ANSWER[x.answer]}</span></td>`}</tr>`).join('')}</table>`;
   const why = ctx.filed ? reasonAsk() : '';
   return `<section class="panel" id="early"><h2>Rows before the first fiscal year</h2><p>These rows of the account transactions are dated before the first day of the first fiscal year. Decide whether they count in this year or belong to the opening balance.</p>`
-    + `${open.length ? `<form method="post" action="/app/import/early">${ctx.head}${table(open, true)}${why}<p><label><input type="checkbox" name="all" value="true" data-marks="row"> All rows without an answer</label></p><div class="row">${button('YEAR', false)}${button('OPENING', true)}</div></form>` : '<p>Every row has its answer.</p>'}`
+    + `${open.length ? `<form method="post" action="/app/import/early">${ctx.head}${table(open, true)}${why}<p><label><input type="checkbox" name="all" value="true" data-marks="row"> All rows without an answer</label></p><div class="row">${button('YEAR', false, true)}${button('OPENING', true, true)}</div></form>` : '<p>Every row has its answer.</p>'}`
     + `${rows.length > open.length ? `<details><summary>Answered rows (${rows.length - open.length})</summary>${table(rows.filter((x) => x.answer), false)}<form method="post" action="/app/import/early">${ctx.head}${rows.filter((x) => x.answer).slice(0, 1000).map((x) => hidden('row', x.key)).join('')}${why}<p>Change the answer of all these rows</p><div class="row">${button('YEAR', true)}${button('OPENING', true)}</div></form></details>` : ''}</section>`;
 }
 
@@ -141,7 +141,7 @@ export function importHtml(r, csrf, cid, { y, years = [] } = {}) {
 
 // deps: { call(tool, input) } -> { view, text, ok }
 export async function importPost(action, form, cid, { call }) {
-  const no = (r, view = '') => ({ view, ok: false, text: `Not done: ${importRefusal(r)}.` });
+  const no = (r, view = '') => ({ view, ok: false, text: `Not done: ${importRefusal(r)}.`, why: r });
   if (action === 'start') {
     const r = await call('year_import', { company_id: cid, ...yearOf(form), ...reasonOf(form) });
     if (!r.ok) return no(r);

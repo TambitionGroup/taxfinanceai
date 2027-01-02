@@ -8,6 +8,7 @@ import { formState, formsOf, reasonIn } from '../src/form_state.js';
 import { makeTranslator } from '../src/lang.js';
 import { ZH_FORMS } from '../src/zh.js';
 import { PAGES } from './all_pages.mjs';
+import { untranslated } from './chinese.mjs';
 
 const HIDDEN = new Set(['hidden', 'submit', 'button', 'reset', 'image']);
 const shown = (f) => f.controls.filter((c) => c.name && !HIDDEN.has(c.type) && !('disabled' in c.attrs));
@@ -20,6 +21,7 @@ test('a refused form of any page comes back with what was typed and with the rea
   const wrong = [];
   for (const [name, page] of Object.entries(PAGES)) {
     const body = page('en');
+    if (body.includes('id="refused-field"')) continue;  // it came back refused already
     const forms = formsOf(body);
     forms.forEach((f, at) => {
       if ('data-form' in f.attrs || 'data-upload' in f.attrs || f.attrs.method !== 'post') return;
@@ -43,6 +45,12 @@ test('a refused form of any page comes back with what was typed and with the rea
   }
   assert.deepEqual([...new Set(wrong)], []);
   assert.ok(n > 100, String(n));
+});
+
+test('every sentence of every page has its Chinese', () => {
+  const left = new Map();
+  for (const [name, page] of Object.entries(PAGES)) for (const t of untranslated(page('en'))) left.set(t, name);
+  assert.deepEqual([...left].map(([t, name]) => `${name} | ${t}`), []);
 });
 
 test('a refusal without a field stands beside the field that its code means, and otherwise only above the page', () => {

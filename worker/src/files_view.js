@@ -228,14 +228,14 @@ const seenOf = (form) => get(form, 'seen').split(',').map((x) => x.split(' ')).m
 // the files that a batch left, each with what speaks against it
 export const waitingHtml = (list) => (list?.length ? `<section class="panel"><h2>These files wait for you</h2><table><tr><th>File</th><th>Reason</th></tr>${list.map((f) => `<tr><td>${driveFile(f.file_id, f.name)}</td><td><ul class="findings">${f.findings.map(findingHtml).join('')}</ul></td></tr>`).join('')}</table></section>` : '');
 // a change that moves figures of a reviewed or filed year: the lines first, then the same form with the confirmation
-const figuresHtml = (r, form, w) => `<section class="panel"><h2>These figures change</h2><p>The year was reviewed or its return is filed. With this change the lines read as follows:</p>${changedLines(r.items ?? [])}<form method="post" action="/app/inbox/change">${['csrf', 'company_id', 'back', 'q_year', 'q_folder', 'q_state', 'k_side'].filter((k) => get(form, k)).map((k) => hidden(k, get(form, k))).join('')}`
+const figuresHtml = (r, form, w) => `<section class="panel"><h2>These figures change</h2><p>The year was reviewed or its return is filed. With this change the lines read as follows:</p>${changedLines(r.items ?? [], get(form, 'company_id'))}<form method="post" action="/app/inbox/change">${['csrf', 'company_id', 'back', 'q_year', 'q_folder', 'q_state', 'k_side'].filter((k) => get(form, k)).map((k) => hidden(k, get(form, k))).join('')}`
   + `${Object.entries({ file_id: w.file_id, revision: w.revision, action: w.action, to_year: w.year ?? '', to_kind: w.kind ?? '', reason: w.reason ?? '', reason_code: w.reason_code ?? '', confirm: 'yes' }).map(([k, v]) => hidden(k, v)).join('')}<button>${icon('yes')}Change it with these figures</button></form></section>`;
 // The buttons of the Inbox page. deps: { call(tool, input) } -> { page, view, text, ok, woke: { tool, r } }
 export async function inboxPost(action, form, cid, { call }) {
   const q = Object.fromEntries(['year', 'folder', 'state'].map((k) => [k, get(form, `q_${k}`)]).filter(([, v]) => v));
   const page = BACK.includes(get(form, 'back')) ? get(form, 'back') : 'inbox';  // the page the form stands on
   const view = page === 'inbox' ? query(filesQuery({ searchParams: new URLSearchParams(q) })) : backView(form);
-  const no = (r) => ({ view, page, ok: false, text: `Not done: ${filesRefusal({ ...r, empty: r.field && !get(form, r.field) })}.`, more: refusedHtml(r), why: r });
+  const no = (r) => ({ view, page, ok: false, text: `Not done: ${filesRefusal({ ...r, empty: r.field && !get(form, r.field) })}.`, more: refusedHtml(r, cid), why: r });
   if (action === 'recheck') {
     const r = await call('inbox_recheck', { company_id: cid, file_id: get(form, 'file_id'), ...(get(form, 'note') ? { note: get(form, 'note') } : {}) });
     return r.ok ? { view, page, ok: true, text: 'The review is requested. The CPA sees the file as waiting for review.', woke: { tool: 'inbox_recheck', r } } : no(r);
@@ -263,7 +263,7 @@ export async function inboxPost(action, form, cid, { call }) {
     const r = await call('inbox_decide', { company_id: cid, decision: 'ACCEPT', all: true, kind: get(form, 'kind'), ...(q.year ? { year: q.year } : {}), ...(q.folder ? { folder: q.folder } : {}), files: seenOf(form), ...reasonOf(form) });
     if (!r.ok) return no(r);
     const w = r.files ? await call('intake_request', { company_id: cid, entry: 'PROCESS_INBOX' }) : {};
-    return { view, page, ok: true, more: waitingHtml(r.waiting) + filedHtml(r.filed), text: !r.files ? 'No file was accepted.' : r.files === 1 ? '1 file is accepted and being processed.' : `${r.files} files are accepted and being processed.`, ...(w.ok ? { woke: { tool: 'intake_request', r: w } } : {}) };
+    return { view, page, ok: true, more: waitingHtml(r.waiting) + filedHtml(r.filed, cid), text: !r.files ? 'No file was accepted.' : r.files === 1 ? '1 file is accepted and being processed.' : `${r.files} files are accepted and being processed.`, ...(w.ok ? { woke: { tool: 'intake_request', r: w } } : {}) };
   }
   if (action !== 'decide' || !UUID_RE.test(cid)) return null;
   const decision = get(form, 'decision');
@@ -271,5 +271,5 @@ export async function inboxPost(action, form, cid, { call }) {
   const r = await call('inbox_decide', { company_id: cid, decision, ...(all ? { all: true, ...(q.year ? { year: q.year } : {}), ...(q.folder ? { folder: q.folder } : {}), files: seenOf(form) } : { files: [{ file_id: get(form, 'file_id'), revision: get(form, 'revision') }] }),
     ...reasonOf(form) });
   if (!r.ok) return no(r);
-  return { view, page, ok: true, more: waitingHtml(r.waiting) + filedHtml(r.filed), text: !r.files ? 'No file was accepted.' : decision === 'REJECT' ? 'The file is rejected. The client has a to-do with your note.' : decision === 'CORRECT' ? 'The correction is requested. The client has a to-do with your note.' : r.files === 1 ? 'The file is accepted.' : `${r.files} files are accepted.` };
+  return { view, page, ok: true, more: waitingHtml(r.waiting) + filedHtml(r.filed, cid), text: !r.files ? 'No file was accepted.' : decision === 'REJECT' ? 'The file is rejected. The client has a to-do with your note.' : decision === 'CORRECT' ? 'The correction is requested. The client has a to-do with your note.' : r.files === 1 ? 'The file is accepted.' : `${r.files} files are accepted.` };
 }

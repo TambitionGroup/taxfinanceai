@@ -43,7 +43,7 @@ import { logHtml } from './log_view.js';
 import { deviceAsset, deviceHtml } from './device_view.js';
 import { UPLOAD_CSP, storeNotice, uploadPost, uploadScript } from './upload_view.js';
 import { CONFIRM_FRAME_SRC, attestInput, attestScript, chooseInput, confirmInput, confirmListHtml, confirmPageInput,
-  confirmRecordHtml, confirmScript, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
+  confirmRecordHtml, exceptionsHtml, heldPaper, reviewRefusal, traceHtml, workpaperHtml, workpapersHtml } from './review_view.js';
 import { valid as fieldValid, message as fieldMessage } from './field_check.js';
 import { costsHtml, costsPost } from './costs_view.js';
 import { gstHtml, gstPost } from './gst_view.js';
@@ -391,11 +391,6 @@ async function answerWeb(request, { db, env, fetchImpl, origin, wake, seal, sync
       'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   }
 
-  if (request.method === 'GET' && path === '/app/assets/confirm.js') {
-    // FU-11 item 0, S06: the field rule check of the Confirmation view's F-077 box (no company data)
-    return new Response(confirmScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',
-      'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
-  }
   if (request.method === 'GET' && path === '/app/assets/attest.js') {
     // FU-32, R1A2-REV-007: the field rule check of the Trace view's attestation reason, F-157 (no company data)
     return new Response(attestScript(), { status: 200, headers: { 'content-type': 'text/javascript; charset=utf-8',

@@ -21,7 +21,7 @@
 // here posts, pays or files; the only writes are the user's confirmation or rejection of a value and the user's
 // attestation of an entered figure.
 import { escapeHtml as e, UUID_RE, fileUrl } from './util.js';
-import { makeFieldCheck } from './field_check.js';
+import { makeFieldCheck, rule } from './field_check.js';
 import { FIELD_RULES } from './field_rules.js';
 import { SCRIPT_HEAD, icon, money, unknown, when, words } from './look.js';
 
@@ -150,7 +150,7 @@ function chooseHtml(rec, csrf, cid) {
   const rows = list.slice(0, 200).map((d, i) => `<tr><td>${e(keyText(d.key))}${hidden(`key_${i}`, d.key)}</td><td>${shown(first(d))}<br>${pick(d, i, 'FIRST', 'First reading')}</td><td>${shown(d.second, d.key === 'kind')}<br>${pick(d, i, 'SECOND', 'Second reading')}</td></tr>`).join('');
   return `<section class="panel" id="choose"><h2>Two readings differ</h2><p>Compare each value with the document and choose the reading that is right. Both readings stay in the history.</p>`
     + `<form method="post" action="/app/extraction/choose">${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('record_id', rec.record_id)}<table><tr><th>Field</th><th>First reading</th><th>Second reading</th></tr>${rows}</table>`
-    + `${list.length > 200 ? '<p>The first 200 differences are shown. The others follow after this choice.</p>' : ''}<p><button>${icon('yes')}Use the chosen values</button></p></form></section>`;
+    + `${list.length > 200 ? '<p>The first 200 differences are shown. The others follow after this choice.</p>' : ''}<p><button data-some="take_*" data-says="Choose the right reading of at least one value.">${icon('yes')}Use the chosen values</button></p></form></section>`;
 }
 export function chooseInput(form) {
   const rec = String(form.get('record_id') ?? '');
@@ -188,17 +188,16 @@ function pageForm(pg, list, rec, csrf, cid, view) {
   const id = `${rec.record_id}-${pg}`;
   const where = pg ? `on page ${pg}` : 'of this reading';
   const seen = pg > 1
-    ? `<label><input type="checkbox" name="page_seen" value="${e(pg)}" id="pp-${e(id)}" data-page="${e(pg)}"> `
+    ? `<label><input type="checkbox" name="page_seen" value="${e(pg)}" data-need="Go to page ${e(pg)} and compare the value there first." required> `
       + `I went to page ${e(pg)} of the document${view ? ` (<a href="${e(view)}" rel="noopener noreferrer" `
       + 'target="_blank">open it in Google Drive</a>)' : ''} and compared the values there</label><br>`
-      + `<span class="msg" data-for="pp-${e(id)}"></span>`
     : '';
   return `<form method="post" action="/app/extraction/confirm-page" class="confirm-page" id="page-${e(pg)}">`
     + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('record_id', rec.record_id)}`
     + `${hidden('values', list.map((v) => `${v.value_id}:${v.value_sha256}`).join(' '))}${seen}`
-    + `<label><input type="checkbox" name="confirm" value="true" id="cp-${e(id)}" data-rule="F-077"> `
+    + `<label><input type="checkbox" name="confirm" value="true" data-rule="F-077" data-need="${e(rule('F-077').message)}" required> `
     + `I compared all ${e(n)} waiting values ${e(where)} with the document; every one matches</label> `
-    + `<span class="msg" data-for="cp-${e(id)}"></span> <button>${icon('yes')}Confirm all ${e(n)} values ${e(where)}</button></form>`;
+    + `<button>${icon('yes')}Confirm all ${e(n)} values ${e(where)}</button></form>`;
 }
 
 function valueRows(rec, csrf, cid, view) {
@@ -220,19 +219,17 @@ function valueRow(v, rec, csrf, cid, view) {
     ? `<p class="warn"><strong>This value is on page ${e(pg)}.</strong> The document frame opens at page 1: go to page `
       + `${e(pg)} in the frame${view ? ` or <a href="${e(view)}" rel="noopener noreferrer" target="_blank">in Google Drive</a>` : ''} `
       + 'and compare the value there.</p>'
-      + `<label><input type="checkbox" name="page_seen" value="${e(pg)}" id="p-${e(v.value_id)}" data-page="${e(pg)}"> `
+      + `<label><input type="checkbox" name="page_seen" value="${e(pg)}" data-need="Go to page ${e(pg)} and compare the value there first." required> `
       + `I went to page ${e(pg)} of the document and compared the value there</label><br>`
-      + `<span class="msg" data-for="p-${e(v.value_id)}"></span>`
     : '';
   const form = pending(v)
     ? `<form method="post" action="/app/extraction/confirm" class="confirm-value" id="v-${e(v.value_id)}">`
       + `${hidden('csrf', csrf)}${hidden('company_id', cid)}${hidden('record_id', rec.record_id)}`
       + `${hidden('value_id', v.value_id)}${hidden('value_sha256', v.value_sha256)}${pageBox}`
-      + `<label><input type="checkbox" name="confirm" value="true" id="c-${e(v.value_id)}" data-rule="F-077"> `
+      + `<label><input type="checkbox" name="confirm" value="true" data-rule="F-077" data-need="${e(rule('F-077').message)}" required> `
       + 'This value matches the document</label> '
-      + `<span class="msg" data-for="c-${e(v.value_id)}"></span> `
       + `<button name="decision" value="CONFIRM">${icon('yes')}Confirm</button> `
-      + `<button class="quiet" name="decision" value="REJECT">${icon('no')}Does not match</button></form>`
+      + `<button class="quiet" name="decision" value="REJECT" data-free="confirm page_seen">${icon('no')}Does not match</button></form>`
     : '';
   // OD-109: a value used without the user's confirmation can still be rejected here
   const undo = !form && rec.second_reading?.holds && v.present && v.state === 'VALIDATED'
@@ -251,9 +248,13 @@ function valueRow(v, rec, csrf, cid, view) {
     + `<td>${form}${state}${undo}</td></tr>`;
 }
 
+// names whose letters stand for something
+const KEY_NAME = { rc_account: 'Corporation income tax account (RC)', gst_hst_account: 'GST/HST account (RT)', payroll_account: 'Payroll account (RP)', gst_effective_date: 'GST/HST registration in force from', gst_frequency: 'GST/HST reporting period', email: 'E-mail' };
+export const keyLabels = () => Object.values(KEY_NAME);
 // closing_balance -> Closing balance; line.2.amount -> Line 2: amount
 export function keyText(key) {
   const t = String(key ?? '');
+  if (Object.hasOwn(KEY_NAME, t)) return KEY_NAME[t];
   const m = t.match(/^line\.([0-9]+)\.(.+)$/);
   const w = (m ? m[2] : t).replace(/[_.]/g, ' ');
   return m ? `Line ${m[1]}: ${w}` : w.replace(/^./, (x) => x.toUpperCase());
@@ -271,7 +272,7 @@ export function confirmRecordHtml(r, csrf, cid) {
       + `<p><a href="${e(view)}" rel="noopener noreferrer" target="_blank">Open the Processed copy in Google Drive</a></p>`
     : '<p>The Processed copy cannot be shown.</p>';
   const rows = valueRows(rec, csrf, cid, view);
-  const lim = (rec.limitations ?? []).map((x) => e(words(x))).join(', ');
+  const lim = (rec.limitations ?? []).map((x) => `<span translate="no">${e(x)}</span>`).join(', ');
   const left = (rec.values ?? []).filter(pending).length;
   return {
     status: 200,
@@ -279,7 +280,7 @@ export function confirmRecordHtml(r, csrf, cid) {
       : 'nothing waits for you here'}. `
       + `<a href="/app/c/${e(cid)}/confirm">All readings</a></p>`
       + (rec.state === 'SUPERSEDED' ? '' : acceptanceHtml(rec.second_reading, rec.kind))
-      + (lim ? `<p class="notice warn">Limitations of this reading: ${lim}.</p>` : '')
+      + (lim ? `<p class="notice warn"><span>Limitations of this reading</span>: ${lim}</p>` : '')
       + (rec.state === 'SUPERSEDED' ? '<p class="notice warn">A newer reading replaced this record; nothing here can be confirmed.</p>' : '')
       + `<div class="review"><div class="document">${doc}</div><div>${chooseHtml(rec, csrf, cid)}`
       + `<table><tr><th>Field</th><th>Value</th><th>Where on the page</th><th>Your decision</th></tr>${rows}</table>`
@@ -288,45 +289,8 @@ export function confirmRecordHtml(r, csrf, cid) {
       + 'read again through your AI assistant; it is never edited.</p>'
       + `<details><summary>Technical details</summary><dl><dt>Read by</dt><dd>${e(rec.method)} (${e(rec.method_version)})</dd>`
       + `<dt>Binding</dt><dd>${e(rec.binding)}${rec.binding_reason ? ` (${e(rec.binding_reason)})` : ''}</dd><dt>State</dt><dd>${e(rec.state)}: ${e(rec.review)}</dd>`
-      + `<dt>Revision of the copy</dt><dd>${e(rec.copy_revision)}</dd></dl></details></div></div>`
-      + '<script type="module" src="/app/assets/confirm.js"></script>',
+      + `<dt>Revision of the copy</dt><dd>${e(rec.copy_revision)}</dd></dl></details></div></div>`,
   };
-}
-
-// The browser part: the same check code and rule file; the F-077 box must be ticked to confirm (not to reject)
-function bindConfirmForms(FC) {
-  for (const form of document.querySelectorAll('form.confirm-value, form.confirm-page')) {
-    const box = form.querySelector('input[data-rule="F-077"]');
-    const check = () => {
-      const ok = FC.valid(box.dataset.rule, box.checked);
-      const msg = form.querySelector(`.msg[data-for="${CSS.escape(box.id)}"]`);
-      if (msg) msg.textContent = ok ? '' : FC.message(box.dataset.rule);
-      box.setAttribute('aria-invalid', ok ? 'false' : 'true');
-      return ok;
-    };
-    box.addEventListener('change', check);
-    // R1A2-REV-010: a value on a later page also needs the page box
-    const page = form.querySelector('input[name="page_seen"]');
-    const checkPage = () => {
-      if (!page) return true;
-      const msg = form.querySelector(`.msg[data-for="${CSS.escape(page.id)}"]`);
-      if (msg) msg.textContent = page.checked ? '' : `Go to page ${page.dataset.page} and compare the value there first.`;
-      page.setAttribute('aria-invalid', page.checked ? 'false' : 'true');
-      return page.checked;
-    };
-    if (page) page.addEventListener('change', checkPage);
-    form.addEventListener('submit', (ev) => {
-      if (ev.submitter && ev.submitter.value === 'REJECT') return;
-      const a = check();
-      const b = checkPage();
-      if (!a || !b) ev.preventDefault();
-    });
-  }
-}
-
-export function confirmScript() {
-  return `${SCRIPT_HEAD}const FC = (${makeFieldCheck.toString()})(${JSON.stringify(FIELD_RULES)});\n`
-    + `(${bindConfirmForms.toString()})(FC);\n`;
 }
 
 // The POST's input to extraction_confirm, or a refusal: the decision, and for CONFIRM the ticked F-077 box

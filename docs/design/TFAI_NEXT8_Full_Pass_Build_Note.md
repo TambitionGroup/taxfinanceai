@@ -15,7 +15,7 @@ The state of every single page, button, field, link and figure stands in [`TFAI_
 | Block | Content | State |
 |---|---|---|
 | 1 | Inbox and Processed, the box for uploads, the set-up of the folders; messages beside the field for every form of the program (R-289) | In the code |
-| 2 | Bank statements, the lines and their confirmation, statement beside its original, reading beside its picture, accounts of the ledger | Open |
+| 2 | Bank statements, the lines and their confirmation, statement beside its original, reading beside its picture, accounts of the ledger, import of a year, to-dos | In the code |
 | 3 | Invoices: review, list, costs, office and vehicles, exchange rates | Open |
 | 4 | Home, overview, tasks, messages, decisions, calendar, status | Open |
 | 5 | Payroll, one pay period, tax slips, sales tax, notices of the CRA | Open |
@@ -41,9 +41,19 @@ Before, most forms of the steps 1 to 6 relied on the words of the browser, in th
 - The link of a folder in Google Drive is checked while it is entered.
 - The box for uploads names what is missing beside the year, the kind or the files. Each file that is refused says why in its own line.
 - The address `/app/intake/bind` is gone. No page had a button for it; the set-up of the company does its work.
+- What the automation agent reports about a file is said in a sentence and with what follows from it, not as a code.
+- The lines of a filed return that a change moves lead to the comparison of that year.
 
-## 4. Tests
+## 4. Bank statements, confirmation, ledger and import (block 2)
+
+- A list with boxes says "Mark at least one entry of the list first." above the list when nothing is marked; before, the press was sent and came back with a sentence above the page.
+- A correction of a bank line needs at least one of date, amount, text or payee; the message stands at the first of them. When the server refuses one row, the message stands at the field of that row.
+- A page of a document is confirmed after its box is ticked; the message at the box names the page to go to. The old script of this page is gone; the shared one does its work.
+- The labels of every value that a reading can give are complete in Chinese. What an AI writes about a reading is shown as its own words and is not translated.
+- The page of the import, the ledger, the reconciliation, the exceptions and the to-dos use the same fields and messages.
+
+## 5. Tests
 
 - `worker/test/all_pages.mjs` gives every page of the program with invented answers of the database, in groups. `tests/test_standard.py` opens each in a real browser, presses every link and button, reaches every field with the keyboard, measures the page in three languages, three styles and three widths, and compares what it finds with the list of the standard.
 - New in it: every field is left empty and filled with something wrong. What is then said must stand beside the field, in the language of the page, and not in the words of the browser.
-- `worker/test/fields.test.mjs` sends every form of every page, lets it be refused for each of its fields, and looks for the message beside that field and for what was typed.
+- `worker/test/fields.test.mjs` sends every form of every page, lets it be refused for each of its fields, and looks for the message beside that field and for what was typed. It also looks for a sentence without its Chinese on every page.
