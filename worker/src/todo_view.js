@@ -14,7 +14,8 @@ export const todoLabels = () => [CODES, STATE, MAIL, Object.fromEntries(TITLES)]
 
 // the titles the system writes: our words, then the name of the file or the invoice
 const TITLES = [['Correct the file in the Inbox: ', 'Correct the file in the Inbox'], ['Send a corrected invoice: ', 'Send a corrected invoice'], ['Invoice rejected: ', 'Invoice rejected'],
-  ['File rejected: ', 'File rejected'], ['Enter the office areas again: fiscal year ', 'Enter the office areas again, fiscal year']];
+  ['File rejected: ', 'File rejected'], ['Enter the office areas again: fiscal year ', 'Enter the office areas again, fiscal year'],
+  ['Statement missing: ', 'Statement missing'], ['Invoice or receipt missing: ', 'Invoice or receipt missing']];
 export function titleHtml(t) {
   const own = t.kind === 'MANUAL' ? null : TITLES.find(([k]) => t.title.startsWith(k));
   return own ? `<span>${own[1]}</span>: ${data(t.title.slice(own[0].length))}` : data(t.title);
@@ -28,11 +29,12 @@ const answer = (csrf, cid, t) => post('answer', csrf, cid, t, `<div class="field
   + `<details><summary>Postpone</summary>${post('answer', csrf, cid, t, `${hidden('answer', 'LATER')}<div class="fields">${field('Postpone to', (id) => `<input type="date" id="${id}" name="later_on" required>`, 'You are reminded again on this day')}${text('note', 'Note', { optional: true, max: 1000 })}</div><p><button class="quiet">${icon('later')}Postpone</button></p>`)}</details>`;
 
 // the section of the Worklist: what the client has to do, and what was closed
-export function todosHtml(r, csrf, cid, owner) {
+// store: the files of the company are uploaded on the website; no mail is written for it, the notice on the phone and the number in the menu tell the user
+export function todosHtml(r, csrf, cid, owner, store = '') {
   if (!r?.ok) return '';
   const mail = r.mail ? `<p class="hint">${r.mail.state === 'SENT' ? `<span>${MAIL.SENT}</span>: ${e(when(r.mail.at))}` : MAIL[r.mail.state] ?? ''}</p>` : '';
-  const open = r.open.map((t) => `<section class="card todo"><h3>${titleHtml(t)}</h3><p><small>${e(when(t.created_at))}</small></p>${about(t)}${said(t)}${t.state === 'ANSWERED' ? '<p>The CPA reviews the answer.</p>' : ''}${answer(csrf, cid, t)}</section>`).join('');
-  const add = owner ? `<details${r.open.length ? '' : ' open'}><summary>Give the client a to-do</summary>${addForm(csrf, cid)}${r.client ? '<p class="hint">The client is reminded by e-mail.</p>' : '<p class="hint">This company has no active client account, so no e-mail is sent.</p>'}</details>` : '';
+  const open = r.open.map((t) => `<section class="card todo"><h3>${titleHtml(t)}</h3><p><small>${e(when(t.created_at))}</small></p>${about(t)}${said(t)}${t.state === 'ANSWERED' ? '<p>The CPA reviews the answer.</p>' : ''}${t.kind === 'PAPER' && t.state !== 'ANSWERED' ? `<p><a class="button" href="/app/c/${e(cid)}/inbox#upload">${icon('inbox')}Add the document</a> <small>This request ends by itself as soon as the document is read.</small></p>` : ''}${answer(csrf, cid, t)}</section>`).join('');
+  const add = owner ? `<details${r.open.length ? '' : ' open'}><summary>Give the client a to-do</summary>${addForm(csrf, cid)}${r.client && store ? '<p class="hint">The client sees it at the next sign-in, and at once as a notice on every device where notices are switched on. No e-mail is written.</p>' : r.client ? '<p class="hint">The client is reminded by e-mail.</p>' : '<p class="hint">This company has no active client account, so no e-mail is sent.</p>'}</details>` : '';
   const closed = r.closed.length ? `<details><summary>Closed (${r.closed.length})</summary><table><tr><th>To-do</th><th>Answer</th><th>Closed</th></tr>${r.closed.map((t) => `<tr><td>${titleHtml(t)}</td><td>${t.answer ? `<span>${STATE[t.answer] ?? ''}</span>` : ''}${t.note ? `: ${data(t.note)}` : ''}</td><td>${e(when(t.closed_at))}</td></tr>`).join('')}</table></details>` : '';
   return `<h2 id="todos">${owner ? 'To-dos of the client' : 'Your to-dos'}</h2>${open || '<p>No open to-do.</p>'}${mail}${add}${closed}`;
 }

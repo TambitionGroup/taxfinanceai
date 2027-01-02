@@ -1,0 +1,38 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:document_open",
+ "title": "document_open",
+ "description": "Open one document of the company by its file_id or source_id, in the storage of the platform. A document of another company and a number that does not exist get the same answer.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "file_id": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "source_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

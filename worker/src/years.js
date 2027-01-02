@@ -22,10 +22,10 @@ export const keepYear = (kept, cid, name) => [[cid, name], ...Object.entries(kep
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const day = (iso, lang) => {
   const [y, m, d] = iso.split('-').map(Number);
-  return lang === 'zh' ? `${y}年${m}月${d}日` : `${d} ${MONTHS[m - 1]} ${y}`;
+  return lang !== 'en' ? `${y}年${m}月${d}日` : `${d} ${MONTHS[m - 1]} ${y}`;
 };
 // a fiscal year as every page names it: 2025 (10 June 2025 to 31 May 2026)
-export const yearLabel = (y, lang = 'en') => (lang === 'zh' ? `${y.name}（${day(y.start, lang)}至${day(y.end, lang)}）` : `${y.name} (${day(y.start, lang)} to ${day(y.end, lang)})`);
+export const yearLabel = (y, lang = 'en') => (lang !== 'en' ? `${y.name}（${day(y.start, lang)}至${day(y.end, lang)}）` : `${y.name} (${day(y.start, lang)} to ${day(y.end, lang)})`);
 // the name alone, for a line of a page
 export const yearName = (y) => `<span>Fiscal year</span> <span translate="no">${e(y?.name ?? y)}</span>`;
 // what a call says about one year, the fields of a form that say it, and what such a form gave

@@ -66,7 +66,7 @@ npx wrangler login
 npx wrangler kv namespace create OAUTH_KV        # put the printed id into wrangler.toml [[kv_namespaces]]
 ```
 
-1. **Variables.** In `wrangler.toml`, set `PUBLIC_ORIGIN` (for example `https://taxfinanceai.<account>.workers.dev`). It is not a secret.
+1. **Variables.** In `wrangler.toml`, set `PUBLIC_ORIGIN` (for example `https://taxfinanceai.<account>.workers.dev`). It is not a secret. `FORMER_ORIGIN` stays empty until the address changes (§3.1).
 2. **Secrets.**
 
    ```sh
@@ -83,10 +83,33 @@ npx wrangler kv namespace create OAUTH_KV        # put the printed id into wrang
 
    Secrets of the H-1 release that are no longer used (`TICKET_SECRET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) are deleted with `npx wrangler secret delete <name>` if they were ever set.
 
+### 3.1 Changing the web address (TFAI-DEC-NEXT-006, R-239)
+
+The address of an installation is a value of its configuration and stands nowhere in the program. To change it:
+
+1. In Cloudflare, add the new address to the Worker as a *custom domain* (Workers & Pages → the Worker → Settings → Domains & Routes). The former address stays connected.
+2. In Google Cloud, add the redirect URIs of §4 for the new address. Keep those of the former address until step 5.
+3. In the production `wrangler.toml` set `PUBLIC_ORIGIN` to the new address and `FORMER_ORIGIN` to the one used so far, then deploy (§5) and read `<PUBLIC_ORIGIN>/healthz`.
+4. Open a page at the former address: it leads to the same page at the new one, where a person signs in once. Install the app again from the new address and switch its notifications on again there; an installed app belongs to the address it was installed from.
+5. The assistants and the Drive agent go on at the former address (`/mcp`, `/agent`). Move each to the new address when it suits: add the connector again with `<PUBLIC_ORIGIN>/mcp`, and enter the new address as `TFAI_K2_URL` in the Script Properties of the agent. After the last one, set `FORMER_ORIGIN` to empty, deploy, and remove the former redirect URIs.
+
+A sign-in that was started at the former address starts again at the new one; no code of Google is passed on between the two.
+
+### 3.2 The platform: its Drive, its keys and its AI (TFAI-DEC-NEXT-006)
+
+Only the installation that is the platform needs these; the other two editions leave them out.
+
+1. **Two more secrets.** `npx wrangler secret put STORE_KEY` (64 hex characters, `openssl rand -hex 32`): it encrypts the permission of the platform's Drive accounts, the own AI keys of CPAs and users, and the nightly copies of the files. **Keep one copy with the offline backup key**: without it the copies cannot be read. `npx wrangler secret put AI_KEY`: the key of the AI service for the platform's AI. Without `AI_KEY` nothing is read by the platform's AI; own keys still work.
+2. **Two Google accounts.** On the page Administration connect the account that keeps the files, then another account for the encrypted copies. The program asks for `drive.file` only: it reaches the folders and files it made itself and nothing else in the account. It gives nobody a permission in these accounts.
+3. **Timer.** `wrangler.toml` has a second timer, every ten minutes; it copies files, checks them and lets the AI work on. The daily run stays.
+4. **Plan of Cloudflare.** Copying large files and calls to the AI take more computing time than the free plan gives to one request (10 ms); they need the paid plan, which is a cost the Owner approves first.
+5. **AI.** On the page Administration enter the model, its price per million tokens with the first day and the source, the amount per month for the whole platform, and an allowance for each account (0 at first). The switch stays off until the Owner decides otherwise. Compare the amounts of a closed month with the bill of the service there.
+6. **Self-registration** stays off until the Owner opens the platform. It cannot be switched on before terms of use are published on the same page.
+
 ## 4. Google OAuth client (Owner)
 
 Create an OAuth client of type *Web application* with these settings:
-- authorized redirect URIs: exactly `<PUBLIC_ORIGIN>/callback` (the assistant connection, Claude or ChatGPT) and `<PUBLIC_ORIGIN>/app/callback` (the web approval application, §8.3);
+- authorized redirect URIs: exactly `<PUBLIC_ORIGIN>/callback` (the assistant connection, Claude or ChatGPT) and `<PUBLIC_ORIGIN>/app/callback` (the web approval application, §8.3); on the platform also `<PUBLIC_ORIGIN>/app/drive/callback` (the page Administration, to connect the Drive of the platform);
 - scopes: `openid` and `email`.
 
 Put the client id and secret into the Worker secrets (§3).
@@ -234,14 +257,23 @@ One procedure for a real loss and for a drill. A drill uses a synthetic installa
 |---|---|---|
 | 1, 2 | `tfai_recovery_run choose --folder <local copy of TFAI-Backups> --drill drill.json --by "<who>"`; `--at <last good moment, with offset>` or `--set <id>` when needed; `--recovery` for a real loss | a complete set exists. The newest proven set is taken; the answer also names the newest complete one, so choose that with `--set` when it is much younger |
 | 3 to 11 | Create a new database in a separate Neon project, install the release (§2), set `TFAI_RECOVER_TARGET_URL` (as `tfai_migrator`, §2 for the pooler), then `tfai_recovery_run restore --folder … --key-file <offline key> --drill drill.json` | marker, manifest, every file, decryption, row counts, schema, sequences, constraints and row security are right. After a failure in step 9 to 11 drop the database and create it again |
-| 12 | In the restored database: `tfai_channel_key`, `tfai_identity_bind` with the same Google account as before, `tfai_bk key-register`, `tfai_bk agent-register`. In the Worker: all secrets of `worker/wrangler.toml`. The social insurance numbers need the **same** `SIN_KEY` as before: without that key they cannot be read and must be entered again. Then `tfai_recovery_run config --secret NAME` (once for each secret that is set) `--sin-key-file <file>` `--drill drill.json` | nothing is missing. The Worker cannot show its secrets, so this step trusts the names you give; `/healthz` of the new Worker proves the database part |
-| 13 | `tfai_source_sweep --company <id> --restore` for every company, then `tfai_recovery_run references --drill drill.json` | every company has a complete sweep. Missing or changed originals are listed |
+| 12 | In the restored database: `tfai_channel_key`, `tfai_identity_bind` with the same Google account as before, `tfai_bk key-register`, `tfai_bk agent-register`. In the Worker: all secrets of `worker/wrangler.toml`. The social insurance numbers need the **same** `SIN_KEY` as before: without that key they cannot be read and must be entered again. Then `tfai_recovery_run config --secret NAME` (once for each secret that is set) `--sin-key-file <file>` `--drill drill.json` | nothing is missing. The Worker cannot show its secrets, so this step trusts the names you give; `/healthz` of the new Worker proves the database part. On the platform also set the **same** `STORE_KEY` as before (without it the encrypted copies cannot be opened) and connect both Google accounts of the platform again on the page Administration |
+| 13 | `tfai_source_sweep --company <id> --restore` for every company with its own Drive. The files in the Drive of the platform are looked at by the Worker itself, one after another: open the page Administration and wait until the line "Still to be looked at after a restore" is gone. A missing or changed original is fetched from its encrypted copy, compared with its fingerprint and put back; without a good copy it is marked "Original not available". Then `tfai_recovery_run references --drill drill.json` | every company has a complete sweep. Missing or changed originals are listed |
 | 14 | `tfai_recovery_run compute --before before-<date>.json --drill drill.json` | statement balances, approvals, reports, reconciliations and the lineage of the sampled transactions are the same as before |
 | 15 | `tfai_recovery_run open --drill drill.json` | always; it is a list. Look up each entry in the ledger or bank: it may have been posted after the set was made |
-| 16 | `tfai_recovery_run intake --inbox <company id>=<local copy of its Inbox> --drill drill.json`, one `--inbox` for each company | every file is known or new, and no file is held twice |
-| 17 | `company_release` for each company without an open problem, then `tfai_recovery_run companies --drill drill.json`. After the release bind the agent to the company again on the page Settings | at least one company is released and each frozen one has a reason from step 13 to 16 |
+| 16 | `tfai_recovery_run intake --inbox <company id>=<local copy of its Inbox> --drill drill.json`, one `--inbox` for each company with its own Drive | every file is known or new, and no file is held twice |
+| 17 | `company_release` for each company with an outside ledger and without an open problem, then `tfai_recovery_run companies --release --drill drill.json`: it releases the companies without an outside ledger whose files were all looked at and that steps 14 to 16 did not leave open, and names the reason for every other one. A missing original does not keep a company frozen. After the release bind the agent to the company again on the page Settings | at least one company is released and each frozen one has a reason from step 13 to 16 |
 | End | `tfai_recovery_run finish --folder … --drill drill.json --lost-at <time of the loss>`; `--record` when the installation that made the set still works | steps 1 to 17 passed. It writes `<set>.RESTORE_VERIFIED.json` beside the set (put it into the Drive folder of the set) with the measured RPO (target 24 hours) and RTO (target 2 working days, Monday to Friday, holidays not counted out) |
 | 18 | Return to service: only with the Owner's written authorization. Freeze the old database if it still exists, compare what happened after the set was made, point the Worker to the new database, keep the old one until the Owner confirms | |
+
+**One company alone** (TFAI-DEC-NEXT-006), while the installation works and only the data of one company must go back to an earlier day:
+
+1. Make a new set first (`tfai_bk` or the nightly run), so that nothing of today is lost. Without it the command answers `E-RECOVER-UNSAVED`; `--unsaved` accepts the loss.
+2. Set `TFAI_RECOVER_TARGET_URL` to the database in use, as `tfai_migrator`. Rehearse: `manage.py tfai_recover restore-company --folder <local copy of TFAI-Backups> --set <id> --company <id> --key-file <offline key>`. Everything is done, compared and undone; the answer `COMPANY_RESTORE_REHEARSED` lists the files and documents that came after the set, the approvals that go back to the review, the entries posted but not verified, and the people with access. All calls of the installation wait meanwhile, so choose a quiet hour.
+3. With the written word of the holder of the company, the same command with `--confirm <the company id again>`. The answer is `COMPANY_RESTORED`. The rows of the company are those of the set, every row of the other companies is compared before and after, and any difference undoes the whole step. The logs and the present rights stay as they are today.
+4. Enter again what came after the set; files uploaded after it are uploaded again. Files in the Drive of the platform are looked at by the Worker as in step 13. For a company with its own Drive run `tfai_source_sweep --company <id> --restore`.
+
+The set must be made by the present release and by this installation. A set of an earlier release is restored as a whole into a new database (steps 1 to 17).
 
 The fallback without nightly sets (`tfai_backup`, `tfai_restore`, §8): the steps 12 to 17 are the same commands without `--drill`; there is no set to mark.
 

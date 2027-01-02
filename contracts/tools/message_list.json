@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:message_list",
+ "title": "message_list",
+ "description": "The messages and questions of the company, the newest 100, with the number that this person has not read. An answer that is still a draft is seen by the CPA only.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "company_id": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

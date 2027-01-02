@@ -133,7 +133,7 @@ def test_every_tool_is_closed_to_the_client_unless_it_is_opened_by_name(cw, clie
     """The list itself: a new tool is closed until somebody opens it, and what a client changes is four things, and its own device."""
     a, inst = cw["cos"]["A"], cw["inst"]
     use_of = dict(inst.sql("SELECT name, client_use FROM tfai_tool"))
-    assert sorted(n for n, u in use_of.items() if u == "WRITE") == ["device_set", "inbox_recheck", "line_answer", "office_area_set", "todo_answer"]
+    assert sorted(n for n, u in use_of.items() if u == "WRITE") == sorted(["device_set", "inbox_recheck", "line_answer", "office_area_set", "todo_answer", "upload_begin", "upload_finish", "document_open", "message_add", "message_seen", "leave_begin", "leave_confirm", "cpa_change", "cpa_change_end"])
     assert not {"company_create", "client_list", "client_set", "decision_confirm", "requirement_list", "task_list", "reset_preview", "year_check", "year_files", "settings_submit", "office_area_decide", "year_lock_set"} & {n for n, u in use_of.items() if u != "NO"}
     wrong = []
     for name in sorted(n for n, u in use_of.items() if u == "NO"):
@@ -202,7 +202,9 @@ def test_the_limit_of_the_month_closes_the_door_until_the_owner_raises_it_or_the
     clock(cw, datetime(2027, 1, 1, 5, 1, tzinfo=timezone.utc))
     did(enter(cw, "google-client-a", MAIL)[0])
     clock(cw, T0)
-    assert cpa(cw, a, "client_set", month_limit="")["limit"] is None
+    assert cpa_no(cw, a, "client_set", month_limit="") == "E-CLIENT-HOURS"  # an empty field is refused (TFAI-DEC-NEXT-006); 0 means none
+    assert cpa(cw, a, "client_set", month_limit="0")["limit"] == 0
+    assert cpa(cw, a, "client_set", month_limit="744")["limit"] == 744
 
 
 def test_a_stranger_and_a_client_switched_off_do_not_come_in_and_the_records_stay(cw, client):
@@ -597,7 +599,7 @@ def test_a_client_does_not_see_the_folders_that_the_set_up_offers(cw, client):
     a, inst = cw["cos"]["A"], cw["inst"]
     c = {"name": "C", "owner": a["owner"], "roots": {}, "cid": inst.ok(a["owner"], "company_create", legal_name="CO-C Synthetic")["company_id"]}
     inst.ok(a["owner"], "agent_bind", company_id=c["cid"])
-    cpa(cw, c, "client_set", code="C777", gmail="cee.example@gmail.com")
+    cpa(cw, c, "client_set", code="C777", gmail="cee.example@gmail.com", month_limit="744")
     cpa(cw, c, "company_setup_request")
     inst.sql("""UPDATE tfai_intake_request SET setup = '{"ask": {}, "state": "CHOOSE", "choices": [{"name": "Other Client Holdings", "folder_id": "synthOther0001"}]}' WHERE company_id = %s AND scope = 'SETUP'""", [c["cid"]])
     assert "Other Client Holdings" in json.dumps(did(inst.web_call(a["owner"], "intake_status", company_id=c["cid"])))

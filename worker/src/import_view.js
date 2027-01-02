@@ -131,12 +131,12 @@ export function importHtml(r, csrf, cid, { y, years = [] } = {}) {
   const press = r.locked ? '<p>The fiscal year is closed.</p>' : `<form method="post" action="/app/import/start">${ctx.head}${y ? yearFields(y) : ''}${ctx.filed ? reasonAsk() : ''}<button>${icon('play')}Import the year</button></form>`;
   const reading = r.reading?.files ? `<p class="notice warn">${Number(r.reading.files) === 1 ? '1 paper waits for the AI assistant' : `${e(r.reading.files)} papers wait for the AI assistant`}. They are read as soon as it answers.${r.reading.since ? ` <span>Waiting since ${e(when(r.reading.since))}</span>` : ''} <a href="/app/c/${e(cid)}/tasks">AI tasks</a></p>` : '';
   const reports = r.reports.length ? r.reports.map((w) => reportHtml(ctx, w)).join('') : '<p>No report of Wave of this year was read yet.</p>';
-  const other = r.not_known.length ? `<details open><summary>Ledger files that no program recognised (${r.not_known.length})</summary><ul>${r.not_known.map((f) => `<li>${driveFile(f.copy_file_id, f.name)}</li>`).join('')}</ul><p>The AI assistant reads them, and you see the result on the page Ledger and reports.</p></details>` : '';
+  const other = r.not_known.length ? `<details open><summary>Ledger files that no program recognised (${r.not_known.length})</summary><ul>${r.not_known.map((f) => `<li>${driveFile(f.copy_file_id, f.name)}</li>`).join('')}</ul><p>The AI assistant reads them, and you see the result on the page Ledger and comparison.</p></details>` : '';
   const o = r.early_open;  // the rows are answered in the first fiscal year, wherever the page stands
   const first = o ? findYear(years, o.fiscal_year, o.period_end)?.name ?? o.fiscal_year : '';
   const before = o ? `<p class="notice warn"><span>${Number(o.rows) === 1 ? '1 row of the ledger is dated before the first fiscal year and waits for an answer.' : `${e(o.rows)} rows of the ledger are dated before the first fiscal year and wait for an answer.`}</span> <a href="${ctx.at}?year=${e(first)}#early">Show the rows</a></p>` : '';
   return { status: 200, body: `<p class="lead">One press takes in every paper that lies in the Inbox folder of this fiscal year. What is processed already stays as it is; after an interruption the import goes on with the rest.</p>${y ? `<p>${yearName(y)}</p>` : ''}${before}`
-    + `<section class="panel">${press}${reading}${files}</section>${earlyHtml(ctx, r.early ?? [])}<h2>Reports of Wave</h2>${reports}${other}<p><a class="button quiet" href="/app/c/${e(cid)}/ledger">${icon('file')}Ledger and reports</a></p>` };
+    + `<section class="panel">${press}${reading}${files}</section>${earlyHtml(ctx, r.early ?? [])}<h2>Reports of Wave</h2>${reports}${other}<p><a class="button quiet" href="/app/c/${e(cid)}/ledger">${icon('file')}Ledger and comparison</a></p>` };
 }
 
 // deps: { call(tool, input) } -> { view, text, ok }

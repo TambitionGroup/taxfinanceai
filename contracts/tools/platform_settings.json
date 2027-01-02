@@ -1,0 +1,10 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:platform_settings",
+ "title": "platform_settings",
+ "description": "The settings of the platform for its administrator: registration, the AI of the platform, storage, the connected Drives, the number of files and copies, and the storage each account uses. No content of a company.",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {},
+ "additionalProperties": false
+}

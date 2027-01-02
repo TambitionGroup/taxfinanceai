@@ -1,4 +1,4 @@
-// Step 5 of the next version: the reconciliation on the page Ledger and reports (rec_view.js, ledger_view.js; TFAI-NVR-002, R-086 to
+// Step 5 of the next version: the reconciliation on the page Ledger and comparison (rec_view.js, ledger_view.js; TFAI-NVR-002, R-086 to
 // R-092, R-175, R-193). What the page shows and what its forms send; the comparison itself has its tests in
 // tests/test_reconcile_year.py. Synthetic data only.
 import assert from 'node:assert/strict';

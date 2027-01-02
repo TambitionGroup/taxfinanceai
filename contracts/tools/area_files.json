@@ -1,0 +1,26 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:area_files",
+ "title": "area_files",
+ "description": "The documents of one area with their state: CRA (letters and notices), SLIPS (tax slips received, with what was entered from them), COMPANY (company documents) or CPA (papers of an earlier year).",
+ "x-read-only": true,
+ "type": "object",
+ "properties": {
+  "area": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "period_end": {
+   "type": "string"
+  },
+  "fiscal_year": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

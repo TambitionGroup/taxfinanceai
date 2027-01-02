@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:account_limit_set",
+ "title": "account_limit_set",
+ "description": "Set the storage of one account in the Drive of the platform, by its administrator in the web app only: user_id and storage_mb.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "user_id": {
+   "type": "integer"
+  },
+  "storage_mb": {
+   "type": "integer"
+  }
+ },
+ "additionalProperties": false
+}

@@ -67,7 +67,7 @@ test('Confirmation of one record: each value next to its image region; Drive pre
   const res = await get(`/app/c/${A}/confirm/${P.record_id}`);
   assert.equal(res.status, 200);
   const csp = res.headers.get('content-security-policy');
-  assert.equal(csp, "default-src 'self'; frame-src https://drive.google.com; frame-ancestors 'none'; form-action 'self'; "
+  assert.equal(csp, "default-src 'self'; frame-src 'self' https://drive.google.com; frame-ancestors 'none'; form-action 'self'; "
     + "base-uri 'none'");
   assert.equal(res.headers.get('x-frame-options'), 'DENY');
   const html = await res.text();
@@ -83,7 +83,7 @@ test('Confirmation of one record: each value next to its image region; Drive pre
   const forms = html.match(/<form method="post" action="\/app\/extraction\/confirm"/g) ?? [];
   assert.equal(forms.length, Object.keys(P.values).length);
   assert.ok(html.includes('data-rule="F-077"') && html.includes('<script type="module" src="/app/assets/confirm.js">'));
-  const inputs = [...html.matchAll(/<input ([^>]*)>/g)].map((x) => x[1]);
+  const inputs = [...html.matchAll(/<input ([^>]*)>/g)].map((x) => x[1]).filter((i) => !i.includes('data-find'));  // the search of areas stands on every page
   assert.ok(inputs.every((i) => /^type="(hidden|checkbox)" /.test(i)), inputs.join('\n'));
   const js = await (await worker.fetch(new Request(`${ORIGIN}/app/assets/confirm.js`), env, ctx)).text();
   assert.ok(js.includes('"F-077"') && js.includes('Tick to confirm this value matches the document.'));

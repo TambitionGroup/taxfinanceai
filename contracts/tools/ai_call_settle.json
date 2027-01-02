@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ai_call_settle",
+ "title": "ai_call_settle",
+ "description": "Settle an AI call that got no clear answer with the amount in the records of the AI service, by the administrator of the platform in the web app only.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "usd": {
+   "type": "string"
+  },
+  "call_id": {
+   "type": "integer"
+  }
+ },
+ "additionalProperties": false
+}

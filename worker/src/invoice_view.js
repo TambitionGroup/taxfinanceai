@@ -2,7 +2,7 @@
 // fiscal year: the control total, one list of the real problems with one answer each, and every invoice. K3 decides and
 // calculates; the page only forwards. The whole list is answered with one button. Nothing is entered in the ledger here:
 // the user enters a correction there, and the next ledger export shows whether it arrived.
-import { UUID_RE, escapeHtml as e } from './util.js';
+import { UUID_RE, escapeHtml as e, fileUrl } from './util.js';
 import { icon, unknown, when, words } from './look.js';
 import { yearFields, yearOf } from './years.js';
 
@@ -10,7 +10,7 @@ export const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}
 export const data = (v) => `<span translate="no">${e(v)}</span>`;  // never put into the language of the page
 const digits = (cur) => { try { return new Intl.NumberFormat('en', { style: 'currency', currency: cur }).resolvedOptions().maximumFractionDigits; } catch { return 2; } };
 // R-043: the original paper of a record, in Google Drive. files: the files of the answer, by the document of the system
-export const original = (files, id) => { const x = files?.[id]?.file_id; return /^[A-Za-z0-9_-]{1,200}$/.test(x ?? '') ? `<a href="https://drive.google.com/open?id=${e(x)}" target="_blank" rel="noopener noreferrer">Original</a>` : ''; };
+export const original = (files, id) => { const to = fileUrl(files?.[id]?.file_id); return to ? `<a href="${e(to)}" target="_blank" rel="noopener noreferrer">Original</a>` : ''; };
 // whole minor units as the page writes an amount
 export function minor(n, cur = 'CAD') {
   if (n === null || n === undefined || n === '') return '';

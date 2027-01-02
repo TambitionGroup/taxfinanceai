@@ -62,7 +62,7 @@ const SAY = {
   PAPER_LIST: (c, y) => `Read the list of the CPA papers of ${c} for the fiscal year ${y} in TaxFinanceAI and propose which papers and schedules this year needs, each with its reason.`,
   PAPER_MAKE: (c, y) => `Make the CPA papers of ${c} for the fiscal year ${y} in TaxFinanceAI that are needed and wait for nothing.`,
 };
-function stepsHtml(st, company) {
+function stepsHtml(st, company, cid) {
   if (!st?.ok) return '';
   const one = (s) => {
     const [title, about] = ORDER[s.code] ?? [words(s.code), ''];
@@ -73,7 +73,7 @@ function stepsHtml(st, company) {
       + (s.state === 'OPEN' && SAY[s.code] ? handover(SAY[s.code](company, st.fiscal_year), false, `step-${s.step}`) : '') + '</li>';
   };
   const left = st.steps.filter((s) => s.state !== 'DONE').length;
-  return `<h2 id="order">Work for the fiscal year ${e(st.fiscal_year)}</h2><p>${left ? 'The steps stand in the order of the work. Give the words of a step to your AI assistant; it reads and proposes, and a person confirms.' : 'Every step of this year is done.'}</p><ol class="steps">${st.steps.map(one).join('')}</ol>`
+  return `<h2 id="order">Work for the fiscal year ${e(st.fiscal_year)}</h2><p>${left ? 'The steps stand in the order of the work. Give the words of a step to your AI assistant; it reads and proposes, and a person confirms.' : 'Every step of this year is done.'}</p>${cid ? `<p><a class="button quiet" href="/app/c/${e(cid)}/import">${icon('play')}Import the year</a></p>` : ''}<ol class="steps">${st.steps.map(one).join('')}</ol>`
     + '<script type="module" src="/app/assets/home.js"></script>';
 }
 
@@ -151,7 +151,7 @@ export function tasksHtml(st, csrf, cid, company = '') {
     form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/tasks/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
   if (st.task) return { status: 200, body: taskHtml(ctx, st.task) };
   const list = st.list.work_tasks ?? [];
-  return { status: 200, body: `<p>Your AI assistants work in tasks. One assistant can hand a task to another; this page shows how far it is and what you have to say.</p>${needsHtml(ctx, list)}${stepsHtml(st.steps, company)}${listHtml(ctx, list)}${skillsHtml(ctx, st.skills.skills ?? [], st.templates.templates ?? [], st.deltas ?? {})}${linesHtml(st.lines)}` };
+  return { status: 200, body: `<p>Your AI assistants work in tasks. One assistant can hand a task to another; this page shows how far it is and what you have to say.</p>${needsHtml(ctx, list)}${stepsHtml(st.steps, company, cid)}${listHtml(ctx, list)}${skillsHtml(ctx, st.skills.skills ?? [], st.templates.templates ?? [], st.deltas ?? {})}${linesHtml(st.lines)}` };
 }
 
 // what the page asks for, as part of its one request: one task, or the list

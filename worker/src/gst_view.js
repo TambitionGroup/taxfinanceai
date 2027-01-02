@@ -106,6 +106,8 @@ function instalmentsHtml(ctx, st) {
 // the fiscal year of the page stands in its head (years.js); a form here names the reporting period it is about
 export function gstHtml(st, csrf, cid) {
   if (!st.ok) return { status: 409, body: `<p>${e(gstRefusal(st))}</p>` };
+  // OD-173: the user of a CPA reads the figures in the versions that the CPA released; none is in this answer of the server
+  if (st.held) return { status: 200, body: `<p class="notice">Your CPA prepares the GST/HST returns here. You see the figures as soon as the CPA releases them.</p><p class="row"><a class="button quiet" href="/app/c/${e(cid)}/reports">${icon('file')}Company reports</a> <a class="button quiet" href="/app/c/${e(cid)}/calendar">${icon('calendar')}Calendar</a></p>` };
   const ctx = { id: e(cid), form: (action, body, label, ic = 'save', quiet = false) => `<form method="post" action="/app/gst/${action}">${hidden('csrf', csrf)}${hidden('company_id', cid)}${body}<p><button${quiet ? ' class="quiet"' : ''}>${icon(ic)}${e(label)}</button></p></form>` };
   if (st.state !== 'READY') return { status: 200, body: nowHtml(ctx, st) };
   const returns = `<h2 id="returns">Returns of the year</h2>${(st.periods ?? []).length ? st.periods.map((p) => returnHtml(ctx, p)).join('') : '<p>No reporting period of this year has begun.</p>'}<p>The working papers are written to 40-CPA-Worksheets and 50-Corp-Reports in the company folder in Google Drive.</p>`;

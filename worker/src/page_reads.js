@@ -21,7 +21,7 @@ const WAITING = [R('conf', 'extraction_get', { review: 'NEEDS_CONFIRMATION' }), 
 const INTAKE = R('intake', 'intake_status');
 const exceptions = () => [R('disp', 'exception_list', { status: 'DISPOSITIONED' }), R('worklist', 'worklist')];
 const cpa = (url) => [R('papers', 'workpaper_list'), R('tax', 'tax_worksheets', {}, 'FY'), R('outputs', 'output_list', {}, 'FY'), R('check', 'check_list', checkQuery('cra', url), 'FY'), R('lock', 'year_lock_list', {}, 'FY'),
-  R('set', 'paper_list', {}, 'FY'), R('compare', 'tax_compare', {}, 'FY'), R('review', 'year_review', {}, 'FY')];
+  R('set', 'paper_list', {}, 'FY'), R('compare', 'tax_compare', {}, 'FY'), R('review', 'year_review', {}, 'FY'), R('letters', 'letter_list', {}, 'FY')];
 
 const OF = {
   home: (url) => [R('settings', 'settings_get'), R('proposals', 'proposal_list', { status: 'PENDING_APPROVAL' }), INTAKE, R('worklist', 'worklist', {}, 'FY'), R('payroll', 'payroll_status', {}, 'PAY'),
@@ -30,10 +30,20 @@ const OF = {
     ...(['readings', null].includes(url.searchParams.get('on')) ? [R('record', 'extraction_get', {}, '', { record_id: ['conf', 'records', '0', 'record_id'] })] : []),
     ...(['proposals', null].includes(url.searchParams.get('on')) ? [R('proposal', 'proposal_get', {}, '', { proposal_id: ['proposals', 'proposals', '0', 'proposal_id'] })] : [])],
   status: () => [R('settings', 'settings_get'), R('log', 'log_list', { limit: 100 }), R('backups', 'backup_status')],
-  clients: () => [R('clients', 'client_list')],
+  clients: () => [R('clients', 'client_list'), R('offers', 'holder_offer_list')],
+  overview: () => [R('overview', 'work_overview')],
+  aiuse: () => [R('costs', 'ai_costs')],
+  banking: () => [R('banking', 'area_banking', {}, 'LIST'), INTAKE],
+  cra: () => [R('notices', 'cra_notice_list'), R('files', 'area_files', { area: 'CRA' }, 'LIST'), INTAKE],
+  slips: () => [R('files', 'area_files', { area: 'SLIPS' }, 'LIST'), INTAKE],
+  reports: () => [R('outputs', 'output_list', {}, 'LIST')],
+  messages: () => [R('messages', 'message_list')],
+  people: () => [R('people', 'person_list'), R('offers', 'holder_offer_list'), R('access', 'platform_access_list'), R('change', 'cpa_change_get')],
+  leave: () => [R('leave', 'leave_get')],
   device: () => [],
+  admin: () => [R('platform', 'platform_settings'), R('cpas', 'cpa_list'), R('access', 'platform_access_list')],
   proposal: (url, id) => [R('proposal', 'proposal_get', { proposal_id: id })],
-  settings: () => [R('settings', 'settings_get'), R('fill', 'settings_fill'), R('skills', 'skill_list'), R('templates', 'workpaper_template_list')],
+  settings: () => [R('settings', 'settings_get'), R('fill', 'settings_fill'), R('skills', 'skill_list'), R('templates', 'workpaper_template_list'), R('documents', 'area_files', { area: 'COMPANY' }), INTAKE],
   reset: () => [R('reset', 'reset_status')],
   inbox: (url) => [INTAKE, R('files', 'inbox_list', filesQuery(url), 'FOLDER')],
   processed: (url) => [R('files', 'processed_list', filesQuery(url), 'FOLDER')],
@@ -55,7 +65,7 @@ const OF = {
   calendar: () => [R('calendar', 'calendar_list', { details: true, all: true })],
   registers: (url) => [R('registers', 'register_list', registerQuery(url).input, 'FY')],
   tasks: (url) => tasksReads(url).map((x) => R(...x)),
-  cpa, workpapers: cpa,
+  cpa: (url) => [...cpa(url), R('earlier', 'area_files', { area: 'CPA' }, 'FY'), INTAKE], workpapers: (url) => [...cpa(url), R('earlier', 'area_files', { area: 'CPA' }, 'FY'), INTAKE],
   wp: (url, id) => [R('paper', 'workpaper_get', { workpaper_id: id })],
   figure: (url, id) => [R('trace', 'figure_trace', { line_id: id })],  // the page "trace"
 };

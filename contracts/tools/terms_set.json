@@ -1,0 +1,14 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:terms_set",
+ "title": "terms_set",
+ "description": "Publish a new version of the terms and the privacy notice of the platform, by its administrator in the web app only. Everybody who registers accepts the version that is valid that day.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "body": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": false
+}

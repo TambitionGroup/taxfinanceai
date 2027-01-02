@@ -1,12 +1,11 @@
 // WP-16 (FU-73 to FU-79): the part of the CPA area (one page with papers_view.js) that shows tax_worksheets of one company and one fiscal year: what is
 // missing, the figures of the T2 draft, the returns and instalments, and the CPA package with its files. The answers are entered on
 // the page Registers. K3 decides and calculates; the page only forwards. Nothing is sent to the CRA or to the CPA from here.
-import { escapeHtml as e } from './util.js';
+import { escapeHtml as e, fileUrl } from './util.js';
 import { icon, notice, poll, when, words } from './look.js';
 import { data, hidden, invoiceRefusal, minor } from './invoice_view.js';
 import { yearFields, yearName, yearOf } from './years.js';
 
-const FILE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 export const STATE = { CALCULATED: 'Every answer is there. The draft is worked out.', CPA_CONFIRMATION_REQUIRED: 'Answers are missing. The tax is worked out once they are there.', UNSUPPORTED: 'The tax of this year is not worked out here. The CPA does it.' };
 const YEAR = { OPEN: 'Open', INTAKE_COMPLETE: 'Documents complete', RECONCILED: 'Reconciled', CPA_PACKAGE_READY: 'Ready for the CPA', FINALIZED: 'Finished: the return is filed' };
 export const TB = { OK: 'Debits and credits agree', NO_TRIAL_BALANCE: 'No trial balance of the last day of the fiscal year', TB_OTHER_DAY: 'The trial balance is of another day', YEAR_RUNNING: 'The fiscal year has not ended, its books still change', OPENING_OPEN: 'The balance of an account at the start of the year is not known', TB_UNEQUAL: 'Debits and credits differ', ADJUSTMENT_UNCLEAR: 'It is not certain whether the ledger already holds an entry of the CPA' };
@@ -60,7 +59,7 @@ function missingHtml(ctx, st) {
 function packageHtml(ctx, st) {
   const list = st.packages ?? [];
   const running = list.some((k) => !['DONE', 'FAILED'].includes(k.stage));
-  const files = (all) => (all ?? []).filter((f) => FILE_ID.test(f.file_id ?? '')).map((f) => `<a translate="no" href="https://drive.google.com/file/d/${f.file_id}/view" target="_blank" rel="noopener noreferrer">${e(f.name ?? f.format)}</a>`).join('<br>');
+  const files = (all) => (all ?? []).filter((f) => fileUrl(f.file_id)).map((f) => `<a translate="no" href="${e(fileUrl(f.file_id, 'view'))}" target="_blank" rel="noopener noreferrer">${e(f.name ?? f.format)}</a>`).join('<br>');
   const one = (k, i) => {
     const papers = k.papers ?? [];
     const out = papers.filter((p) => p.state === 'LEFT_OUT' || p.state === 'FAILED');

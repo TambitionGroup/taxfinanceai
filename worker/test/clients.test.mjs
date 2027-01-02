@@ -22,8 +22,8 @@ const env = { OAUTH_KV: new FakeKV(), PUBLIC_ORIGIN: ORIGIN, GOOGLE_CLIENT_ID: '
   INSTANCE_UID: B.instance_uid, CONTRACT_DIGEST: B.contract_digest, SCHEMA_HEAD_MIN: String(B.schema_head), SCHEMA_HEAD_MAX: String(B.schema_head),
   DEPLOY_EPOCH: String(B.deploy_epoch), DATA_CLASS: B.data_class };
 const ctx = { waitUntil() {}, passThroughOnException() {} };
-const PAGES = ['settings', 'inbox', 'processed', 'confirm', 'exceptions', 'decisions', 'invoices', 'ledger', 'costs', 'gst', 'calendar', 'registers', 'payroll', 'workpapers', 'cpa'];
-const CLIENT_FORMS = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area']);
+const PAGES = ['settings', 'inbox', 'processed', 'confirm', 'exceptions', 'decisions', 'invoices', 'ledger', 'costs', 'gst', 'calendar', 'registers', 'payroll', 'workpapers', 'cpa', 'banking', 'cra', 'slips', 'reports', 'messages', 'people', 'leave'];
+const CLIENT_FORMS = new Set(['/app/language', '/app/look', '/app/signout', '/app/ask', '/app/todo/answer', '/app/inbox/recheck', '/app/costs/area', '/app/messages/add', '/app/leave/begin', '/app/leave/confirm', '/app/people/change', '/app/people/stay']);
 
 const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const said = (t) => unescape(t.match(/<p class="notice[^>]*>([^<]*)/)?.[1] ?? '');
@@ -64,7 +64,7 @@ test('every page opens for both users and in both languages; the menu is the sam
     keep(`${who}-home`, home);
     keep(`zh-${who}-home`, await u.get(`/app/?company=${FX.a}`, 200, 'zh'));
     const menu = (t) => [...t.slice(t.indexOf('<nav aria-label="Menu">'), t.indexOf('</header>')).matchAll(/<\/svg>([^<]*)(?:<span class="n">[^<]*<\/span>)?<\/(?:a|span)>/g)].map((m) => m[1]);
-    assert.deepEqual(menu(home), ['Home', 'Settings', 'Inbox', 'Processed', 'Confirmation', 'Invoices', 'Bookkeeping', 'Office and vehicle', 'Payroll', 'Decisions', 'Ledger and reports', 'CPA area', 'GST/HST', 'Calendar', 'Registers', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Status', 'App and notifications']);
+    assert.deepEqual(menu(home), ['Home', 'Decisions', 'Confirmation', 'Inbox', 'Import the year', 'Processed', 'Banking', 'Sales and payments', 'Purchases', 'Bookkeeping', 'Payroll', 'Office and vehicle', 'CRA', 'GST/HST', 'Tax slips received', 'CPA area', 'Company reports', 'Ledger and comparison', 'Settings', 'Registers', 'Calendar', 'People', 'Messages', 'AI tasks', 'Reset, archive or delete', 'Companies and clients', 'Overview', 'AI use', 'Status', 'App and notifications']);
     assert.ok(home.includes('Tambition Technologies') && home.includes('Markham, Ontario, Canada') && home.includes('support@tambition.com'));
     for (const p of [...PAGES.map((x) => `/app/c/${FX.a}/${x}`), `/app/status?company=${FX.a}`, '/app/device']) {
       const t = await u.get(p);
@@ -85,13 +85,21 @@ test('on every page the controls that are not the client\'s are disabled, and th
   }
   assert.ok(open.has('/app/costs/area'), [...open].join());
   const t = await client.page('inbox');
-  assert.ok(t.includes('Grey buttons and fields are for the CPA.') && t.includes('<span class="nav off" aria-disabled="true">'));
+  assert.ok(t.includes('Grey buttons and fields are for the CPA.') && /<a class="nav off" href="\/app\/c\/[^"]*\/import"/.test(t));
   assert.ok(!(await cpa.page('inbox')).includes('Grey buttons and fields'));
 });
 
 test('what is for the CPA is refused to the client by the server as well', async () => {
-  for (const p of [`/app/c/${FX.a}/tasks`, `/app/c/${FX.a}/reset`, '/app/clients']) assert.ok((await client.get(p, 403)).includes('This page is for the CPA.'), p);
-  for (const p of [`/app/c/${FX.a}/tasks`, `/app/c/${FX.a}/reset`, '/app/clients']) await cpa.get(p);
+  // the page says what it is for (R-219); it holds no record, no figure and no form of its own
+  for (const p of [`/app/c/${FX.a}/tasks`, `/app/c/${FX.a}/reset`, `/app/c/${FX.a}/import`, '/app/clients', '/app/overview', '/app/ai-use']) {
+    const t = await client.get(p, 403);
+    assert.ok(t.includes('This page is for the CPA.') && t.includes('class="panel outline" aria-disabled="true"'), p);
+    const own = t.slice(t.indexOf('class="panel outline"'));
+    assert.ok(!own.slice(0, own.indexOf('</section>')).includes('<form'), p);
+    keep(`client-outline-${p.split('/').at(-1)}`, t);
+    keep(`zh-client-outline-${p.split('/').at(-1)}`, await client.get(p, 403, 'zh'));
+  }
+  for (const p of [`/app/c/${FX.a}/tasks`, `/app/c/${FX.a}/reset`, `/app/c/${FX.a}/import`, '/app/clients', '/app/overview', '/app/ai-use']) await cpa.get(p);
   for (const [path, body] of [['/app/papers/generate', { part: 'TAX', fiscal_year: '2026', period_end: '2026-12-31' }], ['/app/check/invoices', { fiscal_year: '2026', period_end: '2026-12-31' }], ['/app/todo/add', { title: 'Synthetic' }], ['/app/clients/save', { code: 'F013' }], ['/app/calendar/update', {}]]) {
     const res = await client.post(path, body, 409).catch((e) => e);
     if (res instanceof Error) await client.post(path, body, 403);

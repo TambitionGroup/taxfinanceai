@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:ai_bill_set",
+ "title": "ai_bill_set",
+ "description": "Enter the amount that the AI service billed for a month that is over, to compare it with the recorded cost, by the administrator of the platform in the web app only.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "cents": {
+   "type": "integer"
+  },
+  "month": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": false
+}

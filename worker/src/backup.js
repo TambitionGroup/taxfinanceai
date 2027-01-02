@@ -26,6 +26,7 @@ import { admitDatabase } from './egress.js';
 import { INTAKE_STATEMENT, INTAKE_TOOLS } from './intake.js';
 import { SIN_SECRET, openSins } from './sin.js';
 import { PUSH_SECRET } from './push.js';
+import { STORE_SECRET } from './seal.js';
 import { reminder } from './reminder.js';
 import { TODOIST_SECRET } from './todoist.js';
 
@@ -77,6 +78,8 @@ export function withoutBackupSecret(env) {
   delete out[SIN_SECRET];
   delete out[TODOIST_SECRET];
   delete out[PUSH_SECRET];
+  delete out[STORE_SECRET];
+  delete out.AI_KEY;  // step 6: system_ai.js alone reads it
   return out;
 }
 

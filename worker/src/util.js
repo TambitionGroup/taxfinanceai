@@ -28,3 +28,18 @@ export function escapeHtml(s) {
 }
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The address of a file for the person who looks at it (OD-168). A file of the person's own Google Drive opens there. A file in the
+// Drive of the platform has only a number of this program (pf_...) and is opened by this application; the page puts the company into
+// its address (storedFiles, called for every finished page). null: this is no number of a file.
+const FILE_ID = /^[A-Za-z0-9_-]{1,200}$/;
+const STORED = /^pf_[0-9a-f]{32}$/;
+export function fileUrl(id, mode = 'open') {
+  if (!FILE_ID.test(id ?? '')) return null;
+  if (STORED.test(id)) return `/app/c/-/file/${id}`;
+  return mode === 'open' ? `https://drive.google.com/open?id=${id}` : `https://drive.google.com/file/d/${id}/${mode}`;
+}
+// The browser shows its own PDF reader only in a frame without a sandbox; the answer of the file route allows no script by itself (web.js).
+export const storedFiles = (html, company) => html
+  .replace(/<iframe src="\/app\/c\/-\/file\/[^>]*>/g, (x) => x.replace(/ sandbox="[^"]*"/, ''))
+  .replaceAll('"/app/c/-/file/', `"/app/c/${escapeHtml(company ?? '-')}/file/`);

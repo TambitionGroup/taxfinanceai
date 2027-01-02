@@ -373,11 +373,16 @@ def summary(s):
             "rows": sum(t["rows"] for t in m["tables"].values())}
 
 
+def _lines(f):
+    """The rows of a decrypted part. Only a line feed ends a row: a stored text may hold U+2028, U+2029 or U+0085, which str.splitlines() also takes as an end."""
+    return [x for x in f.read_bytes().decode("utf-8").split("\n") if x]
+
+
 def company_ids(plain):
     """The company ids in the decrypted tfai_company rows."""
     ids = set()
     for f in plain.get("tfai_company", []):
-        for line in f.read_text(encoding="utf-8").splitlines():
+        for line in _lines(f):
             ids.add(str(json.loads(line)["id"]))
     return ids
 
@@ -456,7 +461,7 @@ def restore(folder, set_ref, key_file, passphrase_file=None, companies=(), stora
                 prepared = cur.fetchone()[0]
                 for tbl in sorted(plain):
                     for f in plain[tbl]:
-                        rows = "[" + ",".join(f.read_text(encoding="utf-8").splitlines()) + "]"
+                        rows = "[" + ",".join(_lines(f)) + "]"
                         cur.execute("SELECT tfai_bk.restore_load(%s, %s::jsonb)", [tbl, rows])
                 cur.execute("SELECT tfai_bk.restore_finish(%s::jsonb, %s::uuid[])", [json.dumps(m), companies])
                 result = cur.fetchone()[0]
@@ -503,10 +508,49 @@ def restore(folder, set_ref, key_file, passphrase_file=None, companies=(), stora
     return rec
 
 
+def restore_company(folder, set_ref, key_file, passphrase_file, company, confirm=None, unsaved=False):
+    """One company of a set back into the installation that made the set (banking/sql/company_restore.sql), in one transaction.
+    Without ``confirm`` (the id of the company again) everything is done, compared and undone: a rehearsal with the same report."""
+    s = read_set(folder, set_ref)
+    cid = _company(company)
+    if confirm is not None and _company(confirm) != cid:
+        raise RecoverError("E-RECOVER-CONFIRM: --confirm repeats the id of the company that is restored")
+    m = json.dumps(s["manifest"])
+    with workdir() as wd:
+        plain, _ = decrypt_set(s, key_file, passphrase_file, wd)
+        if cid not in company_ids(plain):
+            raise RecoverError(f"E-BK-COMPANY: {cid} not in set {s['set_id']}")
+        try:
+            with psycopg.connect(target_url(), autocommit=False) as db:
+                cur = db.cursor()
+
+                def one(sql, args):
+                    cur.execute(sql, args)
+                    return cur.fetchone()[0]
+
+                state = one("SELECT tfai_bk.company_restore_begin(%s::jsonb, %s, %s)", [m, cid, unsaved])
+                rows, added = {}, 0
+                for tbl in sorted(plain):
+                    col = "id" if tbl == "tfai_company" else "company_id"
+                    for f in plain[tbl]:
+                        part = [x for x in _lines(f) if cid in x and json.loads(x).get(col) == cid]
+                        if part:
+                            added += one("SELECT tfai_bk.company_restore_load(%s, %s, %s::jsonb)", [cid, tbl, "[" + ",".join(part) + "]"])
+                            rows[tbl] = rows.get(tbl, 0) + len(part)
+                res = one("SELECT tfai_bk.company_restore_finish(%s::jsonb, %s, %s::jsonb, %s::jsonb)", [m, cid, json.dumps(state), json.dumps(rows)])
+                if confirm is None:
+                    db.rollback()
+                else:
+                    db.commit()
+        except psycopg.Error as exc:
+            raise RecoverError(_k3_error(exc)) from None
+    return {**res, "executed": confirm is not None, "rows_written": added}
+
+
 # ---------------------------------------------------------------------------------------------- the readable copy
 def _rows(files):
     for f in files:
-        for line in f.read_text(encoding="utf-8").splitlines():
+        for line in _lines(f):
             yield json.loads(line)
 
 

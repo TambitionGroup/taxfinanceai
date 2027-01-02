@@ -1,4 +1,4 @@
-// The reconciliation of a fiscal year with its ledger, on the page Ledger and reports (TFAI-NVR-002: R-086 to R-092, R-175, R-193;
+// The reconciliation of a fiscal year with its ledger, on the page Ledger and comparison (TFAI-NVR-002: R-086 to R-092, R-175, R-193;
 // next version, step 5): what still has to be confirmed before it, the interim view meanwhile, the report of the differences with
 // both sides of each, and the reason a person gives. K3 compares, keeps each report and decides; the page shows and forwards.
 import { UUID_RE, escapeHtml as e } from './util.js';
@@ -140,6 +140,8 @@ function accountsHtml(ctx, r) {
 export function recHtml(r, csrf, cid, { y, client = false, asked = {} } = {}) {
   if (!r?.ok) return r && r.code !== 'E-OUTPUT-YEAR' ? `<section class="panel check" id="reconcile"><h2>Reconciliation</h2><p>${e(recRefusal(r))}</p></section>` : '';
   const at = `/app/c/${e(cid)}`;
+  // OD-173: kept from the user of a CPA until the CPA releases a version of it
+  if (r.held) return `<section class="panel outline" id="reconcile"><h2>Reconciliation</h2><p class="notice">Your CPA reconciles the books of this year. You see the report as soon as the CPA releases it.</p><p><a class="button quiet" href="${at}/reports">${icon('file')}Company reports</a></p></section>`;
   const closed = r.stage === 'CLOSED';
   const run = r.run;
   const ctx = { at, y, client, closed, latest: !!run?.latest && !r.interim, currency: r.currency ?? 'CAD', head: `${hidden('csrf', csrf)}${hidden('company_id', cid)}` };

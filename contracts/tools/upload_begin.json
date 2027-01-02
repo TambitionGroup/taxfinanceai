@@ -1,0 +1,47 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:upload_begin",
+ "title": "upload_begin",
+ "description": "Announce a document that a person uploads in the web app: fiscal year, kind of document, name, size and SHA-256. Type, size, storage and a document that is there already are checked before any of its content is taken.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string"
+  },
+  "name": {
+   "type": "string"
+  },
+  "size": {
+   "type": "integer"
+  },
+  "year": {
+   "type": "integer"
+  },
+  "sha256": {
+   "type": "string"
+  },
+  "task_id": {
+   "type": "string"
+  },
+  "company_id": {
+   "type": "string"
+  },
+  "host_label": {
+   "type": "string"
+  },
+  "task_version": {
+   "type": "integer"
+  },
+  "object_version": {
+   "type": "integer"
+  },
+  "idempotency_key": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company_id"
+ ],
+ "additionalProperties": false
+}

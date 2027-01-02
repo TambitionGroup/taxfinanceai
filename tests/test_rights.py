@@ -114,7 +114,7 @@ def rw(tmp_path_factory, bootstrapped):
     ada = sign_in(w, "ada")
     for k, n, u in (("K1", "RGK", "uma"), ("K2", "RGL", "uri")):
         w[k] = did(use(w, ada, "company_create", legal_name=f"CO-{n} Synthetic", code=n))["company_id"]
-        did(by(w, "ada", "client_set", k, gmail=GMAIL[u]))
+        did(by(w, "ada", "client_set", k, gmail=GMAIL[u], month_limit="744"))
         sign_in(w, u)
         inst.settle(me(w, "ada"), "profile_set", company_id=w[k], fiscal_year_end="12-31", fiscal_period_start="2026-01-01", functional_currency="CAD")
     # the same CPA and another one work in the first own company; a third one works in the second for a while
@@ -301,7 +301,7 @@ def test_what_a_cpa_answers_for_is_done_by_the_cpa_where_there_is_one(rw):
 def test_every_tool_refuses_a_parameter_it_does_not_name(rw):
     w, inst = rw, rw["inst"]
     names = tools(w, "true")
-    assert len(names) == 286 and tools(w, "params IS NULL") == []
+    assert len(names) == 320 and tools(w, "params IS NULL") == []
     wrong = {}
     for n in names:
         r = inst.call(w["admin"], n, company_id=w["O2"], no_such_parameter="synthetic")
@@ -314,7 +314,7 @@ def test_every_tool_refuses_a_parameter_it_does_not_name(rw):
 def test_a_suspended_account_reads_and_exports_and_changes_nothing(rw):
     w, inst = rw, rw["inst"]
     uid = me(w, "ada")["id"]
-    assert by(w, "ada", "account_suspend", user_id=uid, suspended=True, reason="Synthetic reason")["code"] == "E-ADMIN-ONLY"
+    assert by(w, "ada", "account_suspend", user_id=uid, suspended=True, reason="Synthetic reason")["code"] == "E-NOT-FOUND"
     r = did(by(w, "admin", "account_suspend", user_id=uid, suspended=True, reason="Synthetic reason"))["cpa"]
     assert (r["suspended"], r["admitted"]) == (True, True)
     try:
@@ -327,7 +327,7 @@ def test_a_suspended_account_reads_and_exports_and_changes_nothing(rw):
         change = tools(w, "NOT read_only AND NOT while_suspended AND needs_company")
         for k in ("K1", "O1"):
             codes = {n: inst.call(me(w, "ada"), n, company_id=w[k])["code"] for n in change}
-            assert set(codes.values()) <= {"E-ACCOUNT-SUSPENDED", "E-HOLDER-ONLY", "E-ADMIN-ONLY"} and codes["todo_add"] == "E-ACCOUNT-SUSPENDED", codes
+            assert set(codes.values()) <= {"E-ACCOUNT-SUSPENDED", "E-HOLDER-ONLY", "E-ADMIN-ONLY", "E-NOT-FOUND"} and codes["todo_add"] == "E-ACCOUNT-SUSPENDED", codes
         assert [by(w, "ada", n, **p)["code"] for n, p in (("company_create", {"legal_name": "CO-NO Synthetic"}), ("holder_accept", {"offer_id": str(uuid.uuid4())}))] == ["E-ACCOUNT-SUSPENDED"] * 2
         assert ask(w, uid, w["K1"], "SELECT tfai_reset_open('DELETE', 'COMPANY')") == "E-ACCOUNT-SUSPENDED"
         assert {k: rows_of(w, w[k]) for k in ("O1", "K1")} == before

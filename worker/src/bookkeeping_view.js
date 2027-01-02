@@ -162,7 +162,7 @@ export function bookkeepingHtml(r, csrf, cid, q, { y, years = [], docs = [], bad
   const list = r.statements.filter((s) => by.has(s.statement_id)).map((s) => linesHtml(ctx, r, by.get(s.statement_id), s, marked)).join('');
   return { status: 200, body: `<p class="lead">All bank and card statements of the fiscal year in one list. The system reads and checks them; you look through the lines and confirm them once.</p>${y ? `<p>${yearName(y)}</p>` : ''}${outsideHtml(ctx, r)}${confirmHtml(ctx, r, q)}${filterHtml(ctx, r, q, y)}`
     + `${list ? `<form method="post" action="/app/lines/answer" class="book">${ctx.head}${hidden('back', address(q))}${list}${answerHtml(ctx, docs)}</form>` : `<p>${q.all || q.question || q.month || q.account ? 'No line fits this choice.' : 'No line waits.'}</p>`}`
-    + `<p>The books of a company on Wave stand on the page Ledger and reports, read-only, with the date of each report. <a href="/app/c/${e(cid)}/ledger">Ledger and reports</a></p>` };
+    + `<p>The books of a company on Wave stand on the page Ledger and comparison, read-only, with the date of each report. <a href="/app/c/${e(cid)}/ledger">Ledger and comparison</a></p>` };
 }
 
 const BACK = /^\?[a-zA-Z0-9=&-]{1,200}$/;

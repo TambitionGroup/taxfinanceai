@@ -33,7 +33,8 @@ export function intakeRefusal(r) {
   return text ?? unknown(code);
 }
 
-export const folderLink = (id, label) => (/^[A-Za-z0-9_-]{1,200}$/.test(id ?? '') ? `<a class="button quiet" href="https://drive.google.com/drive/folders/${escapeHtml(id)}" `
+// a folder of the platform's Drive (pi_, pp_) has no address for anybody
+export const folderLink = (id, label) => (/^(?!p[iph]_)[A-Za-z0-9_-]{1,200}$/.test(id ?? '') ? `<a class="button quiet" href="https://drive.google.com/drive/folders/${escapeHtml(id)}" `
   + `rel="noopener noreferrer" target="_blank">${icon('link')}${label}</a>` : '');
 // the folders the company works with; a request for another folder stands here until the agent has checked it
 function rootsHtml(s, csrf, cid) {
@@ -158,8 +159,8 @@ export function setupHtml(s, csrf, cid) {
 }
 
 // The run of the automation agent under the list of files; `s` is intake_status's result.
-export function inboxProgress(s, csrf, cid) {
+export function inboxProgress(s, csrf, cid, stored = false) {
   const open = s.request && OPEN.has(s.request.state);
-  return `<details class="run"${open ? ' open' : ''}><summary>Runs and folders</summary>${s.binding ? '' : '<p>No automation agent is connected to this company yet.</p>'}`
-    + `${requestHtml(s.request, csrf, cid)}${reportsHtml(s)}${rootsHtml(s, csrf, cid)}</details>`;
+  return `<details class="run"${open ? ' open' : ''}><summary>${stored ? 'Last runs' : 'Runs and folders'}</summary>${s.binding || stored ? '' : '<p>No automation agent is connected to this company yet.</p>'}`
+    + `${requestHtml(s.request, csrf, cid)}${reportsHtml(s)}${stored ? '' : rootsHtml(s, csrf, cid)}</details>`;
 }

@@ -632,7 +632,7 @@ def test_a_report_that_the_earlier_program_stopped_is_used_after_one_press(tmp_p
     sid, _ = bring(w, co, "account transactions.pdf", wave(co["legal"], BREAKS))
     assert report(w, co, sid)["state"] == "STOPPED" and balance(w, co) == {}
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 80 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
+    assert _head(inst) == 81 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
     moved(w)
     assert report(w, co, sid)["state"] == "STOPPED"  # nothing happens without the press of a person
     r = do(w, co, "year_import", fiscal_year=2025)
@@ -653,7 +653,7 @@ def test_the_release_goes_back_and_forward_and_keeps_the_answers_of_a_person(tmp
     inst.manage("migrate", "--database", "operator", "banking", "0054_invoice_review")
     assert _head(inst) == 68 and not [f for f in _functions(inst) if "tfai_wave" in f[0] or "early" in f[0]]
     inst.manage("migrate", "--database", "operator", "--noinput")
-    assert _head(inst) == 80 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
+    assert _head(inst) == 81 and _functions(inst) == here and inst.sql("SELECT name, md5(t::text) FROM tfai_tool t ORDER BY 1") == tools
     # the answer of a person does
     inst.sql("INSERT INTO tfai_early_row (company_id, entry_date, account, description, debit_minor, credit_minor, nth, answer, answered_by_id, answered_at) VALUES (%s, '2025-05-20', 'Synthetic', 'Synthetic', 100, 0, 1, 'YEAR', %s, now())", [co["cid"], co["owner"]["id"]])
     p = inst.manage("migrate", "--database", "operator", "banking", "0054_invoice_review", check=False)

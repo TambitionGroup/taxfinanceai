@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LANGS, formsScript, langOf, localize, makeTranslator } from '../src/lang.js';
 import { ZH, ZH_FORMS } from '../src/zh.js';
-import { KAI_CHARS } from '../src/kai_fonts.js';
+import { SIMPLIFIED, ZHT } from '../src/zht.js';
+import { KAIT_CHARS, KAI_CHARS } from '../src/kai_fonts.js';
 import { FIELD_RULES } from '../src/field_rules.js';
 import { LOOKS, frame } from '../src/look.js';
 import { costLabels, costRefusal } from '../src/costs_view.js';
@@ -25,6 +26,7 @@ import { untranslated } from './chinese.mjs';
 test('the language is the button pressed, else the first language of the browser, else English', () => {
   assert.deepEqual([langOf('zh', 'en'), langOf('en', 'zh-CN'), langOf('', 'zh-CN,en;q=0.8'), langOf('', 'en-CA,zh;q=0.5'), langOf('constructor', ''), langOf(null, null)],
     ['zh', 'en', 'zh', 'en', 'en', 'en']);
+  assert.deepEqual([langOf('zht', 'en'), langOf('', 'zh-TW,en;q=0.5'), langOf('', 'zh-Hant-CA'), langOf('', 'zh-HK'), langOf('', 'zh-Hans-CN'), langOf('en', 'zh-TW')], ['zht', 'zht', 'zht', 'zht', 'zh', 'en']);
 });
 
 test('an entry keeps the data of its text, and a text without an entry stays whole', () => {
@@ -46,14 +48,28 @@ test('a page in Chinese keeps names, codes, hidden values and scripts, and gains
   assert.ok(v.includes('&lt;script&gt;&amp;') && !v.includes('<script>'), v);
 });
 
+// 21.5: Traditional Chinese has its own texts; tools/build_zht.py makes them, and this names what it was not run for
+test('the Traditional pages have every text and no Simplified character', () => {
+  const left = [];
+  const simple = new Set(SIMPLIFIED);
+  assert.ok(simple.size > 300, String(simple.size));
+  for (const zh of new Set([...Object.values(ZH), ...Object.values(ZH_FORMS)])) if ([...(ZHT[zh] ?? zh)].some((c) => simple.has(c))) left.push(zh);
+  assert.deepEqual(left, [], 'run tools/build_zht.py, then tools/build_kai_font.py');
+  assert.equal(localize('<p>Settings</p><p translate="no">公司设置</p>', 'zht'), '<p>公司設定</p><p translate="no">公司设置</p>', 'data stay as they are');
+  assert.ok(formsScript('zht') !== formsScript('zh'));
+});
+
 test('every entry names the same holes in both languages', () => {
   const holes = (s) => (s.match(/\{[vndcw][0-9]\}/g) ?? []).sort().join();
+  for (const [zh, t] of Object.entries(ZHT)) assert.equal(holes(t), holes(zh), zh);
   for (const [en, zh] of Object.entries(ZH)) assert.equal(holes(zh), holes(en), en);
 });
 
 test('every Chinese character of the pages is in the typeface (else run tools/build_kai_font.py)', () => {
   const have = new Set(KAI_CHARS);
-  const text = Object.values(ZH).join('') + Object.values(LANGS).flat().join('');
+  const text = Object.values(ZH).join('');
+  const more = new Set(KAIT_CHARS);
+  assert.deepEqual([...new Set(Object.values(ZHT).join('') + Object.values(LANGS).flat().join(''))].filter((c) => /[\u3001-\u303f\u4e00-\u9fff\uff00-\uffef]/.test(c) && !have.has(c) && !more.has(c)), []);
   assert.deepEqual([...new Set(text)].filter((c) => /[\u3001-\u303f\u4e00-\u9fff\uff00-\uffef]/.test(c) && !have.has(c)), []);
 });
 
@@ -75,14 +91,14 @@ test('every title of a report has its Chinese', () => {
   assert.deepEqual([...titles].filter((x) => t(x) === null), []);
 });
 
-test('the frame has both language buttons, each in its own language, and one language at a time', () => {
-  for (const lang of ['en', 'zh']) {
+test('the frame has the three language buttons, each in its own language, and one language at a time', () => {
+  for (const lang of ['en', 'zh', 'zht']) {
     const html = localize(frame('Settings', '<p>Home</p>', { csrf: 'c', lang, view: 'settings', here: '/app/', look: '1' }), lang);
     assert.ok(html.includes(`<html lang="${LANGS[lang][1]}">`));
-    assert.deepEqual([...html.matchAll(/name="lang" value="(\w+)" lang="[\w-]+" aria-pressed="(\w+)"/g)].map((m) => m.slice(1)), [['en', String(lang === 'en')], ['zh', String(lang === 'zh')]]);
-    assert.ok(html.includes('English') && html.includes('中文'));
-    assert.equal(html.includes('>首页<') || html.includes('首页</p>'), lang === 'zh');
-    assert.equal(html.includes('/app/assets/zh.js'), lang === 'zh');
+    assert.deepEqual([...html.matchAll(/name="lang" value="(\w+)" lang="[\w-]+" aria-pressed="(\w+)"/g)].map((m) => m.slice(1)), [['en', String(lang === 'en')], ['zh', String(lang === 'zh')], ['zht', String(lang === 'zht')]]);
+    assert.ok(html.includes('English') && html.includes('简体') && html.includes('繁體'));
+    assert.deepEqual([html.includes('首页</p>'), html.includes('首頁</p>')], [lang === 'zh', lang === 'zht']);
+    assert.deepEqual([html.includes('/app/assets/zh.js'), html.includes('/app/assets/zht.js')], [lang === 'zh', lang === 'zht']);
     for (const l of Object.values(LOOKS)) assert.equal(html.includes(l.name), lang === 'en', l.name);
   }
 });
@@ -90,7 +106,7 @@ test('the frame has both language buttons, each in its own language, and one lan
 test('every label of every view has its Chinese', async () => {
   const t = makeTranslator(ZH);
   let n = 0;
-  for (const f of readdirSync(new URL('../src/', import.meta.url)).filter((x) => /^(web|look|.*_view)\.js$/.test(x))) {
+  for (const f of readdirSync(new URL('../src/', import.meta.url)).filter((x) => /^(web|look|lang|.*_view)\.js$/.test(x))) {
     for (const [name, of] of Object.entries(await import(`../src/${f}`)).filter(([k]) => k.endsWith('Labels'))) {
       assert.deepEqual(of().filter((x) => typeof x === 'string' && t(x) === null), [], `${f} ${name}`);
       n += 1;
@@ -125,7 +141,7 @@ test('every label and every refusal of the Invoices page has its Chinese', () =>
   }
 });
 
-test('every label of the page Ledger and reports has its Chinese', () => {
+test('every label of the page Ledger and comparison has its Chinese', () => {
   const t = makeTranslator(ZH);
   assert.deepEqual([...ledgerLabels(), ...recLabels()].filter((x) => t(x) === null), []);
 });
@@ -185,4 +201,20 @@ test('every label and every refusal of the page AI tasks has its Chinese', () =>
     const zh = t(`Not done: ${taskRefusal(r)}.`);
     assert.ok(zh && !/[a-z]{3}/.test(zh), `${taskRefusal(r)} -> ${zh}`);
   }
+});
+
+// Each view module names its words with a function that ends in "Labels"; a new module is found here by itself
+test('every label of every view module has its Chinese', async () => {
+  const t = makeTranslator(ZH);
+  const left = [];
+  let n = 0;
+  for (const f of readdirSync(new URL('../src/', import.meta.url)).filter((x) => /^(lang|look|.*_view)\.js$/.test(x))) {
+    for (const [name, labels] of Object.entries(await import(`../src/${f}`)).filter(([k]) => k.endsWith('Labels'))) {
+      const all = labels().filter((x) => typeof x === 'string');
+      n += all.length;
+      left.push(...all.filter((x) => t(x) === null).map((x) => `${f} ${name}: ${x}`));
+    }
+  }
+  assert.ok(n > 500, `${n} labels`);
+  assert.deepEqual(left, []);
 });

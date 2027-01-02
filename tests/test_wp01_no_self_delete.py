@@ -35,6 +35,8 @@ TECHNICAL = {
     "tfai_web_login": "web sign-in state (R22, R23), kept ten minutes",
     "tfai_op_operation_txn": "Operator operation binding of one transaction (R23), kept one day",
     "tfai_agent_nonce": "agent request replay window (WP-09a, FSD FU-1), kept ten minutes",
+    "tfai_store_ticket": "single-use ticket that opens a file of the platform's Drive (TFAI-DEC-NEXT-006), good for one minute, kept one hour",
+    "tfai_registration": "a person who signed in and has not registered yet (TFAI-DEC-NEXT-006), good for fifteen minutes",
 }
 FUNCTIONS = {
     "tfai_op_truncate": "B-19 restore into a fresh install: operations/backup.py restore first checks that the instance "
@@ -49,6 +51,8 @@ FUNCTIONS = {
     # this database may ever hold, which refuses a database holding a user, a company or an earlier attempt.
     "tfai_bk.restore_prepare": "the fresh target's own tables, in the one restore transaction (E-RECOVER-TARGET-NOT-EMPTY "
                                "and E-RECOVER-TARGET-USED otherwise)",
+    "tfai_bk.company_restore_begin": "one company restored alone (TFAI-DEC-NEXT-006): its present rows give way to those of the set in the "
+                                     "same transaction, which fails when a row differs or a row of another company would change",
     # WP-09a increment D2, the Owner's reset and deletion of one company (FSD FU-33 (b) step 6, (c)): the only clearing
     # of business rows. Reached only from the second confirmation (tfai_reset_confirm_do), executable by tfai_svc alone.
     "tfai_bk.reset_execute": "the rows of one company that its restore-verified snapshot holds, in the confirming "
@@ -205,7 +209,7 @@ def test_the_only_scheduled_jobs_are_the_k4_backup_triggers_the_one_off_intake_r
     # recurring one; its effect is RECORD and it deletes nothing (tests/test_wp02_k4.py checks the script statically)
     guard = json.loads((ROOT / "governance" / "TFAI_Scope_Guard.json").read_text(encoding="utf-8"))
     assert set(guard["scheduled_jobs"]) == {"agent-trigger:k4/backup.js:tfaiBackupNight", "agent-trigger:k4/backup.js:tfaiBackupContinue",
-                                            "agent-trigger:k4/intake.js:tfaiIntakeRun", "cron:0 1,4,10,22 * * *", "worker-scheduled:app.js"}
+                                            "agent-trigger:k4/intake.js:tfaiIntakeRun", "cron:0 1,4,10,22 * * *", "cron:*/10 * * * *", "worker-scheduled:app.js"}
     agent = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "agent").rglob("*.js"))
     assert agent == ["agent/k4/backup.js", "agent/k4/desk.js", "agent/k4/intake.js", "agent/k4/reader.js"]
     assert "newTrigger" not in (ROOT / agent[1]).read_text(encoding="utf-8")  # WP-12: the desk runs inside the other two
@@ -218,12 +222,12 @@ def test_the_only_scheduled_jobs_are_the_k4_backup_triggers_the_one_off_intake_r
         ".timeBased().after(TFAI_IN.AFTER_MS)", ".timeBased().after(TFAI_IN.AFTER_MS)",
         ".timeBased().after(seconds * 1000)"]  # TFAI-DEC-R1C-001: one run a few minutes later, for the reminder to a client
     toml = (ROOT / "worker" / "wrangler.toml").read_text(encoding="utf-8")
-    # WP-11 (FU-61): one timer of the Worker: the exchange rates (next version, step 4), and once a day these three calls and no other; none of them removes anything
-    assert re.findall(r"^crons\s*=.*$", toml, re.M) == ['crons = ["0 1,4,10,22 * * *"]']
+    # WP-11 (FU-61): one timer of the Worker: the exchange rates (next version, step 4), and the jobs of the platform's storage (step 6; what it moves to the trash was put there by a person's own command), and once a day these three calls and no other; the second timer (step 6) does the work of the AI that the server calls, and goes on with a run of the storage that stopped at its limit; none of them removes anything
+    assert re.findall(r"^crons\s*=.*$", toml, re.M) == ['crons = ["0 1,4,10,22 * * *", "*/10 * * * *"]']
     handlers = {f.name: re.findall(r"\bscheduled\s*[(:]", f.read_text(encoding="utf-8")) for f in (ROOT / "worker" / "src").glob("*.js")}
     assert {k: len(v) for k, v in handlers.items() if v} == {"app.js": 1}
     body = re.search(r"async scheduled\(event, workerEnv, ctx\) \{(.*?)\n    \},", (ROOT / "worker" / "src" / "app.js").read_text(encoding="utf-8"), re.S)[1]
-    assert re.findall(r"await ([^;]+);", body) == ["rates(workerEnv, ctx)", "job.tick()", "job.sync('DAILY')", "waker(workerEnv, ctx, workerEnv.PUBLIC_ORIGIN).desk()"]
+    assert re.findall(r"\n\s+await ([^;]+);", body) == ["workerEnv.OAUTH_KV.delete(STORE_DUE)", "storeOf(workerEnv, ctx).run({ jobs: 40, ms: 120_000 })", "aiOf(workerEnv, ctx).run()", "rates(workerEnv, ctx)", "storeOf(workerEnv, ctx).run({ check: daily })", "job.tick()", "job.sync('DAILY')", "waker(workerEnv, ctx, workerEnv.PUBLIC_ORIGIN).desk()"]
     sent = re.findall(r"jsonb_build_object\('type', '([a-z_]+)'", (ROOT / "banking" / "sql" / "calendar_run.sql").read_text(encoding="utf-8"))
     assert set(sent) == {"project_add", "section_add", "item_add", "item_update", "item_close", "item_uncomplete", "note_add"}
     assert "plan.commands" in (worker := (ROOT / "worker" / "src" / "todoist.js").read_text(encoding="utf-8")) and "type:" not in worker  # it sends the plan only

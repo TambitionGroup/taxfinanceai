@@ -1,4 +1,4 @@
-// The page Ledger and reports (Owner order of 2026-12-25; TFAI-NVR-002: R-087): the content of each report exported from Wave and
+// The page Ledger and comparison (Owner order of 2026-12-25; TFAI-NVR-002: R-087): the content of each report exported from Wave and
 // read into the database, one after the other, read-only. The CPA accepts each one or marks it for correction. A report to correct is
 // redone in Wave and put into the Inbox again; the new one replaces it here. Above them stands the reconciliation of the year
 // (rec_view.js), and a day of the ledger opens from each of its differences. K3 decides.

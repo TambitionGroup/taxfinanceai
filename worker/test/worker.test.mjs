@@ -241,7 +241,7 @@ const D04_REMOVED = ['member_invite', 'invitation_accept', 'membership_change', 
 describe('W-05/W-06 tools', () => {
   test('the tool list is exactly the database catalogue (H-2: no Worker-mediated upload or download)', async () => {
     const names = (await rpc(owner, 'tools/list', {})).body.result.tools.map((t) => t.name);
-    const catalogue = (await superQuery('SELECT name FROM tfai_tool ORDER BY name')).map((r) => r.name);
+    const catalogue = (await superQuery('SELECT name FROM tfai_tool ORDER BY name COLLATE "C"')).map((r) => r.name);
     assert.deepEqual([...names].sort(), catalogue);
     for (const n of ['company_list', 'statement_import', 'source_batch_open', 'source_candidate']) assert.ok(names.includes(n), n);
     for (const n of ['source_register', 'source_download', 'source_upload_begin', 'source_upload_complete',
@@ -597,7 +597,7 @@ describe('H-2 §13 web approval application', () => {
   });
   test('OPS-013: the link to the Daily Log comes from the installation, and only a link to a Google Doc is shown', async () => {
     const page = (c) => req('/app/status', { headers: c ? { cookie: c } : {} });
-    assert.match(await (await page()).text(), /href="\/app\/signin"/, 'signed out: the sign-in page only');
+    assert.match(await (await page()).text(), /href="\/app\/signin\?to=%2Fapp%2Fstatus"/, 'signed out: the sign-in page only; it leads back to this address (R-224)');
     const id = 'S'.repeat(44);  // synthetic Doc identifier
     const docLink = `https://docs.google.com/document/d/${id}/edit`;
     const saved = env.DAILY_LOG_URL;
@@ -790,7 +790,7 @@ describe('UL-023 arguments sent as JSON text', () => {
     const typed = (await rpc(owner, 'tools/list', {})).body.result.tools
       .map((t) => ({ ...t, kinds: Object.entries(t.inputSchema.properties).filter(([k, p]) => p.type !== 'string' && !['task_version', 'object_version'].includes(k)) }))
       .filter((t) => t.kinds.length);
-    assert.equal(typed.length, 113);
+    assert.equal(typed.length, 125);
     const sample = { array: [], object: {}, integer: 1, boolean: true };
     for (const t of typed) {
       const args = Object.fromEntries(t.kinds.map(([k, p]) => [k, sample[p.type]]));

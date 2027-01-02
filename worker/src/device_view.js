@@ -2,7 +2,7 @@
 // Android devices and on a computer, with its own icon, and notifications when something new waits. This file: the manifest, the icons, the
 // device's worker, the page "App and notifications" and its script. Nothing here holds company data.
 import { ICONS_PNG } from './app_icons.js';
-import { textIn } from './lang.js';
+import { LANGS, textIn } from './lang.js';
 import { icon } from './look.js';
 
 const MANIFEST = { id: '/app/', name: 'TaxFinanceAI', short_name: 'TaxFinanceAI', description: 'Company finance and tax workbench',
@@ -11,11 +11,11 @@ const MANIFEST = { id: '/app/', name: 'TaxFinanceAI', short_name: 'TaxFinanceAI'
     { src: '/app/assets/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] };
 
 // The device's worker. It keeps nothing and answers no page request; it shows the one sentence, and opens the application at a tap
-function deviceWorker(scope, words) {
+function deviceWorker(scope, words, code) {
   scope.addEventListener('install', () => scope.skipWaiting());
   scope.addEventListener('activate', (e) => e.waitUntil(scope.clients.claim()));
   scope.addEventListener('push', (e) => e.waitUntil(scope.registration.showNotification('TaxFinanceAI',
-    { body: words, lang: words.charCodeAt(0) > 255 ? 'zh-Hans' : 'en', tag: 'tfai', icon: '/app/assets/icon-192.png', badge: '/app/assets/badge-96.png' })));
+    { body: words, lang: code, tag: 'tfai', icon: '/app/assets/icon-192.png', badge: '/app/assets/badge-96.png' })));
   scope.addEventListener('notificationclick', (e) => {
     e.notification.close();
     e.waitUntil(scope.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => {
@@ -32,7 +32,7 @@ export function deviceAsset(path, lang) {
   const m = path.match(ASSET);
   if (m) return send(Uint8Array.from(atob(ICONS_PNG[m[1]]), (c) => c.charCodeAt(0)), 'image/png', 'public, max-age=86400');
   if (path === '/app/manifest.webmanifest') return send(JSON.stringify(MANIFEST), 'application/manifest+json');
-  if (path === '/app/sw.js') return send(`const __name = (f) => f;\n(${deviceWorker.toString()})(self, ${JSON.stringify(textIn(NEWS, lang))});\n`, 'text/javascript; charset=utf-8');
+  if (path === '/app/sw.js') return send(`const __name = (f) => f;\n(${deviceWorker.toString()})(self, ${JSON.stringify(textIn(NEWS, lang))}, ${JSON.stringify(LANGS[lang][1])});\n`, 'text/javascript; charset=utf-8');
   if (path === '/app/assets/device.js') return send(`const __name = (f) => f;\n(${devicePage.toString()})(document, window, navigator);\n`, 'text/javascript; charset=utf-8', 'no-store');
   return null;
 }

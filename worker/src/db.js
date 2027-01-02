@@ -95,6 +95,24 @@ export function database(query, binding, channelKey) {
       const rows = await query('SELECT public.tfai_web_page($1::jsonb, $2, $3::jsonb) AS r', [b, tokenSha256, JSON.stringify(request)]);
       return rows[0].r;
     },
+    // step 6 (OD-170): registration without a CPA, reached only from a sign-in while the administrator has it switched on, and the terms of the platform
+    // step 6: a tool used by the AI that the server calls, inside the run the database opened for it
+    async aiCall(run, tool, input) {
+      const rows = await query('SELECT public.tfai_ai_call_tool($1::jsonb, $2::jsonb, $3, $4::jsonb) AS r', [b, JSON.stringify(run), tool, JSON.stringify(input)]);
+      return rows[0].r;
+    },
+    async webRegisterForm(tokenSha256) {
+      const rows = await query('SELECT public.tfai_web_register_form($1::jsonb, $2) AS r', [b, tokenSha256]);
+      return rows[0].r;
+    },
+    async webRegister(tokenSha256, sessionSha256, csrfSha256, input) {
+      const rows = await query('SELECT public.tfai_web_register($1::jsonb, $2, $3, $4, $5::jsonb) AS r', [b, tokenSha256, sessionSha256, csrfSha256, JSON.stringify(input)]);
+      return rows[0].r;
+    },
+    async webTerms() {
+      const rows = await query('SELECT public.tfai_web_terms($1::jsonb) AS r', [b]);
+      return rows[0].r;
+    },
     async webSessionClose(tokenSha256) {
       const rows = await query('SELECT public.tfai_web_session_close($1::jsonb, $2) AS r', [b, tokenSha256]);
       return rows[0].r;

@@ -1,0 +1,32 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:platform_settings_set",
+ "title": "platform_settings_set",
+ "description": "Change the settings of the platform, by its administrator in the web app only.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "ai_model": {
+   "type": "string"
+  },
+  "storage_mb": {
+   "type": "integer"
+  },
+  "upload_way": {
+   "type": "string"
+  },
+  "platform_ai": {
+   "type": "boolean"
+  },
+  "ai_month_cents": {
+   "type": "integer"
+  },
+  "self_registration": {
+   "type": "boolean"
+  },
+  "registrations_per_day": {
+   "type": "integer"
+  }
+ },
+ "additionalProperties": false
+}

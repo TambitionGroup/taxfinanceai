@@ -41,7 +41,7 @@ from r0_roles import r0_roles_from  # noqa: E402
 PY = PY if os.path.isabs(PY) else str(ROOT / PY)
 
 R0_COMMIT = "554159cd9da9c4689a554939ca6450630a7aace6"  # tag v0.1.0-phase1, the deployed R0 (README_DOCS)
-HEAD = 80  # the schema head of this release (two kinds of users, banking 0048; worker/wrangler.toml SCHEMA_HEAD_MAX)
+HEAD = 81  # the schema head of this release (two kinds of users, banking 0048; worker/wrangler.toml SCHEMA_HEAD_MAX)
 LINES = [{"account": "6200 Office", "side": "DEBIT", "amount": "120.00", "currency": "CAD"},
          {"account": "1000 Bank", "side": "CREDIT", "amount": "120.00", "currency": "CAD"}]
 COUNTED = ("auth_user", "tfai_company", "tfai_membership", "tfai_statement", "tfai_txn_line", "tfai_proposal",
@@ -511,6 +511,7 @@ def _prod_config(path, **change):
             "KV": "0123456789abcdef0123456789abcdef"}
     vals.update(change)
     text = re.sub(r'(?m)^PUBLIC_ORIGIN = ""', f'PUBLIC_ORIGIN = "{vals["PUBLIC_ORIGIN"]}"', text)
+    text = re.sub(r'(?m)^FORMER_ORIGIN = ""', f'FORMER_ORIGIN = "{vals.get("FORMER_ORIGIN", "")}"', text)
     text = re.sub(r'(?m)^DATA_CLASS = "SYNTHETIC"', f'DATA_CLASS = "{vals["DATA_CLASS"]}"', text)
     text = text.replace('id = "REPLACE_AT_DEPLOY"', f'id = "{vals["KV"]}"')
     path.write_text(text)
@@ -537,6 +538,7 @@ def test_the_worker_configuration_check_refuses_an_incomplete_production_configu
     ok = check("check", "--config", str(worker_cfg), "--data-class", "REAL", "--build", str(build))
     assert ok.returncode == 0 and ok.stdout.strip() == "WORKER_CONFIG_OK", ok.stderr
     cases = {"PUBLIC_ORIGIN is not an https origin": dict(PUBLIC_ORIGIN=""),
+             "FORMER_ORIGIN is neither empty nor another https origin": dict(FORMER_ORIGIN="https://tfai-synthetic.example.workers.dev"),
              "DATA_CLASS is not the instance's": dict(DATA_CLASS="SYNTHETIC"),
              "[[kv_namespaces]] must bind OAUTH_KV": dict(KV="REPLACE_AT_DEPLOY")}
     for want, change in cases.items():

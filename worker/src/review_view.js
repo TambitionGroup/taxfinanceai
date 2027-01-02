@@ -20,21 +20,18 @@
 // Every figure, value and name is untrusted input and HTML-escaped; region numbers are re-checked as numbers. Nothing
 // here posts, pays or files; the only writes are the user's confirmation or rejection of a value and the user's
 // attestation of an entered figure.
-import { escapeHtml as e, UUID_RE } from './util.js';
+import { escapeHtml as e, UUID_RE, fileUrl } from './util.js';
 import { makeFieldCheck } from './field_check.js';
 import { FIELD_RULES } from './field_rules.js';
 import { SCRIPT_HEAD, icon, money, unknown, when, words } from './look.js';
 
-const DRIVE_ID = /^[A-Za-z0-9_-]{1,200}$/;
-const DRIVE = 'https://drive.google.com';
-// the Confirmation page frames the Drive preview of the record's copy; every other page keeps the application's CSP
-export const CONFIRM_FRAME_SRC = DRIVE;
+// the Confirmation page frames the Drive preview of the record's copy, or the copy as this application opens it; every other page keeps the application's CSP
+export const CONFIRM_FRAME_SRC = "'self' https://drive.google.com";
 export const REJECT_REASON = 'The user found in the web view that the value does not match the document.';
 
 // a Drive link to a Processed copy, or null when the identifier is not a Drive file identifier
 export function driveLink(fileId, mode = 'view') {
-  const id = String(fileId ?? '');
-  return DRIVE_ID.test(id) && (mode === 'view' || mode === 'preview') ? `${DRIVE}/file/d/${id}/${mode}` : null;
+  return mode === 'view' || mode === 'preview' ? fileUrl(String(fileId ?? ''), mode) : null;
 }
 
 const hidden = (k, v) => `<input type="hidden" name="${k}" value="${e(v)}">`;
@@ -387,8 +384,12 @@ export function workpapersHtml(r, cid) {
     : '<p>No working paper yet.</p>' };
 }
 
+// R-219: the user of a CPA reads the name of a working paper, and its figures only in a report that the CPA released
+const heldPaper = (cid) => ({ status: 200, body: `<p class="notice">Not released by the CPA yet</p><p><a class="button quiet" href="/app/c/${e(cid)}/reports">${icon('file')}Company reports</a></p>` });
+
 export function workpaperHtml(r, cid) {
   if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>` };
+  if (r.held) return heldPaper(cid);
   const rows = (r.lines ?? []).map((l) => `<tr><td>${e(l.line_no)}</td><td>${e(words(l.category))}</td><td translate="no">${e(l.description)}</td>`
     + `<td class="num"><a href="/app/c/${e(cid)}/trace/${e(l.line_id)}">${e(money(l.amount_minor, l.currency))}</a></td>`
     + `<td>${e(words(l.source_type ?? ''))}${l.is_assumption ? ' (assumption)' : ''}</td></tr>`).join('');
@@ -454,6 +455,7 @@ function originHtml(t, o, csrf, cid) {
 
 export function traceHtml(r, cid, csrf = '') {
   if (!r.ok) return { status: r.code === 'E-NOT-FOUND' ? 404 : 409, body: `<p>${e(reviewRefusal(r))}</p>` };
+  if (r.held) return heldPaper(cid);
   const t = r.trace ?? {};
   const o = r.output ?? {};
   const rule = t.rule_ref ? e(JSON.stringify(t.rule_ref)) : 'none';

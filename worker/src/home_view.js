@@ -27,11 +27,12 @@ export const goneOf = (y) => y.rows.map((r) => ({ name: r.name, data: r.data,
   months: r.months.filter((m) => m.state === 'MISSING').map((m) => m.month) })).filter((r) => r.months.length);
 
 // client: the user is a client, who sees the to-dos given to them, the deadlines and the documents that are missing
-export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [], notices = [], letters = 0, client = false }) {
+export function matters({ st, n, docs, years, intake, proposals = [], deadlines = [], payroll = [], invoices = [], notices = [], letters = 0, unread = 0, client = false, store = '' }) {
   const out = [];
   const add = (key, group, title) => out.push({ key, group, title });
   const cur = st.pending ?? st.accepted;
   if (client && n.todo) add('todos', 'documents', `${n.todo} ${plural(n.todo, 'to-do waits', 'to-dos wait')} for you`);
+  if (unread) add('messages', 'decisions', `${unread} ${plural(unread, 'message is', 'messages are')} new`);
   if (st.ok !== false) {
     if (!cur) add('start', 'company', 'This company has no settings yet');
     const missing = cur?.unresolved?.length ?? 0;
@@ -39,7 +40,7 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
     if (missing) add('fields', 'company', `${missing} ${plural(missing, 'field', 'fields')} of the settings ${plural(missing, 'is', 'are')} empty`);
     if (st.pending) add('settings', 'company', `Settings version ${st.pending.version_no} waits for your confirmation`);
   }
-  if (intake.ok && !intake.binding) add('agent', 'company', 'The automation agent is not connected yet');
+  if (intake.ok && !intake.binding && !store) add('agent', 'company', 'The automation agent is not connected yet');
   // a deadline that is late or due within a week comes before the documents, a later one after them
   const late = deadlines.filter((x) => x.days < 0).length;
   const due = () => deadlines.length && add('due', 'company', late ? `${late} ${plural(late, 'deadline is', 'deadlines are')} late` : `${deadlines.length} ${plural(deadlines.length, 'deadline is', 'deadlines are')} in the next 30 days`);
@@ -67,7 +68,7 @@ export function matters({ st, n, docs, years, intake, proposals = [], deadlines 
   const gone = years.reduce((s, y) => s + goneOf(y).reduce((k, r) => k + r.months.length, 0), 0);
   if (gone) add('missing', 'documents', `${gone} ${plural(gone, 'document has', 'documents have')} not arrived`);
   // what the CPA has to do stays in the list, so that the four windows show it, but it is not the client's matter
-  if (client) return out.map((m) => ({ ...m, mine: ['todos', 'due', 'missing'].includes(m.key) }));
+  if (client) return out.map((m) => ({ ...m, mine: ['todos', 'messages', 'due', 'missing'].includes(m.key) }));
   return st.accepted ? [...out.filter((m) => m.key !== 'fields'), ...out.filter((m) => m.key === 'fields')] : out;
 }
 
@@ -84,7 +85,7 @@ export function greeting(now = new Date(), look = '3') {
 
 // R-038: where the items of a matter are. A matter that is answered on the Home page itself stays there.
 const PLACE = { start: 'settings', fields: 'settings', settings: 'settings', agent: 'inbox', due: 'calendar', inbox: 'inbox?state=WAITING&amp;year=all', unread: 'inbox',
-  readings: 'confirm', lines: 'bookkeeping', problems: 'confirm', areas: 'costs#home', answers: 'decisions', decisions: 'decisions', payroll: 'payroll', invoices: 'invoices', todos: 'confirm#todos' };
+  readings: 'confirm', lines: 'bookkeeping', problems: 'confirm', areas: 'costs#home', answers: 'decisions', decisions: 'decisions', payroll: 'payroll', invoices: 'invoices', todos: 'confirm#todos', messages: 'messages', letters: 'cra', notices: 'cra' };
 const placeOf = (cid, key) => (PLACE[key] ? `/app/c/${e(cid)}/${PLACE[key]}` : homeAt(cid, key));
 
 // the page of one window: exactly the matters that its number counts, each with the way to its items
@@ -201,6 +202,8 @@ export function matterHtml(m, d, x, c, csrf) {
   const say = { say: `${e(m.title)}.`, body: '' };
   if (m.key === 'todos') {
     say.body = `<p>Say of each one whether it is done. The CPA then confirms it.</p>${x.todos ?? ''}<div class="row">${link(`${at}/confirm#todos`, 'Open the page Confirmation', 'confirm')}</div>`;
+  } else if (m.key === 'messages') {
+    say.body = `<div class="row">${link(`${at}/messages`, 'Open the page Messages', 'send')}</div>`;
   } else if (m.key === 'areas') {
     say.body = `<p>Confirm the areas, correct them or reject them. The business share follows from them.</p><div class="row">${link(`${at}/costs#home`, 'Open the page Office and vehicle', 'costs')}</div>`;
   } else if (m.key === 'answers') {
@@ -244,11 +247,11 @@ export function matterHtml(m, d, x, c, csrf) {
   } else if (m.key === 'payroll') {
     say.body = `${payrollSteps({ at: `${at}/payroll` }, d.payroll)}<div class="row">${link(`${at}/payroll`, 'Open the page Payroll', 'payroll')}</div>`;
   } else if (m.key === 'invoices') {
-    say.body = `<p>The last check found them. Each has one answer, on the page Invoices.</p><ul class="gone">${d.invoices.map((x) => `<li><a href="${at}/invoices?side=${e(x.side)}&amp;year=${e(x.year_name)}#problems">`
+    say.body = `<p>The last check found them. Each has one answer, on the pages Sales and payments and Purchases.</p><ul class="gone">${d.invoices.map((x) => `<li><a href="${at}/invoices?side=${e(x.side)}&amp;year=${e(x.year_name)}#problems">`
       + `${x.side === 'INCOME' ? 'Invoices to customers' : 'Invoices from suppliers'}</a>, ${yearName(x.year_name)}: <span>${e(x.problems)}</span></li>`).join('')}</ul>`;
   } else if (m.key === 'missing') {
     say.body = `${missingHtml(years)}<p>Put them into the Inbox folder of this company in Google Drive. ${free && !d.client ? 'Then press the button to read the Inbox again.' : ''}</p><div class="row">`
-      + `${free && !d.client ? post('/app/intake/request', '', 'Read the Inbox again', 'refresh') : ''}${link(`${at}/inbox`, 'Open the Inbox page', 'inbox')}</div>`;
+      + `${free && !d.client ? post('/app/intake/request', '', 'Read the Inbox again', 'refresh') : ''}${link(`${at}/inbox`, 'Open the Inbox page', 'inbox')}${d.client ? '' : link(`${at}/import`, 'Import the year', 'play')}</div>`;
   }
   return say;
 }

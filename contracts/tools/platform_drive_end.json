@@ -1,0 +1,14 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:taxfinanceai:tool:platform_drive_end",
+ "title": "platform_drive_end",
+ "description": "End the connection to the Drive of the platform or to the account of the copies, by the administrator in the web app only. Files stay; uploading and opening them stop.",
+ "x-read-only": false,
+ "type": "object",
+ "properties": {
+  "purpose": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": false
+}

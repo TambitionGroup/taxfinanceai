@@ -22,10 +22,10 @@ const recorder = () => {
 };
 const refused = (origin) => (e) => e.code === 'E-EGRESS-REFUSED' && e.origin === origin;
 
-test('the allowlist is the Google token origin and the Apps Script web apps; the database origin is admitted from the configuration', () => {
+test('the allowlist is the Google token origin, the Apps Script web apps and the Drive of the platform (step 6); the database origin is admitted from the configuration', () => {
   // WP-02 (FU-2 step 1): the wake-up of the automation agent's own web app (worker/src/intake.js checks the path)
   assert.deepEqual([...EGRESS_ORIGINS], ['https://oauth2.googleapis.com', 'https://script.google.com', 'https://api.todoist.com',
-    'https://fcm.googleapis.com', 'https://jmt17.google.com', 'https://updates.push.services.mozilla.com', 'https://www.bankofcanada.ca']);
+    'https://fcm.googleapis.com', 'https://jmt17.google.com', 'https://updates.push.services.mozilla.com', 'https://www.bankofcanada.ca', 'https://www.googleapis.com', 'https://api.anthropic.com']);
   assert.deepEqual([...EGRESS_SUFFIXES], ['.notify.windows.com', '.push.apple.com']);
   assert.ok(Object.isFrozen(EGRESS_ORIGINS));
   assert.deepEqual(originsOfDatabase('postgresql://synthetic:pw@ep-synthetic-0001.region.example.test/tfai?sslmode=require'),
@@ -37,7 +37,7 @@ test('the allowlist is the Google token origin and the Apps Script web apps; the
 
 test('a push service passes with the host of its region; a name that only looks like one does not', () => {
   for (const o of ['https://web.push.apple.com', 'https://wns2-bn3p.notify.windows.com', 'https://fcm.googleapis.com']) assert.ok(egressAllowed(o), o);
-  for (const o of ['https://push.apple.com', 'https://.push.apple.com', 'http://web.push.apple.com', 'https://web.push.apple.com:8443', 'https://web.push.apple.com.example.test', 'https://xpush.apple.com', 'https://www.googleapis.com', 'null']) assert.ok(!egressAllowed(o), o);
+  for (const o of ['https://push.apple.com', 'https://.push.apple.com', 'http://web.push.apple.com', 'https://web.push.apple.com:8443', 'https://web.push.apple.com.example.test', 'https://xpush.apple.com', 'https://drive.googleapis.com', 'null']) assert.ok(!egressAllowed(o), o);
 });
 
 test('a payment endpoint, literal or dynamically assembled, is refused before the inner fetch runs', async () => {
