@@ -37,7 +37,7 @@ from .test_match_invoices import rows as groups
 from .test_owed_entries import drafted, filed, nets
 from .test_papers import c
 from .test_payroll_fiscal import STAFF
-from .test_sale_papers import HOME, act, invoice, leave, row, sale
+from .test_sale_papers import HOME, act, invoice, leave, row, sale, seen
 from .test_settle_papers import (
     OFF,
     balance,
@@ -223,7 +223,7 @@ def test_the_first_quarter(w, see):
     see("the quote is accepted", act(w, q, "ACCEPT", note="By telephone")["record"]["state"], "ACCEPTED")
     go(w, "2026-01-20")
     w["i1"] = leave(w, act(w, q, "CONVERT")["record"])
-    see("invoice 1", (w["i1"]["number"], w["i1"]["date"], w["i1"]["total"], booked(w, w["i1"]["entry_no"])), ("Tam-Y26-0001", "2026-01-20", "4,520.00", [(OWES, 452000, 0), ("Sales and services", 0, 400000), (HST, 0, 52000)]))
+    see("invoice 1", (w["i1"]["number"], w["i1"]["date"], w["i1"]["total"], booked(w, seen(w, w["i1"])["entry_no"])), ("Tam-Y26-0001", "2026-01-20", "4,520.00", [(OWES, 452000, 0), ("Sales and services", 0, 400000), (HST, 0, 52000)]))
     # the last return of the year before was filed outside
     go(w, "2026-01-28")
     filed(w, LAST, day="2026-01-28", amount="1300.00", outside=True)
@@ -233,7 +233,7 @@ def test_the_first_quarter(w, see):
     enter(w, "OUT", out(w, "2026-02-02", "1200.00", part(w, "Insurance", **{"from": "2026-02-01", "to": "2027-01-31"}), party=w["harbour"]["id"], what="Insurance of the business for twelve months", files=[str(paper(w, "policy.pdf"))]))
     go(w, "2026-02-10")
     w["i2"] = leave(w, invoice(w, w["prairie"], row("Packaging design", "2000.00"), date="2026-02-10"))
-    see("invoice 2", (w["i2"]["total"], booked(w, w["i2"]["entry_no"])), ("2,100.00", [(OWES, 210000, 0), ("Sales and services", 0, 200000), (HST, 0, 10000)]))
+    see("invoice 2", (w["i2"]["total"], booked(w, seen(w, w["i2"])["entry_no"])), ("2,100.00", [(OWES, 210000, 0), ("Sales and services", 0, 200000), (HST, 0, 10000)]))
     go(w, "2026-02-16")
     settle(w, "PAYMENT", {"customer": w["cedar"]["id"], "day": "2026-02-16", "account": money(w), "amount": "2520.00", "method": "ETRANSFER", "shares": given((w["i1"], "2520.00"))})
     see("a part of invoice 1 is paid", stand(w, w["i1"]), ("PARTLY_PAID", "2,000.00"))
@@ -272,7 +272,7 @@ def test_the_second_quarter(w, see):
     w["inst"].bank_rates(("USD", "2026-04-14", "1.38"))
     # the clock stands on 28 April; an invoice of 14 April is written late, with its own date and the rate of that day
     i3 = leave(w, invoice(w, w["lakeside"], row("Website", "3000.00"), date="2026-04-14"))
-    see("invoice 3 in US dollars", (i3["total"], booked(w, i3["entry_no"])), ("3,000.00", [(OWES, 414000, 0), ("Sales and services", 0, 414000)]))
+    see("invoice 3 in US dollars", (i3["total"], booked(w, seen(w, i3)["entry_no"])), ("3,000.00", [(OWES, 414000, 0), ("Sales and services", 0, 414000)]))
     go(w, "2026-05-05")
     i4 = leave(w, invoice(w, w["cedar"], row("Drawings", "1000.00"), date="2026-05-05"))
     go(w, "2026-05-10")
@@ -280,7 +280,7 @@ def test_the_second_quarter(w, see):
     see("a bill whose paper will follow", (booked(w, hand["entry_no"]), hand.get("missing")), ([("Subcontractors", 150000, 0), (DEBTS, 0, 150000)], True))
     go(w, "2026-05-20")
     n = act(w, i4, "CREDIT", reason="Two drawings were not needed", amount="226.00", day="2026-05-20")["record"]
-    see("the credit note", (n["total"], booked(w, n["entry_no"]), stand(w, i4)[1]), ("226.00", [("Sales and services", 20000, 0), (HST, 2600, 0), (OWES, 0, 22600)], "904.00"))
+    see("the credit note", (n["total"], booked(w, seen(w, n)["entry_no"]), stand(w, i4)[1]), ("226.00", [("Sales and services", 20000, 0), (HST, 2600, 0), (OWES, 0, 22600)], "904.00"))
     go(w, "2026-06-12")
     i5 = leave(w, invoice(w, w["prairie"], row("Labels", "400.00"), date="2026-06-12"))
     settle(w, "CREDIT_USE", {"customer": w["prairie"]["id"], "day": "2026-06-12", "currency": "CAD", "shares": given((i5, "100.00"))})
